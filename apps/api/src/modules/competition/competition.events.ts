@@ -97,6 +97,25 @@ export const CompetitionEvents = {
     }),
   ),
   /**
+   * Timer: enqueued with availableAt = the end of the last game of a team that left the season;
+   * handled by `competition.settle_withdrawn_team_games_over` (SPK-UX-006).
+   */
+  withdrawnTeamGamesOverDue: defineEvent(
+    'competition.withdrawn_team_games_over_due',
+    z.object({ teamEntryId: z.uuid(), seasonId: z.uuid() }),
+  ),
+  /** SPK-COMP-004: an approved entry got its division, or moved from another one. */
+  teamEntryPlaced: defineEvent(
+    'competition.team_entry_placed',
+    z.object({
+      teamEntryId: z.uuid(),
+      seasonId: z.uuid(),
+      teamId: z.uuid(),
+      divisionId: z.uuid(),
+      previousDivisionId: z.uuid().nullable(),
+    }),
+  ),
+  /**
    * SPK-COMP-006 (proposed amendment PA-10): a free division place was offered to a waiting entry.
    * Identifiers and instants only; a notice to the captain reads the rest through the ports.
    */
@@ -198,6 +217,8 @@ export const CompetitionEvents = {
       divisionId: z.uuid().nullable(),
       homeEntryId: z.uuid(),
       awayEntryId: z.uuid().nullable(),
+      /** SPK-RESULT-005: the game this one replays; absent for a game that is no replay. */
+      replayOfFixtureId: z.uuid().optional(),
       operationId: z.uuid(),
     }),
   ),

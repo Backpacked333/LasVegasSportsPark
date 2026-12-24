@@ -16,11 +16,12 @@ import type { ApiError, Schema } from '@sportspark/api-client';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useMayOpen } from '../../navigation/screen-reads';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandError, InsightQueryBoundary, detailCodeOf } from './feedback';
-import { formatInstant, shortId } from './format';
+import { formatInstant } from './format';
 import type { ReportCatalogEntry } from './labels';
 import { MetricDefinitionList, ReportView } from './ReportView';
 
@@ -47,6 +48,7 @@ function StoreRun({
   report: Schema<'ReportResponse'>;
 }) {
   const { online } = useApp();
+  const mayOpen = useMayOpen();
   const store = useApiCommand('post', '/reports/runs', { invalidate: [RUNS_KEY] });
   const liveOnly = report.freshness.pointInTime === 'none';
   const parameters = liveOnly ? params : { ...params, asOf: report.asOf };
@@ -57,7 +59,7 @@ function StoreRun({
     <section className="ia-section" aria-label="Store this run">
       <p className="caption">
         A stored run keeps the definitions, parameters, as-of instant and figures exactly as
-        produced, so it can be reproduced after corrections and exported (SPK-REPORT-007).
+        produced, so it can be reproduced after corrections and exported.
       </p>
       <Button
         variant="secondary"
@@ -71,10 +73,15 @@ function StoreRun({
       {!online ? <p className="caption">Storing a run needs a connection.</p> : null}
       {run ? (
         <p role="status">
-          <StatusBadge tone="success" label="Run stored" /> Run {shortId(run.id)} as of{' '}
+          <StatusBadge tone="success" label="Run stored" /> Stored as of{' '}
           {formatInstant(run.asOf, run.result.scope.timezone)}.{' '}
-          <Link to={`/reports/runs/${run.id}`}>Open the stored run</Link> ·{' '}
-          <Link to={`/reports/exports?run=${run.id}`}>Export it</Link>
+          <Link to={`/reports/runs/${run.id}`}>Open the stored run</Link>
+          {mayOpen('/reports/exports') ? (
+            <>
+              {' '}
+              · <Link to={`/reports/exports?run=${run.id}`}>Export it</Link>
+            </>
+          ) : null}
           {liveOnly
             ? ' Stored as a new live evaluation; its figures may differ from those shown above.'
             : ''}
@@ -95,8 +102,8 @@ function ValidationProblem({ error, onRetry }: { error: ApiError; onRetry: () =>
           <StatusBadge tone="warning" label="Margin withheld" /> Contribution margin needs agreed
           cost inputs for every space and event day
           {Array.isArray(details?.missing) ? ` (${details.missing.length} missing)` : ''}; it is
-          never inferred from collections (SPK-REPORT-004). Record the agreed cost inputs below, or
-          show the report without margin.
+          never inferred from collections. Record the agreed cost inputs below, or show the report
+          without margin.
         </p>
       ) : null}
       {code === 'live_only' ? (
@@ -141,7 +148,7 @@ export function ReportPanel({
         isEmpty={(data) => data.items.length === 0}
         empty={{
           title: 'No metric definitions',
-          description: 'The API listed no metric definitions for this report.',
+          description: 'The system listed no metric definitions for this report.',
         }}
       >
         {(data) => (

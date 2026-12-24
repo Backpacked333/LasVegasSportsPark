@@ -8,6 +8,7 @@
 import { Pressable, Switch, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSelectionHaptic } from './ChoiceList';
 import { fonts, makeStyles, MIN_TOUCH_SIZE, spacing, type, useTheme, type Theme } from './theme';
+import { a11yState } from './a11y-state';
 
 /** The switch's thumb: the light surface of the theme (white on classic, the light text on Legends). */
 export function switchThumbColor(theme: Theme): string {
@@ -54,7 +55,7 @@ export function SwitchRow({
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={description}
-      accessibilityState={{ checked: value, disabled }}
+      {...a11yState({ checked: value, disabled })}
       disabled={disabled}
       onPress={() => toggle(!value)}
       style={({ pressed }) => [
@@ -80,7 +81,7 @@ export function SwitchRow({
           disabled={disabled}
           trackColor={{ false: colors.control, true: colors.primary }}
           // A light thumb in both themes (the platform's own default is teal on the web and
-          // Android, which clashed with the gold track in Legends mode).
+          // Android, which clashed with the accent track in Legends mode).
           thumbColor={switchThumbColor(theme)}
           ios_backgroundColor={colors.control}
         />

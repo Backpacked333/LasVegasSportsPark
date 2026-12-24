@@ -1,4 +1,5 @@
-import { defineEvent, z, type DomainEvent } from '@sportspark/contracts';
+import { defineEvent, newId, z, type DomainEvent } from '@sportspark/contracts';
+import { json } from '@sportspark/db';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffPrincipal } from '../../testing/principals';
 import { createTestApp, type TestApp } from '../../testing/test-app';
@@ -88,6 +89,34 @@ describe('transactional outbox and durable dispatch (§4.12, SPK-AT-023)', () =>
     expect(rows).toEqual([]);
   });
 
+  it('§4.12: events of one batch are handled in the order they happened, whatever order they are stored in', async () => {
+    const at = t.clock.now().getTime();
+    // Twelve changes, each a moment after the last, written to the table in a shuffled order.
+    const ids = Array.from({ length: 12 }, (_, i) => newId(at + i));
+    for (const i of [7, 2, 11, 0, 5, 9, 1, 10, 3, 8, 6, 4]) {
+      await t.db
+        .insertInto('outbox_events')
+        .values({
+          id: ids[i]!,
+          organization_id: t.organizationId,
+          event_type: Pinged.type,
+          aggregate_type: 'ping',
+          aggregate_id: `ordered-${i}`,
+          payload: json({ n: i }),
+          occurred_at: t.clock.now(),
+          available_at: t.clock.now(),
+          max_attempts: 5,
+        })
+        .execute();
+    }
+    expect(await dispatcher.runOnce()).toMatchObject({ claimed: 12, dispatched: 12 });
+    expect(
+      received
+        .filter((r) => r.handler === 'recorder' && ids.includes(r.event.id))
+        .map((r) => r.event.aggregateId),
+    ).toEqual(ids.map((_, i) => `ordered-${i}`));
+  });
+
   it('dispatches each event to every handler exactly once, even when redelivered', async () => {
     const event = await uow.run((ctx) =>
       outbox.enqueue(ctx.trx, Pinged, {
@@ -170,6 +199,55 @@ describe('transactional outbox and durable dispatch (§4.12, SPK-AT-023)', () =>
     expect(received.filter((r) => r.event.id === event.id).map((r) => r.handler)).toEqual([
       'flaky',
     ]);
+  });
+
+  it('§4.12: events of one instant are handled in the order they were recorded', async () => {
+    const Counted = defineEvent('test.counted', z.object({ n: z.number() }));
+    const order: number[] = [];
+    registry.on(Counted.type, 'counter', async (event) => {
+      order.push((event.payload as { n: number }).n);
+    });
+    // The clock stands still, and the rows are stored from the last to the first.
+    const recorded = Date.UTC(2026, 0, 1);
+    for (let n = 40; n > 0; n -= 1) {
+      const { id } = await uow.run((ctx) =>
+        outbox.enqueue(ctx.trx, Counted, {
+          organizationId: t.organizationId,
+          aggregateType: 'count',
+          aggregateId: String(n),
+          payload: { n },
+        }),
+      );
+      await t.db
+        .updateTable('outbox_events')
+        .set({ id: newId(recorded + n) })
+        .where('id', '=', id)
+        .execute();
+    }
+    await dispatcher.runOnce(100);
+    expect(order).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+  });
+
+  it('§4.12: facts recorded within one millisecond are handled in the order they were recorded', async () => {
+    const Quick = defineEvent('test.quick', z.object({ n: z.number() }));
+    const order: number[] = [];
+    registry.on(Quick.type, 'quick', async (event) => {
+      order.push((event.payload as { n: number }).n);
+    });
+    const instant = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    await uow.run(async (ctx) => {
+      for (let n = 1; n <= 40; n += 1) {
+        await outbox.enqueue(ctx.trx, Quick, {
+          organizationId: t.organizationId,
+          aggregateType: 'count',
+          aggregateId: String(n),
+          payload: { n },
+        });
+      }
+    });
+    instant.mockRestore();
+    await dispatcher.runOnce(100);
+    expect(order).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
   });
 
   it('retries a failing handler with backoff without re-running handlers that succeeded', async () => {

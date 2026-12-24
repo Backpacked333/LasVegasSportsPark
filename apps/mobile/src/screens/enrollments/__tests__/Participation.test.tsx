@@ -27,6 +27,7 @@ import {
   sessionBooking,
   trial,
 } from './participation-fixtures';
+import { settleQueries } from '../../../testing/test-app';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 
 const mockRouter = createRouterMock();
@@ -231,6 +232,10 @@ describe('SCR-C-32 participation records (stage-3 reads)', () => {
         });
       },
     });
+    // The child's list reads the shared checkouts again, so the notice shown for the first person is
+    // replaced once: look at the one that stays.
+    await screen.findByTestId('enrollments-recovery-unknown');
+    await settleQueries(app.queryClient);
     const section = await screen.findByTestId('enrollments-recovery-unknown');
     expect(
       within(section).getByText(

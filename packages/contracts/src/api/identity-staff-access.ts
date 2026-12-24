@@ -4,7 +4,12 @@ import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { PageRequestSchema, pageSchema } from '../pagination';
 import { StaffRole } from '../principal';
 import { Instant } from '../time';
-import { StaffAccessReviewOutcomeSchema } from './identity';
+import {
+  CodeEmailSchema,
+  EmailDeliverySchema,
+  SendCodeEmailBody,
+  StaffAccessReviewOutcomeSchema,
+} from './identity';
 
 /**
  * Identity: operational care notes, staff access reviews and staff invitations (migration 0181).
@@ -19,8 +24,8 @@ import { StaffAccessReviewOutcomeSchema } from './identity';
  * - Staff invitations (§2.1, SPK-IAM-004 applied to staff roles): an administrator invites an email
  *   address to take staff roles at a facility scope. The one-time token is returned on creation
  *   only; the person who holds that email as a verified contact point accepts, which creates one
- *   staff membership. No messaging channel is selected (DEC-012, DEC-062): the invitation is
- *   recorded as an `identity.staff_invitation_created` event for delivery.
+ *   staff membership. Where this deployment sends email and knows the staff site's address, the
+ *   link is also emailed (`emailDelivery`); otherwise the administrator hands it over.
  */
 
 const Reason = z.string().trim().min(1).max(2000);
@@ -40,6 +45,12 @@ export const CareNoteSchema = z
     kind: CareNoteKindSchema,
     body: z.string(),
     status: CareNoteStatusSchema,
+    /**
+     * SPK-IAM-009 (proposed amendment PA-21): whether the note shows on an arrival scan and as a
+     * flag on attendance. Always true unless the family said otherwise; delivery to those screens
+     * follows it only while the organization's `care_note_flags` capability is on.
+     */
+    flagAtCheckIn: z.boolean(),
     recordedAt: Instant,
     retiredAt: Instant.nullable(),
     revision: Revision,
@@ -52,7 +63,10 @@ export const PersonCareNotesSchema = z
     personId: z.uuid(),
     /** Active notes, oldest first (a merged person's notes are included, SPK-IAM-007). */
     notes: z.array(CareNoteSchema),
-    /** The staff roles that may read these notes besides the person and holders of `view`. */
+    /**
+     * The staff roles that may read these notes besides the person and holders of `view`; coaches
+     * and officials only for the people of an activity assigned to them.
+     */
     visibleToRoles: z.array(StaffRole),
     /** Every read of care notes is recorded in the audit log (§4.14). */
     readAudited: z.literal(true),
@@ -63,8 +77,16 @@ export type PersonCareNotes = z.infer<typeof PersonCareNotesSchema>;
 export const RecordCareNoteBody = withCommandMeta({
   kind: CareNoteKindSchema,
   body: z.string().trim().min(1).max(500),
+  /** SPK-IAM-009 (Proposed): false is refused while `care_note_flags` is off. Default true. */
+  flagAtCheckIn: z.boolean().optional(),
 }).openapi('RecordCareNoteRequest');
 export type RecordCareNoteInput = z.infer<typeof RecordCareNoteBody>;
+
+/** SPK-IAM-009 (Proposed): say whether an active note shows as a flag at check-in. */
+export const SetCareNoteCheckInFlagBody = withCommandMeta({ flagAtCheckIn: z.boolean() })
+  .extend({ expectedRevision: Revision })
+  .openapi('SetCareNoteCheckInFlagRequest');
+export type SetCareNoteCheckInFlagInput = z.infer<typeof SetCareNoteCheckInFlagBody>;
 
 export const RetireCareNoteBody = withCommandMeta({})
   .extend({ reason: Reason, expectedRevision: Revision })
@@ -73,7 +95,13 @@ export type RetireCareNoteInput = z.infer<typeof RetireCareNoteBody>;
 
 /** The care notes shown with an arrival scan (null when the caller may not read them). */
 export const ScanCareNoteSchema = z
-  .object({ id: z.uuid(), kind: CareNoteKindSchema, body: z.string() })
+  .object({
+    id: z.uuid(),
+    kind: CareNoteKindSchema,
+    body: z.string(),
+    /** SPK-IAM-009 (Proposed): false for a note the family left off the check-in flags. */
+    flagAtCheckIn: z.boolean(),
+  })
   .openapi('ScanCareNote');
 export type ScanCareNote = z.infer<typeof ScanCareNoteSchema>;
 
@@ -143,6 +171,8 @@ export const StaffInvitationSchema = z
     status: StaffInvitationStatusSchema,
     invitedByPersonId: z.uuid(),
     invitedByDisplayName: z.string().nullable(),
+    /** What became of the email that carries the link. */
+    emailDelivery: EmailDeliverySchema,
     expiresAt: Instant,
     acceptedAt: Instant.nullable(),
     acceptedByPersonId: z.uuid().nullable(),
@@ -279,6 +309,18 @@ register({
 });
 register({
   method: 'post',
+  path: '/care-notes/{id}/check-in-flag',
+  summary:
+    'Say whether an active care note shows as a flag at check-in (Proposed; capability care_note_flags)',
+  requirements: 'SPK-IAM-009, §4.9, §4.14',
+  params: IdParams,
+  body: SetCareNoteCheckInFlagBody,
+  response: CareNoteSchema,
+  status: 200,
+  idempotent: true,
+});
+register({
+  method: 'post',
   path: '/staff-access-reviews',
   summary: "Record a review of another staff member's roles and the next review date",
   requirements: '§2.1, §4.14',
@@ -328,6 +370,18 @@ register({
   params: IdParams,
   body: AcceptStaffInvitationBody,
   response: StaffInvitationAcceptedSchema,
+  status: 200,
+  idempotent: true,
+});
+register({
+  method: 'post',
+  path: '/staff-invitations/{id}/email',
+  summary:
+    'Email a pending staff invitation a new link (again); the link of an earlier email stops working, the one handed over does not',
+  requirements: '§2.1, §4.11, §4.14, SPK-IAM-004',
+  params: IdParams,
+  body: SendCodeEmailBody,
+  response: CodeEmailSchema,
   status: 200,
   idempotent: true,
 });

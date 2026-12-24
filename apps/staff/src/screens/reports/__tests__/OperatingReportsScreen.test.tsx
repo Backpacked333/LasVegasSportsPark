@@ -16,7 +16,8 @@ import {
   reportResponse,
   reportRun,
 } from '../../../features/insight-admin/__tests__/fixtures';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 const DEFINITIONS = ok({
   items: [
@@ -37,6 +38,56 @@ function app(routes: Record<string, FakeHandler> = {}) {
 }
 
 describe('SCR-S-43 OperatingReportsScreen', () => {
+  it('SPK-UX-005: offers a role only the reports it may open', async () => {
+    render(
+      app({
+        'GET /me/permissions': mePermissions({ actions: ['reporting.view_financial_reports'] }),
+      }).at('/reports'),
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByLabelText('Report (required)'))
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['Outstanding obligations', 'Payment and refund reconciliation']),
+    );
+  });
+
+  it('SPK-UX-005: a role that may not open the exports, such as the front desk, gets no link there', async () => {
+    const user = userEvent.setup();
+    render(
+      app({
+        'GET /me/permissions': mePermissions({ actions: ['reporting.view_operations_reports'] }),
+        'POST /reports/runs': { status: 201, body: reportRun(RUN_1) },
+      }).at('/reports'),
+    );
+    await within(await screen.findByLabelText('Facility (required)')).findByRole('option', {
+      name: 'North Park 1',
+    });
+    expect(screen.getByRole('heading', { name: 'Saved reports' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All stored runs' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show report' }));
+    await user.click(await screen.findByRole('button', { name: 'Store this run: Daily schedule' }));
+    expect(await screen.findByRole('link', { name: 'Open the stored run' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Export it' })).not.toBeInTheDocument();
+  });
+
+  it('SPK-UX-005: the link to the stored runs waits for the permissions and then stays', async () => {
+    const waiting: ((answer: Response) => void)[] = [];
+    render(
+      app({
+        'GET /me/permissions': () => new Promise<Response>((resolve) => waiting.push(resolve)),
+      }).at('/reports'),
+    );
+    expect(await screen.findByRole('heading', { name: 'Saved reports' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All stored runs' })).not.toBeInTheDocument();
+    const { body } = mePermissions({
+      actions: ['reporting.view_operations_reports', 'reporting.read_exports'],
+    }) as { body: unknown };
+    act(() => waiting.forEach((resolve) => resolve(fakeResponse(200, body))));
+    expect(await screen.findByRole('link', { name: 'All stored runs' })).toBeInTheDocument();
+  });
+
   it('SPK-REPORT-002: offers the twelve required operating reports', async () => {
     render(app().at('/reports'));
     const select = await screen.findByLabelText('Report (required)');
@@ -63,7 +114,8 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     const test = app();
     render(test.at('/reports'));
     const section = await screen.findByRole('region', { name: 'What Daily schedule measures' });
-    expect(within(section).getByText('MET-001 Published activities')).toBeInTheDocument();
+    expect(within(section).getByText('Published activities')).toBeInTheDocument();
+    expect(section).not.toHaveTextContent(/MET-|SPK-|DEC-/);
     for (const field of [
       'Business question',
       'Grain',
@@ -78,7 +130,7 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     ]) {
       expect(within(section).getAllByText(field).length).toBeGreaterThan(0);
     }
-    expect(within(section).getAllByText('F1 live read').length).toBeGreaterThan(0);
+    expect(within(section).getAllByText('Live read').length).toBeGreaterThan(0);
     const request = test.fake.requests.find((r) => r.route === '/reports/metric-definitions');
     expect(request?.query).toEqual({ report: 'daily_schedule' });
   });
@@ -106,14 +158,14 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     );
     // Freshness per metric, in the facility's time zone (SPK-SCHED-008).
     expect(
-      within(report).getAllByText(/freshness F1 live read as of Oct 24, 2026, 05:00 AM PDT/).length,
+      within(report).getAllByText(/Freshness: live read as of Oct 24, 2026, 5:00 AM PDT/).length,
     ).toBe(2);
     expect(
       within(report).getByText('Times are facility local (America/Los_Angeles).'),
     ).toBeInTheDocument();
     const table = within(report).getByRole('region', { name: 'Daily schedule table' });
     expect(within(table).getByRole('columnheader', { name: 'First start' })).toBeInTheDocument();
-    expect(within(table).getByText('Oct 24, 2026, 09:00 AM PDT')).toBeInTheDocument();
+    expect(within(table).getByText('Oct 24, 2026, 9:00 AM PDT')).toBeInTheDocument();
     expect(
       within(report).getByRole('region', { name: 'Definitions of the metrics in this report' }),
     ).toBeInTheDocument();
@@ -157,11 +209,9 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
       name: 'North Park 1',
     });
     await user.click(screen.getByRole('button', { name: 'Show report' }));
-    expect(
-      await screen.findByText('Error code: VALIDATION_FAILED. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Fields to correct' })).toHaveTextContent(
-      'date: Invalid date',
+      'Date: Invalid date',
     );
   });
 
@@ -228,7 +278,7 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     render(app().at('/reports'));
     expect(await screen.findByRole('form', { name: 'Report parameters' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Reports screens' });
-    expect(within(nav).getByRole('link', { name: 'Operating reports' })).toHaveAttribute(
+    expect(await within(nav).findByRole('link', { name: 'Operating reports' })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -266,10 +316,12 @@ describe('SCR-S-43 OperatingReportsScreen', () => {
     ).toBeInTheDocument();
     const settings = within(report).getByRole('region', { name: 'Settings this report used' });
     expect(within(settings).getByText('configured')).toBeInTheDocument();
-    expect(within(settings).getByText(/REPORTING_OPERATING_DAY_START = 05:00/)).toBeInTheDocument();
-    expect(
-      within(settings).getByText('Configured by the operator; DEC-001 is still pending.'),
-    ).toBeInTheDocument();
+    expect(within(settings).getByText(/Start of the operating day: 05:00/)).toBeInTheDocument();
+    const pending = within(settings).getByText(
+      'Configured by the operator; the decision on the facility inventory and opening hours is still to be made.',
+    );
+    expect(pending).toHaveAttribute('data-decisions', 'DEC-001');
+    expect(settings).not.toHaveTextContent(/REPORTING_|DEC-/);
   });
 
   it('REP-03: a run stored before snapshot reads says so and lists no settings', async () => {

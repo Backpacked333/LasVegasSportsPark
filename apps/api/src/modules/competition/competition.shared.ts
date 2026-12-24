@@ -413,10 +413,23 @@ export interface RosterPerson {
   kind: 'adult' | 'child';
 }
 
+/**
+ * How a player is named to somebody who neither runs the team nor is their guardian: another
+ * family, or the opposing captain. A child is "Ben S." (§4.14, child information is minimized; the
+ * default until DEC-012 is decided), an adult keeps the full name.
+ */
+export function nameForOthers(person: RosterPerson): string {
+  const initial = [...person.family_name.trim()][0];
+  return person.kind === 'child' && initial
+    ? `${person.given_name.trim()} ${initial.toUpperCase()}.`
+    : `${person.given_name} ${person.family_name}`.trim();
+}
+
 export function toRosterMember(
   row: Selectable<RosterMembershipsTable>,
   person: RosterPerson,
   eligibility: RosterMember['eligibility'],
+  waiversSigned: boolean | null = null,
 ): RosterMember {
   return {
     id: row.id,
@@ -434,6 +447,7 @@ export function toRosterMember(
     removedAt: isoOrNull(row.removed_at),
     removalReason: row.removal_reason,
     eligibility,
+    waiversSigned,
   };
 }
 
@@ -489,6 +503,7 @@ export function toFixture(row: Selectable<FixturesTable>): Fixture {
     scheduledEnd: isoOrNull(row.scheduled_end),
     status: row.status,
     notes: row.notes,
+    ...(row.replay_of_fixture_id ? { replayOfFixtureId: row.replay_of_fixture_id } : {}),
     revision: row.revision,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -507,6 +522,7 @@ export function toFixtureSummary(row: Selectable<FixturesTable>): FixtureSummary
     schedulingEventId: row.scheduling_event_id,
     scheduledStart: row.scheduled_start ? new Date(row.scheduled_start) : null,
     scheduledEnd: row.scheduled_end ? new Date(row.scheduled_end) : null,
+    firstScheduledStart: row.first_scheduled_start ? new Date(row.first_scheduled_start) : null,
     status: row.status,
     revision: row.revision,
   };
@@ -529,6 +545,66 @@ export function toAvailabilityResponse(
 
 export function emptySummary(): AvailabilitySummary {
   return { available: 0, unavailable: 0, tentative: 0, noResponse: 0 };
+}
+
+/** The columns that say which time an answer was about (migration 0476). */
+export const ANSWERED_FOR = ['answered_for_start', 'answered_without_date'] as const;
+
+type StoredAnswer = Pick<
+  Selectable<AvailabilityResponsesTable>,
+  'person_id' | 'state' | (typeof ANSWERED_FOR)[number]
+>;
+
+/**
+ * SPK-CAP-003, SPK-SCHED-010: whether an answer was given for another time than the game has now.
+ * "Available" on Tuesday says nothing about Wednesday, so such an answer is kept but counts as no
+ * answer everywhere. A change of field alone, or a game moved back to the time the answer was
+ * about, leaves it current. An answer from before the time was recorded stays current.
+ */
+export function isOutdatedAnswer(
+  answer: Omit<StoredAnswer, 'person_id'>,
+  scheduledStart: Date | string | null,
+): boolean {
+  if (answer.state === 'no_response') return false;
+  if (answer.answered_without_date) return scheduledStart !== null;
+  if (answer.answered_for_start === null) return false;
+  return (
+    scheduledStart === null ||
+    new Date(answer.answered_for_start).getTime() !== new Date(scheduledStart).getTime()
+  );
+}
+
+/**
+ * RSVP summary of one side (SPK-CAP-003): the current answers and the players without one. A player
+ * a suspension keeps out of the game counts as not available once they answered (SPK-AT-013).
+ */
+export function summarizeAnswers(
+  answers: readonly StoredAnswer[],
+  scheduledStart: Date | string | null,
+  rosterSize: number,
+  personId: string | null,
+  suspended: ReadonlySet<string> = new Set(),
+): { summary: AvailabilitySummary; mine: StoredAnswer['state'] | null } {
+  const summary = emptySummary();
+  let mine: StoredAnswer['state'] | null = null;
+  let outdated = 0;
+  for (const answer of answers) {
+    const state = isOutdatedAnswer(answer, scheduledStart) ? 'no_response' : answer.state;
+    if (state !== 'no_response' && suspended.has(answer.person_id)) summary.unavailable += 1;
+    else if (state === 'available') summary.available += 1;
+    else if (state === 'unavailable') summary.unavailable += 1;
+    else if (state === 'tentative') summary.tentative += 1;
+    else if (answer.state !== 'no_response') outdated += 1;
+    if (personId && answer.person_id === personId) mine = state;
+  }
+  summary.noResponse = Math.max(
+    0,
+    rosterSize - (summary.available + summary.unavailable + summary.tentative),
+  );
+  // A player who left the roster after answering is in neither count.
+  const shown = Math.min(outdated, summary.noResponse);
+  if (shown > 0) summary.outdated = shown;
+  return { summary, mine };
 }
 
 export function hoursFromNow(now: Date, hours: number): Date {

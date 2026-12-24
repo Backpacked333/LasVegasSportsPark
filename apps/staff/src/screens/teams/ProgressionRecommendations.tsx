@@ -36,7 +36,7 @@ import { CapabilityGate } from '../../ui/CapabilityGate';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 
 type Recommendation = Schema<'ProgressionRecommendation'>;
 type Reason = Schema<'RegistrationEligibilityReason'>;
@@ -455,7 +455,7 @@ export function ProgressionRecommendations({
               Draft the recommendation
             </CommandButton>
             {create.status === 'success' && create.data ? (
-              <SuccessNote>{`Recommendation ${create.data.status}`}</SuccessNote>
+              <SuccessNote>{`Recommendation ${plainWords(create.data.status)}`}</SuccessNote>
             ) : null}
             <CommandError error={create.error} onRetry={submit} />
           </form>

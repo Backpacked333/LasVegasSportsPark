@@ -2,7 +2,7 @@
  * Staff access on SCR-S-46 and the administration overview (migration 0181; §2.1, §4.14,
  * SPK-IAM-004): last seen and the latest access review on each membership, recording a review with
  * the next date the reviewer chooses (never one's own), the organization summary line, inviting an
- * email address to take roles (the one-time code shown once; no channel approved, DEC-012/DEC-062)
+ * email address to take roles (the link to accept shown once; no channel approved, DEC-012/DEC-062)
  * and revoking a pending invitation with a reason.
  */
 import { type FakeHandler } from '@sportspark/api-client/testing';
@@ -42,6 +42,7 @@ function invitation(overrides: Record<string, unknown> = {}) {
     status: 'pending',
     invitedByPersonId: uuid(902),
     invitedByDisplayName: 'Dana Reyes',
+    emailDelivery: 'not_sent',
     expiresAt: '2026-10-27T12:00:00.000Z',
     acceptedAt: null,
     acceptedByPersonId: null,
@@ -129,7 +130,7 @@ describe('SCR-S-46 staff access', () => {
     expect(posted?.headers['idempotency-key']).toMatch(/^key-/);
   });
 
-  it('SPK-IAM-004: invites an email to take roles and shows the one-time code once, with the pending channel decision', async () => {
+  it('SPK-IAM-004: invites an email to take roles and shows the link to accept once, to hand over where nothing is emailed', async () => {
     const user = userEvent.setup();
     const a = app({
       'POST /staff-invitations': {
@@ -145,10 +146,16 @@ describe('SCR-S-46 staff access', () => {
     await user.click(within(form).getByRole('checkbox', { name: 'Coach or instructor' }));
     await user.click(await within(form).findByRole('checkbox', { name: 'North Park 1' }));
     await user.click(within(form).getByRole('button', { name: 'Send invitation' }));
-    expect(await within(form).findByTestId('invitation-token')).toHaveTextContent(
-      'tok_0123456789abcdefghijklmnop',
+    // The whole link, with the code in its fragment: a browser never sends that part to a server.
+    expect(await within(form).findByTestId('one-time-code')).toHaveTextContent(
+      `${window.location.origin}/accept-invitation#id=${INVITATION}&token=tok_0123456789abcdefghijklmnop`,
     );
-    expect(within(form).getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expect(within(form).getByText('Not sent: hand this link over yourself.')).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Copy the link' }));
+    expect(
+      await within(form).findByText('Copied. Paste it in a message to them.'),
+    ).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toContain('/accept-invitation#id=');
     const posted = a.fake.requests.find(
       (r) => r.route === '/staff-invitations' && r.method === 'POST',
     );
@@ -177,6 +184,49 @@ describe('SCR-S-46 staff access', () => {
     const revoked = a.fake.requests.find((r) => r.route === '/staff-invitations/{id}/revoke');
     expect(revoked?.params).toEqual({ id: INVITATION });
     expect(revoked?.body).toEqual({ reason: 'wrong address', expectedRevision: 1 });
+  });
+
+  it('SPK-IAM-004, §4.11: says when the link is also emailed, and sends the email again', async () => {
+    const user = userEvent.setup();
+    const emailed = invitation({ emailDelivery: 'failed' });
+    const a = app({
+      'GET /staff-invitations': page([emailed]),
+      'POST /staff-invitations': {
+        status: 201,
+        body: {
+          ...invitation({ emailDelivery: 'queued' }),
+          token: 'tok_0123456789abcdefghijklmnop',
+        },
+      },
+      'POST /staff-invitations/{id}/email': ok({
+        emailDelivery: 'queued',
+        emailedTo: 'n***@example.test',
+      }),
+    });
+    render(a.at('/admin/accounts'));
+    const form = await screen.findByRole('form', { name: 'Invite staff' });
+    await user.type(within(form).getByLabelText(/Email address/), 'new.coach@example.test');
+    await user.click(within(form).getByRole('checkbox', { name: 'Coach or instructor' }));
+    await user.click(await within(form).findByRole('checkbox', { name: 'North Park 1' }));
+    await user.click(within(form).getByRole('button', { name: 'Send invitation' }));
+    expect(
+      await within(form).findByText('Also on its way to new.coach@example.test by email.'),
+    ).toBeInTheDocument();
+    expect(within(form).getByTestId('one-time-code')).toBeInTheDocument();
+
+    const list = await screen.findByRole('list', { name: 'Staff invitations' });
+    expect(
+      within(list).getByText(/the email to new\.coach@example\.test was refused/),
+    ).toBeInTheDocument();
+    await user.click(
+      within(list).getByRole('button', {
+        name: 'Send the email to new.coach@example.test again',
+      }),
+    );
+    expect(await within(list).findByText(/What the earlier email holds/)).toBeInTheDocument();
+    const again = a.fake.requests.find((r) => r.route === '/staff-invitations/{id}/email');
+    expect(again?.body).toEqual({ expectedRevision: 1 });
+    expect(again?.headers['idempotency-key']).toMatch(/^key-/);
   });
 
   it('administration overview: last seen on each account, the summary and the Invite staff action', async () => {

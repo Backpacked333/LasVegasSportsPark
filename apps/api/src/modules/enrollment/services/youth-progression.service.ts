@@ -36,6 +36,7 @@ import {
   DATABASE,
   Outbox,
   UnitOfWork,
+  unknownRecord,
   assertExpectedRevision,
   type Clock,
   type Trx,
@@ -917,7 +918,17 @@ export class YouthProgressionService {
           author_person_id: principal.personId,
           author: json(actorSnapshot(principal)),
         })
-        .execute();
+        .execute()
+        .catch(
+          unknownRecord({
+            progression_recommendations_organization_id_participant_pe_fkey: () =>
+              errors.protectedNotFound('person'),
+            progression_recommendations_organization_id_from_offering__fkey: () =>
+              errors.notFound('offering', input.fromOfferingId),
+            progression_recommendations_organization_id_recommended_pr_fkey: () =>
+              errors.notFound('program', input.recommendedProgramId),
+          }),
+        );
       await this.audit.record(trx, {
         organizationId,
         actor: principal,

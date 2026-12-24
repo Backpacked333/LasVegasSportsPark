@@ -17,6 +17,7 @@ import type { ReactNode } from 'react';
 import { sharedCommandOutcome } from '../../ui/CommandOutcome';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 export function CommandError({
   error,
@@ -44,7 +45,7 @@ export function CommandError({
               : `${error.message} Ask an administrator if you need this permission.`
           }
         />
-        <p className="caption">Error code: {error.code}</p>
+        <ErrorReference error={error} />
       </div>
     );
   }

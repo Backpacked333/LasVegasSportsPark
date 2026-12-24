@@ -21,7 +21,30 @@ export interface ReportCatalogEntry {
   path: string;
   shape: ReportParameterShape;
   requirement: string;
+  /** The API action that opens the report; a role without it is not offered the report. */
+  view: string;
 }
+
+const VIEW: Readonly<Record<ReportKey, string>> = {
+  daily_schedule: 'reporting.view_operations_reports',
+  expected_arrivals: 'reporting.view_operations_reports',
+  attendance: 'reporting.view_operations_reports',
+  match_readiness: 'reporting.view_operations_reports',
+  uncovered_assignments: 'reporting.view_operations_reports',
+  maintenance_restrictions: 'reporting.view_operations_reports',
+  communication_failures: 'reporting.view_operations_reports',
+  waitlist_demand: 'reporting.view_demand_reports',
+  registration_funnel: 'reporting.view_demand_reports',
+  enrollment_completeness: 'reporting.view_demand_reports',
+  demand: 'reporting.view_demand_reports',
+  outstanding_obligations: 'reporting.view_financial_reports',
+  payment_reconciliation: 'reporting.view_financial_reports',
+  economics: 'reporting.view_financial_reports',
+  sales_by_product_line: 'reporting.view_financial_reports',
+  utilization: 'reporting.view_utilization',
+  utilization_heatmap: 'reporting.view_utilization',
+  retention: 'reporting.view_retention',
+};
 
 /** SPK-REPORT-002 required operating reports (SCR-S-43), in specification order. */
 export const OPERATING_REPORTS: readonly ReportCatalogEntry[] = [
@@ -102,7 +125,14 @@ function r(
   path: string,
   shape: ReportParameterShape,
 ): ReportCatalogEntry {
-  return { key, title, path: `/reports/${path}`, shape, requirement: 'SPK-REPORT-002' };
+  return {
+    key,
+    title,
+    path: `/reports/${path}`,
+    shape,
+    requirement: 'SPK-REPORT-002',
+    view: VIEW[key],
+  };
 }
 
 export const ALL_REPORTS: readonly ReportCatalogEntry[] = [
@@ -120,9 +150,9 @@ export function reportTitle(key: string): string {
 
 /** Freshness classes of the metric dictionary section 3.2 (contract `ReportingFreshnessClass`). */
 export const FRESHNESS_LABELS: Record<Schema<'ReportingFreshnessClass'>, string> = {
-  F1: 'F1 live read',
-  F2: 'F2 event-derived',
-  F3: 'F3 stored snapshot',
+  F1: 'Live read',
+  F2: 'Derived from recorded events',
+  F3: 'Stored snapshot',
 };
 
 /** How far a rerun at the same as-of instant recomputes the same figures (SPK-REPORT-007). */
@@ -158,6 +188,19 @@ export interface Badge {
 }
 
 const badge = (tone: StatusTone, label: string): Badge => ({ tone, label });
+
+/**
+ * A status filter's options from a badge map: the value is the state the API filters by, the
+ * label is the badge's words in sentence case ("Ready"), never the raw state (walkthrough wording).
+ */
+export function badgeOptions(
+  badges: Readonly<Record<string, Badge>>,
+): { value: string; label: string }[] {
+  return Object.entries(badges).map(([value, { label }]) => ({
+    value,
+    label: `${label[0]!.toUpperCase()}${label.slice(1)}`,
+  }));
+}
 
 export const EXPORT_BADGES: Record<Schema<'ReportExportStatus'>, Badge> = {
   ready: badge('success', 'ready'),
@@ -250,9 +293,46 @@ export const ENTITY_TYPE_LABELS: Record<Schema<'ImportEntityType'>, string> = {
 export const ENTITY_TYPES = Object.keys(ENTITY_TYPE_LABELS) as Schema<'ImportEntityType'>[];
 
 export const AUTHORITY_BASIS_BADGES: Record<Schema<'AuthorityResolution'>['basis'], Badge> = {
-  assignment: badge('info', 'assignment'),
-  default: badge('neutral', 'default'),
+  assignment: badge('info', 'assigned'),
+  default: badge('neutral', 'no assignment'),
   conflict: badge('danger', 'conflict'),
+};
+
+/** The system that writes a record category during transition, in words (never `sportspark`). */
+const SYSTEM_LABELS: Readonly<Record<Schema<'AuthoritativeSystem'>, string>> = {
+  legacy: 'Previous system',
+  sportspark: 'Sportspark',
+};
+
+export function systemLabel(system: string): string {
+  return SYSTEM_LABELS[system as Schema<'AuthoritativeSystem'>] ?? sourceSystemLabel(system);
+}
+
+/**
+ * A migration source system in words: "legacy-registration" -> "Legacy registration", the
+ * platform's own identifier as its name (walkthrough wording). The identifier stays on the element.
+ */
+export function sourceSystemLabel(source: string): string {
+  if (source === 'sportspark') return 'Sportspark';
+  const words = source.replace(/[-_.]+/gu, ' ').trim();
+  return words ? `${words[0]!.toUpperCase()}${words.slice(1)}` : 'Not recorded';
+}
+
+/** Policy kinds in words (walkthrough wording: never `booking_terms` or `tax_fee`). */
+export const POLICY_KIND_LABELS: Record<Schema<'PolicyKind'>, string> = {
+  eligibility: 'Eligibility',
+  cancellation: 'Cancellation',
+  refund: 'Refunds',
+  discount: 'Discounts',
+  waitlist: 'Waitlist',
+  hold: 'Holds',
+  approval: 'Approvals',
+  form: 'Forms',
+  overpayment: 'Overpayments',
+  installment: 'Installments',
+  booking_terms: 'Booking terms',
+  tax_fee: 'Taxes and fees',
+  waiver: 'Waivers',
 };
 
 export const POLICY_BADGES: Record<Schema<'PolicyApprovalStatus'>, Badge> = {
@@ -272,42 +352,8 @@ export const GRANT_PERMISSION_LABELS: Record<Schema<'GrantPermission'>, string> 
   pay: 'Pay',
   receive_messages: 'Receive messages',
   complete_forms: 'Complete forms',
-  collect: 'Collect (pickup)',
+  collect: 'Collect (take the child home)',
 };
-
-/**
- * Operator decisions these screens depend on, with the "Required owner" wording of
- * docs/package-a/decision-register.md. Every one has answer status "unknown".
- */
-export const DECISIONS = {
-  providers: { ids: ['DEC-013'], owner: 'Technical lead/account owners' },
-  identityProvider: { ids: ['DEC-018'], owner: 'Technical lead/account owners' },
-  migrationScope: { ids: ['DEC-014'], owner: 'Migration owner/operator' },
-  reconciliationSignOff: {
-    ids: ['DEC-067'],
-    owner:
-      'Migration owner/operator (coordination); Finance; Program manager; League manager; Operations',
-  },
-  cutoverOwner: { ids: ['DEC-068'], owner: 'Migration owner/operator' },
-  allocationMethod: { ids: ['DEC-085'], owner: 'Finance' },
-  benchmarkTargets: { ids: ['DEC-045'], owner: 'Sponsor (acceptance authority)' },
-  exportRetention: {
-    ids: ['DEC-060'],
-    owner: "Operator/privacy owner (with the responsible operator's advisers)",
-  },
-  capabilities: { ids: ['DEC-016'], owner: 'Product owner' },
-  facilityInventory: { ids: ['DEC-001'], owner: 'Operations' },
-  rentalApplicability: { ids: ['DEC-076', 'DEC-077'], owner: 'Product owner' },
-} as const;
-
-/** Owners of the decisions the integration register names per gate (decision register). */
-export function decisionOwner(decision: string): string {
-  return ['DEC-013', 'DEC-018', 'DEC-019', 'DEC-020', 'DEC-021', 'DEC-022', 'DEC-023'].includes(
-    decision,
-  )
-    ? DECISIONS.providers.owner
-    : 'see the decision register';
-}
 
 /**
  * Titles of the §5.2 provider-selection gates the integration register returns
@@ -375,7 +421,7 @@ export const PROVIDER_EVENT_BADGES: Record<Schema<'ProviderEventStatus'>, Badge>
 export const ENFORCEMENT_LABELS: Record<Schema<'CapabilityEnforcement'>, string> = {
   commands: 'New commitments check this switch; existing records stay readable and can be ended.',
   recorded_only:
-    'Recorded only: nothing checks this switch; whether it is enforced is itself a DEC-016 question.',
+    'Recorded only: nothing checks this switch, so turning it on or off changes no screen and stops nothing.',
 };
 
 export const FACILITY_STATUS_BADGES: Record<Schema<'FacilityStatus'>, Badge> = {

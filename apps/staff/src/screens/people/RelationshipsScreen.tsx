@@ -19,6 +19,7 @@
  * - Guardian verification is DEC-004 (pending): the screen says so and records relationships with
  *   the staff source the API assigns. Offline, every change is unavailable (§4.15).
  */
+import { codeLabel } from '../../ui/codes';
 import { secretWithheldOf, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -35,6 +36,7 @@ import {
   revokedMessage,
   type Invitation,
 } from '../../features/people/InvitationCard';
+import { EmailOutcome } from '../../features/people/CodeEmail';
 import { PersonName, usePeopleNames, type PeopleNames } from '../../features/people/names';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { PersonReferenceField, referenceError } from '../../features/people/PersonReferenceField';
@@ -64,7 +66,7 @@ import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime, inputZoneHint, localInputToIso } from '../../ui/time';
 import { AUTHORITY_KEY } from './PersonRecordScreen';
 import '../../features/grow/grow.css';
@@ -126,7 +128,7 @@ function GrantRow({ grant }: { grant: GrantView }) {
           {grant.revokedAt ? ` · revoked ${formatDateTime(grant.revokedAt)}` : ''}
         </span>
         <span className="actions-row">
-          <StatusBadge tone={GRANT_STATUS_TONE[grant.status]} label={`State: ${grant.status}`} />
+          <StatusBadge tone={GRANT_STATUS_TONE[grant.status]} label={grant.status} />
           {grant.underReview ? (
             <StatusBadge tone="warning" label="Under review: restricted by an access review" />
           ) : null}
@@ -296,11 +298,10 @@ function AuthorityView({ personId, authority }: { personId: string; authority: P
         ) : (
           <ul className="list" aria-label="Households of this person">
             {authority.households.map((h) => (
-              <li key={h.id}>
+              <li key={h.id} data-household-id={h.id}>
                 <span>
-                  {h.name} · {h.memberCount} member(s)
+                  {h.name} · {h.memberCount} {h.memberCount === 1 ? 'member' : 'members'}
                 </span>
-                <code>{h.id}</code>
               </li>
             ))}
           </ul>
@@ -388,7 +389,7 @@ function RelationshipForm({ personId }: { personId: string }) {
         const relationship = result.relationship;
         if (!relationship) return;
         setSuccess(
-          `Relationship recorded. State: ${relationship.status}, ${result.grants.length} permission(s) granted.`,
+          `Relationship recorded (${plainWords(relationship.status)}), ${result.grants.length} ${result.grants.length === 1 ? 'permission' : 'permissions'} granted.`,
         );
         setOther('');
         setKind('');
@@ -403,12 +404,6 @@ function RelationshipForm({ personId }: { personId: string }) {
   return (
     <section className="panel" aria-labelledby="relationship-form-title">
       <h3 id="relationship-form-title">Record a relationship</h3>
-      <StateView
-        variant="pending-decision"
-        subject="Verifying a guardian relationship"
-        decisions={['DEC-004']}
-        owner="Operator/privacy owner"
-      />
       <form
         noValidate
         className="form"
@@ -591,7 +586,8 @@ function HouseholdSection({ personId }: { personId: string }) {
       {household ? (
         <div aria-label="Household record">
           <p>
-            {household.name} · <code>{household.id}</code> · {household.members.length} member(s)
+            <span data-household-id={household.id}>{household.name}</span> ·{' '}
+            {household.members.length} {household.members.length === 1 ? 'member' : 'members'}
           </p>
           {member ? <CommandSuccess message="This person is a member of the household." /> : null}
           <ul className="list" aria-label="Household members">
@@ -621,9 +617,11 @@ function InvitationSection({ personId }: { personId: string }) {
   const [kind, setKind] = useState('');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [issued, setIssued] = useState<{ invitation: Invitation; token: string | null } | null>(
-    null,
-  );
+  const [issued, setIssued] = useState<{
+    invitation: Invitation;
+    token: string | null;
+    email: Schema<'CodeEmail'> | null;
+  } | null>(null);
   const [issuedOutcome, setIssuedOutcome] = useState<string | null>(null);
   const invite = useApiCommand('post', '/invitations', { invalidate: INVITATION_LIST_KEYS });
   // §4.14: a retry found the invitation already made; its code was only in the lost answer.
@@ -658,8 +656,8 @@ function InvitationSection({ personId }: { personId: string }) {
         }),
       })
       .then((result) => {
-        const { token, ...invitation } = result;
-        setIssued({ invitation, token });
+        const { token, emailDelivery, emailedTo, ...invitation } = result;
+        setIssued({ invitation, token, email: { emailDelivery, emailedTo } });
       })
       .catch(() => undefined);
   };
@@ -752,13 +750,20 @@ function InvitationSection({ personId }: { personId: string }) {
         <CommandError error={invite.error} onRetry={submit} />
       )}
       <CommandSuccess message={issuedOutcome} />
+      {issued?.token && issued.email ? (
+        <EmailOutcome
+          delivery={issued.email.emailDelivery}
+          to={issued.email.emailedTo}
+          what="code"
+        />
+      ) : null}
       {issued ? (
         <InvitationCard
           invitation={issued.invitation}
           token={issued.token}
           self={personId}
           onRevoked={(invitation) => {
-            setIssued({ invitation, token: null });
+            setIssued({ invitation, token: null, email: null });
             setIssuedOutcome(revokedMessage(invitation));
           }}
         />
@@ -822,7 +827,7 @@ function InvitationHistory({ personId }: { personId: string }) {
           <SelectField
             label="Invitation status"
             placeholder="Any status"
-            options={INVITATION_STATUSES.map((s) => ({ value: s, label: s }))}
+            options={INVITATION_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
             value={status}
             onChange={setStatus}
           />

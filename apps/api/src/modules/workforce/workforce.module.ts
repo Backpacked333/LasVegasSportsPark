@@ -1,7 +1,13 @@
 import { Inject, Module, type OnModuleInit, type Provider } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { EventPayload } from '@sportspark/contracts';
-import { EventHandlerRegistry, lazyPort, MODULE_SETTINGS, moduleSettings } from '../../kernel';
+import {
+  EventHandlerRegistry,
+  lazyPort,
+  MODULE_SETTINGS,
+  moduleSettings,
+  personalData,
+} from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
 import { CommunicationsModule } from '../communications';
 import {
@@ -20,9 +26,13 @@ import {
   SchedulingModule,
 } from '../scheduling';
 import { AssignedStaffController } from './controllers/assigned-staff.controller';
-import { AssignmentsController } from './controllers/assignments.controller';
+import {
+  AssignmentSafeguardingController,
+  AssignmentsController,
+} from './controllers/assignments.controller';
 import { AvailabilityController } from './controllers/availability.controller';
 import { FeesController } from './controllers/fees.controller';
+import { OfferingCoachesController } from './controllers/offering-coaches.controller';
 import { QualificationsController } from './controllers/qualifications.controller';
 import { RequirementsController } from './controllers/requirements.controller';
 import { WorkspaceController } from './controllers/workspace.controller';
@@ -40,9 +50,12 @@ import { AvailabilityService } from './services/availability.service';
 import { CommitmentChecker } from './services/commitment-checker';
 import { CoverageService } from './services/coverage.service';
 import { FeesService } from './services/fees.service';
+import { FixtureStaffingFollowUp } from './services/fixture-staffing-follow-up';
 import { MergedPersons } from './services/merged-persons';
+import { OfferingCoachesService } from './services/offering-coaches.service';
 import { PersonMergeFollowUp } from './services/person-merge-follow-up';
 import { QualificationsService } from './services/qualifications.service';
+import { SafeguardingService } from './services/safeguarding.service';
 import { ReplacementsService } from './services/replacements.service';
 import { RequirementsService } from './services/requirements.service';
 import { StaffingService } from './services/staffing.service';
@@ -56,10 +69,12 @@ import {
   workforcePolicyFromSettings,
 } from './workforce.policy';
 import { WorkforceSettings, type WorkforceSettingsValue } from './workforce.settings';
+import { workforcePersonalData } from './personal-data';
 
 const providers: Provider[] = [
   // WRK-06 (DEC-011 / POL-033 pending): policy values are module settings with no default.
   moduleSettings(WorkforceSettings.module),
+  personalData(workforcePersonalData),
   {
     provide: WORKFORCE_POLICY,
     inject: [MODULE_SETTINGS(WorkforceSettings.module)],
@@ -73,6 +88,7 @@ const providers: Provider[] = [
   CommitmentChecker,
   AvailabilityService,
   QualificationsService,
+  SafeguardingService,
   CoverageService,
   RequirementsService,
   TemporaryAccessService,
@@ -82,8 +98,10 @@ const providers: Provider[] = [
   WorkspaceService,
   StaffingService,
   AssignedStaffService,
+  OfferingCoachesService,
   AssignmentNotices,
   PersonMergeFollowUp,
+  FixtureStaffingFollowUp,
   // Competition resolves these lazily by token (results by accepted officials, SPK-STAFF-005).
   { provide: ASSIGNMENT_CHECK_IMPL, useExisting: CoverageService },
   { provide: ASSIGNMENT_COVERAGE_PORT, useExisting: CoverageService },
@@ -132,9 +150,11 @@ const providers: Provider[] = [
     QualificationsController,
     RequirementsController,
     AssignmentsController,
+    AssignmentSafeguardingController,
     FeesController,
     WorkspaceController,
     AssignedStaffController,
+    OfferingCoachesController,
   ],
   exports: [
     AvailabilityService,
@@ -163,6 +183,7 @@ export class WorkforceModule implements OnModuleInit {
     private readonly notices: AssignmentNotices,
     private readonly mergeFollowUp: PersonMergeFollowUp,
     private readonly impactContributors: ClosureImpactContributors,
+    private readonly fixtureStaffing: FixtureStaffingFollowUp,
   ) {}
 
   onModuleInit(): void {
@@ -181,29 +202,8 @@ export class WorkforceModule implements OnModuleInit {
     this.impactContributors.register(
       'workforce.staff_assignments',
       async (db, organizationId, events) => {
-        if (events.length === 0) return { staff: [] };
-        const rows = await db
-          .selectFrom('assignments')
-          .select(['id', 'person_id', 'scheduling_event_id', 'kind', 'role', 'status'])
-          .where('organization_id', '=', organizationId)
-          .where(
-            'scheduling_event_id',
-            'in',
-            events.map((e) => e.eventId),
-          )
-          .where('status', 'in', ['proposed', 'offered', 'accepted'])
-          .orderBy('id')
-          .execute();
-        return {
-          staff: rows.map((r) => ({
-            assignmentId: r.id,
-            personId: r.person_id,
-            eventId: r.scheduling_event_id as string,
-            kind: r.kind,
-            role: r.role,
-            status: r.status,
-          })),
-        };
+        const eventIds = events.map((e) => e.eventId);
+        return { staff: await this.assignments.liveOnEvents(db, organizationId, eventIds) };
       },
     );
     // SPK-STAFF-002 / SPK-READY-001: required officials are satisfied only by accepted assignments.
@@ -216,6 +216,16 @@ export class WorkforceModule implements OnModuleInit {
       'workforce.follow_fixture',
       async (event, ctx) => {
         await this.assignments.onFixtureChanged(event, ctx);
+      },
+      { failureOwner: 'league_manager' },
+    );
+    // SPK-STAFF-002, SPK-READY-001: a game of a schedule plan that names officials per game asks
+    // for them, so a missing referee is seen.
+    this.registry.on<EventPayload<typeof CompetitionEvents.fixtureChanged>>(
+      CompetitionEvents.fixtureChanged.type,
+      'workforce.declare_fixture_officials',
+      async (event, ctx) => {
+        await this.fixtureStaffing.onFixtureChanged(event, ctx);
       },
       { failureOwner: 'league_manager' },
     );
@@ -252,6 +262,15 @@ export class WorkforceModule implements OnModuleInit {
       'workforce.assignment_offer_notice',
       async (event, ctx) => {
         await this.notices.onAssignmentChanged(event, ctx);
+      },
+      { failureOwner: 'scheduler' },
+    );
+    // SPK-STAFF-002, SPK-COMMS-002: whoever made an offer hears that it was declined.
+    this.registry.on<EventPayload<typeof WorkforceEvents.assignmentChanged>>(
+      WorkforceEvents.assignmentChanged.type,
+      'workforce.assignment_declined_notice',
+      async (event, ctx) => {
+        await this.notices.onOfferDeclined(event, ctx);
       },
       { failureOwner: 'scheduler' },
     );

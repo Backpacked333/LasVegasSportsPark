@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CORS_METHODS } from '../kernel';
 import { DOMAIN_MODULES } from '../modules';
 import { applicationRouteFacts, emitOpenApiDocument } from '../openapi-document';
 import { createTestApp, type TestApp } from '../testing';
@@ -23,11 +24,17 @@ const KNOWN_UNDOCUMENTED: Record<string, string> = {};
 const HEADER_FREE = [
   // Read-only: reads a roster invitation with its token in the body, never in the address (§4.14).
   'POST /booking-roster-invitations/{id}/open',
+  // Sent by an app that may have nobody signed in: one log line and a count, no record (§5.11).
+  'POST /client-reports',
   'POST /discounts/evaluate',
   // Read-only: counts the recipients an audience resolves to (communications composer).
   'POST /notification-audience-counts',
   'POST /passes/scan',
+  // Read-only: a family found by name at the desk opens what a scan of their pass would (S 2a).
+  'POST /arrival-lookups',
   'POST /releases/collector-checks',
+  // A mail app posts to it with nothing but the link (RFC 8058); repeating it changes nothing.
+  'POST /unsubscribe',
   'POST /webhooks/payments/{provider}',
   'POST /webhooks/messaging/{provider}',
   'POST /webhooks/access-control/{provider}',
@@ -114,10 +121,21 @@ describe('OpenAPI parity with the served routes (K-02, §4.8, §4.9)', () => {
     }
     // Every consequential command (a write that is not a read-only POST or a webhook) is idempotent.
     const writes = [...served].filter((k) => /^(POST|PUT|PATCH|DELETE) /.test(k));
+    // Two writes happen before a principal exists, so no idempotency key can be scoped to one:
+    // the development token mint, and account registration, which is its own retry guard
+    // (`(issuer, subject)` is unique; identity `self-registration.spec.ts` proves a repeat and a
+    // race answer the same account).
+    const BEFORE_A_PRINCIPAL = ['POST /dev/tokens', 'POST /accounts/register'];
     const notIdempotent = writes.filter(
-      (k) => !idempotent.has(k) && !HEADER_FREE.includes(k) && k !== 'POST /dev/tokens',
+      (k) => !idempotent.has(k) && !HEADER_FREE.includes(k) && !BEFORE_A_PRINCIPAL.includes(k),
     );
     expect(notIdempotent.sort()).toEqual([]);
+  });
+
+  it('SPK-AT-027: a browser app on its own origin may use the method of every operation', () => {
+    const allowed: readonly string[] = CORS_METHODS;
+    const used = new Set(operations().map(({ key }) => key.slice(0, key.indexOf(' '))));
+    expect([...used].filter((method) => !allowed.includes(method))).toEqual([]);
   });
 
   it('public routes declare no security and every other route keeps the bearer requirement', () => {

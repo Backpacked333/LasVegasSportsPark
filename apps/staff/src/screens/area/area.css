@@ -78,8 +78,7 @@
 }
 
 /* Not built yet: a quiet dashed card with the inventory ids. */
-.area .placeholder,
-.pg-placeholder .placeholder {
+.area .placeholder {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -92,19 +91,12 @@
     ),
     var(--card);
 }
-.area .placeholder h3,
-.pg-placeholder .placeholder h3 {
+.area .placeholder h3 {
   font-size: 16px;
 }
-.area .placeholder p:first-of-type,
-.pg-placeholder .placeholder p:first-of-type {
+.area .placeholder p:first-of-type {
   color: var(--ink-2);
   max-width: 80ch;
-}
-.pg-placeholder {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 /* Out of bounds: an unknown address. */

@@ -20,7 +20,6 @@ import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { ReportsNav } from '../../features/insight-admin/nav';
 import { useFacilityChoices } from '../../features/insight-admin/facilities';
-import { PendingNote } from '../../features/insight-admin/feedback';
 import {
   CheckboxField,
   RadioGroup,
@@ -28,11 +27,7 @@ import {
   TextField,
 } from '../../features/insight-admin/fields';
 import { UUID_PATTERN } from '../../features/insight-admin/format';
-import {
-  DECISIONS,
-  INSIGHT_REPORTS,
-  type ReportCatalogEntry,
-} from '../../features/insight-admin/labels';
+import { INSIGHT_REPORTS, type ReportCatalogEntry } from '../../features/insight-admin/labels';
 import { ReportPanel, type ReportParams } from '../../features/insight-admin/ReportPanel';
 import {
   BaseParameterFields,
@@ -45,6 +40,7 @@ import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CostInputsPanel } from './CostInputsPanel';
 
+import { useReportCatalog } from '../../features/insight-admin/use-report-catalog';
 import { PageHeader } from '../../ui/Page';
 interface Extras {
   includeBuffers: '' | 'true' | 'false';
@@ -209,7 +205,7 @@ function ExtraFields({
               { value: 'conflict_units', label: 'By conflict units' },
               { value: 'custom', label: 'Custom weights per space' },
             ]}
-            hint="The weighting used is always disclosed with the result (SPK-REPORT-003)."
+            hint="The weighting used is always disclosed with the result."
           />
           {extras.weighting === 'custom' ? (
             <TextField
@@ -246,15 +242,11 @@ function ExtraFields({
               },
             ]}
             error={errors.allocationMethod}
-            hint="No method is preselected: per-hour figures appear only under the method you name (SPK-REPORT-004)."
+            hint="No method is preselected: per-hour figures appear only under the method you name."
           />
-          <PendingNote
-            decisions={DECISIONS.allocationMethod.ids}
-            owner={DECISIONS.allocationMethod.owner}
-          >
-            Which allocation method is agreed for reporting, and the cost inputs behind any margin,
-            are not decided yet; the method names come from the proposed metric dictionary (E1).
-          </PendingNote>
+          <p className="caption">
+            Use the same allocation method every time you compare two periods.
+          </p>
           <CheckboxField
             label="Include contribution margin"
             checked={extras.includeMargin}
@@ -275,10 +267,10 @@ function ExtraFields({
               { value: 'none', label: 'No forecast' },
               {
                 value: 'trailing_mean',
-                label: 'Trailing mean (an engineering baseline, not an approved forecast)',
+                label: 'Average of the periods before (a rough guide)',
               },
             ]}
-            hint="A forecast is a separate series and is never combined with observed demand (SPK-REPORT-006)."
+            hint="A forecast is a separate series and is never combined with observed demand."
           />
           {extras.forecastMethod === 'trailing_mean' ? (
             <TextField
@@ -303,7 +295,7 @@ function ExtraFields({
             onChange={(cohort) => set({ cohort })}
             placeholder="Choose a cohort"
             options={COHORTS}
-            hint="A household purchase and a returning individual participant are different metrics (SPK-REPORT-005)."
+            hint="A household purchase and a returning individual participant are different metrics."
             error={errors.cohort}
           />
           {SEASON_COHORTS.has(extras.cohort) ? (
@@ -370,14 +362,11 @@ function ExtraFields({
             </>
           ) : null}
           {extras.cohort === 'rental_customers' ? (
-            <PendingNote
-              decisions={DECISIONS.rentalApplicability.ids}
-              owner={DECISIONS.rentalApplicability.owner}
-            >
+            <p className="caption">
               Rental customers are the bookers of confirmed or completed rentals and parties in each
               period, counted whether or not rentals and parties are turned on. Whether a customer
               could not return (not offered) is not computed for them.
-            </PendingNote>
+            </p>
           ) : (
             <CheckboxField
               label="Leave out members who could not return"
@@ -396,8 +385,9 @@ function ExtraFields({
 export function InsightReportsScreen() {
   const [search, setSearch] = useSearchParams();
   const requested = search.get('report');
+  const reports = useReportCatalog(INSIGHT_REPORTS);
   const entry: ReportCatalogEntry =
-    INSIGHT_REPORTS.find((e) => e.key === requested) ?? (INSIGHT_REPORTS[0] as ReportCatalogEntry);
+    reports.find((e) => e.key === requested) ?? (reports[0] as ReportCatalogEntry);
   const { choices, loading, error: facilitiesError, refetch } = useFacilityChoices();
   const initial = useInitialBaseParams(choices);
   const [edited, setEdited] = useState<BaseParamsState | null>(null);
@@ -442,21 +432,15 @@ export function InsightReportsScreen() {
         titleId="insight-reports-title"
       />
       <ReportsNav />
-      <PendingNote
-        decisions={DECISIONS.benchmarkTargets.ids}
-        owner={DECISIONS.benchmarkTargets.owner}
-      >
-        No improvement target or benchmark is shown beside these figures.
-      </PendingNote>
       <form className="ia-form" onSubmit={onSubmit} aria-label="Report parameters" noValidate>
         <SelectField
           label="Report"
           required
           value={entry.key}
           onChange={chooseReport}
-          options={INSIGHT_REPORTS.map((e) => ({
+          options={reports.map((e) => ({
             value: e.key,
-            label: `${e.title} (${e.requirement})`,
+            label: e.title,
           }))}
         />
         <BaseParameterFields
@@ -482,7 +466,7 @@ export function InsightReportsScreen() {
       {withheld && entry.key === 'economics' ? (
         <p className="ia-withheld" role="status" data-testid="allocation-withheld">
           <StatusBadge tone="warning" label="Per-hour figures withheld" /> Revenue per field hour is
-          shown only under an explicit allocation method (SPK-REPORT-004). Choose one above.
+          shown only under an explicit allocation method. Choose one above.
         </p>
       ) : null}
       <ReportPanel

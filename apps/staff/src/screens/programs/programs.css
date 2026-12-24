@@ -193,3 +193,20 @@
 .readiness-waitlist a {
   font-weight: 600;
 }
+
+/* Policies: the wording people accept, as they read it. */
+.policy-text {
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--track);
+  color: var(--ink);
+  border-radius: 10px;
+  font: inherit;
+}
+.policy-notice:empty {
+  display: none;
+}

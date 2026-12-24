@@ -234,7 +234,7 @@ describe('Today workspace bounds (R3-PERFORMANCE-01, SPK-UX-006)', () => {
       status: 'ok',
       count: 1,
       truncated: true,
-      omitted: 4,
+      omitted: 3,
     });
     expect(source(feed, 'competition.readiness', annex)).toMatchObject({
       status: 'ok',
@@ -254,16 +254,11 @@ describe('Today workspace bounds (R3-PERFORMANCE-01, SPK-UX-006)', () => {
       affected: { type: 'fixture', id: fixtures.next!.fixtureId },
       deadlineAt: fixtures.next!.start,
       status: 'unresolved',
-      details: { omitted: 4, evaluated: 1, limit: READINESS_LIMIT },
+      details: { omitted: 3, evaluated: 1, limit: READINESS_LIMIT },
     });
     expect(
       (omitted!.details['fixtures'] as Array<{ fixtureId: string }>).map((f) => f.fixtureId),
-    ).toEqual([
-      fixtures.next!.fixtureId,
-      fixtures.later!.fixtureId,
-      fixtures.evening!.fixtureId,
-      fixtures.finished!.fixtureId,
-    ]);
+    ).toEqual([fixtures.next!.fixtureId, fixtures.later!.fixtureId, fixtures.evening!.fixtureId]);
     expect(omitted!.nextActions).toEqual([
       expect.objectContaining({
         action: 'competition.read_readiness',
@@ -278,6 +273,30 @@ describe('Today workspace bounds (R3-PERFORMANCE-01, SPK-UX-006)', () => {
     });
   });
 
+  it('R3-PERFORMANCE-01: games are evaluated side by side, a few at a time, and stay in their order', async () => {
+    const readiness = t.app.get(ReadinessService);
+    const evaluateOne = readiness.evaluate.bind(readiness);
+    let running = 0;
+    let most = 0;
+    const spy = vi.spyOn(readiness, 'evaluate').mockImplementation(async (...args) => {
+      running += 1;
+      most = Math.max(most, running);
+      try {
+        return await evaluateOne(...args);
+      } finally {
+        running -= 1;
+      }
+    });
+    const feed = await feedOf(`?facilityId=${t.facilityId}`);
+    spy.mockRestore();
+    expect(most).toBe(READINESS_LIMIT);
+    const shown = feed.items.filter((i) => i.id.startsWith('readiness:')).map((i) => i.id);
+    expect(shown).toEqual([
+      `readiness:${fixtures.inProgress!.fixtureId}`,
+      `readiness:${fixtures.next!.fixtureId}`,
+    ]);
+  });
+
   it('R3-PERFORMANCE-01: a read of one facility spends the whole budget on that facility', async () => {
     const evaluate = vi.spyOn(t.app.get(ReadinessService), 'evaluate');
     const feed = await feedOf(`?facilityId=${t.facilityId}`);
@@ -289,7 +308,7 @@ describe('Today workspace bounds (R3-PERFORMANCE-01, SPK-UX-006)', () => {
     expect(source(feed, 'competition.readiness', t.facilityId)).toMatchObject({
       count: 2,
       truncated: true,
-      omitted: 3,
+      omitted: 2,
     });
     expect(byId(feed, `readiness-omitted:${t.facilityId}`)).toMatchObject({
       affected: { type: 'fixture', id: fixtures.later!.fixtureId },
@@ -302,9 +321,9 @@ describe('Today workspace bounds (R3-PERFORMANCE-01, SPK-UX-006)', () => {
     const single = vi.spyOn(requirements, 'list');
     const feed = await feedOf();
     expect(single).not.toHaveBeenCalled();
-    // One call per facility with live activities (the main facility's five, the annex's one).
+    // One call per facility with live activities (the main facility's four still to finish, the annex's one).
     expect(batched).toHaveBeenCalledTimes(2);
-    expect(batched.mock.calls.map(([, targets]) => targets.length).sort()).toEqual([1, 5]);
+    expect(batched.mock.calls.map(([, targets]) => targets.length).sort()).toEqual([1, 4]);
     batched.mockRestore();
     single.mockRestore();
     expect(source(feed, 'workforce.coverage', t.facilityId)).toMatchObject({ status: 'ok' });

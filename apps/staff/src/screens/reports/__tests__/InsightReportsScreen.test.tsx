@@ -17,6 +17,8 @@ import {
   uuid,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const COST_INPUT = {
   id: uuid(1001),
@@ -71,9 +73,9 @@ async function ready(facilityReport = true) {
 describe('SCR-S-44 InsightReportsScreen', () => {
   it('DEC-045: shows no invented improvement target', async () => {
     render(app().at('/reports/insight'));
-    const notes = await screen.findAllByTestId('pending-note');
-    expect(notes[0]).toHaveTextContent('No improvement target or benchmark is shown');
-    expect(notes[0]).toHaveTextContent('DEC-045');
+    await ready();
+    expect(screen.queryByText(/target|benchmark/i)).toBeNull();
+    expectNothingUndecided();
   });
 
   it('SPK-REPORT-003/006: the weekday and hour report shows a heatmap with the rate written in every cell', async () => {
@@ -130,12 +132,11 @@ describe('SCR-S-44 InsightReportsScreen', () => {
   it('SPK-REPORT-004: sales by product line is offered among the insight reports', async () => {
     render(app().at('/reports/insight?report=sales_by_product_line'));
     await ready();
-    expect(
-      screen.getByRole('option', { name: 'Sales by product line (SPK-REPORT-004)' }),
-    ).toHaveProperty('selected', true);
-    expect(
-      screen.getByRole('option', { name: 'Sales by product line (SPK-REPORT-004)' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Sales by product line' })).toHaveProperty(
+      'selected',
+      true,
+    );
+    expect(screen.getByRole('option', { name: 'Sales by product line' })).toBeInTheDocument();
   });
 
   it('SPK-REPORT-003: leaves weighting and buffers to the disclosed default unless chosen', async () => {
@@ -191,7 +192,7 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     await ready();
     const group = screen.getByRole('radiogroup', { name: 'Allocation method (required)' });
     for (const radio of within(group).getAllByRole('radio')) expect(radio).not.toBeChecked();
-    expect(screen.getAllByTestId('pending-note')[1]).toHaveTextContent('DEC-085');
+    expect(screen.getByText(/Use the same allocation method every time/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Show report' }));
     expect(await screen.findByTestId('allocation-withheld')).toHaveTextContent(
@@ -229,9 +230,7 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Show report' }));
     expect(await screen.findByText('Margin withheld')).toBeInTheDocument();
     expect(screen.getByText(/\(2 missing\)/)).toBeInTheDocument();
-    expect(
-      screen.getByText('Error code: VALIDATION_FAILED. Reference: test-correlation-id'),
-    ).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('lists agreed cost inputs and records one in minor units with an idempotency key', async () => {
@@ -399,7 +398,7 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     });
   });
 
-  it('REP-02, SPK-REPORT-005: rental customers send their periods only; not offered is pending DEC-076/DEC-077', async () => {
+  it('REP-02, SPK-REPORT-005: rental customers send their periods only, and the screen says how they are counted', async () => {
     const user = userEvent.setup();
     const base = reportResponse('retention');
     const test = app({
@@ -426,11 +425,9 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     await user.selectOptions(screen.getByLabelText('Cohort (required)'), 'rental_customers');
     expect(screen.queryByLabelText('Program id')).toBeNull();
     expect(screen.queryByLabelText(/Leave out members who could not return/)).toBeNull();
-    const note = screen
-      .getAllByTestId('pending-note')
-      .find((n) => n.textContent?.includes('DEC-076')) as HTMLElement;
-    expect(note).toHaveTextContent('counted whether or not rentals and parties are turned on');
-    expect(note).toHaveTextContent('DEC-077');
+    expect(
+      screen.getByText(/counted whether or not rentals and parties are turned on/),
+    ).toBeInTheDocument();
     await user.type(screen.getByLabelText('Anchor period first date (required)'), '2025-09-01');
     await user.type(screen.getByLabelText('Anchor period last date (required)'), '2025-12-31');
     await user.type(screen.getByLabelText('Comparison period first date (required)'), '2026-09-01');
@@ -446,8 +443,13 @@ describe('SCR-S-44 InsightReportsScreen', () => {
     });
     const settings = within(report).getByRole('region', { name: 'Settings this report used' });
     expect(within(settings).getByText('not configured')).toBeInTheDocument();
-    expect(within(settings).getByText(/REPORTING_OPERATING_DAY_START/)).toBeInTheDocument();
-    expect(within(settings).getByText('Pending DEC-001.')).toBeInTheDocument();
+    expect(within(settings).getByText(/Start of the operating day/)).toBeInTheDocument();
+    expect(
+      within(settings).getByText(
+        'Waiting on the decision on the facility inventory and opening hours.',
+      ),
+    ).toHaveAttribute('data-decisions', 'DEC-001');
+    expect(settings).not.toHaveTextContent(/REPORTING_|DEC-/);
   });
 
   it('SPK-REPORT-005: a program narrows youth participants only', async () => {

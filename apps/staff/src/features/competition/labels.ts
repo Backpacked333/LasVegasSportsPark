@@ -55,7 +55,7 @@ export const SEASON_TRANSITIONS: Record<
  */
 export const IRREVERSIBLE_MOVES: Readonly<Record<string, string>> = {
   archived:
-    'Archiving cannot be undone. Fixtures, entries and results become read-only and stay in the history.',
+    'Archiving cannot be undone. Fixtures, entries and results become read-only and stay in the history. Its public pages, with the final table, are taken down.',
   completed:
     'Completing the season cannot be undone. Results and standings stay; no new fixtures can be played.',
 };

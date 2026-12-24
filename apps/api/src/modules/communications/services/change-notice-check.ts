@@ -6,6 +6,7 @@ import type {
   ConditionFinding,
   FixtureConditionContext,
 } from '../../competition';
+import { notAChannel, reachedBy } from './reach-evidence';
 
 type NoticeContext = FixtureConditionContext & {
   changedAt: Date;
@@ -14,48 +15,14 @@ type NoticeContext = FixtureConditionContext & {
   scheduledEnd?: string | null;
 };
 
-/** Push/email/SMS states that are evidence the notice reached the person's channel (§4.5). */
-const EXTERNAL_REACHED = ['provider_accepted', 'delivered', 'read', 'acknowledged'];
-/**
- * In-app: dispatch delivers every authorized recipient's inbox copy at once, so `delivered` says
- * nothing about the person being told; only their opening it does (R4-COMMS-AUTOMATION-06).
- */
-const IN_APP_REACHED = ['read', 'acknowledged'];
-
-interface AttemptEvidence {
-  recipient_id: string;
-  channel: string;
-  status: string;
-  failure_code: string | null;
-}
-
-const reachedBy = (attempt: AttemptEvidence): boolean =>
-  attempt.channel === 'in_app'
-    ? IN_APP_REACHED.includes(attempt.status)
-    : EXTERNAL_REACHED.includes(attempt.status);
-
-/**
- * A push/email/SMS attempt that never was a way to reach the person, not a delivery that failed
- * (the worker raises none of these as a failed delivery either): the person switched the channel
- * off before the hand-off (CHANNEL_DISABLED; switching it off before dispatch creates no attempt
- * at all, so the person's state does not depend on when they chose), has no registered push
- * device (push NO_ADDRESS, COM-01), the attempt was withdrawn for a newer notice (SUPERSEDED), or
- * the recipient lost authority (RECIPIENT_REVOKED).
- */
-const notAChannel = (attempt: AttemptEvidence): boolean =>
-  attempt.status === 'failed' &&
-  (attempt.failure_code === 'CHANNEL_DISABLED' ||
-    attempt.failure_code === 'SUPERSEDED' ||
-    attempt.failure_code === 'RECIPIENT_REVOKED' ||
-    (attempt.channel === 'push' && attempt.failure_code === 'NO_ADDRESS'));
-
 const sameInstant = (a: unknown, b: string | null | undefined): boolean =>
   typeof a === 'string' && !!b && new Date(a).getTime() === new Date(b).getTime();
 
 /**
  * Fixture readiness "Material change notifications" (SPK-READY-001), registered as competition's
  * CHANGE_NOTICE_CHECK_IMPL. The evidence is this module's own: the schedule-change notices
- * composed for the fixture's scheduling event (subject `event`) that describe the fixture's
+ * composed for the fixture's scheduling event (subject `event`, or one of the events a grouped
+ * notice names, migration 1016) that describe the fixture's
  * CURRENT time, and their delivery attempts (SPK-COMMS-004). Reads go through the caller's
  * transaction when there is one.
  *
@@ -111,19 +78,42 @@ export class ChangeNoticeCheck implements ChangeNoticeCheckPort {
       return finding(
         'unknown',
         'change_notification_unknown',
-        `The fixture changed materially on ${context.changedAt.toISOString()} and has no current scheduling event; delivery of the change notice cannot be confirmed.`,
+        'The game was changed and has no date now; delivery of the change notice cannot be confirmed.',
       );
     }
-    const notices = await db
+    const own = await db
       .selectFrom('notifications')
-      .select(['id', 'kind', 'status', 'suppression_reason', 'details_after'])
+      .select(['id', 'kind', 'status', 'suppression_reason', 'details_after', 'created_at'])
       .where('organization_id', '=', organizationId)
       .where('subject_type', '=', 'event')
       .where('subject_id', '=', context.schedulingEventId)
       .where('kind', 'in', ['schedule_changed', 'cancellation'])
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'desc')
       .execute();
+    // A notice about several events at once says what it said of this one (migration 1016).
+    const together = await db
+      .selectFrom('notification_events as e')
+      .innerJoin('notifications as n', (join) =>
+        join
+          .onRef('n.organization_id', '=', 'e.organization_id')
+          .onRef('n.id', '=', 'e.notification_id'),
+      )
+      .select([
+        'n.id',
+        'e.kind',
+        'n.status',
+        'n.suppression_reason',
+        'e.details_after',
+        'n.created_at',
+      ])
+      .where('e.organization_id', '=', organizationId)
+      .where('e.event_id', '=', context.schedulingEventId)
+      .where('e.kind', 'in', ['schedule_changed', 'cancellation'])
+      .execute();
+    const notices = [...own, ...together].sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime() ||
+        (a.id < b.id ? 1 : -1),
+    );
     const describesCurrent = (n: (typeof notices)[number]): boolean => {
       const after = (n.details_after ?? {}) as { scheduledStart?: unknown; scheduledEnd?: unknown };
       return (

@@ -119,6 +119,13 @@ export type StateViewProps =
       error?: ApiError;
     };
 
+/** What only the staff site does, because it asks for the second step of signing in (§4.14). */
+export const STAFF_SITE_ONLY = {
+  title: 'Use the staff site for this',
+  description:
+    'This is staff work. The staff site asks for the code from your authenticator app when you sign in.',
+} as const;
+
 /**
  * The quiet line a section shows under the app's offline banner, or null for nothing: the age of
  * its own data ("Showing information from 5 minutes ago.") or "Not loaded yet.", then what in it
@@ -162,18 +169,21 @@ export function StateView(props: StateViewProps) {
   // A command refused because its capability is turned off is not a failure (K-12, DEC-016).
   const turnedOff = props.variant === 'error' ? turnedOffFromError(props.error) : null;
   const shown: StateViewProps =
-    turnedOff && props.variant === 'error'
-      ? {
-          variant: 'turned-off',
-          // The customer's word for it (PA-11): "Class packs", not the staff "Session packages".
-          subject: turnedOff.capability
-            ? capabilityCustomerLabel(turnedOff.capability)
-            : turnedOff.label,
-          decisions: turnedOff.decisions,
-          owner: turnedOff.owner,
-          error: props.error,
-        }
-      : props;
+    // Staff work, asked for in the app by someone who has it: this app has no second step (§4.14).
+    props.variant === 'error' && props.error.isSecondStepRequired
+      ? { variant: 'unavailable', ...STAFF_SITE_ONLY }
+      : turnedOff && props.variant === 'error'
+        ? {
+            variant: 'turned-off',
+            // The customer's word for it (PA-11): "Class packs", not the staff "Session packages".
+            subject: turnedOff.capability
+              ? capabilityCustomerLabel(turnedOff.capability)
+              : turnedOff.label,
+            decisions: turnedOff.decisions,
+            owner: turnedOff.owner,
+            error: props.error,
+          }
+        : props;
   const tile = VARIANT_TILES[shown.variant];
   return (
     <LiveRegion

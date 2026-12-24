@@ -15,8 +15,9 @@
  * default of its own, so it follows the decision when the API does. SCR-C-20's RSVP control
  * answers for the signed-in person only and does not read `responses` (see the teams README).
  *
- * "Tentative" is offered only once DEC-064 (Product and operations) decides to enable it: until
- * then it is not offered, and an existing tentative answer is still shown as such. When answers
+ * "Tentative" is offered while the organization's `tentative_rsvp` capability is on (PA-14,
+ * DEC-064; `useOfferedRsvpStates`): off, it is not offered and the screen says so, and an existing
+ * tentative answer is still shown as such. When answers
  * close is the API's (at kickoff until a rule set defines a cutoff, DEC-002): a late answer is
  * refused with `AVAILABILITY_CLOSED` and said so.
  *
@@ -33,6 +34,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useOfferedRsvpStates } from '../../features/today/RsvpControl';
+import { answeredBeforeChange } from '../../features/home/answers';
 import {
   AvailabilityClosed,
   AvailabilityRequests,
@@ -54,6 +57,7 @@ import {
   type RsvpState,
 } from '../../features/teams/status';
 import { TeamFrame } from '../../features/teams/TeamFrame';
+import { suspendedAnswerNote } from '../../features/today/status';
 import { CommandError } from '../../ui/CommandError';
 import { AppHeader } from '../../ui/AppHeader';
 import { FieldValue } from '../../ui/Field';
@@ -74,7 +78,7 @@ type FixtureResponse = Schema<'FixtureResponse'>;
 
 const FIXTURE_KEY = ['api', '/fixtures/{id}'] as const;
 
-/** The answers this build offers. Tentative waits on DEC-064 and is not offered. */
+/** The answers offered while "tentative" is turned off (PA-14, DEC-064). */
 export const OFFERED_ANSWERS: readonly RsvpState[] = ['available', 'unavailable'];
 
 function AnswerControl({
@@ -95,14 +99,21 @@ function AnswerControl({
   const styles = useStyles();
   const { reachable } = useConnectivity();
   const offline = reachable === false;
+  const offered = useOfferedRsvpStates();
   const respond = useApiCommand('post', '/fixtures/{id}/availability', {
     invalidate: [WORKSPACE_KEY, FIXTURE_KEY],
   });
   const [chosen, setChosen] = useState<RsvpState | null>(null);
   const whose = name ? `${name}'s answer` : 'Your answer';
   // The fresher of the read and the last recorded answer (the read refreshes after success).
+  // An answer the read calls out of date was about another time of the game, also one given here.
   const recorded =
-    respond.data && respond.data.revision >= (response.revision ?? 0) ? respond.data : null;
+    respond.data &&
+    (response.outdated
+      ? respond.data.revision > (response.revision ?? 0)
+      : respond.data.revision >= (response.revision ?? 0))
+      ? respond.data
+      : null;
   const current: RsvpState = recorded ? recorded.state : response.state;
   const revision = recorded ? recorded.revision : response.revision;
 
@@ -120,12 +131,21 @@ function AnswerControl({
       .catch(() => undefined);
   };
 
-  const answers: RsvpState[] = [...OFFERED_ANSWERS];
+  const answers: RsvpState[] = [...offered];
   if (current !== 'no_response') answers.push('no_response');
 
   return (
     <View style={styles.answer} testID={`answer-${fixtureId}-${name ? response.personId : 'me'}`}>
       <Text variant="body">{`${whose}: ${rsvpStatus(current).label}`}</Text>
+      {response.suspended ? (
+        <Text variant="caption" tone="muted">
+          {suspendedAnswerNote(name)}
+        </Text>
+      ) : response.outdated && !recorded ? (
+        <Text variant="caption" tone="muted">
+          {answeredBeforeChange(name)}
+        </Text>
+      ) : null}
       <View style={buttonRowStyles.row}>
         {answers.map((state) => (
           <Button
@@ -270,6 +290,7 @@ function GameCard({
 function AvailabilityContent({ workspace, viewer }: { workspace: Workspace; viewer: Viewer }) {
   const styles = useStyles();
   const { reachable } = useConnectivity();
+  const tentativeOffered = useOfferedRsvpStates().includes('tentative');
   const games = workspace.upcomingFixtures;
   return (
     <View>
@@ -279,12 +300,14 @@ function AvailabilityContent({ workspace, viewer }: { workspace: Workspace; view
           An answer helps the captain plan. It is not a check-in and does not decide who is eligible
           to play, and a missing answer never blocks a game.
         </Text>
-        <View style={styles.pending}>
-          <Text variant="caption" tone="muted">
-            {`"Tentative" isn't offered yet. ${pendingMessage('DEC-064')}`}
-          </Text>
-          <SupportDetails decisions={['DEC-064']} />
-        </View>
+        {tentativeOffered ? null : (
+          <View style={styles.pending}>
+            <Text variant="caption" tone="muted">
+              {`"Maybe" isn't offered yet. ${pendingMessage('DEC-064')}`}
+            </Text>
+            <SupportDetails decisions={['DEC-064']} />
+          </View>
+        )}
         {reachable === false ? <OfflineNotice what="Answering availability" /> : null}
       </Section>
       {games.length === 0 ? (

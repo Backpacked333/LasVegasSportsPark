@@ -33,6 +33,7 @@ import {
 import { useApiQuery } from '../../../api/useApiQuery';
 import { useApi, useApp } from '../../../providers/AppProviders';
 import type { StaffServices } from '../../../providers/services';
+import { useLeaveWarning } from './useLeaveWarning';
 import {
   OfflineQueueStore,
   OfflineSyncRunner,
@@ -88,6 +89,8 @@ export interface OfflineQueueValue {
   dismissReview(clientObservationId: string): void;
   /** Queues a refused item again under a new batch (a new client batch id and key). */
   requeue(clientObservationId: string): void;
+  /** Drops a queued group that was never sent (`OfflineQueueStore.discardUnsent`). */
+  discardUnsent(groupId: string): boolean;
 }
 
 const OfflineQueueContext = createContext<OfflineQueueValue | null>(null);
@@ -154,6 +157,9 @@ export function OfflineQueueProvider({ children }: { children: ReactNode }) {
     if (online && mine.length > 0 && !runtime.syncing) void sync();
   }, [accountId, online, mine.length, runtime.syncing, sync]);
 
+  // §4.15: a refresh or a closed tab would lose what is on the screen until the connection is back.
+  useLeaveWarning(Boolean(accountId) && (!online || mine.length > 0));
+
   const value = useMemo<OfflineQueueValue>(
     () => ({
       state,
@@ -175,6 +181,7 @@ export function OfflineQueueProvider({ children }: { children: ReactNode }) {
       sync,
       dismissReview: (id) => store.dismissReview(id),
       requeue: (id) => store.requeue(id),
+      discardUnsent: (groupId) => store.discardUnsent(groupId),
     }),
     [state, mine, others, runtime, accountId, services, store, sync],
   );

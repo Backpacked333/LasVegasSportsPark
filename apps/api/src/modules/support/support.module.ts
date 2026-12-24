@@ -1,6 +1,11 @@
 import { Module, type OnModuleInit, type Provider } from '@nestjs/common';
 import type { EventPayload } from '@sportspark/contracts';
-import { EventHandlerRegistry, moduleSettings, runWithTransaction } from '../../kernel';
+import {
+  EventHandlerRegistry,
+  moduleSettings,
+  runWithTransaction,
+  personalData,
+} from '../../kernel';
 import { CommunicationsModule, NotificationDispatched } from '../communications';
 import { CompetitionModule } from '../competition';
 import { EnrollmentModule } from '../enrollment';
@@ -18,12 +23,14 @@ import { IdentityEvents, IdentityModule } from '../identity';
 import { EventChanged, SchedulingModule } from '../scheduling';
 import { WorkforceModule } from '../workforce';
 import { CasesController } from './controllers/cases.controller';
+import { ContactLogController } from './controllers/contact-log.controller';
 import { ExceptionsController } from './controllers/exceptions.controller';
 import { MySupportController } from './controllers/my-support.controller';
 import { WorkspaceController } from './controllers/workspace.controller';
 import { AuditEvidence } from './services/audit-evidence';
 import { CaseActionsService } from './services/case-actions.service';
 import { CasesService } from './services/cases.service';
+import { ContactLogService } from './services/contact-log.service';
 import { ExceptionQueuesService } from './services/exception-queues.service';
 import { ExceptionsService } from './services/exceptions.service';
 import { NextActions } from './services/next-actions';
@@ -37,16 +44,19 @@ import { HelperOutcomeDue } from './support.events';
 import { DEFAULT_SUPPORT_POLICY, SUPPORT_POLICY } from './support.policy';
 import { SUPPORT_CASES_PORT } from './support.ports';
 import './support.settings';
+import { supportPersonalData } from './personal-data';
 
 const providers: Provider[] = [
   { provide: SUPPORT_POLICY, useValue: DEFAULT_SUPPORT_POLICY },
   moduleSettings('support'),
+  personalData(supportPersonalData),
   ExceptionQueuesService,
   NextActions,
   AuditEvidence,
   RelatedRecordsVerifier,
   CasesService,
   CaseActionsService,
+  ContactLogService,
   ExceptionsService,
   TodayService,
   TimelineService,
@@ -79,7 +89,13 @@ const providers: Provider[] = [
     FinanceModule,
   ],
   providers,
-  controllers: [WorkspaceController, CasesController, MySupportController, ExceptionsController],
+  controllers: [
+    WorkspaceController,
+    CasesController,
+    MySupportController,
+    ExceptionsController,
+    ContactLogController,
+  ],
   exports: [
     SUPPORT_POLICY,
     ExceptionQueuesService,
@@ -89,6 +105,7 @@ const providers: Provider[] = [
     TodayService,
     TimelineService,
     TimelineBackfillService,
+    ContactLogService,
     SUPPORT_CASES_PORT,
   ],
 })

@@ -1,4 +1,8 @@
 /**
+ * Handoff M 2f "You · one family hub" on top (`YouHub`: the family with a flag on whoever needs
+ * something, Due now and Credits tiles, one grouped list, Legends mode, Help & contact the desk),
+ * then "More" with the rest of SCR-C-30 below.
+ *
  * SCR-C-30, the fifth destination, "You" (SPK-UX-002 as amended by PA-11, **Proposed**: family,
  * registrations, payments, credits, forms, preferences and support, grouped by topic). The tab
  * draws the large title; the hub opens with who is signed in (`GET /v1/me`: an initials avatar
@@ -12,6 +16,8 @@
  *   FormsScreen; forms still to sign are presented within a registration, SCR-C-13).
  * - Settings: Notifications and calendar, Appearance (the Legends mode switch: dark with a gold
  *   accent, kept on this device), Account setup, Access after recovery.
+ * - Privacy: the operator's privacy notice and terms (`features/privacy`, only those this build has
+ *   an address for), "Get my data" and "Delete my account" (`/privacy`, §4.13, §4.14).
  * - Help: Support.
  *
  * Family counts the people the Family screen lists: those the API says this account may act for
@@ -26,8 +32,9 @@
  * the customer already holds stay readable at their own links. Cart shows while `GET
  * /v1/me/baskets` lists a basket in progress (the header's Cart button reads the same list).
  *
- * Account deletion and data requests are DEC-059 (Operator/privacy owner): not offered, and not
- * shown.
+ * "Get my data" and "Delete my account" open the question on the privacy screen at once, also for an
+ * account that has no record yet. How long staff take and what is kept are the operator's settings
+ * (DEC-059, DEC-060, Operator/privacy owner).
  *
  * States: loading; empty (new account: not linked yet, "Finish setting up"); ready; validation
  * failure: not applicable; permission restriction (rows depend on the person's record and grants
@@ -49,11 +56,16 @@ import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { packageGRoutes } from '../../features/package-g/routes';
+import { DocumentRows } from '../../features/privacy/documents';
+import { useDocuments } from '../../features/privacy/queries';
 import { basketInProgress, useMyBaskets } from '../../features/registration/in-progress';
 import { registrationRoutes } from '../../features/registration/routes';
+import { FacilityContact } from '../../features/support/FacilityContact';
+import { useFacilityContact } from '../../features/support/facility-contact';
 import { RECOVERY_PHRASE } from '../../features/today/status';
 import { useApp } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
+import { SignOutButton } from '../../session/SignOutButton';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { ListRow } from '../../ui/ListRow';
@@ -64,6 +76,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { SwitchRow } from '../../ui/SwitchRow';
 import { layout, makeStyles, spacing, type, useLegendsMode } from '../../ui/theme';
 import { grantKey, HELD_GRANTS_REQUEST, managedPeople, type GrantView } from '../family/grants';
+import { YouHub } from './YouHub';
 import { formatDateTime, personDisplayName, useMe, type MeData } from './components/account-data';
 
 /** A row of the hub: what it opens, and whether it needs a linked participant record. */
@@ -213,6 +226,25 @@ const SETUP_ROWS: readonly HubRow[] = [
   },
 ];
 
+const PRIVACY_ROWS: readonly HubRow[] = [
+  {
+    key: 'my-data',
+    title: 'Get my data',
+    detail: 'A copy of what we keep about you',
+    href: '/privacy?ask=export',
+    needsPerson: false,
+    testID: 'account-my-data',
+  },
+  {
+    key: 'delete-account',
+    title: 'Delete my account',
+    detail: 'What is deleted, and what we have to keep',
+    href: '/privacy?ask=delete',
+    needsPerson: false,
+    testID: 'account-delete',
+  },
+];
+
 const HELP_ROWS: readonly HubRow[] = [
   {
     key: 'support',
@@ -274,7 +306,7 @@ function LegendsModeRow() {
   return (
     <SwitchRow
       label="Legends mode"
-      description="Appearance: a dark look with gold accents"
+      description="Appearance: night green with floodlight accents"
       value={legends}
       onChange={setLegends}
       testID="account-legends-mode"
@@ -372,7 +404,6 @@ function ProfileHeader({ me }: { me: MeData }) {
 
 function AccountHub({ me }: { me: MeData }) {
   const router = useRouter();
-  const { signOut } = useApp();
   const linked = me.person !== null;
   const held = useApiPages({
     path: '/me/access-grants',
@@ -382,24 +413,29 @@ function AccountHub({ me }: { me: MeData }) {
   });
   const conditional = useConditionalRows(linked);
   const cart = useCartInProgress(linked);
+  const documents = useDocuments();
   const row = (r: HubRow, detail?: string) => (
     <Row key={r.key} row={r} linked={linked} detail={detail} />
   );
   return (
     <View>
       {linked ? <RecoveryRequired /> : null}
-      <ProfileHeader me={me} />
-      {linked ? null : (
-        <View style={styles.actions}>
-          <Button label="Finish setting up" onPress={() => router.push('/onboarding')} />
-        </View>
+      {linked ? (
+        <YouHub me={me} linked={linked} />
+      ) : (
+        <>
+          <ProfileHeader me={me} />
+          <View style={styles.actions}>
+            <Button label="Finish setting up" onPress={() => router.push('/onboarding')} />
+          </View>
+        </>
       )}
       <Group title="Family">
         {row(FAMILY_ROWS[0] as HubRow, familyDetail(me, held.data))}
         {row(FAMILY_ROWS[1] as HubRow)}
       </Group>
       <Group title="Bookings and plans">
-        {BOOKING_ROWS.map((r) => row(r))}
+        {BOOKING_ROWS.filter((r) => !linked || r.key !== 'registrations').map((r) => row(r))}
         {conditional(BOOKING_CONDITIONAL).map((r) => row(r))}
         {cart ? (
           <ListRow
@@ -412,18 +448,22 @@ function AccountHub({ me }: { me: MeData }) {
         ) : null}
       </Group>
       <Group title="Money">
-        {MONEY_ROWS.map((r) => row(r))}
+        {MONEY_ROWS.filter((r) => !linked || r.key !== 'payments').map((r) => row(r))}
         {conditional(MONEY_CONDITIONAL).map((r) => row(r))}
       </Group>
-      <Group title="Forms">{FORMS_ROWS.map((r) => row(r))}</Group>
+      {linked ? null : <Group title="Forms">{FORMS_ROWS.map((r) => row(r))}</Group>}
       <Group title="Settings">
         {row(NOTIFICATIONS_ROW)}
-        <LegendsModeRow />
+        {linked ? null : <LegendsModeRow />}
         {SETUP_ROWS.map((r) => row(r))}
+      </Group>
+      <Group title="Privacy">
+        <DocumentRows documents={documents} />
+        {PRIVACY_ROWS.map((r) => row(r))}
       </Group>
       <Group title="Help">{HELP_ROWS.map((r) => row(r))}</Group>
       <View style={styles.actions}>
-        <Button label="Sign out" variant="secondary" onPress={() => void signOut()} />
+        <SignOutButton />
       </View>
     </View>
   );
@@ -448,6 +488,7 @@ function SignedInAccount() {
 
 export function AccountScreen() {
   const { session } = useApp();
+  const contact = useFacilityContact();
   return (
     <Screen>
       {/* A display preference of this device: offered signed out too, above the sign-in prompt. */}
@@ -455,6 +496,12 @@ export function AccountScreen() {
       <RequireSession what="your account">
         <SignedInAccount />
       </RequireSession>
+      {/* Someone who cannot sign in still has a front desk to call. */}
+      {session.status === 'signed_out' && contact ? (
+        <Section title="Help">
+          <FacilityContact />
+        </Section>
+      ) : null}
     </Screen>
   );
 }

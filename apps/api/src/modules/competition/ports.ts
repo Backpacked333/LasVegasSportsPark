@@ -157,6 +157,14 @@ export interface EffectiveRosterMember {
   roles: TeamRoleValue[];
 }
 
+/** A player of a league game: the team, and whether they may play (never why, SPK-DISC-004). */
+export interface GamePlayer {
+  personId: string;
+  teamName: string;
+  jerseyNumber: number | null;
+  mayPlay: boolean;
+}
+
 /** SPK-COMP-005: the roster as it was at an instant (a player removed today is still on last week's roster). */
 export interface RosterPort {
   effectiveRoster(
@@ -165,6 +173,16 @@ export interface RosterPort {
     at: Date,
     trx?: Trx,
   ): Promise<EffectiveRosterMember[]>;
+  /**
+   * SPK-ENTRY-001: the players of both teams of a game at the instant (its kickoff), home side
+   * first, judged by the rule of the referee's match sheet. Empty for an unknown fixture.
+   */
+  playersOfGame(
+    organizationId: string,
+    fixtureId: string,
+    at: Date,
+    trx?: Trx,
+  ): Promise<GamePlayer[]>;
   /**
    * SPK-AT-002: places the player of a confirmed `join_team` registration on the roster inside the
    * caller's transaction, re-evaluating eligibility; throws a domain error when the rules refuse.
@@ -193,6 +211,8 @@ export interface FixtureSummary {
   schedulingEventId: string | null;
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
+  /** SPK-FIX-002: the first date the game ever had; null while it never had one. */
+  firstScheduledStart: Date | null;
   status: FixtureStatus;
   revision: number;
 }
@@ -212,6 +232,13 @@ export interface FixturePort {
     window?: { from?: Date; to?: Date },
     trx?: Trx,
   ): Promise<FixtureSummary[]>;
+  /**
+   * SPK-STAFF-002, SPK-FIX-001: how many officials the schedule plan asks for on this game
+   * (`officialsPerGame` of the specification whose committed run made it; 0 when it needs none), or
+   * null when the plan states no number. A game added by hand, or a replay, takes the number of the
+   * latest committed plan of its division, else of its season. Workforce declares the requirement.
+   */
+  officialsRequired(organizationId: string, fixtureId: string, trx?: Trx): Promise<number | null>;
   /**
    * Results (part 2) move a fixture to played, forfeit or abandoned inside the caller's
    * transaction; the fixture machine guards the source state and an audit record is written.
@@ -269,6 +296,10 @@ export interface ActiveSuspension {
   /** e.g. 'competition', 'season', 'organization' */
   scope: string;
   until: string | null;
+  /** Games still to serve; null when the suspension is not a number of games. */
+  matchesLeft?: number | null;
+  /** The first kickoff that can serve one of them: a game before the approval serves none. */
+  servesFrom?: string | null;
 }
 
 export interface SuspensionScope {

@@ -9,7 +9,13 @@ import * as SecureStore from 'expo-secure-store';
 import { AccessibilityInfo, StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 import type { ReactNode } from 'react';
 import { me, ok, SELF } from '../../../features/today/__tests__/fixtures';
-import { createTestApp, dropAnswers, TEST_SESSION, waitForAbsent } from '../../../testing/test-app';
+import {
+  createTestApp,
+  dropAnswers,
+  mePermissions,
+  TEST_SESSION,
+  waitForAbsent,
+} from '../../../testing/test-app';
 import {
   MemoryPassStore,
   PassStoreContext,
@@ -25,7 +31,7 @@ import {
   otherActivePasses,
   PassScreen,
   REPLACE_REASON,
-  SCANNABLE_CODE_MESSAGE,
+  SYMBOL_NOTE,
   WITHDRAW_REASON,
 } from '../PassScreen';
 import {
@@ -35,6 +41,9 @@ import {
   truncatedTexts,
 } from '../../../testing/ui-surfaces';
 import { classicTheme } from '../../../ui/theme';
+import { Path } from 'react-native-svg';
+import { SYMBOL_LABEL } from '../PassCard';
+import { qrMatrix, qrPath } from '../qr-code';
 
 jest.mock('../../../features/today/device-time-zone', () => ({
   deviceTimeZone: () => 'America/Los_Angeles',
@@ -150,16 +159,9 @@ describe('SCR-C-05 PassScreen', () => {
     });
     // No name, household or child detail anywhere on the pass (§4.14).
     expect(screen.queryByText(/Alex|Morgan/)).toBeNull();
-    // The scannable symbol waits on the scanner decision; the note is in the "More" fold.
+    // SPK-UX-011: with the symbol off, "More" says nothing about a code that is not there.
     await openMore();
-    expect(
-      screen.getByLabelText(`A scannable code for this pass. ${SCANNABLE_CODE_MESSAGE}`),
-    ).toBeOnTheScreen();
-    expect(SCANNABLE_CODE_MESSAGE).toBe(
-      'For now, show or read out the reference at the front desk.',
-    );
-    await openSupportDetails(screen);
-    expect(screen.getByText('Decision: DEC-023')).toBeOnTheScreen();
+    expect(screen.queryByText(/scannable/i)).toBeNull();
   });
 
   it('§4.15: offline, shows the stored pass with its age and says the desk may refuse it if revoked', async () => {
@@ -509,12 +511,12 @@ describe('SCR-C-05 the pass card (ADR-008, PA-11)', () => {
       { stored: STORED },
     );
     expect(await screen.findByText(groupReference(REF_ONE))).toBeOnTheScreen();
-    expect(screen.getByText('Show this at the front desk')).toBeOnTheScreen();
+    expect(screen.getByText('Works offline · show at the front desk')).toBeOnTheScreen();
     expect(truncatedTexts(screen)).toEqual([]);
     fontScale.mockRestore();
   });
 
-  it('SPK-ENTRY-002 ADR-008: shows the reference in large tabular figures on a night card, with "Show this at the front desk" and "Works offline"', async () => {
+  it('handoff 1j, SPK-ENTRY-002: the full-screen night pass: title and ✕, the reference in groups of four, monospace, digits in floodlight, no stand-in for a code, "Works offline · show at the front desk"', async () => {
     setup(
       { 'GET /me': ok(me()), 'GET /me/passes': myPasses(listed(PASS_ONE)) },
       { stored: STORED },
@@ -522,7 +524,7 @@ describe('SCR-C-05 the pass card (ADR-008, PA-11)', () => {
     const reference = await screen.findByText(groupReference(REF_ONE));
     const style = StyleSheet.flatten(reference.props.style) as TextStyle;
     expect(style.fontVariant).toEqual(['tabular-nums']);
-    expect(style.fontSize).toBeGreaterThanOrEqual(40);
+    expect(style.fontSize).toBeGreaterThanOrEqual(26);
     // A monospaced face (distinct l, I, 1 and O, 0), in groups of four; the digits stand out.
     expect(style.fontFamily).toBe('Menlo');
     expect(groupReference('spp_OQ0lI1x')).toBe('spp_ OQ0l I1x');
@@ -531,24 +533,19 @@ describe('SCR-C-05 the pass card (ADR-008, PA-11)', () => {
       ['0', true],
       ['l', false],
     ]);
+    expect(screen.getByRole('header', { name: 'Facility pass' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeOnTheScreen();
+    const page = StyleSheet.flatten(screen.getByTestId('pass-content').props.style) as ViewStyle;
+    expect(page.backgroundColor).toBe(classicTheme.colors.night);
     const card = screen.getByTestId('pass-card');
-    // Solid plates of the card's colour behind the words: no pitch line runs through the
-    // reference or the "Issued" line.
-    const plateColour = (id: string) =>
-      (StyleSheet.flatten(within(card).getByTestId(id).props.style) as ViewStyle).backgroundColor;
-    expect(plateColour('pass-reference')).toBe(classicTheme.colors.night);
-    expect(plateColour('pass-words')).toBe(classicTheme.colors.night);
-    expect(within(screen.getByTestId('pass-words')).getByTestId('pass-issued')).toBeOnTheScreen();
-    expect(within(card).getByText('Show this at the front desk')).toBeOnTheScreen();
-    expect(within(card).getByText('Works offline')).toBeOnTheScreen();
-    expect(within(card).getByTestId('pass-issued')).toHaveTextContent(
+    // SPK-UX-011: nothing that looks like a working code, and no note about one.
+    expect(screen.queryByTestId('pass-code-area')).toBeNull();
+    expect(within(card).queryByText(/scannable|proposed/i)).toBeNull();
+    expect(within(screen.getByTestId('pass-words')).getByTestId('pass-issued')).toHaveTextContent(
       'Issued Thu, Oct 22, 10:00 AM PDT (1 day ago).',
     );
-    // The pitch lines are decorative: hidden from screen readers.
-    expect(
-      within(card).getByTestId('pass-pitch-lines', { includeHiddenElements: true }),
-    ).toHaveProp('importantForAccessibility', 'no-hide-descendants');
-    // Nothing on the card names the holder (SPK-ENTRY-002).
+    expect(screen.getByText('Works offline · show at the front desk')).toBeOnTheScreen();
+    // Nothing on the card names a holder who has no household to choose from (SPK-ENTRY-002).
     expect(within(card).queryByText(/Alex|Morgan/)).toBeNull();
   });
 
@@ -601,6 +598,55 @@ describe('SCR-C-05 the pass card (ADR-008, PA-11)', () => {
       ),
     );
     expect(screen.getByText(groupReference(REF_ONE))).toBeOnTheScreen();
+  });
+});
+
+describe('handoff M 1j the scannable symbol (SPK-ENTRY-010 Proposed, PA-22, capability pass_symbol)', () => {
+  const on = { 'GET /me/permissions': mePermissions({ enabled: ['pass_symbol'] }) };
+
+  it('with the switch on, the card draws the symbol of the reference and nothing else, named for screen readers; the reference stays under it', async () => {
+    const { app, store } = setup(
+      { 'GET /me': ok(me()), 'GET /me/passes': myPasses(listed(PASS_ONE)), ...on },
+      { stored: STORED },
+    );
+    const symbol = await screen.findByTestId('pass-symbol');
+    expect(symbol).toHaveProp('accessibilityRole', 'image');
+    expect(symbol).toHaveProp('accessibilityLabel', SYMBOL_LABEL);
+    // Exactly the encoder's drawing of the stored reference (the encoder's own test decodes it).
+    expect(within(symbol).UNSAFE_getByType(Path).props.d).toBe(qrPath(qrMatrix(REF_ONE), 4));
+    expect(within(symbol).UNSAFE_getByType(Path).props.fill).toBe(classicTheme.colors.night);
+    const card = screen.getByTestId('pass-card');
+    expect(within(card).queryByText(/proposed/i)).toBeNull();
+    expect(screen.getByText(groupReference(REF_ONE))).toBeOnTheScreen();
+    // The symbol is made on the device: only reads were sent, and the reference left in none.
+    expect(app.fake.requests.every((r) => r.method === 'GET')).toBe(true);
+    expect(JSON.stringify(app.fake.requests)).not.toContain(REF_ONE);
+    // The switch's last known state is kept with the pass, for offline.
+    await waitFor(() => expect(store.values.get(ACCOUNT)).toEqual({ ...STORED, symbol: true }));
+    await openMore();
+    expect(screen.getByTestId('pass-symbol-note')).toHaveTextContent(SYMBOL_NOTE);
+  });
+
+  it('§4.15: offline, a pass last seen with the switch on still shows its symbol, with no request', async () => {
+    const { app } = setup(
+      { 'GET /me': ok(me()) },
+      { stored: { ...STORED, symbol: true }, reachable: false },
+    );
+    expect(await screen.findByTestId('pass-symbol')).toBeOnTheScreen();
+    expect(screen.getByText(groupReference(REF_ONE))).toBeOnTheScreen();
+    expect(app.fake.requests).toHaveLength(0);
+  });
+
+  it('with the switch off, the pass is the reference alone, and a remembered "on" is forgotten', async () => {
+    const { store } = setup(
+      { 'GET /me': ok(me()), 'GET /me/passes': myPasses(listed(PASS_ONE)) },
+      { stored: { ...STORED, symbol: true } },
+    );
+    await waitFor(() => expect(store.values.get(ACCOUNT)).toEqual(STORED));
+    expect(screen.queryByTestId('pass-symbol')).toBeNull();
+    expect(screen.queryByTestId('pass-code-area')).toBeNull();
+    await openMore();
+    expect(screen.queryByText(/scannable/i)).toBeNull();
   });
 });
 

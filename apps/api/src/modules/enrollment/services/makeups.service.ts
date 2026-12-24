@@ -13,12 +13,13 @@ import {
 import {
   isCheckViolation,
   isForeignKeyViolation,
+  isUniqueViolation,
   json,
   pgConstraintName,
   type Db,
   type MakeupEntitlementsTable,
 } from '@sportspark/db';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
@@ -221,6 +222,9 @@ export class MakeupsService {
           throw errors.notFound('offering', offeringId);
         }
       }
+      if (input.originatingSessionId) {
+        await this.requireNotGivenYet(trx, organizationId, person.id, input.originatingSessionId);
+      }
       const id = newId();
       try {
         await trx
@@ -249,6 +253,15 @@ export class MakeupsService {
         if (isForeignKeyViolation(error)) {
           throw errors.validation('The originating session does not exist.', {
             path: 'originatingSessionId',
+          });
+        }
+        // The database's own rule (0535), for a writer the check above did not see.
+        if (
+          isUniqueViolation(error) &&
+          pgConstraintName(error) === 'makeup_entitlements_one_per_session_idx'
+        ) {
+          throw errors.duplicateEntitlement('A makeup was already given for this session.', {
+            code: 'makeup_already_given',
           });
         }
         throw error;
@@ -293,6 +306,37 @@ export class MakeupsService {
       });
       return this.view(trx, organizationId, (await this.load(trx, organizationId, id))!);
     });
+  }
+
+  /**
+   * SPK-YOUTH-004: one missed session is made up once. A second makeup for the same participant and
+   * session is refused while the first stands (a revoked one may be given again). Commands for the
+   * same pair run one after the other, so two staff members giving it at once give it once and the
+   * second is told which one stands. The unique index of migration 0535 is the guarantee.
+   */
+  private async requireNotGivenYet(
+    trx: Trx,
+    organizationId: string,
+    participantPersonId: string,
+    sessionId: string,
+  ): Promise<void> {
+    const lockKey = `enrollment.makeup_of:${organizationId}:${participantPersonId}:${sessionId}`;
+    await sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`.execute(trx);
+    const given = await trx
+      .selectFrom('makeup_entitlements')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('participant_person_id', '=', participantPersonId)
+      .where('originating_session_id', '=', sessionId)
+      .where('status', '!=', 'revoked')
+      .limit(1)
+      .executeTakeFirst();
+    if (given) {
+      throw errors.duplicateEntitlement('A makeup was already given for this session.', {
+        code: 'makeup_already_given',
+        makeupEntitlementId: given.id,
+      });
+    }
   }
 
   /**
@@ -354,6 +398,10 @@ export class MakeupsService {
     const organizationId = organizationOf(principal);
     const row = await this.load(this.db, organizationId, id);
     if (!row) throw errors.protectedNotFound('makeup_entitlement');
+    const facilityIds = await this.scope.facilitiesOf(
+      organizationId,
+      row.eligible_offering_ids as string[],
+    );
     await this.scope.requireAt(
       principal,
       EnrollmentActions.readMakeup,
@@ -364,10 +412,41 @@ export class MakeupsService {
         subjectPersonIds: [row.participant_person_id],
         protected: true,
       },
-      await this.scope.facilitiesOf(organizationId, row.eligible_offering_ids as string[]),
+      facilityIds,
       'any',
     );
-    return this.view(this.db, organizationId, row);
+    return this.readBy(
+      principal,
+      organizationId,
+      facilityIds,
+      await this.view(this.db, organizationId, row),
+    );
+  }
+
+  /**
+   * §4.14: why staff gave the makeup is a note of theirs (it starts as the reason a session was
+   * canceled), so only a reader whose staff role covers one of its facilities gets it. The family
+   * reads where the makeup comes from (`originKind`) and when it ends.
+   */
+  private async readBy(
+    principal: Principal,
+    organizationId: string,
+    facilityIds: readonly string[],
+    makeup: MakeupEntitlement,
+  ): Promise<MakeupEntitlement> {
+    for (const facilityId of facilityIds.length > 0 ? facilityIds : [null]) {
+      if (
+        await this.scope.actsAsStaff(
+          principal,
+          EnrollmentActions.readMakeup,
+          organizationId,
+          facilityId,
+        )
+      ) {
+        return makeup;
+      }
+    }
+    return { ...makeup, reason: null };
   }
 
   async list(
@@ -404,7 +483,16 @@ export class MakeupsService {
       return !visible || eligible.length === 0 || eligible.some((o) => visible.has(o));
     });
     const out: MakeupEntitlement[] = [];
-    for (const row of rows) out.push(await this.view(this.db, organizationId, row));
+    for (const row of rows) {
+      out.push(
+        await this.readBy(
+          principal,
+          organizationId,
+          await this.scope.facilitiesOf(organizationId, row.eligible_offering_ids as string[]),
+          await this.view(this.db, organizationId, row),
+        ),
+      );
+    }
     return out;
   }
 

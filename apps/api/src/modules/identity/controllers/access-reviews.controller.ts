@@ -1,15 +1,24 @@
-import { Controller, Get, Post } from '@nestjs/common';
+import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import {
   AccessReviewDecisionBody,
   OpenAccessReviewBody,
+  PlacePickupHoldBody,
   ListAccessReviewsQuery,
   z,
   type AccessReview,
   type AccessReviewSummary,
   type Page,
+  type PickupHold,
   type Principal,
 } from '@sportspark/contracts';
-import { CurrentPrincipal, Idempotent, ZodBody, ZodParams, ZodQuery } from '../../../kernel';
+import {
+  CurrentPrincipal,
+  Idempotent,
+  RecordAuthority,
+  ZodBody,
+  ZodParams,
+  ZodQuery,
+} from '../../../kernel';
 import { CorrelationId } from '../identity.shared';
 import { AccessReviewsService } from '../services/access-reviews.service';
 
@@ -55,5 +64,19 @@ export class AccessReviewsController {
     @CorrelationId() correlationId: string | null,
   ): Promise<AccessReview> {
     return this.reviews.decide(principal, params.id, body, correlationId);
+  }
+
+  /** The desk stops named adults from collecting the child until a manager decides (SPK-IAM-005). */
+  @Post(':id/pickup-hold')
+  @RecordAuthority('relationship_evidence')
+  @HttpCode(200)
+  @Idempotent()
+  placePickupHold(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(PlacePickupHoldBody) body: z.infer<typeof PlacePickupHoldBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<PickupHold> {
+    return this.reviews.placePickupHold(principal, params.id, body, correlationId);
   }
 }

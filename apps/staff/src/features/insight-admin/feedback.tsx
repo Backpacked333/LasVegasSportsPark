@@ -17,6 +17,7 @@
  * - API gaps: a part of a screen the API cannot serve yet is "Not available yet", named, and kept
  *   apart from permission restrictions and from empty states.
  */
+import { fieldLabel, withoutCodes } from '../../ui/codes';
 import { presentationForError, refusedBeforeRunning, type ApiError } from '@sportspark/api-client';
 import type { ReactNode } from 'react';
 import { QueryBoundary, type QueryBoundaryProps } from '../../ui/QueryBoundary';
@@ -24,7 +25,7 @@ import { Button } from '../../ui/Button';
 import { sharedCommandOutcome } from '../../ui/CommandOutcome';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { DECISIONS } from './labels';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 interface IssueDetail {
   path: string;
@@ -69,7 +70,7 @@ export function PermissionRestriction({
       <StateView
         variant="unavailable"
         title="Not available to you"
-        description={`${description ? `${description} ` : ''}${error.message}`}
+        description={`${description ? `${description} ` : ''}${withoutCodes(error.message)}`}
       />
     );
   }
@@ -96,8 +97,8 @@ export function CommandError({ error, onRetry, onReload, deniedDescription }: Co
   const providerOwner =
     error.code === 'INTEGRATION_UNAVAILABLE' && !refusedBeforeRunning(error) ? (
       <p className="caption">
-        A provider this depends on is unavailable. Owner: {DECISIONS.providers.owner} (
-        {DECISIONS.providers.ids.join(', ')}).
+        An outside service this needs is not answering. Try again later. If it stays down, tell your
+        system administrator.
       </p>
     ) : null;
   const shared = sharedCommandOutcome(error, { onRetry, onReload });
@@ -116,10 +117,7 @@ export function CommandError({ error, onRetry, onReload, deniedDescription }: Co
     return (
       <section className="state" aria-live="polite" data-testid="state-stale">
         <StatusBadge tone="warning" label="This record changed" />
-        <p className="caption">
-          Error code: {error.code}
-          {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-        </p>
+        <ErrorReference error={error} />
       </section>
     );
   }
@@ -136,7 +134,8 @@ export function CommandError({ error, onRetry, onReload, deniedDescription }: Co
         <ul className="caption" aria-label="Fields to correct">
           {fields.map(([path, message]) => (
             <li key={path}>
-              {path || 'request'}: {message}
+              {path ? fieldLabel(path.split('.').pop() ?? path) : 'Request'}:{' '}
+              {withoutCodes(message)}
             </li>
           ))}
         </ul>
@@ -163,26 +162,6 @@ export function ApiGap({ title, children }: { title: string; children: ReactNode
       <h3>{title}</h3>
       <p>{children}</p>
     </section>
-  );
-}
-
-/** A value or behaviour that waits on an operator decision; names it and its owner, invents nothing. */
-export function PendingNote({
-  decisions,
-  owner,
-  children,
-}: {
-  decisions: readonly string[];
-  owner: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="ia-pending" data-testid="pending-note">
-      <StatusBadge tone="pending" label="Waiting on a decision" />
-      <p className="caption">
-        {children} Pending {decisions.join(', ')} (owner: {owner}).
-      </p>
-    </div>
   );
 }
 

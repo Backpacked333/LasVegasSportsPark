@@ -68,6 +68,8 @@ export const PRODUCTION_CONFIG_ENV: NodeJS.ProcessEnv = {
   DATABASE_SSL: 'require',
   // §4.14: production names the proxies in front of it (one load balancer here).
   TRUST_PROXY: '1',
+  // §4.14, DEC-091: production says how a token shows the second sign-in step.
+  AUTH_SECOND_STEP_CLAIMS: 'aal=aal2,amr=mfa',
   PAYMENT_PROVIDER: 'none',
   ACCOUNTING_PROVIDER: 'none',
   ACCESS_DEVICE_PROVIDER: 'none',
@@ -102,6 +104,11 @@ export interface TestAppOptions {
   clockStart?: Date | string;
   /** Capabilities enabled for the seeded organization (default `DEFAULT_TEST_CAPABILITIES`). */
   capabilities?: readonly CapabilityId[];
+  /**
+   * Start from a migrated database with no organization, as a new deployment has
+   * (`organizationId` and `facilityId` are then empty strings).
+   */
+  emptyDatabase?: boolean;
 }
 
 export interface TestApp {
@@ -135,9 +142,13 @@ export interface TestApp {
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const database = await createTestDatabase();
-  const { organizationId, facilityId } = await seedOrganization(database.db);
-  for (const capability of options.capabilities ?? DEFAULT_TEST_CAPABILITIES) {
-    await setCapability(database.db, organizationId, capability, true);
+  const { organizationId, facilityId } = options.emptyDatabase
+    ? { organizationId: '', facilityId: '' }
+    : await seedOrganization(database.db);
+  if (!options.emptyDatabase) {
+    for (const capability of options.capabilities ?? DEFAULT_TEST_CAPABILITIES) {
+      await setCapability(database.db, organizationId, capability, true);
+    }
   }
   const config = loadConfig({ ...TEST_CONFIG_ENV, ...(options.env ?? {}) });
   const identityProvider = new LocalJwtIdentityProvider(config);

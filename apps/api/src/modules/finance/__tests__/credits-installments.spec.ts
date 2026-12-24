@@ -21,6 +21,7 @@ import {
   staff,
   worker,
   type Actor,
+  savedCard,
 } from './support';
 
 const DAY = 86_400_000;
@@ -460,12 +461,12 @@ describe('installments (SPK-PAY-006)', () => {
     });
     const unauthorized = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
     });
     expect(unauthorized.status).toBe(400);
     const res = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
       authorizeFutureInstallments: true,
     });
     expect(res.body).toMatchObject({ status: 'completed', payment: { amountMinor: 10_000 } });
@@ -515,7 +516,7 @@ describe('installments (SPK-PAY-006)', () => {
     const quote = await planCheckout(9_000);
     const res = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
       authorizeFutureInstallments: true,
     });
     expect(res.body.status).toBe('completed');
@@ -586,7 +587,7 @@ describe('installments (SPK-PAY-006)', () => {
     const quote = await planCheckout(9_000);
     const res = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
       authorizeFutureInstallments: true,
     });
     expect(res.body.status).toBe('completed');
@@ -652,7 +653,7 @@ describe('installments (SPK-PAY-006)', () => {
     const quote = await planCheckout(9_000);
     const res = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
       authorizeFutureInstallments: true,
     });
     expect(res.body.status).toBe('completed');
@@ -725,7 +726,9 @@ describe('installments: no charge beside the checkout payment of the same debt (
     await t.close();
   });
 
-  async function pendingPlanCheckout(token: string) {
+  async function pendingPlanCheckout(
+    token: (typeof FakePaymentTokens)[keyof typeof FakePaymentTokens],
+  ) {
     const setup = await offering(t, { basePriceMinor: 30_000 });
     const { basketId } = await basketFor(t, payer, [setup]);
     const quote = await quoteFor(t, payer, basketId, {
@@ -733,7 +736,7 @@ describe('installments: no charge beside the checkout payment of the same debt (
     });
     const res = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: token },
+      payment: await savedCard(t, payer, token),
       authorizeFutureInstallments: true,
     });
     expect(res.status).toBe(201);
@@ -869,7 +872,7 @@ describe('installments with a credit applied (R3-TIME-MONEY-08, SPK-PAY-006)', (
     expect(quote).toMatchObject({ totalMinor: 30_000, dueNowMinor: 8_000 });
     const res = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
       authorizeFutureInstallments: true,
     });
     expect(res.body).toMatchObject({ status: 'completed', payment: { amountMinor: 8_000 } });

@@ -4,6 +4,7 @@ import type {
   PolicyVersion,
   RegistrationIntent,
 } from '@sportspark/contracts';
+import type { EnrollmentSettingsValue } from './enrollment.settings';
 
 /**
  * Enrollment policy defaults. They implement the mechanisms the specification requires with the
@@ -31,6 +32,40 @@ export interface EnrollmentPolicy {
    * rather than taken by a new registrant who did not queue.
    */
   waitlistFirst: boolean;
+  /**
+   * PA-19 (SPK-REG-013, DEC-121 proposed): staff may give an offer in flight more time, by one of
+   * these steps, at most this many times and this many hours in all per offer.
+   */
+  waitlistOfferExtension: {
+    stepsHours: readonly number[];
+    maxExtensions: number;
+    maxTotalHours: number;
+  };
+  /**
+   * SPK-REG-006, §4.14: the most places one account holds without having paid, over all its
+   * baskets, reserved ones included. Baskets staff open for a family are not limited.
+   */
+  maxUnpaidPlacesPerAccount: number;
+  /** SPK-REG-006, SPK-PAY-012: reserving a place to pay for it at the front desk. */
+  deskReservation: DeskReservationPolicy;
+}
+
+/** How long a place is kept without payment, and for whom (owner question; see README). */
+export interface DeskReservationPolicy {
+  /** Whether a family may reserve a place without paying. */
+  allowed: boolean;
+  /** Facility-local closing time (HH:MM) of a facility that has no opening hours recorded. */
+  defaultClosingTime: string;
+  /** A place is not kept unpaid closer to the first session than this. */
+  releaseHoursBeforeFirstSession: number;
+  /** When the first session is sooner than that, the place is kept at least this long. */
+  minimumMinutes: number;
+  /** The most places one account has reserved and not paid at once. */
+  maxPlacesPerAccount: number;
+  /** The family is reminded once, this long before the deadline; 0 sends no reminder. */
+  reminderHoursBefore: number;
+  /** The same when the whole reservation is shorter than that. */
+  shortReminderHoursBefore: number;
 }
 
 export const ENROLLMENT_POLICY = Symbol('ENROLLMENT_POLICY');
@@ -44,7 +79,39 @@ export const DEFAULT_ENROLLMENT_POLICY: EnrollmentPolicy = {
   approvalPolicyKey: 'registration',
   defaultFulfillmentMode: 'all_or_nothing',
   waitlistFirst: true,
+  waitlistOfferExtension: { stepsHours: [12, 24], maxExtensions: 2, maxTotalHours: 48 },
+  maxUnpaidPlacesPerAccount: 8,
+  deskReservation: {
+    allowed: true,
+    defaultClosingTime: '21:00',
+    releaseHoursBeforeFirstSession: 24,
+    minimumMinutes: 60,
+    maxPlacesPerAccount: 4,
+    reminderHoursBefore: 24,
+    shortReminderHoursBefore: 3,
+  },
 };
+
+/** The policy with the values this installation set in its environment (enrollment.settings.ts). */
+export function enrollmentPolicyWith(settings: EnrollmentSettingsValue): EnrollmentPolicy {
+  const base = DEFAULT_ENROLLMENT_POLICY;
+  const desk = base.deskReservation;
+  return {
+    ...base,
+    maxUnpaidPlacesPerAccount: settings.MAX_UNPAID_PLACES ?? base.maxUnpaidPlacesPerAccount,
+    deskReservation: {
+      allowed: settings.DESK_RESERVATIONS ? settings.DESK_RESERVATIONS === 'on' : desk.allowed,
+      defaultClosingTime: settings.DESK_CLOSING_TIME ?? desk.defaultClosingTime,
+      releaseHoursBeforeFirstSession:
+        settings.DESK_RELEASE_HOURS_BEFORE_SESSION ?? desk.releaseHoursBeforeFirstSession,
+      minimumMinutes: settings.DESK_MINIMUM_MINUTES ?? desk.minimumMinutes,
+      maxPlacesPerAccount: settings.DESK_MAX_PLACES ?? desk.maxPlacesPerAccount,
+      reminderHoursBefore: settings.DESK_REMINDER_HOURS_BEFORE ?? desk.reminderHoursBefore,
+      shortReminderHoursBefore:
+        settings.DESK_SHORT_REMINDER_HOURS_BEFORE ?? desk.shortReminderHoursBefore,
+    },
+  };
+}
 
 /**
  * Intents that have their own command and record instead of a basket line: trials keep a trial
@@ -124,6 +191,24 @@ export const INTENT_CAPABILITIES: Partial<Record<RegistrationIntent, CapabilityI
 export function intentsOfCapability(capability: CapabilityId): RegistrationIntent[] {
   return (Object.keys(INTENT_CAPABILITIES) as RegistrationIntent[]).filter(
     (intent) => INTENT_CAPABILITIES[intent] === capability,
+  );
+}
+
+/**
+ * Whether an offering takes an intent (SPK-REG-001, SPK-COMP-001): its kind does, and an offering
+ * that counts only team places (`team_entries`, no seats) sells teams, so a single player or a
+ * child cannot be registered for it: they would pay the team's price and hold no place.
+ */
+export function offeringTakesIntent(
+  offering: { kind: IntentOfferingKind; capacityUnits: readonly { unit: string }[] },
+  intent: RegistrationIntent,
+): boolean {
+  if (!INTENT_OFFERING_KINDS[intent].includes(offering.kind)) return false;
+  if (intent !== 'individual_league' && intent !== 'youth') return true;
+  const units = offering.capacityUnits.map((u) => u.unit);
+  return (
+    !units.includes('team_entries') ||
+    INTENT_CAPACITY_UNITS[intent].some((unit) => units.includes(unit))
   );
 }
 

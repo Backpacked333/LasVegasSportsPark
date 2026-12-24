@@ -30,7 +30,7 @@ import { useNow } from '../../providers/AppProviders';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, ReasonList } from '../../features/competition/CommandError';
 import { useDivisionClock, type FacilityClock } from '../../features/competition/facilities';
-import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import {
   CheckboxField,
   NumberField,
@@ -43,12 +43,11 @@ import {
 import { formatInstant, isoToZonedInput } from '../../features/competition/format';
 import { ROSTER_ELIGIBILITY, ROSTER_STATUS, humanizeCode } from '../../features/competition/labels';
 import { TeamsNav } from '../../features/competition/nav';
-import { PENDING } from '../../features/competition/pending';
 import { PersonSearchField } from '../../features/competition/PersonSearchField';
 import { readZonedInput, type ZonedInput } from '../../features/schedule-facilities/time';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 
 type Member = Schema<'RosterMember'>;
@@ -339,7 +338,7 @@ function AddMember({ workspace, clock }: { workspace: Workspace; clock: Facility
       {change.status === 'success' ? (
         <SuccessNote>
           {added
-            ? `${added.displayName} ${added.status}, effective from ${formatInstant(added.effectiveFrom, clock.zone)}`
+            ? `${added.displayName} ${plainWords(added.status)}, effective from ${formatInstant(added.effectiveFrom, clock.zone)}`
             : 'Roster changed'}
         </SuccessNote>
       ) : null}
@@ -417,7 +416,6 @@ export function RosterScreen() {
         </p>
       ) : null}
       {workspace.data ? <RosterPolicy ruleSetId={workspace.data.ruleSet.id} /> : null}
-      <PendingNote decision={PENDING.eligibilityOverride} />
       <div className="actions">
         <TextField
           label="Roster as of"
@@ -478,6 +476,14 @@ export function RosterScreen() {
                         <StatusBadge tone={badge.tone} label={`Roster ${badge.label}`} />{' '}
                         {member.statusBeforeRemoval ? (
                           <span className="caption">was {member.statusBeforeRemoval}</span>
+                        ) : null}
+                        {/* SPK-REG-011: only whether it is signed, never which waiver or by whom. */}
+                        {typeof member.waiversSigned === 'boolean' &&
+                        member.status !== 'removed' ? (
+                          <StatusBadge
+                            tone={member.waiversSigned ? 'success' : 'warning'}
+                            label={member.waiversSigned ? 'Waiver signed' : 'Waiver not signed'}
+                          />
                         ) : null}
                       </span>
                       <span className="caption">

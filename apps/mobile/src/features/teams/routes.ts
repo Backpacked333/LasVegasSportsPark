@@ -19,8 +19,9 @@ export const teamRoutes = {
   contribution: (requestId: string) => `/team/contribution/${requestId}` as const,
   /** SCR-C-26 */
   rosterChange: (entryId: string) => `/team/${entryId}/roster-change` as const,
-  /** SCR-C-27, create */
-  newEntry: () => '/team/new' as const,
+  /** SCR-C-27, create; from a league's own page with its season already chosen */
+  newEntry: (seasonId?: string | null) =>
+    seasonId ? (`/team/new?season=${seasonId}` as const) : ('/team/new' as const),
   /** SCR-C-27, renew from a prior season's entry */
   renewEntry: (priorEntryId: string) => `/team/new?renewFrom=${priorEntryId}` as const,
   /** SCR-C-28 */

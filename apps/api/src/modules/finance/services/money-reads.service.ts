@@ -30,6 +30,7 @@ import {
   toReceipt,
 } from '../finance.shared';
 import { CheckoutService } from './checkout.service';
+import { NOTHING_TAKEN_BACK, takenBackByReceipt } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
 import { ObligationsService } from './obligations.service';
 import { PaymentsService } from './payments.service';
@@ -112,7 +113,8 @@ export class MoneyReadsService {
     if (cursor) q = q.where(afterKeysetDesc('checkouts', cursor));
     const page = keysetPage(await q.execute(), query.limit);
     const items: Checkout[] = [];
-    for (const row of page.rows) items.push(await this.checkouts.view(this.db, row));
+    const own = await this.scope.selfIds(principal);
+    for (const row of page.rows) items.push(await this.checkouts.view(this.db, row, own));
     return { items, nextCursor: page.nextCursor };
   }
 
@@ -137,7 +139,11 @@ export class MoneyReadsService {
     if (query.purpose) q = q.where('purpose', '=', query.purpose);
     if (cursor) q = q.where(afterKeysetDesc('payment_attempts', cursor));
     const page = keysetPage(await q.execute(), query.limit);
-    return { items: page.rows.map((row) => this.payments.view(row)), nextCursor: page.nextCursor };
+    const own = await this.scope.selfIds(principal);
+    return {
+      items: page.rows.map((row) => this.payments.view(row, own)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   async myReceipts(principal: Principal, query: ListMyReceiptsQuery): Promise<Page<Receipt>> {
@@ -156,7 +162,19 @@ export class MoneyReadsService {
       .limit(query.limit + 1);
     if (cursor) q = q.where(afterKeysetDesc('receipts', cursor));
     const page = keysetPage(await q.execute(), query.limit);
-    return { items: page.rows.map(toReceipt), nextCursor: page.nextCursor };
+    const taken = await takenBackByReceipt(
+      this.db,
+      organizationId,
+      page.rows.map((row) => row.id),
+    );
+    return {
+      items: page.rows.map((row) => ({
+        ...toReceipt(row, taken.get(row.id) ?? NOTHING_TAKEN_BACK),
+        orderId: row.order_id,
+        obligationId: row.obligation_id,
+      })),
+      nextCursor: page.nextCursor,
+    };
   }
 
   /** SPK-PAY-004: a player finds the contributions asked of them (or of someone they pay for). */
@@ -264,7 +282,11 @@ export class MoneyReadsService {
     if (query.obligationId) q = q.where('obligation_id', '=', query.obligationId);
     if (cursor) q = q.where(afterKeysetDesc('payment_attempts', cursor));
     const page = keysetPage(await q.execute(), query.limit);
-    return { items: page.rows.map((row) => this.payments.view(row)), nextCursor: page.nextCursor };
+    const own = await this.scope.selfIds(principal);
+    return {
+      items: page.rows.map((row) => this.payments.view(row, own)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   async listRefunds(principal: Principal, query: ListRefundsQuery): Promise<Page<Refund>> {

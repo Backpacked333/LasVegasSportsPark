@@ -1,36 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  formatMoney,
-  money,
-  type DomainEvent,
-  type EventPayload,
-  type Principal,
-} from '@sportspark/contracts';
+import type { DomainEvent, EventPayload, Principal } from '@sportspark/contracts';
 import { isUniqueViolation } from '@sportspark/db';
-import { CLOCK, FacilityDirectory, type Clock, type Trx } from '../../../kernel';
+import {
+  APP_CONFIG,
+  CLOCK,
+  FacilityDirectory,
+  type AppConfig,
+  type Clock,
+  type Trx,
+} from '../../../kernel';
 import { OFFERING_LOOKUP_PORT, type OfferingLookupPort } from '../../catalog';
 import { NotificationsService, type ComposeInput } from '../../communications';
 import type { FinanceEvents } from '../finance.events';
+import { HOSTED_PAGE_METHOD_REF } from '../finance.ports';
 import { financeSystem, withSavepoint } from '../finance.shared';
-
-/** An instant as a facility-local date and time with the zone named (SPK-SCHED-008). */
-function localDateTime(instant: Date, timezone: string | null): string {
-  if (!timezone) return `${instant.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  const text = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(instant);
-  return `${text} (${timezone})`;
-}
-
-function amount(amountMinor: number, currency: string): string {
-  try {
-    return formatMoney(money(amountMinor, currency));
-  } catch {
-    return `${amountMinor} ${currency} (minor units)`;
-  }
-}
+import { PAGE_CLOSED_ON_REQUEST } from './payments.service';
+import { amount, howToPay, localDateTime, moneyBack, stillToPay } from './notice-words';
 
 /**
  * Finance-owned customer notices (FIN-05; SPK-COMMS-002 `payment_attention`, SPK-PAY-004,
@@ -52,9 +37,11 @@ export class FinanceNotices {
     @Inject(OFFERING_LOOKUP_PORT) private readonly offerings: OfferingLookupPort,
     private readonly facilities: FacilityDirectory,
     private readonly notifications: NotificationsService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  private async compose(
+  /** One notice per event: a replay composes nothing new. */
+  async compose(
     trx: Trx,
     principal: Principal,
     event: DomainEvent<unknown>,
@@ -76,7 +63,7 @@ export class FinanceNotices {
   }
 
   /** The facility (and its zone) of an order's first line, for local times in copy. */
-  private async facilityOfOrder(
+  async facilityOfOrder(
     trx: Trx,
     organizationId: string,
     orderId: string | null,
@@ -104,7 +91,7 @@ export class FinanceNotices {
     return { facilityId, timezone: facility?.timezone ?? null };
   }
 
-  /** finance.contribution_requested → the requested player (SPK-PAY-004). */
+  /** finance.contribution_requested → the player a share is asked of (SPK-PAY-004). */
   async contributionRequested(
     trx: Trx,
     event: DomainEvent<EventPayload<typeof FinanceEvents.contributionRequested>>,
@@ -112,17 +99,19 @@ export class FinanceNotices {
     const organizationId = event.organizationId;
     const obligation = await trx
       .selectFrom('obligations')
-      .select(['description', 'due_at'])
+      .select(['description', 'status'])
       .where('organization_id', '=', organizationId)
       .where('id', '=', event.payload.obligationId)
       .executeTakeFirst();
+    // Paid or canceled before the notice went out: nothing is asked any more.
+    if (obligation && obligation.status !== 'open') return;
     await this.compose(trx, financeSystem(organizationId, 'finance.notify_contribution'), event, {
       kind: 'payment_attention',
       subject: { type: 'contribution_request', id: event.payload.contributionRequestId },
       audience: { subjectPersonIds: [event.payload.requestedPersonId] },
       protected: true,
-      title: 'A team contribution is requested',
-      body: `A contribution of ${amount(event.payload.amountMinor, event.payload.currency)} is requested toward ${obligation?.description ?? 'the team fee'}. You can review and pay it in the app.`,
+      title: 'Your share of a team fee',
+      body: `Your team asks you to pay ${amount(event.payload.amountMinor, event.payload.currency)} toward ${obligation?.description ?? 'the team fee'}. ${howToPay(this.config)}`,
     });
   }
 
@@ -237,6 +226,7 @@ export class FinanceNotices {
         protected: true,
         title: event.payload.method === 'refund' ? 'Your refund was made' : 'A credit was added',
         body,
+        detailsAfter: moneyBack(event.payload.method === 'refund' ? 'made' : 'credited'),
       },
     );
   }
@@ -247,8 +237,9 @@ export class FinanceNotices {
    * is about to be) told the refund was made; the provider has since reported it failed, so the
    * money did not reach them. The notice says so and that the facility will contact them (a
    * reversed compensation refund is the finance operator's decision, not retried automatically).
-   * Nothing is sent for a customer refund (finance sent no "refund made" notice for it) or when the
-   * checkout was not compensated by this refund.
+   * Nothing is sent when the checkout was not compensated by this refund. A customer refund that is
+   * reversed is told too: `refundSettled` said it was made (SPK-COMMS-002). A point-of-sale refund
+   * was announced to nobody, so its reversal is finance's alone.
    */
   async refundReversed(
     trx: Trx,
@@ -256,7 +247,27 @@ export class FinanceNotices {
   ): Promise<void> {
     const organizationId = event.organizationId;
     const { purpose, checkoutId, refundAttemptId } = event.payload;
-    if (purpose !== 'compensation' || !checkoutId) return;
+    if (purpose === 'customer_refund') {
+      const paid = await this.refundedPayment(trx, organizationId, event.payload.paymentAttemptId);
+      if (!paid) return;
+      await this.compose(
+        trx,
+        financeSystem(organizationId, 'finance.notify_refund_reversed'),
+        event,
+        {
+          kind: 'payment_attention',
+          facilityId: paid.facilityId,
+          subject: paid.subject,
+          audience: { subjectPersonIds: [paid.payerPersonId] },
+          protected: true,
+          title: 'Your refund did not go through',
+          body: `The refund of ${amount(event.payload.amountMinor, event.payload.currency)}${paid.what ? ` for ${paid.what}` : ''} did not go through, so the money has not been returned to your payment method. The facility will contact you about it.`,
+          detailsAfter: moneyBack('failed'),
+        },
+      );
+      return;
+    }
+    if (!checkoutId) return;
     const checkout = await trx
       .selectFrom('checkouts')
       .select(['payer_person_id', 'order_id', 'status', 'recovery'])
@@ -288,8 +299,102 @@ export class FinanceNotices {
         protected: true,
         title: 'Your refund did not go through',
         body: `The refund of ${amount(event.payload.amountMinor, event.payload.currency)} for the registration that could not be completed did not go through, so the money has not been returned to your payment method. The facility will contact you about it.`,
+        detailsAfter: moneyBack('failed'),
       },
     );
+  }
+
+  /**
+   * finance.refund_settled → the payer, and nobody else (SPK-COMMS-002, SPK-PAY-008): a refund
+   * that staff made has gone back, with its amount and what it was for. A compensation refund is
+   * told by `checkoutCompensated`, a return at the counter by the receipt in the payer's hand, and
+   * a refund that failed is finance's to put right, so nothing is said that did not happen.
+   */
+  async refundSettled(
+    trx: Trx,
+    event: DomainEvent<EventPayload<typeof FinanceEvents.refundSettled>>,
+  ): Promise<void> {
+    if (event.payload.status !== 'succeeded' || event.payload.purpose !== 'customer_refund') return;
+    const organizationId = event.organizationId;
+    const refund = await trx
+      .selectFrom('refund_attempts')
+      .select(['amount_minor', 'currency', 'reversed_at'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', event.payload.refundAttemptId)
+      .executeTakeFirst();
+    // Reported failed meanwhile (deliveries arrive late): `refundReversed` says so.
+    if (!refund || refund.reversed_at) return;
+    const paid = await this.refundedPayment(trx, organizationId, event.payload.paymentAttemptId);
+    if (!paid) return;
+    await this.compose(trx, financeSystem(organizationId, 'finance.notify_refund_settled'), event, {
+      kind: 'payment_attention',
+      facilityId: paid.facilityId,
+      subject: paid.subject,
+      audience: { subjectPersonIds: [paid.payerPersonId] },
+      protected: true,
+      title: 'Your refund was made',
+      body: `A refund of ${amount(refund.amount_minor, refund.currency)}${paid.what ? ` for ${paid.what}` : ''} was made to the payment method you used. It can take a few days until your bank shows it.`,
+      detailsAfter: moneyBack('made'),
+    });
+  }
+
+  /** The payment a refund returns: its payer and what it paid for; null for a sale at the counter. */
+  private async refundedPayment(
+    trx: Trx,
+    organizationId: string,
+    paymentAttemptId: string,
+  ): Promise<{
+    payerPersonId: string;
+    facilityId: string | undefined;
+    what: string | null;
+    subject: { type: string; id: string };
+  } | null> {
+    const attempt = await trx
+      .selectFrom('payment_attempts')
+      .select(['payer_person_id', 'order_id', 'obligation_id', 'purpose'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', paymentAttemptId)
+      .executeTakeFirst();
+    if (!attempt || attempt.purpose === 'pos_sale') return null;
+    if (attempt.order_id) {
+      const lines = await trx
+        .selectFrom('order_lines')
+        .select('offering_id')
+        .where('organization_id', '=', organizationId)
+        .where('order_id', '=', attempt.order_id)
+        .orderBy('sequence')
+        .execute();
+      const offeringIds = [...new Set(lines.map((line) => line.offering_id))];
+      const first = offeringIds[0];
+      const snapshot = first
+        ? await this.offerings.getOffering(organizationId, first, this.clock.now(), trx)
+        : null;
+      return {
+        payerPersonId: attempt.payer_person_id,
+        facilityId: snapshot?.offering.facilityId,
+        // The refund names no line: with several activities in the order it is for the order.
+        what: snapshot
+          ? offeringIds.length === 1
+            ? snapshot.offering.name
+            : `your registration for ${snapshot.offering.name} and ${offeringIds.length - 1} more`
+          : null,
+        subject: { type: 'order', id: attempt.order_id },
+      };
+    }
+    const obligation = attempt.obligation_id
+      ? await trx
+          .selectFrom('obligations')
+          .select('description')
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', attempt.obligation_id)
+          .executeTakeFirst()
+      : undefined;
+    return {
+      payerPersonId: attempt.payer_person_id,
+      facilityId: undefined,
+      what: obligation?.description ?? null,
+      subject: { type: 'payment_attempt', id: paymentAttemptId },
+    };
   }
 
   /** finance.payment_failed → the payer (SPK-COMMS-002 payment attention). */
@@ -300,12 +405,26 @@ export class FinanceNotices {
     const organizationId = event.organizationId;
     const attempt = await trx
       .selectFrom('payment_attempts')
-      .select(['payer_person_id', 'amount_minor', 'currency', 'purpose', 'order_id'])
+      .select([
+        'payer_person_id',
+        'amount_minor',
+        'currency',
+        'purpose',
+        'order_id',
+        'payment_method_ref',
+        'failure_reason',
+      ])
       .where('organization_id', '=', organizationId)
       .where('id', '=', event.payload.paymentAttemptId)
       .executeTakeFirst();
     // A point-of-sale card is declined in front of the cashier; installments have their own notice.
     if (!attempt || attempt.purpose === 'pos_sale' || attempt.purpose === 'installment') return;
+    // Closed so that it could be paid another way: whoever asked for that is paying right now.
+    if (attempt.failure_reason === PAGE_CLOSED_ON_REQUEST) return;
+    const sum = amount(attempt.amount_minor, attempt.currency);
+    // A card page nobody finished is no decline, and the place it was for may be gone.
+    const unfinished =
+      event.payload.status === 'canceled' && attempt.payment_method_ref === HOSTED_PAGE_METHOD_REF;
     const facility = await this.facilityOfOrder(trx, organizationId, attempt.order_id);
     await this.compose(trx, financeSystem(organizationId, 'finance.notify_payment_failed'), event, {
       kind: 'payment_attention',
@@ -313,8 +432,15 @@ export class FinanceNotices {
       subject: { type: 'payment_attempt', id: event.payload.paymentAttemptId },
       audience: { subjectPersonIds: [attempt.payer_person_id] },
       protected: true,
-      title: 'A payment did not go through',
-      body: `The payment of ${amount(attempt.amount_minor, attempt.currency)} did not go through${event.payload.status === 'canceled' ? ' (it was canceled)' : ''}. You can pay again in the app.`,
+      ...(unfinished
+        ? {
+            title: 'A payment was not finished',
+            body: `The card page for ${sum} closed before a payment was made. Nothing was charged. Open the app to see what to do next.`,
+          }
+        : {
+            title: 'A payment did not go through',
+            body: `The payment of ${sum} did not go through${event.payload.status === 'canceled' ? ' (it was canceled)' : ''}. You can pay again in the app.`,
+          }),
     });
   }
 
@@ -349,7 +475,8 @@ export class FinanceNotices {
         audience: { subjectPersonIds: [event.payload.recipientPersonId] },
         protected: true,
         title: 'A payment is past due',
-        body: `${amount(event.payload.remainingMinor, event.payload.currency)} toward ${obligation.description} was due on ${localDateTime(new Date(event.payload.dueAt), facility?.timezone ?? null)}. You can review and pay it in the app.`,
+        body: `${amount(event.payload.remainingMinor, event.payload.currency)} toward ${obligation.description} was due on ${localDateTime(new Date(event.payload.dueAt), facility?.timezone ?? null)}. ${howToPay(this.config)}`,
+        detailsAfter: stillToPay(event.payload.remainingMinor),
       },
     );
   }

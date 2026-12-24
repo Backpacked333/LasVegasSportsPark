@@ -20,7 +20,8 @@
  * - audited privileged actions: each membership's audit history on request and the audit records
  *   browser (`GET /v1/audit-records`, itself audited); revocation takes effect for exports and
  *   sessions as the API enforces (SPK-IAM-006);
- * - multifactor status for privileged staff waits on the identity provider (DEC-018).
+ * - the API lets some roles work only after a sign-in with the second step (§4.14, DEC-091); whether
+ *   a person has set theirs up is known to the sign-in service alone, so it is said, not shown.
  * A child person record is never named here (§4.14); filters stay in page state, not the address.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -37,18 +38,15 @@ import {
   CommandError,
   CommandSuccess,
   InsightQueryBoundary,
-  PendingNote,
   fieldErrorsOf,
 } from '../../features/insight-admin/feedback';
 import { CheckboxGroup, SelectField, TextField } from '../../features/insight-admin/fields';
 import {
   formatInstant,
   localDateTimeToInstant,
-  shortId,
   UUID_PATTERN,
 } from '../../features/insight-admin/format';
 import {
-  DECISIONS,
   MEMBERSHIP_BADGES,
   STAFF_ROLES,
   roleLabel,
@@ -59,7 +57,7 @@ import { PersonIdField } from '../../features/insight-admin/PersonSearch';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { plainWords, StatusBadge } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 
 import { PageHeader } from '../../ui/Page';
@@ -126,7 +124,7 @@ const SCOPED_REQUIRED = 'Choose at least one facility you administer.';
 
 function useFacilityName() {
   const { choices } = useFacilityChoices();
-  return (id: string) => choices.find((c) => c.id === id)?.label ?? `Facility ${shortId(id)}`;
+  return (id: string) => choices.find((c) => c.id === id)?.label ?? 'A facility';
 }
 
 function scopeText(facilityIds: readonly string[], name: (id: string) => string): string {
@@ -157,7 +155,7 @@ function MembershipSummary({
     <div className="row-text">
       <span className="row-title" id={membershipTitleId(idPrefix, membership)}>
         {personName !== undefined ? `${personName ?? 'Name not available'} · ` : ''}
-        Membership {shortId(membership.id)}: {membership.roles.map(roleLabel).join(', ')}
+        Membership: {rolesOf(membership)}
       </span>
       <StatusBadge tone={badge.tone} label={badge.label} />
       <span className="caption">Facility scope: {scopeText(membership.facilityIds, name)}</span>
@@ -170,6 +168,14 @@ function MembershipSummary({
       </span>
     </div>
   );
+}
+
+/**
+ * A membership named by its roles ("Scheduler, coach"), never by its id (tour issue 2-6): a person
+ * holds one membership per set of roles they were given together.
+ */
+function rolesOf(membership: Pick<StaffMembership, 'roles'>): string {
+  return membership.roles.map(roleLabel).join(', ') || 'no role';
 }
 
 function YourAccess() {
@@ -307,7 +313,7 @@ function AssignRoles() {
       .then((membership) => {
         setDraft(EMPTY_DRAFT);
         setCheckedPerson(null);
-        setSuccess(`Membership ${shortId(membership.id)} ${membership.status}`);
+        setSuccess(`Membership for ${rolesOf(membership)}: ${plainWords(membership.status)}`);
       })
       .catch(() => undefined);
   const submit = (event: FormEvent) => {
@@ -458,7 +464,7 @@ function ChangeMembership({
     <form
       className="ia-form"
       onSubmit={submit}
-      aria-label={`Change membership ${shortId(membership.id)}`}
+      aria-label={`Change the membership for ${rolesOf(membership)}`}
       noValidate
     >
       <CheckboxGroup
@@ -537,7 +543,7 @@ function EndMembership({
     <form
       className="ia-form"
       onSubmit={submit}
-      aria-label={`End membership ${shortId(membership.id)}`}
+      aria-label={`End the membership for ${rolesOf(membership)}`}
       noValidate
     >
       <TextField
@@ -603,15 +609,13 @@ function MembershipRow({
     setMode('view');
     setReloadNote(false);
     onOutcome(
-      `Changes saved: membership ${shortId(result.id)} is ${result.status} with ${result.roles
-        .map(roleLabel)
-        .join(', ')} (revision ${result.revision})`,
+      `Changes saved: the membership for ${rolesOf(result)} is ${plainWords(result.status)} (revision ${result.revision})`,
     );
   };
   const ended = (result: StaffMembership) => {
     setMode('view');
     setReloadNote(false);
-    onOutcome(`Membership ${shortId(result.id)} ${result.status}`);
+    onOutcome(`Membership for ${rolesOf(result)}: ${plainWords(result.status)}`);
   };
   const titleId = membershipTitleId('membership', membership);
   return (
@@ -665,7 +669,7 @@ function MembershipRow({
       <AuditTrail
         targetType="staff_membership"
         targetId={membership.id}
-        subject={`membership ${shortId(membership.id)}`}
+        subject={`the membership for ${rolesOf(membership)}`}
       />
     </li>
   );
@@ -793,8 +797,8 @@ function StaffMemberships({ canManage }: { canManage: boolean }) {
           onChange={setStatus}
           placeholder="Any status"
           options={[
-            { value: 'active', label: 'active' },
-            { value: 'ended', label: 'ended' },
+            { value: 'active', label: 'Active' },
+            { value: 'ended', label: 'Ended' },
           ]}
         />
         <Button type="submit" variant="secondary">
@@ -849,13 +853,10 @@ export function AccountsRolesScreen() {
       />
       <AdminNav />
       <YourAccess />
-      <PendingNote
-        decisions={DECISIONS.identityProvider.ids}
-        owner={DECISIONS.identityProvider.owner}
-      >
-        Multifactor status for privileged staff is not shown: it is enforced by the managed identity
-        provider, which is not selected, and which roles count as privileged is not decided.
-      </PendingNote>
+      <p className="caption">
+        Administrators, finance operators and general managers can work here only after signing in
+        with a second step. Whether someone has set theirs up is not shown here.
+      </p>
       <AccessSummaryLine />
       <ManageAccess>
         {(canManage) => (
@@ -870,7 +871,7 @@ export function AccountsRolesScreen() {
       <section className="ia-section" aria-labelledby="audit-link-title">
         <h3 id="audit-link-title">Audited privileged actions</h3>
         <p className="caption">
-          Every role change and privileged action is audited by the API. Open a membership&apos;s
+          Every role change and privileged action is audited by the system. Open a membership&apos;s
           audit history above, or search all <Link to="/admin/audit">audit records</Link>.
         </p>
       </section>

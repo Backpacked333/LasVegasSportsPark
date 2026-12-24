@@ -18,6 +18,8 @@ import {
   recommendation,
 } from '../../../features/competition/__tests__/fixtures';
 import { groupPools } from '../YouthGroupsScreen';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 function pool(overrides: Record<string, unknown> = {}) {
   return {
@@ -200,18 +202,17 @@ describe('SCR-S-19 YouthGroupsScreen (SPK-YOUTH-002, SPK-YOUTH-006)', () => {
         'Capacity cannot drop below the 12 places already committed or held.',
       ),
     ).toBeInTheDocument();
-    expect(within(form).getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
   });
 
-  it('lists enrolled children by name only; group assignment is not available and progression is turned off', async () => {
+  it('lists enrolled children by name only, says how groups are agreed today, and progression is turned off', async () => {
     const { app } = await openOffering();
     const children = await screen.findByRole('list', { name: 'Enrolled children' });
     expect(await within(children).findByText('Mia Camper')).toBeInTheDocument();
     expect(screen.queryByText(/2016-05-04/)).toBeNull();
     expect(app.fake.requests.some((r) => r.route === '/people/{id}')).toBe(false);
-    expect(screen.getByText('Assigning a child to a group: not available')).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-055/)).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-003/)).toBeInTheDocument();
+    expect(screen.getByText(/enrolled in the program, not in a named group/)).toBeInTheDocument();
+    expectNothingUndecided();
     // youth_progression starts off (DEC-016): nothing is offered.
     expect(await screen.findByText('Progression recommendations turned off')).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Draft a progression recommendation' })).toBeNull();

@@ -8,7 +8,6 @@ import { useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/registration-finance/CommandError';
-import { shortRef } from '../../features/registration-finance/format';
 import { REFUND_STATUS } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
 import { RefundView } from '../../features/registration-finance/RefundView';
@@ -32,11 +31,7 @@ export function RefundScreen() {
   const run = () => reconcile.submit({ path: { id: refundId } }).catch(() => undefined);
   return (
     <section aria-labelledby="refund-title">
-      <PageHeader
-        eyebrow="Business · Finance"
-        title={`Refund ${shortRef(refundId)}`}
-        titleId="refund-title"
-      />
+      <PageHeader eyebrow="Business · Finance" title="Refund" titleId="refund-title" />
       <SectionNav label="Finance" links={FINANCE_LINKS} />
       <QueryBoundary
         query={refund}

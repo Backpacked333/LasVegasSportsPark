@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import {
+  DomainError,
   errors,
   staffFacilityScope,
   type AccessGrant,
@@ -29,6 +30,7 @@ import type {
   HouseholdMembershipsTable,
   HouseholdsTable,
   InvitationsTable,
+  PersonColour,
   PersonMergesTable,
   RelationshipsTable,
   StaffMembershipsTable,
@@ -263,6 +265,19 @@ export async function requireStaffLoginAuthority(
   requireStaffAssignmentScope(principal, memberships);
 }
 
+/** Whether `requireStaffLoginAuthority` passes, for a read that says which command is open. */
+export async function hasStaffLoginAuthority(
+  ...check: Parameters<typeof requireStaffLoginAuthority>
+): Promise<boolean> {
+  try {
+    await requireStaffLoginAuthority(...check);
+    return true;
+  } catch (error) {
+    if (DomainError.is(error) && error.code === 'ACCESS_DENIED') return false;
+    throw error;
+  }
+}
+
 /**
  * §4.9, SPK-IAM-007: share-locks people, in id order, before a command checks their status and
  * attaches a new row to them (an account, a staff or household membership, a relationship, a
@@ -462,6 +477,7 @@ export const personColumns = [
   'persons.merged_into_person_id',
   'persons.source',
   'persons.created_by_person_id',
+  'persons.colour',
   'persons.revision',
   'persons.created_at',
   'persons.updated_at',
@@ -478,6 +494,7 @@ export interface PersonRow {
   merged_into_person_id: string | null;
   source: string;
   created_by_person_id: string | null;
+  colour: PersonColour | null;
   revision: number;
   created_at: Date | string;
   updated_at: Date | string;
@@ -490,6 +507,7 @@ export function toPerson(row: PersonRow): Person {
     givenName: row.given_name,
     familyName: row.family_name,
     dateOfBirth: row.date_of_birth,
+    colour: row.colour,
     status: row.status,
     mergedIntoPersonId: row.merged_into_person_id,
     revision: row.revision,

@@ -9,6 +9,7 @@ module.exports = tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/dist-demo/**',
+      '**/dist-maps/**',
       '**/coverage/**',
       '.claude/**',
       'docs/api/openapi.json',
@@ -40,7 +41,14 @@ module.exports = tseslint.config(
     files: ['**/*.mjs'],
     languageOptions: {
       sourceType: 'module',
-      globals: { console: 'readonly', process: 'readonly', URL: 'readonly' },
+      globals: {
+        console: 'readonly',
+        process: 'readonly',
+        URL: 'readonly',
+        fetch: 'readonly',
+        AbortSignal: 'readonly',
+        Buffer: 'readonly',
+      },
     },
     rules: { 'no-console': 'off' },
   },

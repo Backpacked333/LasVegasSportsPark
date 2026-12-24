@@ -15,6 +15,7 @@
  * - A review opens by its reference too (for example from a case), and anyone who may open a review
  *   can start one. A shared household, address or surname is never evidence of authority.
  */
+import { codeLabel, queueLabel } from '../../ui/codes';
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -81,7 +82,7 @@ function ReviewRows({ items }: { items: readonly ReviewSummary[] }) {
             <SubjectLink review={r} names={names} />
             <span>{r.reason}</span>
             <span className="caption">
-              owner {r.ownerRole}
+              owner {queueLabel(r.ownerRole)}
               {r.ownerPersonId ? ' (assigned)' : ' (unassigned)'} · opened{' '}
               {formatDateTime(r.createdAt)} · in effect{' '}
               {r.effectiveTo ? `until ${formatDateTime(r.effectiveTo)}` : 'until closed'}
@@ -104,8 +105,10 @@ function ReviewRows({ items }: { items: readonly ReviewSummary[] }) {
 }
 
 function ReviewQueue({ status, ownerRole }: { status: string; ownerRole: string }) {
+  const { mayRead } = usePermissions();
   const pages = useApiPages({
     path: '/access-reviews',
+    enabled: mayRead(READ_REVIEW_ACTION),
     request: {
       query: {
         limit: REVIEWS_PAGE_SIZE,
@@ -154,7 +157,7 @@ function OpenReviews() {
         <SelectField
           label="Review status"
           placeholder="Open, escalated and decided"
-          options={REVIEW_STATUSES.map((s) => ({ value: s, label: s }))}
+          options={REVIEW_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
           value={status}
           onChange={setStatus}
         />
@@ -198,7 +201,8 @@ function EscalatedReviews() {
                     <span>{c.title}</span>
                   )}
                   <span className="caption">
-                    owner {c.owner.queue ?? 'unassigned'} · opened {formatDateTime(c.createdAt)} ·{' '}
+                    owner {c.owner.queue ? queueLabel(c.owner.queue) : 'unassigned'} · opened{' '}
+                    {formatDateTime(c.createdAt)} ·{' '}
                     <Link to={`/admin/cases/${c.id}`}>Open the support case</Link>
                   </span>
                 </div>
@@ -215,6 +219,8 @@ function EscalatedReviews() {
 
 export function AccessReviewsScreen() {
   const navigate = useNavigate();
+  // A system administrator reads the reviews, not the support cases (SPK-UX-005).
+  const mayReadCases = usePermissions().mayRead('support.read_case');
   const [reference, setReference] = useState('');
   const [error, setError] = useState<string | null>(null);
   const open = () => {
@@ -259,10 +265,12 @@ export function AccessReviewsScreen() {
           <Button type="submit">Open review</Button>
         </form>
       </section>
-      <section className="panel" aria-labelledby="escalated-title">
-        <h3 id="escalated-title">Escalated to support</h3>
-        <EscalatedReviews />
-      </section>
+      {mayReadCases ? (
+        <section className="panel" aria-labelledby="escalated-title">
+          <h3 id="escalated-title">Escalated to support</h3>
+          <EscalatedReviews />
+        </section>
+      ) : null}
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Outbox, OutboxDispatcher, type Trx } from '../../../kernel';
 import type { TestApp } from '../../../testing';
+import { createOfferingFixture, createProgramFixture } from '../../catalog';
 import { at } from '../../scheduling';
 import { WorkforceEvents } from '../workforce.events';
 import {
@@ -201,7 +202,7 @@ describe('assignment offer notices (WRK-04)', () => {
     expect(['queued', 'dispatched']).toContain(notice.status);
     expect(notice.title).toBe('Assignment offered: referee');
     // facility-local time and zone (SPK-SCHED-008)
-    expect(notice.body).toContain('Main complex, 2027-01-27 18:00-19:00 (America/Los_Angeles)');
+    expect(notice.body).toContain('Main complex, Wed, Jan 27, 2027, 6:00 PM to 7:00 PM PST');
     const recipients = await t.db
       .selectFrom('notification_recipients')
       .select(['person_id', 'resolved_basis'])
@@ -250,7 +251,9 @@ describe('assignment offer notices (WRK-04)', () => {
       'Assignment offered: referee',
       'Assignment withdrawn: referee',
     ]);
-    expect(notices[1]?.body).toContain('was withdrawn: Assessor assigned instead');
+    expect(notices[1]?.body).toMatch(
+      /^You are no longer referee for .+: Assessor assigned instead\.$/,
+    );
 
     const bySelf = await proposal('2027-01-30');
     await post(t, `/v1/assignments/${bySelf}/offer`, leagueManager, {});
@@ -285,9 +288,9 @@ describe('assignment offer notices (WRK-04)', () => {
       ['schedule_changed', 'Assignment rescheduled: referee'],
     ]);
     const move = offeredNotices[1]!;
-    expect(move.body).toMatch(/^Your offered referee \(slot 1\) for .+ at Main complex was/);
+    expect(move.body).toMatch(/^Your assignment as referee for .+ at Main complex has a new time/);
     expect(move.body).toContain(
-      'at Main complex was rescheduled: now 2027-02-07 15:00-16:00 (America/Los_Angeles), previously 2027-02-06 18:00-19:00.',
+      'at Main complex has a new time: now Sun, Feb 7, 2027, 3:00 PM to 4:00 PM PST, previously Sat, Feb 6, 2027, 6:00 PM to 7:00 PM PST.',
     );
     expect(move.body).toContain('accept or decline');
     expect(move).toMatchObject({
@@ -317,7 +320,7 @@ describe('assignment offer notices (WRK-04)', () => {
     const acceptedNotices = await noticesFor(accepted.id);
     expect(acceptedNotices.map((n) => n.kind)).toEqual(['assignment_offer', 'schedule_changed']);
     expect(acceptedNotices[1]?.body).toContain(
-      'now 2027-02-09 10:00-11:00 (America/Los_Angeles), previously 2027-02-08 18:00-19:00. You remain assigned at the new time.',
+      'now Tue, Feb 9, 2027, 10:00 AM to 11:00 AM PST, previously Mon, Feb 8, 2027, 6:00 PM to 7:00 PM PST. You remain assigned at the new time.',
     );
   });
 
@@ -336,10 +339,8 @@ describe('assignment offer notices (WRK-04)', () => {
     // "rescheduled, previously Saturday" about an offer they had not heard of
     const notices = await noticesFor(id);
     expect(notices.map((n) => n.kind)).toEqual(['assignment_offer']);
-    expect(notices[0]?.body).toContain(
-      'Main complex, 2027-02-14 15:00-16:00 (America/Los_Angeles)',
-    );
-    expect(notices[0]?.body).not.toContain('2027-02-13');
+    expect(notices[0]?.body).toContain('Main complex, Sun, Feb 14, 2027, 3:00 PM to 4:00 PM PST');
+    expect(notices[0]?.body).not.toContain('Feb 13');
   });
 
   it('SPK-COMMS-005: after two moves whose first notice lagged, the move notice names the time the assignee was told, not an intermediate one', async () => {
@@ -357,12 +358,12 @@ describe('assignment offer notices (WRK-04)', () => {
 
     const notices = await noticesFor(id);
     expect(notices.map((n) => n.kind)).toEqual(['assignment_offer', 'schedule_changed']);
-    expect(notices[0]?.body).toContain('2027-05-01 18:00-19:00');
+    expect(notices[0]?.body).toContain('Sat, May 1, 2027, 6:00 PM to 7:00 PM PDT');
     const move = notices[1]!;
     expect(move.body).toContain(
-      'now 2027-05-03 09:00-10:00 (America/Los_Angeles), previously 2027-05-01 18:00-19:00.',
+      'now Mon, May 3, 2027, 9:00 AM to 10:00 AM PDT, previously Sat, May 1, 2027, 6:00 PM to 7:00 PM PDT.',
     );
-    expect(move.body).not.toContain('2027-05-02');
+    expect(move.body).not.toContain('May 2');
     expect(move).toMatchObject({
       details_before: { scheduledStart: at('2027-05-01', '18:00') },
       details_after: { scheduledStart: at('2027-05-03', '09:00') },
@@ -391,7 +392,7 @@ describe('assignment offer notices (WRK-04)', () => {
     ]);
     expect(notices[1]?.superseded_by_notification_id).toBe(notices[2]?.id);
     expect(notices[2]?.body).toContain(
-      'now 2027-05-10 09:00-10:00 (America/Los_Angeles), previously 2027-05-08 18:00-19:00. You remain assigned at the new time.',
+      'now Mon, May 10, 2027, 9:00 AM to 10:00 AM PDT, previously Sat, May 8, 2027, 6:00 PM to 7:00 PM PDT. You remain assigned at the new time.',
     );
   });
 
@@ -415,9 +416,9 @@ describe('assignment offer notices (WRK-04)', () => {
       ['schedule_changed', 'dispatched', 'Assignment time unchanged: referee'],
     ]);
     expect(notices[2]?.body).toContain(
-      'stays at 2027-06-19 18:00-19:00 (America/Los_Angeles). You remain assigned.',
+      'is unchanged: Sat, Jun 19, 2027, 6:00 PM to 7:00 PM PDT. You remain assigned.',
     );
-    expect(notices[2]?.body).not.toContain('2027-06-20');
+    expect(notices[2]?.body).not.toContain('Jun 20');
   });
 
   it('SPK-COMMS-005: an offer withdrawn by staff while its move notice waits unsent suppresses that notice and tells the assignee the offer is gone', async () => {
@@ -451,7 +452,7 @@ describe('assignment offer notices (WRK-04)', () => {
     expect(withdrawal?.title).toBe('Assignment offer withdrawn: referee');
     // named by the time the assignee was told (the offer), with the activity's current time
     expect(withdrawal?.body).toBe(
-      `The offer of the referee (slot 1) for ${await titleOf(id)} at Main complex, 2027-05-15 18:00-19:00 (America/Los_Angeles), was withdrawn: Assessor assigned instead. You no longer need to answer it. The activity is now 2027-05-16 10:00-11:00.`,
+      `The offer to be referee for ${await titleOf(id)} at Main complex, Sat, May 15, 2027, 6:00 PM to 7:00 PM PDT, was withdrawn: Assessor assigned instead. You no longer need to answer it. The activity is now Sun, May 16, 2027, 10:00 AM to 11:00 AM PDT.`,
     );
   });
 
@@ -488,7 +489,7 @@ describe('assignment offer notices (WRK-04)', () => {
     const notices = await noticesFor(told1.id);
     expect(notices.map((n) => n.kind)).toEqual(['assignment_offer', 'cancellation']);
     expect(notices[1]?.body).toContain(
-      'Main complex, 2027-05-22 18:00-19:00 (America/Los_Angeles), was withdrawn: The fixture was canceled. You no longer need to answer it.',
+      'Main complex, Sat, May 22, 2027, 6:00 PM to 7:00 PM PDT, was withdrawn: The fixture was canceled. You no longer need to answer it.',
     );
   });
 
@@ -547,11 +548,11 @@ describe('assignment offer notices (WRK-04)', () => {
         timezone: 'America/Los_Angeles',
         facilityId: t.facilityId,
         resources: [],
-        summary: expect.stringContaining('(America/Los_Angeles): referee (slot 1) for '),
+        summary: expect.stringContaining(' PDT: referee for '),
       });
     }
     expect((move?.details_after as { summary: string }).summary).toBe(
-      `2027-06-06 10:00-11:00 (America/Los_Angeles): referee (slot 1) for ${title} at Main complex, accepted`,
+      `Sun, Jun 6, 2027, 10:00 AM to 11:00 AM PDT: referee for ${title} at Main complex, accepted`,
     );
   });
 
@@ -583,7 +584,7 @@ describe('assignment offer notices (WRK-04)', () => {
     const notices = await noticesFor(id);
     expect(notices).toHaveLength(3);
     expect(notices[2]?.body).toContain(
-      'now 2027-02-22 09:00-10:00 (America/Los_Angeles), previously 2027-02-21 09:00-10:00.',
+      'now Mon, Feb 22, 2027, 9:00 AM to 10:00 AM PST, previously Sun, Feb 21, 2027, 9:00 AM to 10:00 AM PST.',
     );
   });
 
@@ -608,7 +609,7 @@ describe('assignment offer notices (WRK-04)', () => {
     const [, move, withdrawal] = notices;
     expect(withdrawal?.title).toBe('Assignment withdrawn: referee');
     expect(withdrawal?.body).toContain(
-      'Main complex, 2027-02-28 11:00-12:00 (America/Los_Angeles), was withdrawn: Assessor assigned instead',
+      'Main complex, Sun, Feb 28, 2027, 11:00 AM to 12:00 PM PST: Assessor assigned instead',
     );
     // the move notice went out before the withdrawal: it now points at the withdrawal, and any of
     // its push, email or SMS attempts not yet handed to a provider are never sent (SPK-COMMS-005)
@@ -647,11 +648,139 @@ describe('assignment offer notices (WRK-04)', () => {
     expect(notices.map((n) => n.kind)).toEqual(['assignment_offer', 'cancellation']);
     const withdrawal = notices[1]!;
     expect(withdrawal.body).toContain(
-      'Main complex, 2027-03-13 18:00-19:00 (America/Los_Angeles), was withdrawn: The rescheduled time overlaps another commitment of the person. The activity is now 2027-03-06 18:30-19:30.',
+      'Main complex, Sat, Mar 13, 2027, 6:00 PM to 7:00 PM PST: The rescheduled time overlaps another commitment of the person. The activity is now Sat, Mar 6, 2027, 6:30 PM to 7:30 PM PST.',
     );
     expect(withdrawal).toMatchObject({
       details_before: { scheduledStart: at('2027-03-13', '18:00') },
       details_after: { scheduledStart: at('2027-03-06', '18:30') },
+    });
+  });
+
+  describe('SPK-STAFF-002, SPK-COMMS-002: who made an offer hears that it was declined', () => {
+    const declineNotices = async (assignmentId: string) => {
+      const rows = await t.db
+        .selectFrom('notifications')
+        .selectAll()
+        .where('subject_type', '=', 'declined_assignment')
+        .where('subject_id', '=', assignmentId)
+        .execute();
+      return Promise.all(
+        rows.map(async (n) => ({
+          ...n,
+          told: (
+            await t.db
+              .selectFrom('notification_recipients')
+              .select('person_id')
+              .where('notification_id', '=', n.id)
+              .execute()
+          ).map((r) => r.person_id),
+        })),
+      );
+    };
+    /** A referee's offer made by `by`, declined with a reason that stays on the staff page. */
+    async function declinedOffer(date: string, by: Actor, before?: () => Promise<unknown>) {
+      const id = await proposal(date);
+      const offered = await post(t, `/v1/assignments/${id}/offer`, by, {});
+      expect(offered.status, JSON.stringify(offered.body)).toBe(200);
+      await drainOutbox(t);
+      await before?.();
+      const declined = await post(t, `/v1/assignments/${id}/decline`, referee, {
+        reason: 'A family matter',
+      });
+      expect(declined.status, JSON.stringify(declined.body)).toBe(200);
+      await drainOutbox(t);
+      return id;
+    }
+
+    it('the person who made the offer, not the one who proposed it: the game, its time, never the reason, once', async () => {
+      const scheduler = await staffMember(t, ['scheduler']);
+      const id = await declinedOffer('2027-07-03', scheduler);
+      const [notice, ...more] = await declineNotices(id);
+      expect(more).toEqual([]);
+      expect(notice).toMatchObject({
+        kind: 'assignment_offer',
+        category: 'operational',
+        facility_id: t.facilityId,
+        title: 'Offer declined: referee',
+        told: [scheduler.personId],
+      });
+      expect(notice?.body).toContain(
+        `declined to be referee for ${await titleOf(id)} at Main complex, Sat, Jul 3, 2027, 6:00 PM to 7:00 PM PDT. The place is open: offer it to somebody else.`,
+      );
+      expect(notice?.body).not.toContain('family matter');
+      // a replayed event tells nobody twice
+      await t.db
+        .updateTable('outbox_events')
+        .set({ status: 'pending', locked_until: null, dispatched_at: null })
+        .where('event_type', '=', 'workforce.assignment_changed')
+        .where('aggregate_id', '=', id)
+        .execute();
+      await drainOutbox(t);
+      expect(await declineNotices(id)).toHaveLength(1);
+    });
+
+    it('without a login any more, or without the work at the facility: the league managers', async () => {
+      const left = await staffMember(t, ['scheduler']);
+      const lockedOut = await declinedOffer('2027-07-04', left, () =>
+        t.db
+          .updateTable('accounts')
+          .set({ status: 'disabled', disabled_at: t.clock.now() })
+          .where('id', '=', left.accountId)
+          .execute(),
+      );
+      expect((await declineNotices(lockedOut)).map((n) => n.told)).toEqual([
+        [leagueManager.personId],
+      ]);
+
+      const moved = await staffMember(t, ['scheduler']);
+      const elsewhere = await declinedOffer('2027-07-05', moved, () =>
+        t.db
+          .updateTable('staff_memberships')
+          .set({ status: 'ended', ended_at: t.clock.now() })
+          .where('person_id', '=', moved.personId)
+          .execute(),
+      );
+      expect((await declineNotices(elsewhere)).map((n) => n.told)).toEqual([
+        [leagueManager.personId],
+      ]);
+    });
+
+    it('a coach who declines a session: whoever offered it hears it', async () => {
+      const programManager = await staffMember(t, ['program_manager']);
+      const coach = await staffMember(t, ['coach']);
+      const offering = await createOfferingFixture(t, {
+        programId: await createProgramFixture(t),
+        responsibleManagerPersonId: programManager.personId,
+      });
+      const session = await post(
+        t,
+        `/v1/offerings/${offering.offeringId}/sessions`,
+        programManager,
+        {
+          scheduledStart: at('2027-07-06', '16:00'),
+          scheduledEnd: at('2027-07-06', '17:00'),
+        },
+      );
+      expect(session.status, JSON.stringify(session.body)).toBe(201);
+      const offered = await post(t, '/v1/assignments', programManager, {
+        personId: coach.personId,
+        kind: 'coach',
+        targetType: 'session',
+        targetId: session.body.id,
+        offeringId: offering.offeringId,
+        role: 'head_coach',
+        offer: true,
+      });
+      expect(offered.status, JSON.stringify(offered.body)).toBe(201);
+      await drainOutbox(t);
+      const id = offered.body.assignment.id as string;
+      expect((await post(t, `/v1/assignments/${id}/decline`, coach, {})).status).toBe(200);
+      await drainOutbox(t);
+      const notices = await declineNotices(id);
+      expect(notices.map((n) => [n.title, n.told])).toEqual([
+        ['Offer declined: head coach', [programManager.personId]],
+      ]);
+      expect(notices[0]?.body).toContain('Tue, Jul 6, 2027, 4:00 PM to 5:00 PM PDT');
     });
   });
 

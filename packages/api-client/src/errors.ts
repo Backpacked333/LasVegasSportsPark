@@ -11,6 +11,7 @@
 export const API_ERROR_CODES = [
   'AUTHENTICATION_REQUIRED',
   'ACCESS_DENIED',
+  'SECOND_STEP_REQUIRED',
   'PARTICIPANT_AUTHORITY_REQUIRED',
   'NOT_FOUND',
   'VALIDATION_FAILED',
@@ -177,6 +178,15 @@ export class ApiError extends Error {
   }
 
   /**
+   * SECOND_STEP_REQUIRED (§4.14, DEC-091): this person's staff role would allow it, but they signed
+   * in without the second step the role needs. The staff site leads to that step; the customer app
+   * has none and says where to go.
+   */
+  get isSecondStepRequired(): boolean {
+    return this.code === 'SECOND_STEP_REQUIRED';
+  }
+
+  /**
    * ACCESS_DENIED with `details.code: 'LEGACY_AUTHORITY'` (next action
    * `write_in_authoritative_system`): during a migration transition window the legacy system is
    * still the system of record for this record category (§5.6, K-11). Not a restriction of the
@@ -211,8 +221,8 @@ export class ApiError extends Error {
   /**
    * Whether the next attempt of the same user intent must keep this intent's idempotency key.
    *
-   * The API stores every domain (4xx) answer under the key and replays it for the same key and
-   * payload (apps/api/src/kernel/http/idempotency.interceptor.ts). After such a definitive answer a
+   * The API stores every domain (4xx) answer but RATE_LIMITED under the key and replays it for the
+   * same key and payload (apps/api/src/kernel/http/idempotency.interceptor.ts). After such a definitive answer a
    * retry with the same key can only get the same refusal again, so the intent ends and the next
    * attempt gets a new key. The key is kept only while the outcome is not known: no response
    * (network, timeout), a retryable code (IDEMPOTENCY_IN_PROGRESS, INTEGRATION_UNAVAILABLE,

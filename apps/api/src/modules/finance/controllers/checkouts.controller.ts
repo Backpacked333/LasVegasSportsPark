@@ -25,12 +25,13 @@ import {
 import {
   CurrentPrincipal,
   Idempotent,
+  RateLimits,
   RefusedDuringRecovery,
   ZodBody,
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
-import { CorrelationId, organizationOf } from '../finance.shared';
+import { CorrelationId } from '../finance.shared';
 import { CheckoutFinalizer } from '../services/checkout-finalizer.service';
 import { CheckoutService } from '../services/checkout.service';
 import { MoneyReadsService } from '../services/money-reads.service';
@@ -42,15 +43,21 @@ const IdParams = z.object({ id: z.uuid() });
 @RefusedDuringRecovery()
 @Controller('registration-quotes')
 export class QuotesController {
-  constructor(private readonly quotes: QuotesService) {}
+  constructor(
+    private readonly quotes: QuotesService,
+    private readonly rateLimits: RateLimits,
+  ) {}
 
   @Post()
   @Idempotent()
-  create(
+  async create(
     @CurrentPrincipal() principal: Principal,
     @ZodBody(CreateQuoteBody) body: z.infer<typeof CreateQuoteBody>,
     @CorrelationId() correlationId: string | null,
   ): Promise<Quote> {
+    // §4.14: the answer says which words are promo codes, so each code of a login counts.
+    const login = principal.accountId ?? principal.sessionId ?? 'unknown';
+    for (const _code of body.discountCodes) await this.rateLimits.enforce('discount_codes', login);
     return this.quotes.create(principal, body, correlationId);
   }
 
@@ -103,14 +110,13 @@ export class CheckoutsController {
 
   @Post(':id/abort')
   @Idempotent()
-  async abort(
+  abort(
     @CurrentPrincipal() principal: Principal,
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(AbortCheckoutBody) body: z.infer<typeof AbortCheckoutBody>,
     @CorrelationId() correlationId: string | null,
   ): Promise<Checkout> {
-    const row = await this.finalizer.abort(principal, params.id, body, correlationId);
-    return this.checkouts.afterCommand(organizationOf(principal), row.id);
+    return this.checkouts.abort(principal, params.id, body, correlationId);
   }
 
   @Post(':id/recover')
@@ -122,7 +128,7 @@ export class CheckoutsController {
     @CorrelationId() correlationId: string | null,
   ): Promise<Checkout> {
     const row = await this.finalizer.recover(principal, params.id, body, correlationId);
-    return this.checkouts.afterCommand(organizationOf(principal), row.id);
+    return this.checkouts.afterCommand(principal, row.id);
   }
 
   @Post(':id/compensate')
@@ -134,7 +140,7 @@ export class CheckoutsController {
     @CorrelationId() correlationId: string | null,
   ): Promise<Checkout> {
     const row = await this.finalizer.compensate(principal, params.id, body, correlationId);
-    return this.checkouts.afterCommand(organizationOf(principal), row.id);
+    return this.checkouts.afterCommand(principal, row.id);
   }
 }
 

@@ -11,6 +11,7 @@
  *   before any request, leaves the score to the API and opens the candidate it returns.
  * - Duplicates found by data migration depend on DEC-014, DEC-067 and DEC-068 (pending).
  */
+import { codeLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -48,8 +49,10 @@ export const CANDIDATE_STATUS_TONE: Record<CandidateStatus, StatusTone> = {
 const CANDIDATE_STATUSES: readonly CandidateStatus[] = ['open', 'merged', 'dismissed'];
 
 function CandidateQueue({ status }: { status: CandidateStatus }) {
+  const { mayRead } = usePermissions();
   const pages = useApiPages({
     path: '/duplicate-candidates',
+    enabled: mayRead(READ_DUPLICATES_ACTION),
     request: { query: { status, limit: CANDIDATES_PAGE_SIZE } },
   });
   return (
@@ -100,7 +103,7 @@ function Candidates() {
     <>
       <SelectField
         label="Candidate status"
-        options={CANDIDATE_STATUSES.map((s) => ({ value: s, label: s }))}
+        options={CANDIDATE_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
         value={status}
         onChange={(v) => setStatus(v as CandidateStatus)}
       />
@@ -202,12 +205,6 @@ export function DuplicateReviewScreen() {
       <section className="panel" aria-labelledby="queue-title">
         <h3 id="queue-title">Candidates</h3>
         <Candidates />
-        <StateView
-          variant="pending-decision"
-          subject="Reviewing duplicates found by data migration"
-          decisions={['DEC-014', 'DEC-067', 'DEC-068']}
-          owner="Migration owner/operator"
-        />
       </section>
       <FlagForm />
     </section>

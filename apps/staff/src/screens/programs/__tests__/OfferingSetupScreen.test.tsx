@@ -14,6 +14,7 @@ import {
   facilitiesRoute,
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { FACILITY_A, createTestApp, mePermissions, todayFeed } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import {
   NOW,
   OFFERING_B_ID,
@@ -23,6 +24,7 @@ import {
   offering,
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const SESSION_ID = '0192f1a0-0000-7000-8000-000000002001';
 const session = {
@@ -64,18 +66,55 @@ function priceRule(overrides: Partial<Schema<'PriceRule'>> = {}): Schema<'PriceR
   };
 }
 
+/** What the general manager may do on this screen. */
+const MANAGER = [
+  'catalog.manage_offerings',
+  'catalog.manage_sessions',
+  'catalog.manage_price_rules',
+];
+
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
     'GET /offerings/{id}': ok(offering()),
     'GET /offerings/{id}/sessions': ok([session]),
     'GET /offerings/{id}/price-rules': ok([]),
+    'GET /resources': ok([]),
     'GET /policy-versions': () => fakeResponse(200, { items: [], nextCursor: null }),
     'GET /entitlement-definitions': ok([entitlement()]),
+    'GET /me/permissions': mePermissions({ actions: MANAGER }),
     ...extra,
   };
 }
 
 describe('SCR-S-14 OfferingSetupScreen', () => {
+  it('§4.14 / SPK-UX-008: a program manager who may not set prices reads who does, and gets no price form', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ actions: ['catalog.manage_offerings'] }),
+      }),
+    });
+    render(app.at(`/programs/offerings/${OFFERING_ID}`));
+    expect(
+      await screen.findByText(
+        /A finance operator, a general manager or a system administrator enters the price/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'New price rule version' })).toBeNull();
+    expect(screen.queryByText(/Add the first version below/)).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Save offering' })).toBeEnabled();
+    expect(screen.getByText('Copy as a new draft')).toBeInTheDocument();
+  });
+
+  it('§4.14 / SPK-UX-008: staff who may not change offerings read the configuration and are offered no change', async () => {
+    const app = createTestApp({ routes: routes({ 'GET /me/permissions': mePermissions() }) });
+    render(app.at(`/programs/offerings/${OFFERING_ID}`));
+    expect(
+      await screen.findByText('Changing this offering is not available to your role.'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Save offering' })).toBeDisabled();
+    expect(screen.queryByText('Copy as a new draft')).toBeNull();
+  });
+
   it('shows the configuration, sessions in the facility time zone and links to publication', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
@@ -87,7 +126,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     );
     const sessions = await screen.findByRole('list', { name: 'Sessions' });
     // 01:00 UTC on 2 November is 17:00 Pacific on 1 November, with the zone named.
-    expect(within(sessions).getByText(/Nov 1, 2026, 05:00 PM PST/)).toBeInTheDocument();
+    expect(within(sessions).getByText(/Nov 1, 2026, 5:00 PM PST/)).toBeInTheDocument();
     expect(within(sessions).getByText('scheduled')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'No price rule' })).toBeInTheDocument();
   });
@@ -116,54 +155,24 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     });
   });
 
-  it('adds a session entered in facility time and cancels one with a reason', async () => {
+  it('SPK-PAY-001: the first price starts in the organization currency', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
-        'POST /offerings/{id}/sessions': ok({ ...session, id: `${SESSION_ID.slice(0, -1)}2` }, 201),
-        'POST /sessions/{id}/cancel': ok({
-          ...session,
-          status: 'canceled',
-          cancelReason: 'Field closed',
-        }),
+        'GET /organization': ok({ id: 'org', name: 'Park', defaultCurrency: 'CAD', revision: 1 }),
+        'POST /offerings/{id}/price-rules': ok({}, 201),
       }),
     });
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
-    const add = await screen.findByRole('form', { name: 'Add a session' });
-    await user.type(
-      within(add).getByLabelText(/^Session starts \(facility time, America\/Los_Angeles\)/),
-      '2026-11-09T17:00',
-    );
-    await user.type(within(add).getByLabelText(/^Session ends/), '2026-11-09T18:30');
-    await user.click(within(add).getByRole('button', { name: 'Add session' }));
+    const f = within(await screen.findByRole('form', { name: 'New price rule version' }));
+    await waitFor(() => expect(f.getByLabelText(/^Currency/)).toHaveValue('CAD'));
+    await user.type(f.getByLabelText(/^Base price/), '90');
+    await user.click(f.getByRole('button', { name: 'Create price rule version' }));
     await waitFor(() =>
       expect(
-        app.fake.requests.some(
-          (r) => r.route === '/offerings/{id}/sessions' && r.method === 'POST',
-        ),
-      ).toBe(true),
-    );
-    expect(
-      app.fake.requests.find((r) => r.method === 'POST' && r.route === '/offerings/{id}/sessions')
-        ?.body,
-    ).toEqual({
-      scheduledStart: '2026-11-10T01:00:00.000Z',
-      scheduledEnd: '2026-11-10T02:30:00.000Z',
-    });
-
-    await user.click(screen.getByRole('button', { name: 'Cancel Week 1' }));
-    const cancelForm = screen.getByRole('form', { name: 'Cancel Week 1' });
-    expect(within(cancelForm).getByRole('button', { name: 'Cancel the session' })).toBeDisabled();
-    await user.type(
-      within(cancelForm).getByLabelText(/^Reason for canceling Week 1/),
-      'Field closed',
-    );
-    await user.click(within(cancelForm).getByRole('button', { name: 'Cancel the session' }));
-    await waitFor(() =>
-      expect(app.fake.requests.find((r) => r.route === '/sessions/{id}/cancel')?.body).toEqual({
-        reason: 'Field closed',
-        expectedRevision: 2,
-      }),
+        app.fake.requests.find((r) => r.method === 'POST' && r.route?.endsWith('/price-rules'))
+          ?.body,
+      ).toMatchObject({ basePriceMinor: 9000, currency: 'CAD' }),
     );
   });
 
@@ -289,7 +298,10 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
-        'GET /me/permissions': mePermissions({ enabled: ['per_session_pricing'] }),
+        'GET /me/permissions': mePermissions({
+          enabled: ['per_session_pricing'],
+          actions: MANAGER,
+        }),
         'GET /offerings/{id}/price-rules': ok([
           priceRule({ basePriceMinor: 2400, pricingBasis: 'per_session' }),
         ]),
@@ -306,8 +318,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     expect(
       within(versions).queryByText(/^Per-session pricing is turned off/),
     ).not.toBeInTheDocument();
-    // The proposed rule is named with its decision record, never invented.
-    expect(f.getByText(/pending DEC-096/)).toBeInTheDocument();
+    expectNothingUndecided();
     // Member pricing is still off: its inputs are absent.
     expect(f.queryByLabelText(/^Member price/)).not.toBeInTheDocument();
     await user.type(f.getByLabelText(/^Base price/), '24.00');
@@ -341,7 +352,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     };
     const app = createTestApp({
       routes: routes({
-        'GET /me/permissions': mePermissions({ enabled: ['member_pricing'] }),
+        'GET /me/permissions': mePermissions({ enabled: ['member_pricing'], actions: MANAGER }),
         'GET /entitlement-definitions': ok([entitlement(), membership]),
         'GET /offerings/{id}/price-rules': ok([
           priceRule({
@@ -362,7 +373,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const form = screen.getByRole('form', { name: 'New price rule version' });
     const f = within(form);
     const memberPrice = await f.findByLabelText(/^Member price/);
-    expect(f.getByText(/pending DEC-098/)).toBeInTheDocument();
+    expectNothingUndecided();
     expect(f.queryByLabelText(/^The base price is for/)).not.toBeInTheDocument();
     // Only membership entitlements are offered.
     const select = f.getByLabelText(/^Membership for the member price/);
@@ -450,7 +461,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const form = await screen.findByRole('form', { name: 'Offering configuration' });
     await user.click(within(form).getByRole('button', { name: 'Remove capacity unit 1' }));
     await user.click(within(form).getByRole('button', { name: 'Save offering' }));
-    expect(await screen.findByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(screen.getAllByText('At least one capacity unit is required.').length).toBeGreaterThan(
       0,
     );
@@ -462,12 +473,13 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
         'GET /today': todayFeed([], []),
         'GET /facilities': facilitiesRoute,
         'GET /offerings/{id}': ok(offering({ facility: null as never })),
+        'GET /me/permissions': mePermissions({ actions: ['catalog.manage_sessions'] }),
       }),
     });
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
-    const add = await screen.findByRole('form', { name: 'Add a session' });
+    const add = await screen.findByRole('form', { name: 'Add sessions' });
     expect(
-      within(add).getByLabelText(/^Session starts \(facility time, America\/Los_Angeles\)/),
+      await within(add).findByText(/facility time \(America\/Los_Angeles\)/),
     ).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/facilities')).toBe(true);
   });
@@ -504,9 +516,9 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     const select = await within(form).findByLabelText('Responsible manager (staff directory)');
     expect(select).toHaveValue(MANAGER_ID);
     await user.selectOptions(select, OTHER);
-    expect(within(form).getByLabelText(/^Responsible manager \(person reference\)/)).toHaveValue(
-      OTHER,
-    );
+    // A listed staff member reads by name; no reference is shown (walkthrough wording).
+    expect(within(form).queryByLabelText(/^Responsible manager \(person reference\)/)).toBeNull();
+    expect(within(form).queryByDisplayValue(OTHER)).toBeNull();
     expect(
       within(form).getByRole('option', { name: 'Jo Park (league manager, front desk)' }),
     ).toBeVisible();
@@ -532,7 +544,7 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
     const form = await screen.findByRole('form', { name: 'Offering configuration' });
     expect(
-      await within(form).findByText(/The staff directory is not available \(ACCESS_DENIED\)/),
+      await within(form).findByText(/The staff directory is not available to you/),
     ).toBeInTheDocument();
     expect(within(form).queryByLabelText('Responsible manager (staff directory)')).toBeNull();
     expect(within(form).getByLabelText(/^Responsible manager \(person reference\)/)).toHaveValue(

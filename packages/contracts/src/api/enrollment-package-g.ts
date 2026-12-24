@@ -271,6 +271,16 @@ export const CreateBookingBody = withCommandMeta({
   guestCount: z.number().int().min(1).max(10_000).optional(),
   /** An open, empty basket of the booker to use instead of a new one. */
   basketId: z.uuid().optional(),
+  /**
+   * SPK-SCHED-011 (proposed amendment PA-18): the caller's live slot hold on one of `resourceIds`.
+   * The booking consumes it in the same unit of work: the hold's range is released to this
+   * booking and to nobody else. An ended or expired hold refuses the booking (RESOURCE_CONFLICT
+   * `HOLD_EXPIRED` / `HOLD_ENDED`); so does a booking on another space or outside the held time
+   * (VALIDATION_FAILED `HOLD_SPACE_MISMATCH` / `HOLD_RANGE_MISMATCH`) and an offering whose
+   * bookings are requests, which reserve nothing (`HOLD_NOT_FOR_REQUEST`). In each case the hold
+   * stands. Booking without the field is unchanged.
+   */
+  slotHoldId: z.uuid().optional(),
 }).openapi('CreateBookingRequest');
 export type CreateBookingInput = z.infer<typeof CreateBookingBody>;
 

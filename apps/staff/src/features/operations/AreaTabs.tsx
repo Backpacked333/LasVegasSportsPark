@@ -4,6 +4,7 @@
  * border, not colour alone).
  */
 import { NavLink } from 'react-router';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
 export interface AreaTab {
@@ -14,17 +15,21 @@ export interface AreaTab {
 }
 
 export function AreaTabs({ label, tabs }: { label: string; tabs: readonly AreaTab[] }) {
+  const mayOpen = useMayOpen();
+  const held = useTabsHeld();
   return (
     <nav className="ops-tabs" aria-label={label}>
-      <TabTrack>
+      <TabTrack held={held}>
         <ul>
-          {tabs.map((tab) => (
-            <li key={tab.path}>
-              <NavLink to={tab.path} end={tab.end}>
-                {tab.title}
-              </NavLink>
-            </li>
-          ))}
+          {tabs
+            .filter((tab) => mayOpen(tab.path))
+            .map((tab) => (
+              <li key={tab.path}>
+                <NavLink to={tab.path} end={tab.end}>
+                  {tab.title}
+                </NavLink>
+              </li>
+            ))}
         </ul>
       </TabTrack>
     </nav>
@@ -32,13 +37,16 @@ export function AreaTabs({ label, tabs }: { label: string; tabs: readonly AreaTa
 }
 
 export const ARRIVAL_TABS: readonly AreaTab[] = [
-  { path: '/arrival', title: 'Arrival scanner', end: true },
+  { path: '/arrival', title: 'Arrival desk', end: true },
+  { path: '/arrival/select', title: 'One by one' },
   { path: '/arrival/attendance', title: 'Session attendance' },
   { path: '/arrival/release', title: 'Supervised release' },
+  { path: '/arrival/injuries', title: 'Injuries' },
   { path: '/arrival/offline', title: 'Offline queue' },
 ];
 
 export const STAFF_TABS: readonly AreaTab[] = [
+  { path: '/staff/week', title: 'Team week' },
   { path: '/staff', title: 'Assignments and replacement', end: true },
   { path: '/staff/availability', title: 'Availability and qualifications' },
   { path: '/staff/fees', title: 'Fee and hours approvals' },

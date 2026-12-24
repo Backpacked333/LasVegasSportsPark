@@ -14,6 +14,7 @@
  * plus text); pressing the current state again clears it. Each press is
  * `POST /v1/fixtures/{id}/attendance` with its own idempotency key; the sheet is read again
  * afterwards, so the marks shown are always the API's. RSVP is not attendance (SPK-CAP-003).
+ * Offline the buttons are off and the list says so: a mark is never taken and then lost.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
@@ -21,7 +22,9 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/operations/feedback';
 import { humanize } from '../../features/operations/format';
+import { useApp } from '../../providers/AppProviders';
 import { QueryBoundary } from '../../ui/QueryBoundary';
+import { PrintMatchSheet } from './MatchSheetPaper';
 
 export type MatchSheet = Schema<'MatchSheet'>;
 
@@ -38,6 +41,8 @@ type Player = MatchSheet['sides'][number]['players'][number];
 function playerExtras(p: Player): { roles: string[]; status: string[] } {
   const roles = p.roles.filter((r) => r !== 'member').map(humanize);
   const status = p.playingStatus && p.playingStatus !== 'active' ? [humanize(p.playingStatus)] : [];
+  // SPK-AT-013: that they may not play is for the referee to know; why stays with the league.
+  if (p.mayPlay === false) status.push('May not play today');
   return { roles, status };
 }
 
@@ -91,7 +96,15 @@ function CheckIn({
   );
 }
 
-export function MatchSheetPlayers({ fixtureId }: { fixtureId: string }) {
+export function MatchSheetPlayers({
+  fixtureId,
+  timezone,
+}: {
+  fixtureId: string;
+  /** The facility's zone, for the times on the printed sheet (SPK-SCHED-008). */
+  timezone?: string | null;
+}) {
+  const { online } = useApp();
   const sheet = useMatchSheet(fixtureId);
   const mark = useApiCommand('post', '/fixtures/{id}/attendance', {
     invalidate: [
@@ -163,9 +176,10 @@ export function MatchSheetPlayers({ fixtureId }: { fixtureId: string }) {
                               player={p}
                               label={playerLabel(p)}
                               busy={
-                                mark.isProcessing &&
-                                pending?.personId === p.personId &&
-                                pending.teamEntryId === side.entryId
+                                !online ||
+                                (mark.isProcessing &&
+                                  pending?.personId === p.personId &&
+                                  pending.teamEntryId === side.entryId)
                               }
                               onMark={(state) =>
                                 send({
@@ -187,6 +201,12 @@ export function MatchSheetPlayers({ fixtureId }: { fixtureId: string }) {
                 )}
               </div>
             ))}
+            {!online && s.canRecordAttendance ? (
+              <p className="caption">
+                Marking players needs a connection. The marks above are saved; add the rest when you
+                are back online.
+              </p>
+            ) : null}
             {mark.error ? (
               <CommandError
                 error={mark.error}
@@ -194,9 +214,10 @@ export function MatchSheetPlayers({ fixtureId }: { fixtureId: string }) {
               />
             ) : null}
             <p className="caption">
-              From the effective rosters; names and numbers only. Eligibility and suspension details
-              stay with the league manager.
+              From the effective rosters; names and numbers only. The league office can tell you why
+              a player may not play today.
             </p>
+            <PrintMatchSheet sheet={s} timezone={timezone} />
           </>
         )}
       </QueryBoundary>

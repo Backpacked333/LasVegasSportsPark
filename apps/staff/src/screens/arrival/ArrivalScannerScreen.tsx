@@ -26,6 +26,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { LoadingFacilities } from '../../features/operations/LoadingFacilities';
 import { activityFromDetail, activitySearch } from '../../features/operations/activity';
 import { ARRIVAL_TABS, AreaTabs } from '../../features/operations/AreaTabs';
 import { useKeyedCommands } from '../../features/operations/commands';
@@ -41,6 +42,7 @@ import {
 } from '../../features/operations/offline/OfflineQueueStatus';
 import { serviceClockOf, type ServiceClock } from '../../features/operations/offline/clock';
 import type { RosterSnapshot } from '../../features/operations/offline/queue';
+import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -55,6 +57,7 @@ import './arrival.css';
 import { PersonLookupArrival } from './PersonLookupArrival';
 import { SessionsNow } from './SessionsNow';
 import { GlassCard } from '../../ui/glass/GlassCard';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type PassScan = Schema<'PassScan'>;
 type ScanPerson = Schema<'ScanPerson'>;
@@ -138,7 +141,7 @@ export function ArrivalScannerScreen() {
       <OfflineQueueStatus />
       {!facility.facilityId ? (
         facility.loading ? (
-          <StateView variant="loading" label="your facilities" />
+          <LoadingFacilities />
         ) : (
           <ChooseFacility purpose="scan passes and record arrivals" />
         )
@@ -215,9 +218,7 @@ export function ArrivalScannerScreen() {
                   />
                 </div>
               ) : null}
-              {scanError && passMessage ? (
-                <p className="caption">Error code: {scanError.code}</p>
-              ) : null}
+              {scanError && passMessage ? <ErrorReference error={scanError} /> : null}
             </GlassCard>
             {scan ? (
               <ArrivalSelection
@@ -305,6 +306,7 @@ function ArrivalSelection({
   const { online, services } = useApp();
   const queue = useOfflineQueue();
   const now = useNow();
+  const pickup = useSupervisedPickup();
   const [arriving, setArriving] = useState<Record<string, boolean>>({});
   const [categories, setCategories] = useState<Record<string, Category | ''>>({});
   const [checkins, setCheckins] = useState<Record<string, boolean>>({});
@@ -425,7 +427,7 @@ function ArrivalSelection({
               'capacity',
               'guardian changes',
               'roster transfers',
-              'pickup permission',
+              ...(pickup ? ['pickup checks'] : []),
             ]}
           />
         ) : null}
@@ -434,14 +436,6 @@ function ArrivalSelection({
             variant="unavailable"
             title="Roster too old to queue against"
             description="This scan is older than the configured maximum roster age. Reconnect and scan the pass again."
-          />
-        ) : null}
-        {!online && maxAge === null ? (
-          <StateView
-            variant="pending-decision"
-            subject="A maximum roster age for offline queuing"
-            decisions={['DEC-033']}
-            owner="Operations"
           />
         ) : null}
         {scan.people.length === 0 ? (
@@ -564,7 +558,6 @@ function PersonSelection({
               onChange={onCategory}
               options={CATEGORY_OPTIONS}
               placeholder="Choose a category"
-              hint="Which categories this facility uses is pending (DEC-071)."
               error={categoryMissing ? 'Choose a visitor category.' : undefined}
             />
           ) : null}
@@ -628,6 +621,7 @@ function ActivityCheckin({
       <HeldCheckin
         checkinId={activity.checkin.id}
         title={activity.title}
+        person={{ givenName: person.givenName, name }}
         when={when}
         timezone={timezone}
         commands={commands}
@@ -657,6 +651,7 @@ function ActivityCheckin({
         <CheckinOutcome
           checkin={fromCommand}
           title={activity.title}
+          person={{ givenName: person.givenName, name }}
           timezone={timezone}
           busy={recheck.status === 'pending'}
           onRecheck={() =>
@@ -696,6 +691,7 @@ function ActivityCheckin({
 function HeldCheckin({
   checkinId,
   title,
+  person,
   when,
   timezone,
   commands,
@@ -703,6 +699,7 @@ function HeldCheckin({
 }: {
   checkinId: string;
   title: string;
+  person: { givenName: string; name: string };
   when: string;
   timezone: string | null;
   commands: ReturnType<typeof useKeyedCommands>;
@@ -736,6 +733,7 @@ function HeldCheckin({
       <CheckinOutcome
         checkin={current}
         title={title}
+        person={person}
         timezone={timezone}
         busy={recheck.status === 'pending'}
         onRecheck={() =>

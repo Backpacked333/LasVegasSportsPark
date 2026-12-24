@@ -159,6 +159,22 @@ describe('SCR-C-22 workspace: form, mini standings, availability progress, check
     );
   });
 
+  it('tour issue 14 (§4.10): a game the viewer may not read (before they joined) is left out of the form without a word', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /fixtures/{id}/results': (req: FakeRequest) =>
+          req.params.id === f(1)
+            ? fakeResponse(404, apiErrorBody('NOT_FOUND'))
+            : fakeResponse(200, RESULTS[req.params.id ?? ''] ?? []),
+      }),
+    });
+    render(<TeamWorkspaceScreen entryId={IDS.entry} />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByLabelText('Form, last 2 official results, oldest first: drew, lost'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/NOT_FOUND|not available/)).toBeNull();
+  });
+
   it('shows no form while a result read has not answered, and none when the reads fail', async () => {
     const app = createTestApp({
       routes: routes({

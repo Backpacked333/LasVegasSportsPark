@@ -203,17 +203,23 @@ export class OutboxDispatcher {
           where status = 'pending'
             and available_at <= ${now}
             and (locked_until is null or locked_until < ${now})
-          order by available_at, occurred_at
+          order by available_at, occurred_at, id
           limit ${limit}
           for update skip locked
+        ), leased as (
+          update outbox_events o
+          set locked_by = ${lease}, locked_until = ${leaseUntil}
+          from claimed
+          where o.id = claimed.id
+          returning o.*
         )
-        update outbox_events o
-        set locked_by = ${lease}, locked_until = ${leaseUntil}
-        from claimed
-        where o.id = claimed.id
-        returning o.id, o.organization_id, o.event_type, o.aggregate_type, o.aggregate_id, o.payload,
-                  o.occurred_at, o.correlation_id, o.causation_id, o.operation_id, o.attempts, o.max_attempts,
-                  o.failure_owner, o.expected_handlers, o.replayed_at, o.waiting_since
+        -- An update returns its rows in no order of its own: a batch is handled in the order the
+        -- facts were recorded, ids (UUID v7) telling apart those of one instant.
+        select id, organization_id, event_type, aggregate_type, aggregate_id, payload,
+               occurred_at, correlation_id, causation_id, operation_id, attempts, max_attempts,
+               failure_owner, expected_handlers, replayed_at, waiting_since
+        from leased
+        order by available_at, occurred_at, id
       `.execute(trx);
       return result.rows;
     });

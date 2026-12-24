@@ -66,6 +66,13 @@ describe('SCR-C-34 payment list wording', () => {
       'Applied $40.00. Paid beyond the balance: $5.00',
     );
     expect(receiptAmounts(receipt() as Receipt)).toBe('Applied $40.00');
+    // SPK-PAY-012: a returned check never reads as money that still counts.
+    expect(receiptAmounts(receipt({ reversedMinor: 4000 }) as Receipt)).toBe(
+      'Applied $40.00. $40.00 of it no longer counts',
+    );
+    expect(receiptAmounts(receipt({ returnedMinor: 1500 }) as Receipt)).toBe(
+      'Applied $40.00. $15.00 was handed back at the desk',
+    );
     expect(
       obligationAmounts(
         obligation({
@@ -94,6 +101,19 @@ describe('SCR-C-34 payment list wording', () => {
     expect(orderStatus(anOrder({ fulfillmentStatus: 'compensated' })).label).toBe(
       'Payment returned. Registration was not completed.',
     );
+  });
+
+  it('SPK-PAY-012: an order whose desk payment was taken back is not shown as paid or complete', () => {
+    const owed = anOrder({ owedAgainMinor: 4000 });
+    expect(orderStatus(owed)).toEqual({
+      tone: 'warning',
+      label: 'Not paid any more. $40.00 to pay',
+    });
+    expect(orderPaymentStatus(owed).label).toBe('Not paid any more. $40.00 to pay');
+    // A place given up and paid back still says that first.
+    expect(
+      orderStatus(anOrder({ owedAgainMinor: 4000, fulfillmentStatus: 'compensated' })).label,
+    ).toBe('Payment returned. Registration was not completed.');
   });
 
   it('SPK-PAY-007: an unpaid order asks nothing of the payer; its payment on its way is named instead', () => {

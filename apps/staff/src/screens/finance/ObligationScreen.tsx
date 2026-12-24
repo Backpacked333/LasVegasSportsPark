@@ -4,49 +4,50 @@
  * with each line's price and policy basis, and the installment plan with amounts, due dates,
  * authorization, retry and notice policy, extensions and outstanding balance. A failed installment
  * is a financial state with an action queue (the finance operator exceptions); participation
- * consequences are evaluated separately. Read-only; a checkout whose fulfillment is
+ * consequences are evaluated separately. A checkout whose fulfillment is
  * `recovery_required` is listed with its owner queue and links to SCR-S-36. A payment still on its
  * way (`liveAttempt`) and the obligation's payment attempts (`GET /v1/payments?obligationId=`,
  * FIN-02) are shown with their states; unknown is never shown as paid.
+ *
+ * What is owed can be paid here at the desk (`TakePayment`, SPK-PAY-012), and a payment taken at
+ * the desk can be put right or handed back (`DeskPayments`, SPK-PAY-008). A fee staff recorded can
+ * be canceled (`CancelFee`, SPK-PAY-010).
  */
 import { Link, useParams } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
 import { Facts } from '../../features/registration-finance/fields';
-import { formatInstant, formatMoney, shortRef } from '../../features/registration-finance/format';
+import { formatMoney } from '../../features/registration-finance/format';
 import {
   INSTALLMENT_STATUS,
   OBLIGATION_MODE,
   OBLIGATION_STATUS,
+  orderPaymentLabel,
 } from '../../features/registration-finance/labels';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
 import { LiveAttemptNotice } from '../../features/registration-finance/LiveAttempt';
 import { ObligationFigures } from '../../features/registration-finance/ObligationFigures';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
+import { CancelFee } from '../../features/registration-finance/CancelFee';
+import { DeskPayments } from '../../features/registration-finance/DeskPayments';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
+import { TakePayment } from '../../features/registration-finance/TakePayment';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Debtor } from './ObligationsScreen';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
 export function OrderSection({ orderId }: { orderId: string }) {
+  const instant = useInstant();
   const order = useApiQuery({ path: '/orders/{id}', request: { path: { id: orderId } } });
   return (
     <section className="rf-panel" aria-labelledby="order-title">
-      <h3 id="order-title">Order {shortRef(orderId)}</h3>
+      <h3 id="order-title">Order</h3>
       <QueryBoundary query={order} label="the order" empty={{ title: '', description: '' }}>
         {(data) => (
           <>
             <p>
-              <StatusBadge
-                tone={
-                  data.paymentStatus === 'paid'
-                    ? 'success'
-                    : data.paymentStatus === 'canceled'
-                      ? 'neutral'
-                      : 'pending'
-                }
-                label={`Payment ${data.paymentStatus}`}
-              />{' '}
+              <StatusBadge {...orderPaymentLabel(data)} />{' '}
               <StatusBadge
                 tone={
                   data.fulfillmentStatus === 'fulfilled'
@@ -101,7 +102,7 @@ export function OrderSection({ orderId }: { orderId: string }) {
                 ['Total', formatMoney(data.totalMinor, data.currency)],
                 ['Credits applied', formatMoney(data.creditsAppliedMinor, data.currency)],
                 ['Due at checkout', formatMoney(data.dueNowMinor, data.currency)],
-                ['Paid', formatInstant(data.paidAt)],
+                ['Paid', instant(data.paidAt)],
               ]}
             />
             {data.installmentPlanId ? (
@@ -115,6 +116,7 @@ export function OrderSection({ orderId }: { orderId: string }) {
 }
 
 function InstallmentPlanSection({ planId }: { planId: string }) {
+  const instant = useInstant();
   const plan = useApiQuery({ path: '/installment-plans/{id}', request: { path: { id: planId } } });
   return (
     <section aria-labelledby="plan-title">
@@ -134,7 +136,7 @@ function InstallmentPlanSection({ planId }: { planId: string }) {
                   ['Plan status', data.status],
                   ['Total', formatMoney(data.totalMinor, data.currency)],
                   ['Outstanding', formatMoney(data.outstandingMinor, data.currency)],
-                  ['Authorized', formatInstant(data.authorization.authorizedAt)],
+                  ['Authorized', instant(data.authorization.authorizedAt)],
                   [
                     'Retry policy',
                     `${data.retryPolicy.maxAttempts} attempts, every ${data.retryPolicy.retryIntervalHours} hours`,
@@ -166,10 +168,10 @@ function InstallmentPlanSection({ planId }: { planId: string }) {
                         <td>{installment.sequence}</td>
                         <td>{formatMoney(installment.amountMinor, installment.currency)}</td>
                         <td>
-                          {formatInstant(installment.dueAt)}
+                          {instant(installment.dueAt)}
                           {installment.dueAt !== installment.originalDueAt ? (
                             <div className="caption">
-                              Originally {formatInstant(installment.originalDueAt)}
+                              Originally {instant(installment.originalDueAt)}
                             </div>
                           ) : null}
                         </td>
@@ -186,12 +188,12 @@ function InstallmentPlanSection({ planId }: { planId: string }) {
                           extension(s)
                           {installment.nextRetryAt ? (
                             <div className="caption">
-                              Next retry {formatInstant(installment.nextRetryAt)}
+                              Next retry {instant(installment.nextRetryAt)}
                             </div>
                           ) : null}
                           {installment.noticeSentAt ? (
                             <div className="caption">
-                              Notice sent {formatInstant(installment.noticeSentAt)}
+                              Notice sent {instant(installment.noticeSentAt)}
                             </div>
                           ) : null}
                         </td>
@@ -209,6 +211,7 @@ function InstallmentPlanSection({ planId }: { planId: string }) {
 }
 
 export function ObligationScreen() {
+  const instant = useInstant();
   const { obligationId = '' } = useParams();
   const obligation = useApiQuery({
     path: '/obligations/{id}',
@@ -231,7 +234,7 @@ export function ObligationScreen() {
               <StatusBadge {...OBLIGATION_STATUS[data.status]} />{' '}
               <span className="caption">
                 <Debtor obligation={data} /> · {OBLIGATION_MODE[data.mode]} · due{' '}
-                {formatInstant(data.dueAt)}
+                {instant(data.dueAt)}
               </span>
             </p>
             {data.responsiblePayerPersonId ? (
@@ -242,6 +245,9 @@ export function ObligationScreen() {
             ) : null}
             <ObligationFigures totals={data.totals} />
             <LiveAttemptNotice attempt={data.liveAttempt} />
+            <TakePayment key={data.id} obligation={data} />
+            <CancelFee key={`cancel-${data.id}`} obligation={data} />
+            <DeskPayments filter={{ obligationId: data.id }} description={data.description} />
             {data.contributions ? (
               <section className="rf-panel" aria-labelledby="contributions-title">
                 <h3 id="contributions-title">Player contributions</h3>
@@ -282,11 +288,6 @@ export function ObligationScreen() {
                 label="Payment attempts of the obligation"
               />
             </section>
-            <p>
-              <Link to={`/finance/reconciliation?obligation=${data.id}`}>
-                Record a cash or external tender against this obligation (SCR-S-38)
-              </Link>
-            </p>
           </>
         )}
       </QueryBoundary>

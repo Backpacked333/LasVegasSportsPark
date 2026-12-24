@@ -221,9 +221,30 @@ export function zoneName(instant: string | number | Date, timeZone: string): str
   return parts.find((p) => p.type === 'timeZoneName')?.value ?? timeZone;
 }
 
-/** "18:00" in the facility zone. */
+/**
+ * "2:00 PM" in the zone: how a time is written on screen (tour issue 2-7, SPK-UX-010). The
+ * 24-hour `localTimeOf` stays for time inputs and parsing.
+ */
+export function clockOf(instant: string | number | Date, timeZone: string): string {
+  const w = wallClockAt(instant, timeZone);
+  const h = w.hour % 12 === 0 ? 12 : w.hour % 12;
+  return `${h}:${pad(w.minute)} ${w.hour < 12 ? 'AM' : 'PM'}`;
+}
+
+/** "2:00–3:30 PM", "11:30 AM–12:30 PM": a span of one day, the period said once when shared. */
+export function clockRange(
+  start: string | number | Date,
+  end: string | number | Date,
+  timeZone: string,
+): string {
+  const a = clockOf(start, timeZone);
+  const b = clockOf(end, timeZone);
+  return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)}–${b}` : `${a}–${b}`;
+}
+
+/** "6:00 PM" in the facility zone. */
 export function formatLocalTime(instant: string | number | Date, timeZone: string): string {
-  return localTimeOf(instant, timeZone);
+  return clockOf(instant, timeZone);
 }
 
 /** "Sat, Oct 24" (locale order) for a local date string. */
@@ -237,13 +258,13 @@ export function formatLocalDate(date: string): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
-/** "Sat, Oct 24, 18:00 PDT" in the facility zone. */
+/** "Sat, Oct 24, 6:00 PM PDT" in the facility zone. */
 export function formatInstant(instant: string | number | Date, timeZone: string): string {
-  return `${formatLocalDate(localDateOf(instant, timeZone))}, ${localTimeOf(instant, timeZone)} ${zoneName(instant, timeZone)}`;
+  return `${formatLocalDate(localDateOf(instant, timeZone))}, ${clockOf(instant, timeZone)} ${zoneName(instant, timeZone)}`;
 }
 
 /**
- * "Sat, Oct 24, 18:00 to 19:30 PDT"; the end carries its own date when it falls on another local
+ * "Sat, Oct 24, 6:00 PM to 7:30 PM PDT"; the end carries its own date when it falls on another local
  * day, and its own zone name when daylight saving changed in between.
  */
 export function formatRange(
@@ -255,9 +276,9 @@ export function formatRange(
   const endDate = localDateOf(end, timeZone);
   const startZone = zoneName(start, timeZone);
   const endZone = zoneName(end, timeZone);
-  const head = `${formatLocalDate(startDate)}, ${localTimeOf(start, timeZone)}`;
+  const head = `${formatLocalDate(startDate)}, ${clockOf(start, timeZone)}`;
   const tailDate = endDate === startDate ? '' : `${formatLocalDate(endDate)}, `;
-  const tail = `${tailDate}${localTimeOf(end, timeZone)}`;
+  const tail = `${tailDate}${clockOf(end, timeZone)}`;
   return startZone === endZone
     ? `${head} to ${tail} ${endZone}`
     : `${head} ${startZone} to ${tail} ${endZone}`;

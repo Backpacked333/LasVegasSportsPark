@@ -38,6 +38,10 @@ export const NotificationKindSchema = z
     // SPK-COMP-006: a place offered to a waiting team, and the team's waiting state (migration 1014)
     'team_place_offer',
     'team_waiting_list',
+    // S 4d (SPK-DISC-001, SPK-COMMS-002): a child's guardians hear about an injury report (migration 1072)
+    'injury_report',
+    // SPK-COMMS-010 (proposed amendment PA-12): a new message in a thread with a coach (migration 1074)
+    'thread_message',
   ])
   .openapi('NotificationKind');
 export type NotificationKindValue = z.infer<typeof NotificationKindSchema>;
@@ -344,7 +348,8 @@ export type RecipientPreview = z.infer<typeof RecipientPreviewSchema>;
  * is a stored choice to switch the channel off, `offByDefault` is the policy default for people who
  * stored none (pending DEC-012 and DEC-062: an engineering placeholder, not an approved channel
  * policy), `noProvider` counts recipients whose channel is on but has no messaging provider
- * configured (DEC-020). Address availability is checked at delivery, not here.
+ * configured (DEC-020). Somebody counts as reachable on a channel only when it has somewhere to
+ * reach them now: an active account for the app, a usable address or device for the others.
  */
 export const AudienceCountBody = z
   .object({
@@ -365,6 +370,10 @@ export const AudienceChannelCountSchema = z
     optedOut: z.number().int().min(0),
     offByDefault: z.number().int().min(0),
     noProvider: z.number().int().min(0),
+    /** The app: people who have no account. Others: no usable address, phone number or device. */
+    noAddress: z.number().int().min(0),
+    /** Whether messages of this category are sent on the channel at all today (§5.2, DEC-020). */
+    available: z.boolean(),
   })
   .openapi('AudienceChannelCount');
 
@@ -374,14 +383,50 @@ export const AudienceCountSchema = z
     category: NotificationCategorySchema,
     /** Distinct people the audience resolves to from current permissions (SPK-COMMS-003). */
     count: z.number().int().min(0),
-    /** People no channel would reach (every channel off or without a provider). */
+    /** People no channel would reach (every channel off, without a provider or an address). */
     unreachable: z.number().int().min(0),
+    /** People who have no account, so nothing shown in the app reaches them. */
+    noAccount: z.number().int().min(0),
     channels: z.array(AudienceChannelCountSchema),
     /** Channel approval and the essential/promotional split are pending decisions. */
     pendingDecisions: z.array(z.string()),
   })
   .openapi('AudienceCount');
 export type AudienceCount = z.infer<typeof AudienceCountSchema>;
+
+/**
+ * Why a person is on the "not seen yet" list of a notice: they have no account and nothing else
+ * reached them; nothing reached them and they have not opened it in the app; or a message to them
+ * is still on its way.
+ */
+export const NotSeenReasonSchema = z.enum(['no_account', 'not_opened', 'on_its_way']);
+export type NotSeenReason = z.infer<typeof NotSeenReasonSchema>;
+
+export const NotSeenPersonSchema = z
+  .object({
+    recipientId: z.uuid(),
+    personId: z.uuid(),
+    displayName: z.string().nullable(),
+    reason: NotSeenReasonSchema,
+    /** Null when the reader may not open this person's record (SPK-IAM-003): ask someone who may. */
+    phones: z.array(z.string()).nullable(),
+  })
+  .openapi('NotSeenPerson');
+export type NotSeenPerson = z.infer<typeof NotSeenPersonSchema>;
+
+/** Who has not seen a notice that should not wait (SPK-COMMS-004, SPK-UX-006). */
+export const NotSeenListSchema = z
+  .object({
+    notificationId: z.uuid(),
+    /** True for a sent notice of a kind that is worth a phone call and that still holds. */
+    worthACall: z.boolean(),
+    total: z.number().int().min(0),
+    /** People without an account first; at most `NOT_SEEN_MAX`. */
+    people: z.array(NotSeenPersonSchema),
+  })
+  .openapi('NotSeenList');
+export type NotSeenList = z.infer<typeof NotSeenListSchema>;
+export const NOT_SEEN_MAX = 200;
 
 export const NotificationRecipientSchema = z
   .object({
@@ -436,11 +481,33 @@ export const DeliveryAttemptSchema = z
   .openapi('DeliveryAttempt');
 export type DeliveryAttempt = z.infer<typeof DeliveryAttemptSchema>;
 
+/**
+ * SPK-COMMS-011 (proposed amendment PA-20): delivery followed the recipient's own choice. A
+ * channel the notice was not sent on (its topic switched off, or the participant muted), or an
+ * attempt held until the end of the recipient's quiet hours. A fact: never changed.
+ */
+export const DeliveryPreferenceDecisionSchema = z
+  .object({
+    id: z.uuid(),
+    recipientId: z.uuid(),
+    channel: DeliveryChannelSchema,
+    decision: z.enum(['not_sent', 'held']),
+    reason: z.enum(['topic_off', 'participant_muted', 'quiet_hours']),
+    topic: z.enum(['reminders', 'coach_requests', 'results', 'new_programs']),
+    attemptId: z.uuid().nullable(),
+    heldUntil: Instant.nullable(),
+    decidedAt: Instant,
+  })
+  .openapi('DeliveryPreferenceDecision');
+export type DeliveryPreferenceDecision = z.infer<typeof DeliveryPreferenceDecisionSchema>;
+
 export const NotificationDeliveriesSchema = z
   .object({
     notification: NotificationSchema,
     recipients: z.array(NotificationRecipientSchema),
     attempts: z.array(DeliveryAttemptSchema),
+    /** Empty unless the organization uses notice topics (capability `notification_topics`). */
+    preferenceDecisions: z.array(DeliveryPreferenceDecisionSchema),
   })
   .openapi('NotificationDeliveries');
 export type NotificationDeliveries = z.infer<typeof NotificationDeliveriesSchema>;
@@ -556,6 +623,8 @@ export const CommunicationPreferenceSchema = z
     stored: z.boolean(),
     /** Operational in-app notices cannot be disabled (SPK-COMMS-007). */
     locked: z.boolean(),
+    /** Whether messages of this category are sent on the channel at all today (§5.2, DEC-020). */
+    available: z.boolean(),
     updatedAt: Instant.nullable(),
   })
   .openapi('CommunicationPreference');
@@ -694,11 +763,17 @@ export const DeliveryReceiptSchema = z
     status: DeliveryReceiptStatusSchema,
     error: noNul(z.string().max(2000)).nullable().default(null),
     occurredAt: Instant.optional(),
+    /**
+     * What the provider learned about the address itself: it does not exist (`bounced`), the
+     * provider will not send to it (`suppressed`), or its owner reported the mail as spam
+     * (`complained`). Nothing more is sent to it from then on (SPK-COMMS-004).
+     */
+    addressProblem: z.enum(['bounced', 'suppressed', 'complained']).optional(),
   })
   .openapi('DeliveryReceipt');
 export type DeliveryReceipt = z.infer<typeof DeliveryReceiptSchema>;
 
-/** Envelope the fake messaging provider posts; a real provider adapter maps its own envelope to this. */
+/** Envelope the fake messaging provider posts. A real adapter reads its own provider's envelope. */
 export const MessagingWebhookBody = z
   .object({
     id: noNul(z.string().min(1).max(200)),
@@ -708,8 +783,12 @@ export const MessagingWebhookBody = z
   .openapi('MessagingWebhookRequest');
 export type MessagingWebhookInput = z.infer<typeof MessagingWebhookBody>;
 
+/**
+ * `inboxEventId` is null for a correctly signed event that says nothing about a message of ours
+ * (an opened link, an address list change): it is acknowledged and nothing is recorded.
+ */
 export const WebhookAcceptedSchema = z
-  .object({ inboxEventId: z.uuid(), duplicate: z.boolean() })
+  .object({ inboxEventId: z.uuid().nullable(), duplicate: z.boolean() })
   .openapi('WebhookAccepted');
 
 // ---------------------------------------------------------------------------------------------
@@ -866,6 +945,16 @@ register({
   status: 200,
 });
 register({
+  method: 'get',
+  path: '/notifications/{id}/not-seen',
+  summary:
+    'People a sent notice has not reached yet, with a phone number for readers who may see it',
+  requirements: 'SPK-COMMS-004, SPK-UX-006, SPK-IAM-003',
+  params: IdParams,
+  response: NotSeenListSchema,
+  status: 200,
+});
+register({
   method: 'post',
   path: '/me/inbox/{id}/read',
   summary: 'Mark an in-app notice as read',
@@ -966,6 +1055,7 @@ register({
     'Provider delivery receipt (signed); recorded once in the inbox and processed by a worker',
   requirements: 'SPK-COMMS-004, §4.11, §4.12',
   params: z.object({ provider: z.string() }),
+  // Each provider posts its own envelope; this is the fake's. The signature covers the raw bytes.
   body: MessagingWebhookBody,
   response: WebhookAcceptedSchema,
   status: 202,
@@ -988,3 +1078,38 @@ openApiRegistry.registerPath({
     404: errorResponse('Unknown or revoked feed'),
   },
 });
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/open',
+  summary: 'The web page behind a link in a message: hands over to the customer app',
+  description:
+    'Implements SPK-COMMS-001 (§4.13). Signed out; shows nothing about a person and changes nothing. `to` is one of a closed list of places, `id` a UUID where the place needs one.',
+  tags: ['Communications'],
+  security: [],
+  request: {
+    query: z.object({ to: z.string().optional(), id: z.string().optional() }) as never,
+  },
+  responses: {
+    200: { description: 'A web page', content: { 'text/html': { schema: z.string() } } },
+    404: { description: 'Not a link of ours', content: { 'text/html': { schema: z.string() } } },
+  },
+});
+for (const method of ['get', 'post'] as const) {
+  openApiRegistry.registerPath({
+    method,
+    path: '/unsubscribe',
+    summary:
+      method === 'get'
+        ? 'The web page behind the unsubscribe link of a promotional email; changes nothing'
+        : 'Turn promotional email off for the person the email was sent to (one-click unsubscribe)',
+    description:
+      'Implements SPK-COMMS-007. Signed out: the token in the link is signed and names the email it came with. Essential notices are not affected.',
+    tags: ['Communications'],
+    security: [],
+    request: { query: z.object({ t: z.string().optional() }) as never },
+    responses: {
+      200: { description: 'A web page', content: { 'text/html': { schema: z.string() } } },
+      404: { description: 'Not a link of ours', content: { 'text/html': { schema: z.string() } } },
+    },
+  });
+}

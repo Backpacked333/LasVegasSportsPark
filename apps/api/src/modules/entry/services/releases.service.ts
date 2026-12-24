@@ -2,8 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   errors,
   newId,
+  type AuthorizedCollectors,
+  type AuthorizedCollectorsQuery,
   type CollectorCheck,
   type CollectorCheckBody,
+  type CollectorIdentityCheck,
   type CollectorRestriction,
   type Principal,
   type RecordedRelease,
@@ -19,6 +22,7 @@ import {
 import {
   AuditWriter,
   AuthorizationService,
+  CapabilityService,
   CLOCK,
   GrantPermissions,
   OperationalExceptions,
@@ -29,8 +33,10 @@ import {
   type Trx,
 } from '../../../kernel';
 import {
+  AccessReviewsService,
   AUTHORITY_LOOKUP_PORT,
   PERSON_DIRECTORY_PORT,
+  personRecordIds,
   type AuthorityLookupPort,
   type PersonDirectoryPort,
 } from '../../identity';
@@ -40,6 +46,7 @@ import { ENTRY_POLICY, policyForFacility, type EntryPolicy } from '../entry.poli
 import {
   audienceOf,
   hashPassReference,
+  localDayWindow,
   organizationOf,
   toCustomerRelease,
   toDeparture,
@@ -49,8 +56,9 @@ import {
 } from '../entry.shared';
 import { ActivityResolver, type ResolvedActivity } from './activity-resolver';
 import { ArrivalChecks } from './arrival-checks';
-import { StaffScope } from './staff-scope';
-import { lockEntrySubjects, presenceLockKey } from './subject-locks';
+import { settleLateCollection } from './late-collection-items';
+import { StaffScope, type ActivityAuthority } from './staff-scope';
+import { standingReleases } from './standing-releases';
 import { VisitsService } from './visits.service';
 
 export interface ReleaseFacts {
@@ -58,6 +66,8 @@ export interface ReleaseFacts {
   childPersonId: string;
   collectorPersonId: string | null;
   collectorDescription: string | null;
+  /** How staff matched the adult with the person recorded (migration 0815). */
+  identityCheck?: CollectorIdentityCheck | null;
   activity: ResolvedActivity | null;
   verificationMethod: 'online_relationship_check' | 'manual_outage_procedure';
   verificationOutcome: ReleaseVerificationOutcome;
@@ -94,6 +104,14 @@ export function denialReasonFor(
     : 'The collecting person does not hold current pickup (collect) permission for this child.';
 }
 
+/** SPK-IAM-005: what an assigned coach is told instead of a release; the desk decides. */
+export const CALL_THE_DESK = 'The desk must hand this child over. Call the desk.';
+
+const RECHECKED: CollectorRestriction = {
+  code: 'authority_rechecked_at_release',
+  message: 'Pickup authority is checked again when the release is recorded.',
+};
+
 /**
  * Supervised release (§4.8 POST /v1/releases, SPK-ENTRY-007, SPK-AT-016, §4.15).
  *
@@ -121,6 +139,8 @@ export class ReleasesService {
     private readonly scope: StaffScope,
     private readonly visits: VisitsService,
     private readonly checks: ArrivalChecks,
+    private readonly capabilities: CapabilityService,
+    private readonly reviews: AccessReviewsService,
   ) {}
 
   async record(
@@ -154,6 +174,8 @@ export class ReleasesService {
       });
     }
     return this.uow.run(async ({ trx }) => {
+      // DEC-016, DEC-075: no release is recorded while the organization does not use the check.
+      await this.capabilities.require(organizationId, 'supervised_pickup', trx);
       const facility = await this.resolver.facility(organizationId, body.facilityId, trx);
       const policy = policyForFacility(this.policy, facility.settings);
       // SPK-ENTRY-007 / §4.14: an assigned coach releases only a child taking part in their
@@ -165,6 +187,17 @@ export class ReleasesService {
         }
       }
       await this.requireChild(trx, organizationId, body.childPersonId);
+      // §4.9: one writer at a time about this child's presence, before anything about it is read,
+      // so of two releases at once the second sees the first and is refused.
+      await this.visits.lockPresence(trx, organizationId, body.childPersonId);
+      await this.refuseSecondRelease(
+        trx,
+        organizationId,
+        facility.id,
+        facility.timezone,
+        body.childPersonId,
+        activity,
+      );
       const collectorPersonId = 'personId' in body.collector ? body.collector.personId : null;
       if (collectorPersonId) {
         const collector = await this.people.findPerson(organizationId, collectorPersonId, trx);
@@ -197,12 +230,28 @@ export class ReleasesService {
         // Authority changed between the two reads: never assert it (SPK-ENTRY-007).
         permissions.splice(permissions.indexOf('collect'), 1);
       }
+      // SPK-IAM-005: while somebody disputes who may collect this child and no manager has decided,
+      // the coach at the field does not decide it either: the desk releases the child, with the
+      // review in front of it. Nobody's permission is taken away by the review itself.
+      const review =
+        authority === 'assigned' && verified && body.decision === 'release'
+          ? await this.reviews.openReviewOn(organizationId, body.childPersonId, trx)
+          : null;
       const releaseId = newId();
       let verificationOutcome: ReleaseVerificationOutcome;
       let outcome: ReleaseOutcomeValue;
       let denialReason: string | null = null;
       let exceptionId: string | null = null;
-      if (verified) {
+      if (review) {
+        verificationOutcome = 'denied';
+        outcome = 'not_released';
+        denialReason = CALL_THE_DESK;
+        exceptionId = await this.raise(trx, organizationId, facility.id, releaseId, policy, {
+          category: 'entry.pickup_needs_desk',
+          severity: 'high',
+          title: 'A coach is waiting for the desk to hand over a child under an access review',
+        });
+      } else if (verified) {
         verificationOutcome = 'verified';
         outcome = body.decision === 'release' ? 'released' : 'not_released';
         if (outcome === 'not_released' || body.escalate) {
@@ -237,11 +286,12 @@ export class ReleasesService {
           childPersonId: body.childPersonId,
           collectorPersonId,
           collectorDescription: 'description' in body.collector ? body.collector.description : null,
+          identityCheck: body.identityCheck ?? null,
           activity,
           verificationMethod: 'online_relationship_check',
           verificationOutcome,
           collectorPermissions: permissions,
-          authorityGrantId: grant?.grantId ?? null,
+          authorityGrantId: review ? null : (grant?.grantId ?? null),
           authorityCheckedAt: now,
           denialReason,
           restrictionNotes: body.restrictionNotes ?? null,
@@ -267,7 +317,11 @@ export class ReleasesService {
               ...recorded,
               authorityGrantId: null,
               collectorPermissions: recorded.collectorPermissions.filter((p) => p === 'collect'),
-              denialReason: release.denial_reason ? denialReasonFor(collectorPersonId, []) : null,
+              denialReason: !release.denial_reason
+                ? null
+                : review
+                  ? CALL_THE_DESK
+                  : denialReasonFor(collectorPersonId, []),
             }
           : recorded;
       return { release: response, departure: departure ? toDeparture(departure) : null };
@@ -291,7 +345,7 @@ export class ReleasesService {
   async collectorCheck(principal: Principal, body: CollectorCheckBody): Promise<CollectorCheck> {
     const organizationId = organizationOf(principal);
     const activity = await this.resolver.resolve(organizationId, body.activity);
-    await this.scope.requireForActivity(
+    const authority = await this.scope.requireForActivity(
       principal,
       EntryActions.recordRelease,
       EntryActions.recordAssignedRelease,
@@ -299,12 +353,8 @@ export class ReleasesService {
     );
     const checkedAt = this.clock.now();
     return this.uow.run(async ({ trx }) => {
-      const restrictions: CollectorRestriction[] = [
-        {
-          code: 'authority_rechecked_at_release',
-          message: 'Pickup authority is checked again when the release is recorded.',
-        },
-      ];
+      await this.capabilities.require(organizationId, 'supervised_pickup', trx);
+      const restrictions: CollectorRestriction[] = [RECHECKED];
       const nobody: CollectorCheck = {
         mayCollect: false,
         collector: null,
@@ -325,6 +375,9 @@ export class ReleasesService {
           message: 'Supervised release applies to a child; this participant is not one.',
         });
       }
+      restrictions.push(
+        ...(await this.reviewRestriction(trx, organizationId, participant.id, authority)),
+      );
       const visit = await this.visits.openVisit(
         trx,
         organizationId,
@@ -371,6 +424,112 @@ export class ReleasesService {
   }
 
   /**
+   * GET /v1/releases/authorized-collectors (S 3g, SPK-ENTRY-007, SCR-W-09). The assigned coach
+   * (an accepted assignment, StaffScope) or the pickup desk lists the adults who hold `collect`
+   * over one participant of the activity now, to match the person in front of them; the family
+   * manages that list (identity grants). Names only: no contact, relationship or other permission
+   * is returned, and a participant outside the activity reads as not found, so the read reveals
+   * nothing about anyone else's child (§4.10, §4.14). Reading it records nothing; the release
+   * re-checks authority when it is recorded (`POST /v1/releases`), so an adult removed from the
+   * list in the meantime is denied then.
+   *
+   * A child on site without a session has no activity: the pickup desk names the facility instead
+   * and the child must have an open arrival there. An assigned coach has no such read.
+   */
+  async authorizedCollectors(
+    principal: Principal,
+    query: AuthorizedCollectorsQuery,
+  ): Promise<AuthorizedCollectors> {
+    const organizationId = organizationOf(principal);
+    let activity: ResolvedActivity | null = null;
+    let authority: ActivityAuthority = 'desk';
+    if (query.activityId) {
+      const ref =
+        query.activityType === 'session'
+          ? query.offeringId
+            ? {
+                type: 'session' as const,
+                offeringId: query.offeringId,
+                sessionId: query.activityId,
+              }
+            : null
+          : { type: 'event' as const, eventId: query.activityId };
+      if (!ref) throw errors.validation('offeringId is required for a session activity.');
+      activity = await this.resolver.resolve(organizationId, ref);
+      authority = await this.scope.requireForActivity(
+        principal,
+        EntryActions.recordRelease,
+        EntryActions.recordAssignedRelease,
+        activity,
+      );
+    } else {
+      await this.authorization.require(principal, EntryActions.recordRelease, {
+        type: 'facility',
+        id: query.facilityId ?? null,
+        organizationId,
+        facilityId: query.facilityId ?? null,
+      });
+    }
+    const checkedAt = this.clock.now();
+    return this.uow.run(async ({ trx }) => {
+      // Preparing a release while none can be recorded would only disclose who may collect.
+      await this.capabilities.require(organizationId, 'supervised_pickup', trx);
+      const participant = await this.people.findPerson(
+        organizationId,
+        query.participantPersonId,
+        trx,
+      );
+      const isHere =
+        participant?.status === 'active' &&
+        (activity
+          ? await this.takesPart(trx, organizationId, participant.id, activity)
+          : (await this.visits.openVisit(
+              trx,
+              organizationId,
+              query.facilityId as string,
+              participant.id,
+            )) !== undefined);
+      if (!participant || !isHere) throw errors.protectedNotFound('person');
+      const restrictions: CollectorRestriction[] = [RECHECKED];
+      if (participant.kind !== 'child') {
+        restrictions.push({
+          code: 'not_a_child',
+          message: 'Supervised release applies to a child; this participant is not one.',
+        });
+      }
+      restrictions.push(
+        ...(await this.reviewRestriction(trx, organizationId, participant.id, authority)),
+      );
+      const holders = (
+        await this.authority.actorsWithPermission(organizationId, participant.id, 'collect', trx)
+      ).filter((id) => id !== participant.id);
+      const names = await this.people.displayNames(organizationId, holders, trx);
+      const collectors: AuthorizedCollectors['collectors'] = [];
+      for (const personId of holders) {
+        const person = await this.people.findPerson(organizationId, personId, trx);
+        const name = names.get(personId);
+        if (!person || person.status !== 'active' || !name) continue;
+        collectors.push({
+          personId,
+          givenName: name.givenName,
+          familyName: name.familyName,
+          displayName: name.displayName,
+        });
+      }
+      collectors.sort(
+        (a, b) =>
+          a.familyName.localeCompare(b.familyName) || a.givenName.localeCompare(b.givenName),
+      );
+      return {
+        participantPersonId: participant.id,
+        collectors,
+        checkedAt: checkedAt.toISOString(),
+        restrictions,
+      };
+    });
+  }
+
+  /**
    * Protected read: pickup staff, or a holder of `view` over the child; otherwise NOT_FOUND.
    * §4.14 field-level authorization / SPK-IAM-005: only a staff role (or the system) reads the
    * full record; a holder of `view` reads the customer projection (no staff notes, denial
@@ -398,9 +557,71 @@ export class ReleasesService {
     return audienceOf(decision.basis) === 'staff' ? toRelease(row) : toCustomerRelease(row);
   }
 
+  /**
+   * SPK-IAM-005: an open review about the child, as the reader needs it: the desk hands the child
+   * over knowing that a manager is deciding, a coach only learns to call the desk.
+   */
+  private async reviewRestriction(
+    trx: Trx,
+    organizationId: string,
+    childPersonId: string,
+    authority: ActivityAuthority,
+  ): Promise<CollectorRestriction[]> {
+    const review = await this.reviews.openReviewOn(organizationId, childPersonId, trx);
+    if (!review) return [];
+    return [
+      {
+        code: 'access_review_open',
+        message:
+          authority === 'desk'
+            ? 'A manager is deciding who may collect this child. Check photo ID, and hold pickup for an adult in dispute.'
+            : CALL_THE_DESK,
+      },
+    ];
+  }
+
+  /**
+   * SPK-ENTRY-007, §4.9: a child who already left with an adult is not released again until they
+   * come back. The refusal says when and with whom, so the second member of staff knows at once.
+   */
+  private async refuseSecondRelease(
+    trx: Trx,
+    organizationId: string,
+    facilityId: string,
+    timezone: string,
+    childPersonId: string,
+    activity: ResolvedActivity | null,
+  ): Promise<void> {
+    const day = localDayWindow(timezone, this.clock.now());
+    const recordsOf = await personRecordIds(this.people, organizationId, [childPersonId], trx);
+    const standing = (
+      await standingReleases(trx, organizationId, facilityId, [childPersonId], recordsOf, {
+        activityId: activity?.detail.id ?? null,
+        ...day,
+      })
+    ).get(childPersonId);
+    if (!standing) return;
+    const names = standing.collectorPersonId
+      ? await this.people.displayNames(organizationId, [standing.collectorPersonId], trx)
+      : null;
+    throw errors.resourceConflict('This child has already left.', {
+      code: 'already_released',
+      releaseId: standing.releaseId,
+      releasedAt: standing.releasedAt.toISOString(),
+      collectorDisplayName:
+        names?.get(standing.collectorPersonId as string)?.displayName ??
+        standing.collectorDescription,
+    });
+  }
+
   // -------------------------------------------------------------------------------------------
   // Shared with offline synchronization
   // -------------------------------------------------------------------------------------------
+
+  /** Whether the organization checks who collects a child (`supervised_pickup`, DEC-075). */
+  async enabled(organizationId: string, trx?: Trx): Promise<boolean> {
+    return this.capabilities.isEnabled(organizationId, 'supervised_pickup', trx);
+  }
 
   /**
    * Whether the child takes part in the activity: a live (held or admitted) check-in into it, or
@@ -417,7 +638,7 @@ export class ReleasesService {
       .selectFrom('session_checkins')
       .select('id')
       .where('organization_id', '=', organizationId)
-      .where('person_id', '=', childPersonId)
+      .where('person_id', 'in', await this.visits.recordIds(trx, organizationId, childPersonId))
       .where('activity_type', '=', activity.detail.type)
       .where('activity_id', '=', activity.detail.id)
       .where('status', 'in', ['held', 'admitted'])
@@ -489,7 +710,12 @@ export class ReleasesService {
     facilityId: string,
     releaseId: string,
     policy: EntryPolicy,
-    input: { category: string; severity: 'warning' | 'high' | 'critical'; title: string },
+    input: {
+      category: string;
+      severity: 'warning' | 'high' | 'critical';
+      title: string;
+      details?: Record<string, unknown>;
+    },
   ): Promise<string> {
     const raised = await this.exceptions.raise(trx, {
       organizationId,
@@ -501,7 +727,7 @@ export class ReleasesService {
       affectedId: releaseId,
       ownerQueue: policy.pickupEscalationQueue,
       dedupeKey: `${input.category}:${releaseId}`,
-      details: { releaseId, nextAction: 'follow_the_pickup_procedure' },
+      details: { releaseId, nextAction: 'follow_the_pickup_procedure', ...input.details },
     });
     return raised.id;
   }
@@ -519,29 +745,42 @@ export class ReleasesService {
     // §4.15 / SPK-AT-018: one writer at a time about this child's presence, so the open visit read
     // here, a concurrently synchronized arrival, and a re-sent offline release item all see each
     // other (an offline release item is then a duplicate, never a unique-index failure).
-    await lockEntrySubjects(trx, [presenceLockKey(organizationId, facts.childPersonId)]);
-    const visit = await this.visits.openVisit(
+    await this.visits.lockPresence(trx, organizationId, facts.childPersonId);
+    const [visit, ...otherOpen] = await this.visits.openVisits(
       trx,
       organizationId,
       facts.facilityId,
       facts.childPersonId,
     );
     const activity = facts.activity;
+    // SPK-IAM-007: a child who arrived under a record merged since leaves under it: the departure
+    // names the person of its arrival (migration 0802) and the release names the same person.
+    const childPersonId =
+      (facts.outcome === 'released' ? visit?.person_id : null) ?? facts.childPersonId;
+    // An arrival ends with one release (migration 0816). A child released without closing the
+    // arrival, and seen again since, is released a second time: that release names no arrival, and
+    // the open one ends with it.
+    const releasedBefore =
+      visit !== undefined &&
+      facts.outcome === 'released' &&
+      facts.source === 'online' &&
+      (await this.hasRelease(trx, organizationId, visit.id));
     const release = await trx
       .insertInto('release_records')
       .values({
         id: releaseId,
         organization_id: organizationId,
         facility_id: facts.facilityId,
-        child_person_id: facts.childPersonId,
+        child_person_id: childPersonId,
         collector_person_id: facts.collectorPersonId,
         collector_description: facts.collectorDescription,
+        identity_check: facts.identityCheck ?? null,
         activity_type: activity?.detail.type ?? null,
         activity_id: activity?.detail.id ?? null,
         offering_id: activity?.offeringId ?? null,
         offering_session_id: activity?.detail.type === 'session' ? activity.detail.id : null,
         scheduling_event_id: activity?.schedulingEventId ?? null,
-        visit_id: visit?.id ?? null,
+        visit_id: releasedBefore ? null : (visit?.id ?? null),
         verification_method: facts.verificationMethod,
         verification_outcome: facts.verificationOutcome,
         authority_basis:
@@ -601,20 +840,48 @@ export class ReleasesService {
       correlationId,
     });
     let departure: DepartureRow | null = null;
-    if (release.outcome === 'released' && facts.recordDeparture && visit) {
-      departure = await this.visits.recordDeparture(
-        trx,
-        principal,
-        organizationId,
-        {
-          visit,
-          departedAt: facts.decidedAt,
-          source: 'release',
-          releaseRecordId: release.id,
-        },
-        correlationId,
-      );
+    if (release.outcome === 'released' && visit) {
+      if (facts.recordDeparture) {
+        departure = await this.visits.recordDeparture(
+          trx,
+          principal,
+          organizationId,
+          {
+            visit,
+            departedAt: facts.decidedAt,
+            source: 'release',
+            releaseRecordId: release.id,
+          },
+          correlationId,
+        );
+        // The same child recorded as arrived under two records leaves once: no arrival stays open.
+        for (const other of otherOpen) {
+          await this.visits.recordDeparture(
+            trx,
+            principal,
+            organizationId,
+            { visit: other, departedAt: facts.decidedAt, source: 'desk' },
+            correlationId,
+          );
+        }
+      } else {
+        for (const { id } of [visit, ...otherOpen]) {
+          await settleLateCollection(this.exceptions, trx, organizationId, id, 'departed');
+        }
+      }
     }
     return { release, departure };
+  }
+
+  private async hasRelease(trx: Trx, organizationId: string, visitId: string): Promise<boolean> {
+    const found = await trx
+      .selectFrom('release_records')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('visit_id', '=', visitId)
+      .where('outcome', '=', 'released')
+      .limit(1)
+      .executeTakeFirst();
+    return found !== undefined;
   }
 }

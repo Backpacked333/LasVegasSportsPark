@@ -3,7 +3,7 @@
  * `GET /v1/<records>/{id}`), shown beside an exception (SCR-S-02) or a support case (SCR-S-49), so
  * closing either never looks like the record was fixed (SPK-UX-006, SPK-SUPPORT-003). A record in
  * recovery, or with an unknown outcome, says so. Without a read for the record type the screen
- * says its state is kept by the owning module; a record the viewer may not read is "not available
+ * says that its state is not shown here; a record the viewer may not read is "not available
  * to you here" (protected NOT_FOUND or ACCESS_DENIED, never whether it exists); any other failure
  * shows its code and "Try again".
  *
@@ -23,6 +23,7 @@ import { Button } from '../../ui/Button';
 import { isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { codeLabel } from '../../ui/codes';
 
 const RECOVERY_STATES: ReadonlySet<string> = new Set(['recovery_required', 'unknown']);
 
@@ -76,6 +77,7 @@ export const RECORD_READS: Readonly<Record<string, RecordRead>> = {
   recommendation: read('/recommendations/{id}', 'Recommendation'),
   person: read('/people/{id}', 'Person'),
   access_review: read('/access-reviews/{id}', 'Access review'),
+  privacy_request: read('/privacy-requests/{id}', 'Privacy request'),
   duplicate_candidate: read('/duplicate-candidates/{id}', 'Duplicate candidate'),
   support_case: read('/cases/{id}', 'Support case'),
   operational_exception: read('/exceptions/{id}', 'Exception'),
@@ -103,15 +105,19 @@ function recordQuery(api: Api, recordRead: RecordRead, id: string) {
   };
 }
 
-function StateOfRecord({ label, state }: { label: string; state: string }) {
+/**
+ * The record's state beside its reference. The kind is said once, by the reference shown above it
+ * (`RecordRef`): repeating it here read as "Enrollment: " with nothing after it (tour issue 3-6).
+ */
+function StateOfRecord({ state }: { state: string }) {
   const recovery = isRecoveryState(state);
   return (
     <p data-testid="affected-record-state">
-      {label}: <StatusBadge tone={recovery ? 'danger' : 'neutral'} label={`State: ${state}`} />
+      <StatusBadge tone={recovery ? 'danger' : 'neutral'} label={codeLabel(state)} />
       {recovery ? (
         <span className="caption">
           {' '}
-          The record itself still needs recovery; closing or resolving here does not change that.
+          Somebody still has to put this right; ending this task or case does not do that.
         </span>
       ) : null}
     </p>
@@ -131,8 +137,8 @@ function ReadFailed({
     return <p className="caption">Its current state is not available to you here.</p>;
   }
   return (
-    <p className="caption" data-testid="affected-record-error">
-      The {label.toLowerCase()}’s state could not be read (error code {error.code}).{' '}
+    <p className="caption" data-testid="affected-record-error" data-code={error.code}>
+      The {label.toLowerCase()}’s state could not be read.{' '}
       <Button
         variant="secondary"
         onClick={onRetry}
@@ -145,19 +151,27 @@ function ReadFailed({
 }
 
 function KeptByOwner() {
-  return <p className="caption">Its state is kept by its owning module; open it there.</p>;
+  return <p className="caption">Its current state is not shown here.</p>;
 }
 
-function ReadableRecordState({ recordRead, id }: { recordRead: RecordRead; id: string }) {
+function ReadableRecordState({
+  recordRead,
+  id,
+  label = recordRead.label,
+}: {
+  recordRead: RecordRead;
+  id: string;
+  label?: string;
+}) {
   const api = useApi();
   const q = useQuery<ApiResponse<{ status: string }>, ApiError>(recordQuery(api, recordRead, id));
   const state = q.data?.data.status;
-  if (typeof state === 'string') return <StateOfRecord label={recordRead.label} state={state} />;
+  if (typeof state === 'string') return <StateOfRecord state={state} />;
   if (q.error) {
-    return <ReadFailed label={recordRead.label} error={q.error} onRetry={() => void q.refetch()} />;
+    return <ReadFailed label={label} error={q.error} onRetry={() => void q.refetch()} />;
   }
   if (q.data) return <KeptByOwner />;
-  return <StateView variant="loading" label={`the ${recordRead.label.toLowerCase()}`} />;
+  return <StateView variant="loading" label={`the ${label.toLowerCase()}`} />;
 }
 
 export interface RecordInRecovery {
@@ -205,8 +219,17 @@ export function useRecordsInRecovery(records: readonly { type: string; id: strin
   });
 }
 
-export function AffectedRecordState({ type, id }: { type: string; id: string }) {
+export function AffectedRecordState({
+  type,
+  id,
+  label,
+}: {
+  type: string;
+  id: string;
+  /** The screen's own word for the record, when it shows it by another one than the default. */
+  label?: string;
+}) {
   const recordRead = RECORD_READS[type];
   if (!isUuid(id) || !recordRead) return <KeptByOwner />;
-  return <ReadableRecordState recordRead={recordRead} id={id} />;
+  return <ReadableRecordState recordRead={recordRead} id={id} label={label} />;
 }

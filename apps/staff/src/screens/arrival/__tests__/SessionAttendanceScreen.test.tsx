@@ -17,6 +17,7 @@ import {
   type OfflineQueueState,
 } from '../../../features/operations/offline/queue';
 import {
+  ADULT,
   CHILD_1,
   CHILD_2,
   OFFERING,
@@ -27,7 +28,7 @@ import {
   personNames,
   syncBatch,
 } from '../../../features/operations/testing';
-import { FACILITY_A, TEST_NOW, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, TEST_NOW, createTestApp, mePermissions } from '../../../testing/test-app';
 
 const OBS_1 = '0192f1a0-0000-7000-8000-0000000000a1';
 const OBS_2 = '0192f1a0-0000-7000-8000-0000000000a2';
@@ -99,6 +100,12 @@ const ALEX_PRESENT = {
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
     'GET /me': oneFacilityMe(),
+    // The desk holds the whole-session lists the panel falls back to when the attendance read
+    // does not name who is expected (tour issue 3-2).
+    'GET /me/permissions': mePermissions({
+      staffRoles: ['front_desk'],
+      actions: ['enrollment.read_enrollment', 'enrollment.read_capacity'],
+    }),
     'GET /attendance': attendance([ALEX_PRESENT]),
     'GET /enrollments': {
       status: 200,
@@ -209,6 +216,214 @@ describe('SCR-S-29 SessionAttendanceScreen', () => {
     expect(correction?.body).toEqual({ observedState: 'absent', reason: 'Marked by mistake' });
     // No plain observation was written over the original.
     expect(app.fake.requests.some((r) => r.route === '/attendance-observations')).toBe(false);
+  });
+
+  it('SPK-IAM-001: a child without an emergency contact says so on the list, and "Call family" reads the numbers only when it is opened', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: [
+            'enrollment.read_enrollment',
+            'enrollment.read_capacity',
+            'entry.read_participant_contacts',
+          ],
+        }),
+        'GET /attendance/contact-flags': {
+          status: 200,
+          body: {
+            items: [
+              { personId: CHILD_1, hasEmergencyContact: true },
+              { personId: CHILD_2, hasEmergencyContact: false },
+            ],
+          },
+        },
+        'GET /attendance/contacts': {
+          status: 200,
+          body: {
+            personId: CHILD_2,
+            guardians: [
+              {
+                personId: '0192f1a0-0000-7000-8000-0000000000d1',
+                displayName: 'Sam Rivera',
+                phone: '+15550100001',
+                mayCollect: true,
+                isGuardian: true,
+              },
+              {
+                personId: '0192f1a0-0000-7000-8000-0000000000d2',
+                displayName: 'Omar Example',
+                phone: null,
+                mayCollect: true,
+                isGuardian: false,
+              },
+            ],
+            emergencyContacts: [],
+          },
+        },
+      }),
+    });
+    render(app.at(SESSION_URL));
+    const blake = await screen.findByRole('listitem', { name: 'Blake Rivera' });
+    expect(await within(blake).findByText('No emergency contact')).toBeInTheDocument();
+    const alex = screen.getByRole('listitem', { name: 'Alex Rivera' });
+    expect(within(alex).queryByText('No emergency contact')).toBeNull();
+    // §4.14: the audited read waits until somebody needs the numbers.
+    expect(app.fake.requests.some((r) => r.route === '/attendance/contacts')).toBe(false);
+    await user.click(within(blake).getByRole('button', { name: 'Call family: Blake Rivera' }));
+    expect(await within(blake).findByRole('link', { name: /Call Sam/ })).toHaveAttribute(
+      'href',
+      'tel:+15550100001',
+    );
+    // SPK-ENTRY-004: another adult the family named is not called the child's parent.
+    const people = within(blake)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(people[0]).toMatch(/Sam Rivera.*Parent or guardian/);
+    expect(people[1]).toMatch(/Omar Example.*Named by the family, not a parent/);
+    // DEC-075: while staff do not check who collects a child, nothing speaks of collecting.
+    expect(within(blake).queryByText(/collect/)).toBeNull();
+    expect(app.fake.requests.find((r) => r.route === '/attendance/contacts')?.query).toMatchObject({
+      personId: CHILD_2,
+    });
+  });
+
+  it('SPK-ENTRY-004, SPK-DISC-005: a child with an allergy says so on the attendance list; the note is read only when it is opened', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['program_manager'],
+          actions: [
+            'enrollment.read_enrollment',
+            'enrollment.read_capacity',
+            'identity.read_care_notes',
+          ],
+        }),
+        'GET /attendance/care-flags': {
+          status: 200,
+          body: { items: [{ personId: CHILD_2, kinds: ['allergy'], missingForms: [] }] },
+        },
+        'GET /attendance/care-notes': {
+          status: 200,
+          body: {
+            personId: CHILD_2,
+            notes: [
+              { id: OBS_1, kind: 'allergy', body: 'Peanuts · severe', flagAtCheckIn: true },
+              {
+                id: OBS_2,
+                kind: 'care_instruction',
+                body: 'EpiPen in the bag',
+                flagAtCheckIn: true,
+              },
+            ],
+            readAt: '2026-10-23T12:00:00.000Z',
+          },
+        },
+      }),
+    });
+    render(app.at(SESSION_URL));
+    const blake = await screen.findByRole('listitem', { name: 'Blake Rivera' });
+    expect(await within(blake).findByText('Allergy')).toBeInTheDocument();
+    const alex = screen.getByRole('listitem', { name: 'Alex Rivera' });
+    expect(within(alex).queryByText('Allergy')).toBeNull();
+    // §4.14: the audited read waits until somebody opens the note.
+    expect(app.fake.requests.some((r) => r.route === '/attendance/care-notes')).toBe(false);
+    await user.click(within(blake).getByRole('button', { name: 'Care notes: Blake Rivera' }));
+    expect(await within(blake).findByText('Peanuts · severe')).toBeInTheDocument();
+    expect(within(blake).getByText('EpiPen in the bag')).toBeInTheDocument();
+  });
+
+  it('SPK-ENTRY-004, SPK-UX-008: when nobody can tell who has a care note, the list says so instead of showing no allergy', async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['program_manager'],
+          actions: [
+            'enrollment.read_enrollment',
+            'enrollment.read_capacity',
+            'identity.read_care_notes',
+          ],
+        }),
+        'GET /attendance/care-flags': () =>
+          failing
+            ? fakeResponse(500, apiErrorBody('INTERNAL_ERROR'))
+            : fakeResponse(200, {
+                items: [{ personId: CHILD_2, kinds: ['allergy'], missingForms: [] }],
+              }),
+      }),
+    });
+    render(app.at(SESSION_URL));
+    expect(await screen.findByText('Care notes could not be read.')).toBeInTheDocument();
+    failing = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    const blake = await screen.findByRole('listitem', { name: 'Blake Rivera' });
+    expect(await within(blake).findByText('Allergy')).toBeInTheDocument();
+    expect(screen.queryByText('Care notes could not be read.')).toBeNull();
+  });
+
+  it('SPK-ENTRY-001 / SPK-DISC-004: a league game lists the players of both teams, whose form is missing and who may not play, without a reason', async () => {
+    const GAME = '019f5a10-0000-7000-8000-0000000000e1';
+    const expected = (personId: string, given: string, player: Record<string, unknown>) => ({
+      personId,
+      givenName: given,
+      familyName: 'Example',
+      displayName: `${given} Example`,
+      via: 'roster',
+      enrollmentId: null,
+      addons: [],
+      player: { jerseyNumber: null, formsMissing: false, mayPlay: true, ...player },
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /events/{id}': {
+          status: 200,
+          body: {
+            id: GAME,
+            title: 'Desert Foxes v Palo Verde',
+            facilityId: FACILITY_A,
+            timezone: 'America/Los_Angeles',
+            scheduledStart: '2026-10-25T02:00:00.000Z',
+            scheduledEnd: '2026-10-25T02:40:00.000Z',
+          },
+        },
+        'GET /attendance': {
+          status: 200,
+          body: {
+            activity: {
+              type: 'event',
+              id: GAME,
+              offeringId: null,
+              sessionId: null,
+              eventId: GAME,
+            },
+            people: [],
+            notComing: [],
+            expected: [
+              expected(ADULT, 'Avery', { teamName: 'Palo Verde', mayPlay: false }),
+              expected(CHILD_1, 'Zoe', { teamName: 'Desert Foxes', jerseyNumber: 7 }),
+              expected(CHILD_2, 'Blake', { teamName: 'Desert Foxes', formsMissing: true }),
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at(`/arrival/attendance?type=event&eventId=${GAME}`));
+    const list = await screen.findByRole('list', { name: 'Participants' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([
+      'Blake Example',
+      'Zoe Example',
+      'Avery Example',
+    ]);
+    expect(within(rows[0]!).getByText('Form missing')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Desert Foxes · No. 7')).toBeInTheDocument();
+    expect(within(rows[1]!).queryByText(/Form missing|May not play/)).toBeNull();
+    expect(within(rows[2]!).getByText('May not play')).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.route === '/enrollments')).toBe(false);
   });
 
   it('shows conflicting observations for review and offers to correct each one', async () => {
@@ -455,7 +670,7 @@ describe('SCR-S-29 SessionAttendanceScreen', () => {
       `/arrival/attendance?type=session&offeringId=${OFFERING}&sessionId=${SESSION_1}`,
     );
     // Shown in the facility zone (PDT), not the device zone.
-    expect(within(sessions).getByText(/09:00 GMT-7|09:00 PDT/)).toBeInTheDocument();
+    expect(within(sessions).getByText(/9:00 AM (GMT-7|PDT)/)).toBeInTheDocument();
     const read = app.fake.requests.find((r) => r.route === '/sessions');
     expect(read?.query).toMatchObject({ facilityId: FACILITY_A, status: 'scheduled' });
   });

@@ -14,7 +14,7 @@ import {
 import { CommunicationsModule } from '../communications.module';
 import { COMMUNICATIONS_POLICY, type CommunicationsPolicy } from '../communications.policy';
 import { MessagingWebhooksController } from '../controllers/webhooks.controller';
-import type { ChannelSendRequest } from '../ports';
+import { CHANNEL_PROVIDERS, type ChannelProviderPort, type ChannelSendRequest } from '../ports';
 import {
   FAKE_MESSAGING_SIGNATURE_HEADER,
   FakeMessagingProvider,
@@ -346,7 +346,7 @@ describe('delivery states (SPK-COMMS-004, §4.5 actual delivery states, §4.11 p
     expect([...sendsPerAttempt().values()]).toEqual([1, 1]);
   });
 
-  it('a person without a contact point for the channel gets a failed attempt (NO_ADDRESS), not a silent skip', async () => {
+  it('SPK-UX-006: a person who gave no address for the channel gets a failed attempt (NO_ADDRESS) and no item for the desk; one that cannot be used is an item', async () => {
     const guardian = await createPersonFixture(t, { kind: 'adult' });
     await createAccountFixture(t, { personId: guardian });
     await registerPushDeviceFixture(t, { personId: guardian });
@@ -366,6 +366,32 @@ describe('delivery states (SPK-COMMS-004, §4.5 actual delivery states, §4.11 p
     expect(a['email']).toMatchObject({ status: 'failed', failure_code: 'NO_ADDRESS' });
     expect(a['push']?.status).toBe('provider_accepted');
     expect(fakes.email.sent).toHaveLength(0);
+    const items = (attemptId: string | undefined) =>
+      t.db
+        .selectFrom('operational_exceptions')
+        .select(['category', 'owner_queue', 'status'])
+        .where('affected_id', '=', attemptId as string)
+        .execute();
+    expect(await items(a['email']?.id)).toEqual([]);
+
+    // An address nobody confirmed is on record now: a child's notice may not use it, so it is raised.
+    await createContactPointFixture(t, {
+      personId: guardian,
+      kind: 'email',
+      value: 'unconfirmed@example.test',
+      verified: false,
+    });
+    const second = await composeAndDispatch(
+      t.app,
+      system,
+      notice({ audience: { subjectPersonIds: [child] } }),
+    );
+    await deliverQueued(t.app);
+    const b = await attemptsByChannel(second.id);
+    expect(b['email']).toMatchObject({ status: 'failed', failure_code: 'NO_ADDRESS' });
+    expect(await items(b['email']?.id)).toEqual([
+      { category: 'communications.delivery_failed', owner_queue: 'front_desk', status: 'open' },
+    ]);
   });
 
   it('§4.11 webhook: a signed receipt is accepted once (202), an unsigned one is refused (401), a duplicate is flagged', async () => {
@@ -412,13 +438,20 @@ describe('delivery states (SPK-COMMS-004, §4.5 actual delivery states, §4.11 p
       { attemptId: a['email']?.id as string, organizationId: org },
       'delivered',
     );
-    const production = new MessagingWebhooksController(t.app.get(Inbox), {
-      ...t.app.get<AppConfig>(APP_CONFIG),
-      NODE_ENV: 'production',
-    });
-    await expect(production.receive('fake-messaging', body, signature)).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-    });
+    const production = new MessagingWebhooksController(
+      t.app.get(Inbox),
+      t.app.get(UnitOfWork),
+      { ...t.app.get<AppConfig>(APP_CONFIG), NODE_ENV: 'production' },
+      t.clock,
+      t.app.get<ChannelProviderPort[]>(CHANNEL_PROVIDERS),
+    );
+    await expect(
+      production.receive(
+        'fake-messaging',
+        { headers: { [FAKE_MESSAGING_SIGNATURE_HEADER]: signature } } as never,
+        Buffer.from(JSON.stringify(body)),
+      ),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     const recorded = await t.db
       .selectFrom('inbox_events')
       .select('id')

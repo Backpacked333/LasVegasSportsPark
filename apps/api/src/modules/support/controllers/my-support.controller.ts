@@ -28,7 +28,7 @@ type IdParams = z.infer<typeof IdParams>;
 /**
  * A customer's own support requests (SUP-01: SPK-SUPPORT-002, SPK-CAP-001 "contact the operating
  * team", SCR-C-22, SCR-C-38). The customer opens a request, reads its status and answers it
- * while it is not resolved (SUP-06); notes, owner, queue and every internal detail stay staff
+ * until it is closed (SUP-06); notes, owner, queue and every internal detail stay staff
  * records (§4.14). Anyone else's request is not found.
  */
 @Controller('me')

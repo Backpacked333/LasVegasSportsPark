@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Inject, Post } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Patch, Post } from '@nestjs/common';
 import {
   CapabilityParams,
   ChangeCapabilityBody,
@@ -7,8 +7,10 @@ import {
   ListFacilitiesQuery,
   ListProviderEventsQuery,
   SetDefaultCurrencyBody,
+  UpdateFacilityBody,
   staffFacilityScope,
   z,
+  type AdminFacilitySettings,
   type AdminSettings,
   type CapabilityView,
   type ChangeCapabilityInput,
@@ -24,6 +26,7 @@ import {
   type Page,
   type Principal,
   type ProviderEventView,
+  type UpdateFacilityInput,
 } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
 import { AuditLogService, type AuditRecord } from '../audit/audit-reader';
@@ -32,13 +35,15 @@ import { AuthorizationService } from '../authorization/authorization.service';
 import { CoreActions } from '../authorization/core-actions';
 import { MePermissionsService } from '../authorization/me-permissions.service';
 import { CapabilityService } from '../capabilities/capability.service';
+import type { AppConfig } from '../config';
 import { FacilityDirectory, type FacilitySummary } from '../facilities/facility-directory';
+import { FacilitySettingsService } from '../facilities/facility-settings.service';
 import { Idempotent } from '../http/idempotency.interceptor';
 import { NoRecordAuthority } from '../http/record-authority.decorator';
 import { CurrentCorrelationId } from '../http/request-context';
 import { ZodBody, ZodParams, ZodQuery } from '../http/zod-validation.pipe';
 import { IntegrationRegistry } from '../integrations/integration-registry';
-import { DATABASE } from '../tokens';
+import { APP_CONFIG, DATABASE } from '../tokens';
 import { OrganizationSettingsService } from './organization-settings.service';
 
 const IdParams = z.object({ id: z.uuid() });
@@ -64,11 +69,15 @@ function view(principal: Principal, facility: FacilitySummary): FacilitySummaryV
 /**
  * The facility directory for every signed-in principal (K-04, SPK-SCHED-008): each facility's IANA
  * time zone, so customer and staff screens show facility-local times. Names, zones and addresses
- * are configuration (DEC-001); nothing customer-private is returned.
+ * are configuration (DEC-001); nothing customer-private is returned. A system administrator
+ * corrects the name and address (`core.manage_facility`).
  */
 @Controller('facilities')
 export class FacilitiesController {
-  constructor(private readonly directory: FacilityDirectory) {}
+  constructor(
+    private readonly directory: FacilityDirectory,
+    private readonly settings: FacilitySettingsService,
+  ) {}
 
   @Get()
   async list(
@@ -90,6 +99,18 @@ export class FacilitiesController {
     // §4.10: another organization's facility is simply not found.
     if (!facility) throw errors.notFound('facility', params.id);
     return view(principal, facility);
+  }
+
+  @Patch(':id')
+  @Idempotent()
+  @NoRecordAuthority('Organization configuration, not a §5.3 record category')
+  update(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(UpdateFacilityBody) body: UpdateFacilityInput,
+    @CurrentCorrelationId() correlationId: string | null,
+  ): Promise<AdminFacilitySettings> {
+    return this.settings.update(principal, params.id, body, correlationId);
   }
 }
 
@@ -117,8 +138,8 @@ export class MePermissionsController {
 
 /**
  * Administration reads (K-04 settings, K-09 integration register) and the capability switches
- * (K-12). Changing organization or facility settings and integration configuration stays
- * Proposed (core.manage_organization_settings, core.manage_facility, core.manage_integration).
+ * (K-12). Changing the organization's own settings and integration configuration stays Proposed
+ * (core.manage_organization_settings, core.manage_integration).
  */
 @Controller('admin')
 export class AdminController {
@@ -128,6 +149,7 @@ export class AdminController {
     private readonly integrations: IntegrationRegistry,
     private readonly capabilities: CapabilityService,
     private readonly organizationSettings: OrganizationSettingsService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   /** SPK-PAY-001: the organization default currency (system administrator; expected revision). */
@@ -175,6 +197,7 @@ export class AdminController {
         address: f.address ?? null,
         settings: (f.settings ?? {}) as Record<string, unknown>,
       })),
+      unsetSettings: this.config.unsetPolicySettings.map(({ name, effect }) => ({ name, effect })),
     };
   }
 

@@ -11,8 +11,8 @@ import {
   type Audience,
   type AudienceCount,
   type AudienceCountInput,
-  type DeliveryChannelValue,
   type DeliveryFailureCodeValue,
+  type EventDetails,
   type ListNotificationsQuery,
   type Notification,
   type NotificationCategoryValue,
@@ -23,8 +23,8 @@ import {
   type RecipientPreview,
   type SuppressionReasonSchema,
 } from '@sportspark/contracts';
-import { json, type Db, type DeliveryAttemptsTable } from '@sportspark/db';
-import { sql, type Selectable } from 'kysely';
+import { json, type Database, type Db, type DeliveryAttemptsTable } from '@sportspark/db';
+import { sql, type ExpressionBuilder, type Selectable } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
@@ -75,9 +75,13 @@ import {
   type NotificationRow,
   type RecipientRow,
 } from '../communications.shared';
-import { CHANNEL_PROVIDERS, type ChannelProviderPort } from '../ports';
 import { AudienceResolver, type ResolvedRecipient } from './audience-resolver';
+import { Channels } from './channels';
+import { NotificationSettingsService } from './notification-settings.service';
 import { PreferencesService } from './preferences.service';
+import { PRIVATE_PUSH_TEXT, pushWords, type NoticeWords } from './push-text';
+import { RecipientAddresses } from './recipient-addresses';
+import { WaitingNotices } from './waiting-notices';
 
 /**
  * Input for services composing notices (staff controller or another module's handler). The
@@ -96,7 +100,45 @@ export interface QueueOptions {
   correlationId?: string | null;
 }
 
+/**
+ * In-process only: a notice about several events (SPK-COMMS-002), told to those of its audience
+ * whom exactly these events concern. The audience still says why each of them may be told, and is
+ * what the re-checks before dispatch and hand-off read.
+ */
+export interface GroupedNotice {
+  recipientPersonIds?: readonly string[];
+  /** What the notice says of each event (migrations 1016 and 1046). */
+  events?: ReadonlyArray<{
+    eventId: string;
+    kind: 'schedule_published' | 'schedule_changed' | 'cancellation';
+    before: EventDetails | null;
+    after: EventDetails | null;
+    reason?: string | null;
+    sourceType?: string | null;
+    sourceId?: string | null;
+    /** Repeated from a grouped notice this one replaces: it is no newer than what was said of it. */
+    repeated?: boolean;
+  }>;
+  /**
+   * The grouped notices this one replaces, with the people it replaces each for (`OpenGroups`):
+   * everything the older notice still had to tell them is in this one.
+   */
+  replaces?: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * The scheduling event that is over for this notice's subjects, when the notice is about their
+   * own record behind it (a session of theirs that was canceled): what an older notice about the
+   * event told somebody for these subjects alone no longer holds and is withdrawn (SPK-COMMS-005).
+   */
+  endsEventId?: string | null;
+}
+
 type SuppressionReason = z.infer<typeof SuppressionReasonSchema>;
+
+/** The people a notice's text names although it is not addressed by them (`aboutPersonIds`). */
+function namedBeside(details: unknown): string[] {
+  const ids = (details as { aboutPersonIds?: unknown } | null)?.aboutPersonIds;
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+}
 
 const within = (values: readonly string[], of: readonly string[]): boolean =>
   values.every((value) => of.includes(value));
@@ -130,7 +172,6 @@ export class NotificationsService {
     @Inject(DATABASE) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(COMMUNICATIONS_POLICY) private readonly policy: CommunicationsPolicy,
-    @Inject(CHANNEL_PROVIDERS) private readonly providers: ChannelProviderPort[],
     @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
     private readonly uow: UnitOfWork,
     private readonly authorization: AuthorizationService,
@@ -140,6 +181,10 @@ export class NotificationsService {
     private readonly resolver: AudienceResolver,
     private readonly preferences: PreferencesService,
     private readonly people: PeopleService,
+    private readonly settings: NotificationSettingsService,
+    private readonly channels: Channels,
+    private readonly addresses: RecipientAddresses,
+    private readonly waiting: WaitingNotices,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -276,11 +321,34 @@ export class NotificationsService {
     trx: Trx,
     principal: Principal,
     input: ComposeInput,
+    grouped: GroupedNotice = {},
   ): Promise<NotificationRow> {
     const composed = await this.composeIn(trx, principal, input);
-    return this.queueIn(trx, principal, composed.id, {
-      correlationId: input.correlationId ?? null,
-    });
+    if (grouped.events && grouped.events.length > 0) {
+      await trx
+        .insertInto('notification_events')
+        .values(
+          grouped.events.map((e) => ({
+            organization_id: composed.organization_id,
+            notification_id: composed.id,
+            event_id: e.eventId,
+            kind: e.kind,
+            details_before: e.before ? json(e.before) : null,
+            details_after: e.after ? json(e.after) : null,
+            reason: e.reason || null,
+            source_type: e.sourceType ?? null,
+            source_id: e.sourceId ?? null,
+          })),
+        )
+        .execute();
+    }
+    return this.queueIn(
+      trx,
+      principal,
+      composed.id,
+      { correlationId: input.correlationId ?? null },
+      grouped,
+    );
   }
 
   async composeAndQueue(
@@ -312,6 +380,7 @@ export class NotificationsService {
     principal: Principal,
     notificationId: string,
     options: QueueOptions = {},
+    grouped: GroupedNotice = {},
   ): Promise<NotificationRow> {
     const organizationId = organizationOf(principal);
     const row = await this.loadForUpdate(trx, organizationId, notificationId);
@@ -327,7 +396,9 @@ export class NotificationsService {
     const now = this.clock.now();
     const correlationId = options.correlationId ?? row.correlation_id;
 
-    const recipients = await this.resolver.resolve(organizationId, audienceOf(row), trx);
+    const resolved = await this.resolver.resolve(organizationId, audienceOf(row), trx);
+    const only = grouped.recipientPersonIds ? new Set(grouped.recipientPersonIds) : null;
+    const recipients = only ? resolved.filter((r) => only.has(r.personId)) : resolved;
     if (recipients.length === 0) {
       await this.suppress(trx, principal, row, 'no_recipients', null, correlationId);
       return this.loadOrThrow(trx, organizationId, row.id);
@@ -335,7 +406,21 @@ export class NotificationsService {
 
     // SPK-COMMS-005: a newer schedule notice makes unsent notices about the same subject obsolete,
     // for the people it reaches (R4-COMMS-AUTOMATION-03).
-    const supersedes = await this.supersedeObsolete(trx, principal, row, recipients, correlationId);
+    const supersedes = await this.supersedeObsolete(
+      trx,
+      principal,
+      row,
+      recipients,
+      correlationId,
+      {
+        wholeAudience: only === null,
+        eventIds: grouped.events
+          ?.filter((e) => e.kind !== 'schedule_published' && !e.repeated)
+          .map((e) => e.eventId),
+        groups: grouped.replaces,
+        endsEventId: grouped.endsEventId ?? null,
+      },
+    );
 
     const operationId = await this.operations.create(trx, {
       organizationId,
@@ -423,6 +508,7 @@ export class NotificationsService {
     notificationId: string,
     correlationId: string | null,
   ): Promise<void> {
+    await this.waiting.lockForDispatch(trx, organizationId);
     const row = await this.loadForUpdate(trx, organizationId, notificationId);
     if (!row || row.status !== 'queued') return; // suppressed meanwhile, or a replay
     const actor = systemPrincipal(organizationId, 'communications.dispatch');
@@ -449,6 +535,17 @@ export class NotificationsService {
     let authorized = 0;
     let revoked = 0;
     let attempts = 0;
+    // SPK-COMMS-011 (proposed amendment PA-20): channels the recipient's own topic, mute or
+    // quiet-hours choice kept a notice off, or held it on.
+    let notSent = 0;
+    let held = 0;
+    // SPK-COMMS-004: a copy in the app reaches only somebody who can sign in.
+    const accounts = await this.people.personsWithActiveAccount(
+      organizationId,
+      recipients.map((r) => r.person_id),
+      trx,
+    );
+    const outOfReach: string[] = [];
     const audience = audienceOf(row);
     for (const recipient of recipients) {
       // Invariant 10: a protected notice is re-checked against current authority at dispatch time,
@@ -495,10 +592,32 @@ export class NotificationsService {
         recipient.person_id,
         row.category,
       );
+      // SPK-COMMS-011: the recipient's topic switches, muted participants and quiet hours. Null
+      // for a change or cancellation, for a notice outside every topic, and while the
+      // organization has not turned the rule on.
+      const ruling = await this.settings.rulingFor(trx, organizationId, row, recipient, now);
+      const canSignIn = accounts.has(recipient.person_id);
+      let sentOutside = false;
       for (const channel of channels) {
+        if (this.settings.withholds(ruling, row.category, channel)) {
+          await this.settings.recordNotSent(trx, {
+            organizationId,
+            notificationId: row.id,
+            recipientId: recipient.id,
+            personId: recipient.person_id,
+            channel,
+            topic: ruling.topic,
+            attemptId: null,
+            reason: ruling.notSent.reason,
+          });
+          notSent += 1;
+          continue;
+        }
         const attemptId = newId();
         if (channel === 'in_app') {
           // The platform delivers its own in-app channel: delivered is confirmed, not inferred.
+          // Without an account nobody can open it: the copy waits (`queued`) until one is linked
+          // to the person (WaitingNotices.deliverTo).
           await trx
             .insertInto('delivery_attempts')
             .values({
@@ -509,13 +628,13 @@ export class NotificationsService {
               channel,
               provider: 'in_app',
               provider_message_id: null,
-              status: DeliveryAttemptMachine.next('queued', 'deliver'),
+              status: canSignIn ? DeliveryAttemptMachine.next('queued', 'deliver') : 'queued',
               queued_at: now,
               ready_at: now,
               locked_until: null,
-              attempted_at: now,
+              attempted_at: canSignIn ? now : null,
               accepted_at: null,
-              delivered_at: now,
+              delivered_at: canSignIn ? now : null,
               failed_at: null,
               read_at: null,
               acknowledged_at: null,
@@ -524,22 +643,30 @@ export class NotificationsService {
               error: null,
             })
             .execute();
-          await this.outbox.enqueue(trx, DeliveryDelivered, {
-            organizationId,
-            aggregateType: 'delivery_attempt',
-            aggregateId: attemptId,
-            payload: {
-              attemptId,
-              notificationId: row.id,
-              recipientId: recipient.id,
-              channel,
-              provider: 'in_app',
-            },
-            correlationId,
-          });
+          if (canSignIn) {
+            await this.outbox.enqueue(trx, DeliveryDelivered, {
+              organizationId,
+              aggregateType: 'delivery_attempt',
+              aggregateId: attemptId,
+              payload: {
+                attemptId,
+                notificationId: row.id,
+                recipientId: recipient.id,
+                channel,
+                provider: 'in_app',
+              },
+              correlationId,
+            });
+          }
         } else {
-          const provider = this.providers.find((p) => p.channel === channel);
-          if (!provider) continue; // channel approved for nobody until a provider exists (DEC-020)
+          // Channel approved for nobody until a provider exists (DEC-020), nor promotional email
+          // until it can carry a way out and the postal address (SPK-COMMS-007).
+          const provider = this.channels.providerFor(channel, row.category);
+          if (!provider) continue;
+          // A device is registered from the signed-in app only: without an account a push reaches
+          // no one, whatever is configured, so it does not take somebody off the call list.
+          if (channel !== 'push' || canSignIn) sentOutside = true;
+          const holdUntil = this.settings.holds(ruling, channel) ? ruling.holdUntil : null;
           await trx
             .insertInto('delivery_attempts')
             .values({
@@ -552,7 +679,9 @@ export class NotificationsService {
               provider_message_id: null,
               status: 'queued',
               queued_at: now,
-              ready_at: now,
+              // Inside the recipient's quiet hours the attempt waits for their end; the delivery
+              // worker releases it then like any attempt whose time has come.
+              ready_at: holdUntil ?? now,
               locked_until: null,
               attempted_at: null,
               accepted_at: null,
@@ -565,9 +694,23 @@ export class NotificationsService {
               error: null,
             })
             .execute();
+          if (holdUntil && ruling) {
+            await this.settings.recordHold(trx, {
+              organizationId,
+              notificationId: row.id,
+              recipientId: recipient.id,
+              personId: recipient.person_id,
+              channel,
+              topic: ruling.topic,
+              attemptId,
+              heldUntil: holdUntil,
+            });
+            held += 1;
+          }
         }
         attempts += 1;
       }
+      if (!canSignIn && !sentOutside) outOfReach.push(recipient.id);
     }
     if (authorized === 0) {
       // Nobody left to tell: everyone lost the authority, or a newer notice reached the rest.
@@ -591,6 +734,10 @@ export class NotificationsService {
       .where('id', '=', row.id)
       .where('revision', '=', row.revision)
       .execute();
+    // SPK-UX-006: a notice that should not wait and cannot reach somebody is the front desk's.
+    if (row.category === 'operational' && this.policy.callWorthyKinds.includes(row.kind)) {
+      await this.waiting.raise(trx, row, outOfReach);
+    }
     await this.audit.record(trx, {
       organizationId,
       actor,
@@ -601,7 +748,13 @@ export class NotificationsService {
       afterRevision: row.revision + 1,
       correlationId,
       operationId: row.operation_id,
-      details: { authorized, revoked, superseded: replaced.length, attempts },
+      details: {
+        authorized,
+        revoked,
+        superseded: replaced.length,
+        attempts,
+        ...(notSent > 0 || held > 0 ? { notSentByChoice: notSent, heldForQuietHours: held } : {}),
+      },
     });
     await this.outbox.enqueue(trx, NotificationDispatched, {
       organizationId,
@@ -651,7 +804,7 @@ export class NotificationsService {
       .where(sql<boolean>`${subjectPersonId}::uuid = any(r.subject_person_ids)`)
       .orderBy('r.created_at')
       .execute();
-    let revoked = 0;
+    const withdrawn: string[] = [];
     for (const recipient of rows) {
       const notification = await this.loadForUpdate(trx, organizationId, recipient.notification_id);
       if (!notification) continue;
@@ -686,9 +839,16 @@ export class NotificationsService {
         'authority_revoked_while_queued',
         correlationId,
       );
-      revoked += 1;
+      withdrawn.push(notification.id);
     }
-    return { examined: rows.length, revoked };
+    // SPK-UX-006: nobody is left to call when the copy that waited was this person's.
+    await this.waiting.closeSettled(
+      trx,
+      organizationId,
+      withdrawn,
+      'The person this notice was for may no longer receive it.',
+    );
+    return { examined: rows.length, revoked: withdrawn.length };
   }
 
   /** Marks the recipient revoked and fails every external attempt not yet handed to a provider. */
@@ -849,7 +1009,47 @@ export class NotificationsService {
         toRecipient(r, names.get(r.person_id)?.displayName ?? null),
       ),
       attempts: attempts.map(toAttempt),
+      preferenceDecisions: await this.settings.decisionsOf(reader, organizationId, id),
     };
+  }
+
+  /**
+   * What a push notice may say on a locked screen (§4.14, `push-text.ts`): checked against every
+   * child the notice is about, whichever family it goes to and whether or not anybody could be
+   * told for that child. What staff write to people picked by name or to other staff says nowhere
+   * which children it is about, and what they mark as private is not for a locked screen at all:
+   * neither shows its words there. Email, text and the inbox keep the whole text. A module whose
+   * text names a child it does not address the notice by (whom a payment was for) says so with
+   * `aboutPersonIds` in the details.
+   */
+  async pushWords(notification: NotificationRow): Promise<NoticeWords> {
+    const audience = audienceOf(notification);
+    const writtenByStaff = (notification.created_by as { kind?: unknown }).kind === 'staff';
+    if (
+      writtenByStaff &&
+      (notification.protected || audience.personIds.length > 0 || audience.staffRoles.length > 0)
+    ) {
+      return PRIVATE_PUSH_TEXT;
+    }
+    const recipients = await this.db
+      .selectFrom('notification_recipients')
+      .select('subject_person_ids')
+      .where('organization_id', '=', notification.organization_id)
+      .where('notification_id', '=', notification.id)
+      .execute();
+    const subjects = await this.resolver.subjectsOf(notification.organization_id, audience);
+    const names = await this.persons.displayNames(notification.organization_id, [
+      ...new Set([
+        ...recipients.flatMap((r) => r.subject_person_ids),
+        ...subjects.map((s) => s.personId),
+        ...namedBeside(notification.details_after),
+      ]),
+    ]);
+    const children = [...names.values()].filter((person) => person.kind === 'child');
+    return pushWords(
+      notification,
+      children.map((child) => child.givenName),
+    );
   }
 
   /** SPK-COMMS-006 step 2: names and a count resolved right now; never a contact list. */
@@ -869,7 +1069,7 @@ export class NotificationsService {
       const person = await this.people.loadPerson(this.uow.reader(), organizationId, r.personId);
       recipients.push({
         personId: r.personId,
-        displayName: person ? `${person.given_name} ${person.family_name}` : 'Unknown person',
+        displayName: person ? `${person.given_name} ${person.family_name}` : 'Removed person',
         basis: r.basis,
         basisDetail: r.basisDetail,
         subjectPersonIds: r.subjectPersonIds,
@@ -889,7 +1089,9 @@ export class NotificationsService {
    * preferences for the category the policy binds the kind to (SPK-COMMS-007). Authorized like a
    * recipient preview of that audience; no name, id or contact detail leaves this method. The
    * channel defaults are an engineering placeholder pending DEC-012 and DEC-062; a channel with no
-   * provider (DEC-020) reaches nobody.
+   * provider (DEC-020) reaches nobody. A person counts as reachable in the app only with an active
+   * account, and by email, phone or push only with an address this notice may go to
+   * (SPK-COMMS-004: nobody is told "reached" about a family that has no way to receive it).
    */
   async countAudience(principal: Principal, input: AudienceCountInput): Promise<AudienceCount> {
     const organizationId = organizationOf(principal);
@@ -909,19 +1111,26 @@ export class NotificationsService {
     const category = this.categoryOf(input.kind, input.category);
     const reader = this.uow.reader();
     const resolved = await this.resolver.resolve(organizationId, audience);
-    const people = [...new Set(resolved.map((r) => r.personId))];
-    const providers = new Set<DeliveryChannelValue>([
-      'in_app',
-      ...this.providers.map((p) => p.channel),
-    ]);
+    const accounts = await this.people.personsWithActiveAccount(
+      organizationId,
+      resolved.map((r) => r.personId),
+    );
     const counts = new Map(
       ALL_CHANNELS.map((channel) => [
         channel,
-        { channel, reachable: 0, optedOut: 0, offByDefault: 0, noProvider: 0 },
+        {
+          channel,
+          reachable: 0,
+          optedOut: 0,
+          offByDefault: 0,
+          noProvider: 0,
+          noAddress: 0,
+          available: this.channels.available(channel, category),
+        },
       ]),
     );
     let unreachable = 0;
-    for (const personId of people) {
+    for (const { personId, subjectPersonIds } of resolved) {
       const effective = await this.preferences.effective(reader, organizationId, personId);
       let reached = false;
       for (const channel of ALL_CHANNELS) {
@@ -932,8 +1141,21 @@ export class NotificationsService {
         if (!preference || !preference.enabled) {
           if (preference?.stored) count.optedOut += 1;
           else count.offByDefault += 1;
-        } else if (!providers.has(channel)) {
+        } else if (!count.available) {
           count.noProvider += 1;
+        } else if (
+          channel === 'in_app'
+            ? !accounts.has(personId)
+            : (
+                await this.addresses.resolve(organizationId, personId, channel, {
+                  confirmedOnly: this.addresses.confirmedOnly(
+                    { protected: input.protected },
+                    { person_id: personId, subject_person_ids: subjectPersonIds },
+                  ),
+                })
+              ).addresses.length === 0
+        ) {
+          count.noAddress += 1;
         } else {
           count.reachable += 1;
           reached = true;
@@ -944,8 +1166,9 @@ export class NotificationsService {
     return {
       resolvedAt: iso(this.clock.now()),
       category,
-      count: people.length,
+      count: resolved.length,
       unreachable,
+      noAccount: resolved.length - accounts.size,
       channels: [...counts.values()],
       pendingDecisions: ['DEC-012', 'DEC-062'],
     };
@@ -1053,6 +1276,13 @@ export class NotificationsService {
    * copy); a dispatched one loses their unsent external attempts, and no hand-off or retry sends
    * it to them later. A composed staff draft covered only in part is left alone (it has no
    * recipients yet; it is resolved when staff send it).
+   *
+   * An older notice about several events is replaced only for the people named with it
+   * (`GroupedNotice.replaces`): the newer notice repeats to them what it said of the other events.
+   *
+   * A notice about a person's own record behind an event (`GroupedNotice.endsEventId`) covers what
+   * was said of the event to those who were told for its subjects alone: a parent whose other child
+   * still takes part in the event keeps the older notice.
    */
   private async supersedeObsolete(
     trx: Trx,
@@ -1060,13 +1290,45 @@ export class NotificationsService {
     row: NotificationRow,
     recipients: readonly ResolvedRecipient[],
     correlationId: string | null,
+    scope: {
+      wholeAudience: boolean;
+      eventIds?: string[] | undefined;
+      groups?: GroupedNotice['replaces'];
+      endsEventId?: string | null;
+    },
   ): Promise<string | null> {
     if (row.subject_type === null || row.subject_id === null) return null;
     if (!this.policy.supersedingKinds.includes(row.kind)) return null;
+    // A notice about several events replaces what was said before about each one it moves or
+    // cancels; one it only adds has nothing older.
+    const subject = scope.eventIds
+      ? { type: 'event', ids: scope.eventIds }
+      : { type: row.subject_type, ids: [row.subject_id] };
+    if (subject.ids.length === 0) return null;
     const supersedable = [...this.policy.supersedableKinds];
     if (supersedable.length === 0) return null;
-    const audience = audienceOf(row);
+    // Told to part of its audience, it covers the people it reaches, not the parties it names.
+    const audience = scope.wholeAudience ? audienceOf(row) : null;
     const reached = new Set(recipients.map((r) => r.personId));
+    const groups = scope.groups ?? new Map<string, ReadonlySet<string>>();
+    const endsEventId = scope.endsEventId ?? null;
+    const ended = (old: NotificationRow) =>
+      endsEventId !== null && old.subject_type === 'event' && old.subject_id === endsEventId;
+    const coverage = (old: NotificationRow) => {
+      if (ended(old)) return this.coverageOf(trx, null, reached, old, audienceOf(row));
+      const people = groups.get(old.id);
+      return people
+        ? this.coverageOf(trx, null, new Set([...people].filter((p) => reached.has(p))), old)
+        : this.coverageOf(trx, audience, reached, old);
+    };
+    const olderNotice = (eb: ExpressionBuilder<Database, 'notifications'>) =>
+      eb.or([
+        eb.and([eb('subject_type', '=', subject.type), eb('subject_id', 'in', subject.ids)]),
+        ...(groups.size > 0 ? [eb('id', 'in', [...groups.keys()])] : []),
+        ...(endsEventId !== null
+          ? [eb.and([eb('subject_type', '=', 'event'), eb('subject_id', '=', endsEventId)])]
+          : []),
+      ]);
     const now = this.clock.now();
     // Locked, so a dispatch running meanwhile is either finished first (the notice is then handled
     // as dispatched below) or waits for this transaction.
@@ -1074,8 +1336,7 @@ export class NotificationsService {
       .selectFrom('notifications')
       .selectAll()
       .where('organization_id', '=', row.organization_id)
-      .where('subject_type', '=', row.subject_type)
-      .where('subject_id', '=', row.subject_id)
+      .where(olderNotice)
       .where('id', '<>', row.id)
       .where('kind', 'in', supersedable)
       .where('status', 'in', ['composed', 'queued'])
@@ -1087,12 +1348,12 @@ export class NotificationsService {
     /** Older notices covered only in part: the recipients the newer notice reaches. */
     const partly = new Map<string, { status: string; recipientIds: string[] }>();
     for (const old of obsolete) {
-      const coverage = await this.coverageOf(trx, audience, reached, old);
-      if (coverage.full) {
+      const covered = await coverage(old);
+      if (covered.full) {
         await this.suppress(trx, principal, old, 'obsolete', row.id, correlationId);
         supersedes = old.id;
-      } else if (coverage.coveredRecipientIds.length > 0) {
-        partly.set(old.id, { status: old.status, recipientIds: coverage.coveredRecipientIds });
+      } else if (covered.coveredRecipientIds.length > 0) {
+        partly.set(old.id, { status: old.status, recipientIds: covered.coveredRecipientIds });
       }
     }
     // Already dispatched notices about the subject point at the newer one so inboxes can show it,
@@ -1104,8 +1365,7 @@ export class NotificationsService {
       .selectFrom('notifications')
       .selectAll()
       .where('organization_id', '=', row.organization_id)
-      .where('subject_type', '=', row.subject_type)
-      .where('subject_id', '=', row.subject_id)
+      .where(olderNotice)
       .where('id', '<>', row.id)
       .where('kind', 'in', supersedable)
       .where('status', '=', 'dispatched')
@@ -1116,10 +1376,10 @@ export class NotificationsService {
       .execute();
     const ids: string[] = [];
     for (const old of dispatched) {
-      const coverage = await this.coverageOf(trx, audience, reached, old);
-      if (coverage.full) ids.push(old.id);
-      else if (coverage.coveredRecipientIds.length > 0) {
-        partly.set(old.id, { status: old.status, recipientIds: coverage.coveredRecipientIds });
+      const covered = await coverage(old);
+      if (covered.full) ids.push(old.id);
+      else if (covered.coveredRecipientIds.length > 0) {
+        partly.set(old.id, { status: old.status, recipientIds: covered.coveredRecipientIds });
       }
     }
     if (ids.length > 0) {
@@ -1143,6 +1403,8 @@ export class NotificationsService {
         .where('superseded_by_notification_id', 'is', null)
         .execute();
     }
+    // Nobody is called about what no longer holds; the newer notice raises its own item.
+    await this.waiting.close(trx, row.organization_id, ids, 'A newer notice replaced this one.');
     if (ids.length === 0 && coveredRecipientIds.length === 0) return supersedes;
     const unsent = await trx
       .selectFrom('delivery_attempts')
@@ -1212,29 +1474,38 @@ export class NotificationsService {
    * notice is still to tell (still unresolved for a composed notice: resolved now, from current
    * permissions; for a queued or dispatched one, its recipients neither revoked nor already
    * replaced by another notice). Otherwise only the recipients it reaches are covered (none for a
-   * composed notice, which has no recipients yet).
+   * composed notice, which has no recipients yet). With `onBehalfOf`, a recipient counts as reached
+   * only when everyone the older notice was sent to them for is one of its subjects.
    */
   private async coverageOf(
     trx: Trx,
-    newer: Audience,
+    newer: Audience | null,
     reached: ReadonlySet<string>,
     old: NotificationRow,
+    onBehalfOf?: Audience,
   ): Promise<{ full: boolean; coveredRecipientIds: string[] }> {
-    if (audienceIncludes(newer, audienceOf(old))) return { full: true, coveredRecipientIds: [] };
+    const covers = (personId: string, subjects: readonly string[]): boolean =>
+      reached.has(personId) &&
+      (!onBehalfOf || (subjects.length > 0 && within(subjects, onBehalfOf.subjectPersonIds)));
+    if (newer && audienceIncludes(newer, audienceOf(old)))
+      return { full: true, coveredRecipientIds: [] };
     if (old.status === 'composed') {
       const resolved = await this.resolver.resolve(old.organization_id, audienceOf(old), trx);
-      return { full: resolved.every((r) => reached.has(r.personId)), coveredRecipientIds: [] };
+      return {
+        full: resolved.every((r) => covers(r.personId, r.subjectPersonIds)),
+        coveredRecipientIds: [],
+      };
     }
     const rows = await trx
       .selectFrom('notification_recipients')
-      .select(['id', 'person_id'])
+      .select(['id', 'person_id', 'subject_person_ids'])
       .where('organization_id', '=', old.organization_id)
       .where('notification_id', '=', old.id)
       .where('status', '<>', 'revoked')
       .where('superseded_by_notification_id', 'is', null)
       .orderBy('id')
       .execute();
-    const covered = rows.filter((r) => reached.has(r.person_id)).map((r) => r.id);
+    const covered = rows.filter((r) => covers(r.person_id, r.subject_person_ids)).map((r) => r.id);
     return { full: covered.length === rows.length, coveredRecipientIds: covered };
   }
 

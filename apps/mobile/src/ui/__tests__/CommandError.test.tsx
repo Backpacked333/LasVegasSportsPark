@@ -47,6 +47,19 @@ describe('CommandError (SPK-UX-008)', () => {
     announce.mockRestore();
   });
 
+  it('§4.14: staff work that needs the second step is done on the staff site', async () => {
+    const refused = apiError({
+      status: 403,
+      code: 'SECOND_STEP_REQUIRED',
+      message: 'This needs a sign-in with the second step.',
+      nextAction: 'complete_second_step',
+    });
+    await renderSurface(<CommandError error={refused} />);
+    expect(screen.getByTestId('state-unavailable')).toBeOnTheScreen();
+    expect(screen.getByText('Use the staff site for this')).toBeOnTheScreen();
+    expect(screen.queryByText(/Sign in with the second step/)).toBeNull();
+  });
+
   it('PA-11: the error code, the rule code and the reference are in the support fold, not in the words', async () => {
     await renderSurface(
       <CommandError

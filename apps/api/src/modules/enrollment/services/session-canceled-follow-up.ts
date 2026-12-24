@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { DomainEvent, EventPayload } from '@sportspark/contracts';
 import type { Trx } from '../../../kernel';
-import { SESSION_CANCELED_EVENT_REASON, type CatalogEvents } from '../../catalog';
+import { sessionCanceledWords, type CatalogEvents } from '../../catalog';
 import { CapacityService } from './capacity.service';
+import { EnrollmentNotices } from './enrollment-notices';
 import { SessionBookingsService } from './session-bookings.service';
 import { WaitlistService } from './waitlist.service';
 
@@ -25,9 +26,12 @@ type SessionCanceled = EventPayload<typeof CatalogEvents.sessionCanceled>;
  *    reason (never the staff-only one, §4.14): the customer notice window does
  *    not apply, a makeup redemption is reversed, and a package credit or membership session that
  *    no approved policy returns raises one owned exception per booking (POL-007, POL-041; whether
- *    a makeup is issued for the lost session stays DEC-003).
+ *    a makeup is issued for the lost session stays DEC-003);
+ * 5. the registered participants who attend the session are told it is canceled, unless the
+ *    notice of its canceled scheduling event tells them (SPK-COMMS-002).
  *
- * Idempotent under replay: only active pools, live entries and live bookings move.
+ * Idempotent under replay: only active pools, live entries and live bookings move, and the notice
+ * is keyed on the event.
  */
 @Injectable()
 export class SessionCanceledFollowUp {
@@ -35,6 +39,7 @@ export class SessionCanceledFollowUp {
     private readonly capacity: CapacityService,
     private readonly waitlist: WaitlistService,
     private readonly bookings: SessionBookingsService,
+    private readonly notices: EnrollmentNotices,
   ) {}
 
   async onSessionCanceled(trx: Trx, event: DomainEvent<SessionCanceled>): Promise<void> {
@@ -64,8 +69,10 @@ export class SessionCanceledFollowUp {
       trx,
       organizationId,
       sessionId,
-      SESSION_CANCELED_EVENT_REASON,
+      sessionCanceledWords(event.payload.familyReason),
       correlationId,
+      event.payload.schedulingEventId,
     );
+    await this.notices.sessionCanceled(trx, event);
   }
 }

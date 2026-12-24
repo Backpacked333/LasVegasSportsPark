@@ -10,6 +10,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { usePersonNames } from '../../../api/person-names';
+import { useSupervisedPickup } from '../../../api/supervised-pickup';
 import { useApiQuery, type ApiQueryResult } from '../../../api/useApiQuery';
 import { useApp } from '../../../providers/AppProviders';
 
@@ -50,7 +51,7 @@ export const GRANT_PERMISSIONS: readonly {
     label: 'Complete forms',
     detail: 'Sign forms and waivers',
   },
-  { permission: 'collect', label: 'Collect', detail: 'Collect from supervised sessions (pickup)' },
+  { permission: 'collect', label: 'Collect', detail: 'Take the child home after a session' },
 ];
 
 export function permissionLabel(permission: GrantPermission): string {
@@ -65,6 +66,21 @@ export function listPermissions(permissions: readonly GrantPermission[]): string
   if (labels.length === 0) return 'None';
   if (labels.length === 1) return labels[0] as string;
   return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
+
+/**
+ * The permissions the screens speak of: collecting a child is left out while staff do not check who
+ * collects (`supervised_pickup`, DEC-075), unless nothing else is held. The grant itself stays, so it
+ * counts once they do.
+ */
+export function useSpokenPermissions(): (
+  permissions: readonly GrantPermission[],
+) => readonly GrantPermission[] {
+  const pickup = useSupervisedPickup();
+  return (permissions) => {
+    const others = permissions.filter((p) => p !== 'collect');
+    return pickup || others.length === 0 ? permissions : others;
+  };
 }
 
 export function personDisplayName(person: Pick<Person, 'givenName' | 'familyName'>): string {

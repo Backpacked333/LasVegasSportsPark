@@ -14,7 +14,13 @@ import {
   oneFacilityMe,
   personNames,
 } from '../../../features/operations/testing';
-import { FACILITY_A, createTestApp, facilityDirectoryOf } from '../../../testing/test-app';
+import {
+  FACILITY_A,
+  TEST_NOW,
+  createTestApp,
+  facilityDirectoryOf,
+} from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const COACH = '0192f1a0-0000-7000-8000-000000000002';
 
@@ -91,7 +97,7 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
     const list = await screen.findByRole('list', { name: 'Qualification evidence' });
     expect(within(list).getByText('Awaiting verification')).toBeInTheDocument();
     expect(within(list).getByText(/Certificate 8812/)).toBeInTheDocument();
-    expect(screen.getByText(/DEC-011/)).toBeInTheDocument();
+    expectNothingUndecided();
     await user.click(
       await within(list).findByRole('button', { name: 'Verify Referee grade 8 for Jordan Lee' }),
     );
@@ -244,6 +250,26 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
     expect(screen.getByLabelText('Whose availability')).toHaveValue(COACH);
   });
 
+  it("SPK-STAFF-001 (walkthrough issue 15): another person's availability finishes loading while the clock moves between renders", async () => {
+    const user = userEvent.setup();
+    // A clock that moves a little on every read of it, as a real one does between renders.
+    let tick = 0;
+    const app = createTestApp({
+      routes: routes(),
+      now: () => new Date(TEST_NOW.getTime() + 37 * tick++),
+    });
+    render(app.at('/staff/availability'));
+    const coaches = await screen.findByRole('list', { name: 'Coaches' });
+    const casey = within(coaches).getByRole('listitem', { name: 'Casey Lee' });
+    await user.click(within(casey).getByRole('button', { name: 'Availability of Casey Lee' }));
+    expect(await screen.findByText('No windows')).toBeInTheDocument();
+    const reads = app.fake.requests.filter(
+      (r) => r.route === '/availability' && r.query.personId === COACH,
+    );
+    // One window for the hour: the same read, not one per render.
+    expect(new Set(reads.map((r) => `${r.query.from}|${r.query.to}`)).size).toBe(1);
+  });
+
   it('records evidence for an official chosen from the directory', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -269,6 +295,22 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
       expect(
         app.fake.requests.find((r) => r.route === '/qualifications' && r.method === 'POST')?.body,
       ).toMatchObject({ personId: OFFICIAL, kind: 'referee_grade_8' }),
+    );
+  });
+
+  it('SPK-STAFF-001: a background check is recorded in the words staff use, under the name the check asks for', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: routes() });
+    render(app.at('/staff/availability'));
+    await user.click(await screen.findByRole('button', { name: 'Record qualification evidence' }));
+    const form = screen.getByRole('form', { name: 'Record qualification evidence' });
+    await user.type(within(form).getByLabelText('Qualification'), ' Background check ');
+    await user.type(within(form).getByLabelText('Valid from'), '2026-01-01T09:00');
+    await user.click(within(form).getByRole('button', { name: 'Record evidence' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests.find((r) => r.route === '/qualifications' && r.method === 'POST')?.body,
+      ).toMatchObject({ kind: 'background_check' }),
     );
   });
 
@@ -339,10 +381,10 @@ describe('SCR-S-32 AvailabilityQualificationsScreen', () => {
     render(app.at('/staff/availability'));
     // The Today feed gives America/Los_Angeles: 17:00Z is 10:00 PDT, whatever the device zone.
     const windows = await screen.findByRole('list', { name: 'Availability windows' });
-    expect(within(windows).getByText(/10:00 (PDT|GMT-7) to 14:00/)).toBeInTheDocument();
+    expect(within(windows).getByText(/10:00 AM (PDT|GMT-7) to 2:00 PM/)).toBeInTheDocument();
     const evidence = await screen.findByRole('list', { name: 'Qualification evidence' });
     expect(
-      within(evidence).getByText(/Valid from .*16:00 (PST|PDT|GMT-8|GMT-7)/),
+      within(evidence).getByText(/Valid from .*4:00 PM (PST|PDT|GMT-8|GMT-7)/),
     ).toBeInTheDocument();
   });
 

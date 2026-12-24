@@ -4,10 +4,15 @@
  * optional end of the review's effect. The review owner is chosen explicitly. Membership of a
  * household is not evidence. Validation runs before the command; the command carries an
  * idempotency key per unchanged input and the form keeps its input on failure.
+ *
+ * SPK-IAM-005, SPK-ENTRY-007: a review alone stops nobody. While staff check who collects a child,
+ * the desk can name the adults whose pickup is on hold at once; the hold is recorded right after
+ * the review. If that second step fails the screen stays and says that pickup is not on hold.
  */
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { HeldAdults } from '../../features/people/PickupHold';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { PersonReferenceField, referenceError } from '../../features/people/PersonReferenceField';
 import { useApp } from '../../providers/AppProviders';
@@ -15,7 +20,6 @@ import { Button } from '../../ui/Button';
 import { CommandError, fieldErrorsOf } from '../../ui/CommandFeedback';
 import { SelectField, TextAreaField, TextField } from '../../ui/FormFields';
 import { isUuid } from '../../ui/RecordRef';
-import { StateView } from '../../ui/StateView';
 import { inputZoneHint, localInputToIso } from '../../ui/time';
 import '../../features/grow/grow.css';
 
@@ -49,7 +53,16 @@ export function OpenAccessReviewScreen() {
   const [evidence, setEvidence] = useState<EvidenceInput[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const openReview = useApiCommand('post', '/access-reviews');
+  const [held, setHeld] = useState<string[]>([]);
+  const [opened, setOpened] = useState<string | null>(null);
+  const placeHold = useApiCommand('post', '/access-reviews/{id}/pickup-hold');
   const apiErrors = fieldErrorsOf(openReview.error);
+
+  const holdPickup = (id: string) =>
+    placeHold
+      .submit({ path: { id }, body: { personIds: held, reason: reason.trim() } })
+      .then(() => navigate(`/people/access-reviews/${id}`))
+      .catch(() => undefined);
 
   const submit = () => {
     const problems: Record<string, string> = {};
@@ -89,7 +102,11 @@ export function OpenAccessReviewScreen() {
           ...(effectiveTo ? { effectiveTo } : {}),
         },
       })
-      .then((review) => navigate(`/people/access-reviews/${review.id}`))
+      .then((review) => {
+        if (held.length === 0) return navigate(`/people/access-reviews/${review.id}`);
+        setOpened(review.id);
+        return holdPickup(review.id);
+      })
       .catch(() => undefined);
   };
 
@@ -101,12 +118,6 @@ export function OpenAccessReviewScreen() {
       <p>
         <Link to="/people/access-reviews">Back to access reviews</Link>
       </p>
-      <StateView
-        variant="pending-decision"
-        subject="The guardian verification and disputed-access policy"
-        decisions={['DEC-004']}
-        owner="Operator/privacy owner"
-      />
       <form
         noValidate
         className="form"
@@ -120,7 +131,10 @@ export function OpenAccessReviewScreen() {
           label="Person whose access is disputed"
           required
           value={subject}
-          onChange={setSubject}
+          onChange={(next) => {
+            setSubject(next);
+            setHeld([]);
+          }}
           error={errors['subject'] ?? apiErrors['subjectPersonId']}
         />
         <TextAreaField
@@ -130,6 +144,11 @@ export function OpenAccessReviewScreen() {
           onChange={setReason}
           error={errors['reason'] ?? apiErrors['reason']}
           maxLength={2000}
+        />
+        <HeldAdults
+          subjectPersonId={subject.trim().toLowerCase()}
+          value={held}
+          onChange={setHeld}
         />
         <SelectField
           label="Review owner"
@@ -232,12 +251,31 @@ export function OpenAccessReviewScreen() {
             Add an evidence reference
           </Button>
         </fieldset>
-        <Button type="submit" busy={openReview.isProcessing} disabled={!online}>
+        <Button
+          type="submit"
+          busy={openReview.isProcessing || placeHold.isProcessing}
+          disabled={!online || opened !== null}
+        >
           Open review
         </Button>
       </form>
       {!online ? <p className="caption">Opening a review needs a connection.</p> : null}
       <CommandError error={openReview.error} onRetry={submit} />
+      {opened && placeHold.error ? (
+        <div role="alert">
+          <p>
+            The review is open, but pickup is <strong>not on hold</strong>. Keep the child at the
+            desk and call a manager, or try again.
+          </p>
+          <p>
+            <Link to={`/people/access-reviews/${opened}`}>Go to the review</Link>
+          </p>
+        </div>
+      ) : null}
+      <CommandError
+        error={placeHold.error}
+        onRetry={opened ? () => void holdPickup(opened) : undefined}
+      />
     </section>
   );
 }

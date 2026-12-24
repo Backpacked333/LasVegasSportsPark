@@ -27,6 +27,7 @@ import {
   currentEntries,
   customerTexts,
   formatBaseline,
+  guardedFiles,
   isGuardedFile,
   scanSource,
   snippetOf,
@@ -171,6 +172,35 @@ describe('PA-11 SPK-UX-011 copy guard: what counts as customer text', () => {
     for (const phrase of ['Try again', 'Check again', 'Do not pay again']) {
       expect(KEPT_PHRASES).toContain(phrase);
     }
+  });
+});
+
+describe('SPK-UX-011: nothing that is only planned is shown to a family', () => {
+  const planned = /\bproposed\b/i;
+
+  it('the guard reads the words of a tag, a label and a spoken name', () => {
+    const source = `const A = () => (
+      <>
+        <StatusBadge tone="pending" label="Proposed" />
+        <Text>◷ Scannable code proposed</Text>
+        <Switch accessibilityLabel={\`\${label}, proposed: not available yet\`} />
+      </>
+    );`;
+    const found = customerTexts(source, 'src/screens/example/Example.tsx').filter((t) =>
+      planned.test(t),
+    );
+    expect(found).toHaveLength(3);
+  });
+
+  it('no screen, feature or shared component says "Proposed"', () => {
+    const files = guardedFiles(APP_ROOT);
+    expect(files.length).toBeGreaterThan(200);
+    const found = files.flatMap((file) =>
+      customerTexts(fs.readFileSync(path.join(APP_ROOT, file), 'utf8'), file)
+        .filter((text) => planned.test(text))
+        .map((text) => `${file} :: ${text}`),
+    );
+    expect(found).toEqual([]);
   });
 });
 

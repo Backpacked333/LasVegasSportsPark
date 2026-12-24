@@ -61,6 +61,63 @@ export const EnrollmentEvents = {
     'enrollment.basket_released',
     z.object({ ...Ref, basketId: z.uuid(), reason: z.string() }),
   ),
+  /**
+   * SPK-REG-006, SPK-PAY-012, SPK-COMMS-002: a held basket was reserved to be paid at the front
+   * desk by `payBy`; the code is what the family says there. Communications tells the payer.
+   */
+  deskReserved: defineEvent(
+    'enrollment.desk_reserved',
+    z.object({
+      ...Ref,
+      reservationId: z.uuid(),
+      basketId: z.uuid(),
+      facilityId: z.uuid(),
+      code: z.string(),
+      payBy: z.string(),
+      ownerPersonId: z.uuid(),
+      payerPersonId: z.uuid().nullable(),
+      offeringIds: z.array(z.uuid()),
+    }),
+  ),
+  /** Timer (SPK-REG-006): the moment to remind the family of a reservation, once. */
+  deskReminderDue: defineEvent(
+    'enrollment.desk_reminder_due',
+    z.object({ ...Ref, reservationId: z.uuid(), basketId: z.uuid(), payBy: z.string() }),
+  ),
+  /**
+   * SPK-REG-006, SPK-COMMS-002: the deadline of a reservation comes near and it is not paid.
+   * Written once per reservation and only while it waits, so nobody is reminded after paying.
+   */
+  deskPaymentDueSoon: defineEvent(
+    'enrollment.desk_payment_due_soon',
+    z.object({
+      ...Ref,
+      reservationId: z.uuid(),
+      basketId: z.uuid(),
+      facilityId: z.uuid(),
+      code: z.string(),
+      payBy: z.string(),
+      ownerPersonId: z.uuid(),
+      payerPersonId: z.uuid().nullable(),
+      offeringIds: z.array(z.uuid()),
+    }),
+  ),
+  /** The reservation ended without payment: past its deadline, or released by a person. */
+  deskReservationEnded: defineEvent(
+    'enrollment.desk_reservation_ended',
+    z.object({
+      ...Ref,
+      reservationId: z.uuid(),
+      basketId: z.uuid(),
+      facilityId: z.uuid(),
+      payBy: z.string(),
+      ownerPersonId: z.uuid(),
+      payerPersonId: z.uuid().nullable(),
+      offeringIds: z.array(z.uuid()),
+      outcome: z.enum(['released', 'expired']),
+      closedBy: z.enum(['customer', 'staff', 'system']),
+    }),
+  ),
   basketFulfilled: defineEvent(
     'enrollment.basket_fulfilled',
     z.object({
@@ -201,6 +258,24 @@ export const EnrollmentEvents = {
       basketId: z.uuid().nullable(),
     }),
   ),
+  /** PA-19 (SPK-REG-013): staff gave an offer in flight more time; the family is told. */
+  waitlistOfferExtended: defineEvent(
+    'enrollment.waitlist_offer_extended',
+    z.object({
+      ...Ref,
+      offerId: z.uuid(),
+      waitlistEntryId: z.uuid(),
+      participantPersonId: z.uuid(),
+      hours: z.number().int(),
+      previousExpiresAt: z.string(),
+      expiresAt: z.string(),
+    }),
+  ),
+  /** PA-19 (SPK-REG-013): the organization turned offering the next family by itself on or off. */
+  waitlistSettingsChanged: defineEvent(
+    'enrollment.waitlist_settings_changed',
+    z.object({ ...Ref, autoOfferNext: z.boolean() }),
+  ),
   placementRequested: defineEvent(
     'enrollment.placement_requested',
     z.object({
@@ -249,6 +324,11 @@ export const EnrollmentEvents = {
       participantPersonId: z.uuid(),
       status: z.string(),
       reason: z.string().nullable(),
+      /**
+       * SPK-COMMS-005: the scheduling event the session had, when the booking ended because the
+       * facility canceled the session. Absent otherwise, and from an event recorded before.
+       */
+      endedEventId: z.uuid().optional(),
     }),
   ),
   makeupIssued: defineEvent(

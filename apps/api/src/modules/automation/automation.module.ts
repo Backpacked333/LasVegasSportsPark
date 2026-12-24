@@ -10,6 +10,7 @@ import {
   runWithTransaction,
   type AppConfig,
   type IntegrationRegistryPort,
+  personalData,
 } from '../../kernel';
 import { CatalogModule } from '../catalog';
 import { CommunicationsModule } from '../communications';
@@ -46,6 +47,7 @@ import { ToolRunner } from './services/tool-runner.service';
 import { CommandTools } from './tools/command-tools';
 import { QueryTools } from './tools/query-tools';
 import { ToolRegistry } from './tools/tool-registry';
+import { automationPersonalData } from './personal-data';
 
 /** AUT-01 (§5.1, §5.2): the integration register entry of the assistant provider port. */
 export const ASSISTANT_INTEGRATION_ID = 'automation.assistant_provider';
@@ -53,6 +55,7 @@ export const ASSISTANT_INTEGRATION_ID = 'automation.assistant_provider';
 const providers: Provider[] = [
   // K-15, IF-43: the AUTOMATION_* section of the kernel configuration, validated at boot.
   moduleSettings(AutomationModuleSettings.module),
+  personalData(automationPersonalData),
   {
     provide: AUTOMATION_SETTINGS,
     inject: [MODULE_SETTINGS(AutomationModuleSettings.module)],

@@ -1,7 +1,7 @@
 import { Controller, Get, Param, Res } from '@nestjs/common';
 import { errors } from '@sportspark/contracts';
 import type { Response } from 'express';
-import { Public } from '../../../kernel';
+import { Public, RateLimited } from '../../../kernel';
 import { CalendarFeedsService } from '../services/calendar-feeds.service';
 
 /** Feed tokens are 32 random bytes in base64url (CalendarFeedsService.create); anything else is not a feed. */
@@ -18,6 +18,7 @@ export class CalendarFeedController {
   constructor(private readonly feeds: CalendarFeedsService) {}
 
   @Public()
+  @RateLimited('calendar_feeds')
   @Get(':token.ics')
   async fetch(
     @Param('token') token: string,

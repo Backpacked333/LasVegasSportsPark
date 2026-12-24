@@ -14,6 +14,9 @@ const MARKERS = [
   'Development payment method',
   'Development payment:',
   'pm_fake_',
+  // The stand-in for the provider's hosted card fields (saved payment methods, DEC-019).
+  'Development card entry',
+  'seti_fake_',
   // Demo mode (src/demo) is development-server only.
   'Sign in as the parent',
   'Family tour',
@@ -21,6 +24,10 @@ const MARKERS = [
   'Browser preview storage',
   // The development gallery of the visual system (ADR-008).
   'Design system gallery',
+  // Parts that are only planned (SPK-UX-011): a family sees no placeholder. Never the bare word
+  // "Proposed" here: names in the code carry it and Hermes keeps names in the same table.
+  'Scannable code proposed',
+  'photos are not stored yet',
 ];
 
 function files(root) {
@@ -42,9 +49,11 @@ const offending = bundles.flatMap((file) => {
   );
 });
 if (offending.length > 0) {
-  console.error(`Development-only code found in the release bundle:\n  ${offending.join('\n  ')}`);
+  console.error(
+    `Development-only or placeholder code found in the release bundle:\n  ${offending.join('\n  ')}`,
+  );
   process.exit(1);
 }
 console.log(
-  `Release bundle clean: ${bundles.length} bundle(s) checked, no development sign-in, payment method, browser-preview storage or gallery.`,
+  `Release bundle clean: ${bundles.length} bundle(s) checked, no development sign-in, payment method, browser-preview storage, gallery or placeholder.`,
 );

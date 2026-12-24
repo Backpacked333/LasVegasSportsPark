@@ -35,7 +35,8 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { formatDateRange, formatMoney } from '../../features/money/format';
 import { formatInstant } from '../../features/registration/format';
 import { useRecoveryCheckouts } from '../../features/registration/in-progress';
-import { useNameOf } from '../../features/money/people';
+import { lacks } from '../../features/home/household';
+import { useMe, useNameOf } from '../../features/money/people';
 import { useApiRecords } from '../../features/money/records';
 import { moneyRoutes, param } from '../../features/money/routes';
 import { SecondaryRead, type SecondaryQuery } from '../../features/money/SecondaryRead';
@@ -49,6 +50,7 @@ import {
 import { useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Artwork } from '../../ui/Artwork';
+import { registrationRoutes } from '../../features/registration/routes';
 import { Button } from '../../ui/Button';
 import { FieldValue as Field } from '../../ui/Field';
 import { ListRow } from '../../ui/ListRow';
@@ -179,6 +181,7 @@ function EnrollmentDetail({ enrollment }: { enrollment: Enrollment }) {
   const { reachable } = useConnectivity();
   const offline = reachable === false;
   const nameOf = useNameOf();
+  const me = useMe();
   const ctx = useEnrollmentContext(enrollment);
   const about = enrollmentOffering(enrollment, ctx.offering.data);
   const offeringName = about?.name ?? null;
@@ -254,9 +257,20 @@ function EnrollmentDetail({ enrollment }: { enrollment: Enrollment }) {
             {enrollment.pendingReason === 'forms'
               ? 'A required form is not signed yet. Forms are signed from your cart or from Home.'
               : enrollment.pendingReason === 'payment'
-                ? 'The payment for this registration is not finished. Open your cart to finish it.'
+                ? 'This registration is not paid yet. Your cart shows how to pay and how long the place is kept.'
                 : 'The facility has not confirmed this registration yet. Anything you need to do appears on Home.'}
           </Text>
+        ) : null}
+        {enrollment.status === 'pending' &&
+        enrollment.pendingReason === 'payment' &&
+        !recoveryRequired &&
+        !paymentUnknown &&
+        enrollment.basketId ? (
+          <Button
+            label="Open your cart"
+            variant="secondary"
+            onPress={() => router.push(registrationRoutes.basket(enrollment.basketId as string))}
+          />
         ) : null}
         {recoveryRequired ? (
           <Text variant="caption" tone="muted">
@@ -337,7 +351,9 @@ function EnrollmentDetail({ enrollment }: { enrollment: Enrollment }) {
         <MembershipSection enrollment={enrollment} timeZone={timeZone} />
       ) : null}
 
-      {CANCELABLE.includes(enrollment.status) ? (
+      {/* Changing a registration needs `register` for the person (SPK-IAM-003). */}
+      {CANCELABLE.includes(enrollment.status) &&
+      !lacks(me.data, enrollment.participantPersonId, 'register') ? (
         <Section title="Change this registration">
           <Text variant="caption" tone="muted">
             You see what a change means, including any refund, credit or charge, before anything is

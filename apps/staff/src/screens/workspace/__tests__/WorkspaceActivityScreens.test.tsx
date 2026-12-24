@@ -23,8 +23,10 @@ import {
   personNames,
   workspaceItem,
 } from '../../../features/operations/testing';
-import { TEST_NOW, createTestApp } from '../../../testing/test-app';
+import { TEST_NOW, createTestApp, mePermissions } from '../../../testing/test-app';
 import { formatHistoryStart, workspaceHistoryFrom } from '../MyAssignment';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const BASE = `/workspace/assignments/${ASSIGNMENT_1}`;
 const SESSION_ASSIGNMENT = assignmentRecord({
@@ -45,6 +47,8 @@ function routes(
 ): Record<string, FakeHandler> {
   return {
     'GET /me': oneFacilityMe(),
+    // The organization's staff check who collects a child (`supervised_pickup`, DEC-075).
+    'GET /me/permissions': mePermissions({ enabled: ['supervised_pickup'] }),
     'GET /me/assignments': myAssignments(items),
     'GET /person-names': personNames([nameEntry(CHILD_1, 'Alex', 'Rivera')]),
     ...extra,
@@ -114,6 +118,83 @@ describe('SCR-W-04 WorkspaceAttendanceScreen', () => {
   });
 });
 
+describe('SCR-W-04 the coach records attendance from the attendance read (tour issue 3-2)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const KIDS = [
+    ['0192f1a0-0000-7000-8000-00000000c101', 'Ava', 'Chen'],
+    ['0192f1a0-0000-7000-8000-00000000c102', 'Ben', 'Diaz'],
+    ['0192f1a0-0000-7000-8000-00000000c103', 'Cleo', 'Ford'],
+    ['0192f1a0-0000-7000-8000-00000000c104', 'Dev', 'Gupta'],
+    ['0192f1a0-0000-7000-8000-00000000c105', 'Eli', 'Hart'],
+  ] as const;
+
+  it('SPK-ENTRY-001, SPK-UX-007: the five children the session expects are listed from GET /v1/attendance and recorded, with no enrollments or bookings read', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes([workspaceItem(SESSION_ASSIGNMENT, [])], {
+        'GET /me/permissions': mePermissions({ staffRoles: ['coach'] }),
+        'GET /attendance': {
+          status: 200,
+          body: {
+            activity: {
+              type: 'session',
+              id: SESSION_1,
+              offeringId: OFFERING,
+              sessionId: SESSION_1,
+              eventId: null,
+            },
+            people: [],
+            notComing: [],
+            // The assigned coach's read names who the session expects, as the tiles on Now use it.
+            expected: KIDS.map(([personId, givenName, familyName]) => ({
+              personId,
+              givenName,
+              familyName,
+              displayName: `${givenName} ${familyName}`,
+              enrollmentId: personId,
+              addons: [],
+            })),
+          },
+        },
+        // As the API answers a coach: the whole-offering list needs a participant, the session's
+        // bookings a desk role.
+        'GET /enrollments': {
+          status: 400,
+          body: apiErrorBody('VALIDATION_FAILED', { message: 'participantPersonId is required.' }),
+        },
+        'GET /session-bookings': { status: 403, body: apiErrorBody('ACCESS_DENIED') },
+        'POST /attendance-observations': {
+          status: 201,
+          body: { observation: {}, duplicate: false, conflict: null },
+        },
+      }),
+    });
+    render(app.at(`${BASE}/attendance`));
+    const ben = await screen.findByRole('listitem', { name: 'Ben Diaz' });
+    const list = screen.getByRole('list', { name: 'Participants' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.getAttribute('aria-label')),
+    ).toEqual(KIDS.map(([, g, f]) => `${g} ${f}`));
+    expect(screen.queryByText('No participants to record')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/expected participant list is not available/),
+    ).not.toBeInTheDocument();
+    await user.click(within(ben).getByRole('button', { name: 'Present: Ben Diaz' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.route === '/attendance-observations')?.body).toEqual({
+        personId: KIDS[1][0],
+        activity: { type: 'session', offeringId: OFFERING, sessionId: SESSION_1 },
+        observedState: 'present',
+      }),
+    );
+    expect(app.fake.requests.some((r) => r.route === '/enrollments')).toBe(false);
+    expect(app.fake.requests.some((r) => r.route === '/session-bookings')).toBe(false);
+  });
+});
+
 describe('SCR-W-04 a fast second tap (SPK-ENTRY-005)', () => {
   beforeEach(() => window.localStorage.clear());
 
@@ -172,6 +253,81 @@ describe('SCR-W-04 a fast second tap (SPK-ENTRY-005)', () => {
 describe('SCR-W-05 MatchReportScreen', () => {
   beforeEach(() => window.localStorage.clear());
 
+  it('SPK-UX-008: a report being written is still there after the official looked at another page, and is gone once submitted', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])], {
+        'GET /fixtures/{id}/results': { status: 200, body: [] },
+        'POST /fixtures/{id}/results': {
+          status: 201,
+          body: {
+            id: '0192f1a0-0000-7000-8000-0000000005a1',
+            fixtureId: FIXTURE_1,
+            revisionNo: 1,
+            status: 'submitted',
+            classification: 'completed',
+            homeScore: 2,
+            awayScore: 1,
+            submittedBy: { kind: 'staff', accountId: null, personId: null, actorLabel: 'Referee' },
+            submittedAt: '2026-10-24T12:00:00.000Z',
+          },
+        },
+      }),
+    });
+    render(app.at(`${BASE}/report`));
+    const report = () => screen.findByRole('form', { name: 'Match report' });
+    const leaveAndReturn = async () => {
+      await user.click(screen.getByRole('link', { name: 'Back to the assignment' }));
+      await user.click(await screen.findByRole('link', { name: 'Match report' }));
+      return report();
+    };
+    let form = await report();
+    await user.click(within(form).getByRole('radio', { name: 'Completed' }));
+    await user.type(within(form).getByLabelText('Red score'), '2');
+    await user.type(within(form).getByLabelText('Blue score'), '1');
+    await user.click(within(form).getByRole('button', { name: 'Add an incident' }));
+    await user.type(within(form).getByLabelText('Incident 1 summary'), 'Dissent at half time');
+    form = await leaveAndReturn();
+    expect(within(form).getByRole('radio', { name: 'Completed' })).toBeChecked();
+    expect(within(form).getByLabelText('Red score')).toHaveValue('2');
+    expect(within(form).getByLabelText('Incident 1 summary')).toHaveValue('Dissent at half time');
+    // Nothing of it is stored on the device (§4.15).
+    expect(JSON.stringify(Object.values(window.localStorage))).not.toContain('Dissent');
+    await user.selectOptions(within(form).getByLabelText('Incident 1 kind'), 'misconduct');
+    await user.selectOptions(within(form).getByLabelText('Incident 1 severity'), 'low');
+    await user.click(within(form).getByRole('button', { name: 'Submit report' }));
+    await within(form).findByTestId('command-success');
+    form = await leaveAndReturn();
+    expect(within(form).getByRole('radio', { name: 'Completed' })).not.toBeChecked();
+  });
+
+  it('SPK-UX-008, §4.15: a report being written is forgotten when the official signs out', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])], {
+        'GET /fixtures/{id}/results': { status: 200, body: [] },
+      }),
+    });
+    render(app.at(`${BASE}/report`));
+    const form = await screen.findByRole('form', { name: 'Match report' });
+    await user.click(within(form).getByRole('radio', { name: 'Completed' }));
+    await user.click(within(form).getByRole('button', { name: 'Add an incident' }));
+    await user.type(within(form).getByLabelText('Incident 1 summary'), 'Dissent at half time');
+    const held = () =>
+      JSON.stringify(
+        app.queryClient
+          .getQueryCache()
+          .getAll()
+          .map((query) => query.state.data),
+      );
+    expect(held()).toContain('Dissent');
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('form', { name: 'Match report' })).not.toBeInTheDocument(),
+    );
+    expect(held()).not.toContain('Dissent');
+  });
+
   it('SPK-STAFF-005: submits scores and an incident as a provisional result revision', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -210,7 +366,7 @@ describe('SCR-W-05 MatchReportScreen', () => {
     );
     // No match sheet for this viewer: cards are not offered.
     expect(within(form).getByText('Cards are not available')).toBeInTheDocument();
-    expect(within(form).getByText(/DEC-065/)).toBeInTheDocument();
+    expectNothingUndecided(form);
     await user.click(within(form).getByRole('button', { name: 'Submit report' }));
     expect(await within(form).findByTestId('command-success')).toHaveTextContent(
       'Submitted (provisional)',
@@ -284,7 +440,7 @@ describe('SCR-W-05 MatchReportScreen', () => {
     act(() => app.connectivity.set(false));
     expect(within(form).getByRole('button', { name: 'Submit report' })).toBeDisabled();
     expect(within(form).getByRole('radio', { name: 'Forfeit' })).toBeChecked();
-    expect(within(form).getByText(/queued submission is pending DEC-032/)).toBeInTheDocument();
+    expect(within(form).getByText(/Submitting needs a connection\./)).toBeInTheDocument();
   });
 });
 
@@ -313,11 +469,15 @@ describe('SCR-W-05 MatchReportScreen (SubmitResultBody rules)', () => {
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 
-  it('a forfeit report sends both scores and the forfeiting team', async () => {
+  it('SPK-RESULT-002: a forfeit report asks who forfeited, says the score the rule set records and sends no score', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])], {
         'GET /fixtures/{id}/results': { status: 200, body: [] },
+        'GET /fixtures/{id}': {
+          status: 200,
+          body: { id: FIXTURE_1, forfeitScore: { scoreFor: 3, scoreAgainst: 0 } },
+        },
         'POST /fixtures/{id}/results': {
           status: 201,
           body: {
@@ -338,17 +498,18 @@ describe('SCR-W-05 MatchReportScreen (SubmitResultBody rules)', () => {
     const form = await screen.findByRole('form', { name: 'Match report' });
     await user.click(within(form).getByRole('radio', { name: 'Forfeit' }));
     await user.click(within(form).getByRole('button', { name: 'Submit report' }));
-    expect(within(form).getByRole('alert')).toHaveTextContent('Enter both scores');
-    await user.type(within(form).getByLabelText('Red score'), '3');
-    await user.type(within(form).getByLabelText('Blue score'), '0');
+    expect(within(form).getByText('Choose the team that forfeited.')).toBeInTheDocument();
+    expect(within(form).queryByLabelText('Red score')).toBeNull();
     const team = within(form).getByLabelText('Team that forfeited');
     await user.selectOptions(team, within(team).getAllByRole('option')[2] as HTMLOptionElement);
+    expect(await within(form).findByText('Recorded as 3–0 to Red.')).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Submit report' }));
     await within(form).findByTestId('command-success');
     const post = app.fake.requests.find(
       (r) => r.route === '/fixtures/{id}/results' && r.method === 'POST',
     );
-    expect(post?.body).toMatchObject({ classification: 'forfeit', homeScore: 3, awayScore: 0 });
+    expect(post?.body).toMatchObject({ classification: 'forfeit' });
+    expect(post?.body).not.toHaveProperty('homeScore');
     expect((post?.body as { forfeitingEntryId?: string }).forfeitingEntryId).toBeTruthy();
   });
 
@@ -422,11 +583,13 @@ describe('SCR-W-04 / SCR-W-09 for a coach who may not read child records', () =>
 describe('SCR-W-06 not offered by the API', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('SCR-W-06: messaging from the workspace is shown as not available with the pending decision', async () => {
+  it('SCR-W-06: messaging from the workspace says who writes to participants instead', async () => {
     const app = createTestApp({ routes: routes([workspaceItem(FIXTURE_ASSIGNMENT, [])]) });
     render(app.at(`${BASE}/message`));
-    expect(await screen.findByText('Messaging is not available here yet')).toBeInTheDocument();
-    expect(screen.getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Ask the league or program manager to write to them/),
+    ).toBeInTheDocument();
+    expectNothingUndecided();
   });
 });
 
@@ -475,7 +638,9 @@ describe('SCR-W-08 MyFeesScreen', () => {
     await user.type(within(form).getByLabelText('Amount submitted'), '30.00');
     await user.click(within(form).getByRole('button', { name: 'Submit' }));
     expect(await screen.findByTestId('command-success')).toHaveTextContent('Submitted');
-    expect(app.fake.requests.find((r) => r.route === '/fee-submissions')?.body).toEqual({
+    expect(
+      app.fake.requests.find((r) => r.method === 'POST' && r.route === '/fee-submissions')?.body,
+    ).toEqual({
       assignmentId: ASSIGNMENT_1,
       rateBasis: { kind: 'hourly', rateMinor: 2000, minutes: 90 },
       submittedAmountMinor: 3000,
@@ -744,6 +909,22 @@ describe('SCR-W-09 WorkspaceReleaseScreen', () => {
     expect(await screen.findByRole('radio', { name: 'Alex Rivera' })).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/visits')).toBe(false);
   });
+
+  it('DEC-075: with the pickup check off the page is not there and the assignment does not offer it', async () => {
+    const off = () =>
+      createTestApp({
+        routes: routes([workspaceItem(SESSION_ASSIGNMENT, [])], {
+          'GET /me/permissions': mePermissions(),
+        }),
+      });
+    const page = render(off().at(`${BASE}/release`));
+    expect(await screen.findByText('Not available')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pick ?up|supervised release/i);
+    page.unmount();
+    render(off().at(BASE));
+    expect(await screen.findByRole('link', { name: 'Record attendance' })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pick ?up|supervised release/i);
+  });
 });
 
 describe('SCR-W-05 cards from the match sheet (CMP-06)', () => {
@@ -996,6 +1177,6 @@ describe('SCR-W-09 collector check (ENT-02)', () => {
     await user.click(screen.getByRole('button', { name: 'Check the collector' }));
     const unavailable = await screen.findByTestId('command-unavailable');
     expect(unavailable).toHaveTextContent('This check is not available');
-    expect(unavailable).toHaveTextContent('Error code: NOT_FOUND');
+    expect(getErrorCode(unavailable, 'NOT_FOUND')).toBeInTheDocument();
   });
 });

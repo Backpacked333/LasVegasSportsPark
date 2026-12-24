@@ -4,13 +4,15 @@
  * reason; idempotency key per intent). The API refuses an amount over the refundable figure
  * (RESOURCE_CONFLICT with the available amount) and answers REFUND_PENDING when a concurrent
  * refund already reserves the funds; an `unknown` result keeps its reservation until reconciled.
- * Partial refunds are permitted by amount and show what remains refundable.
+ * Partial refunds are permitted by amount and show what remains refundable. While nothing is left to
+ * refund, for one because the customer's bank holds the money of a disputed payment, no form is shown.
  *
  * The payment's detail (FIN-02) states what is still refundable, and its earlier refunds are
  * listed (`GET /v1/refunds?paymentAttemptId=`, keyset pages) with their state and reservation.
  * Refund eligibility and amounts are pending DEC-009 (owner Finance): staff enter the amount; no
  * policy is computed here.
  */
+import { ProviderReference } from '../../features/registration-finance/ProviderReference';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -21,7 +23,6 @@ import { RefundList } from '../../features/registration-finance/RefundList';
 import { formatMoney, parseMoneyInput } from '../../features/registration-finance/format';
 import { PAYMENT_STATUS } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { RefundView } from '../../features/registration-finance/RefundView';
 import {
   LockedNote,
@@ -35,7 +36,15 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
-function RequestRefund({ paymentId, currency }: { paymentId: string; currency: string }) {
+function RequestRefund({
+  paymentId,
+  currency,
+  nothingLeft,
+}: {
+  paymentId: string;
+  currency: string;
+  nothingLeft: boolean;
+}) {
   const online = useOnline();
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -65,13 +74,21 @@ function RequestRefund({ paymentId, currency }: { paymentId: string; currency: s
       .then(() => setAmount(''))
       .catch(() => undefined);
   };
+  // A refund made here just now, or one without an answer, keeps its result and its form.
+  if (nothingLeft && !refund.data && !refund.error && !refund.isProcessing) {
+    return (
+      <StateView
+        variant="empty"
+        title="Nothing to refund"
+        description="This payment was already given back, or the customer's bank is holding the money. The payment attempt shows which."
+      />
+    );
+  }
   return (
     <section className="rf-panel" aria-labelledby="request-refund-title">
       <h3 id="request-refund-title">Request a refund</h3>
       <p className="caption">
-        The amount is reserved before the refund runs; a concurrent request cannot reserve the same
-        funds. Refund eligibility and amounts are pending {PENDING.refundsCreditsCash.ids[0]}{' '}
-        (owner: {PENDING.refundsCreditsCash.owner}).
+        The amount is set aside before the refund runs, so the same money is never refunded twice.
       </p>
       <form
         noValidate
@@ -165,12 +182,19 @@ export function RefundsScreen() {
                 items={[
                   ['Amount', formatMoney(data.amountMinor, data.currency)],
                   ['Still refundable', formatMoney(data.refundableMinor, data.currency)],
-                  ['Provider reference', data.providerReference ?? 'None recorded'],
+                  [
+                    'Provider reference',
+                    <ProviderReference key="ref" reference={data.providerReference} />,
+                  ],
                 ]}
               />
               <Link to={`/finance/payments/${data.id}`}>Open the payment attempt</Link>
               {data.status === 'succeeded' ? (
-                <RequestRefund paymentId={data.id} currency={data.currency} />
+                <RequestRefund
+                  paymentId={data.id}
+                  currency={data.currency}
+                  nothingLeft={data.refundableMinor <= 0}
+                />
               ) : (
                 <StateView
                   variant="empty"

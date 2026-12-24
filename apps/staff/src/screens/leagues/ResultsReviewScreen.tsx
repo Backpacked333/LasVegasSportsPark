@@ -15,13 +15,16 @@
  * (the bracket then waits), and the API's SHOOTOUT_NOT_ALLOWED refusal is shown on the field.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
+import { ForfeitScoreNote } from '../../features/competition/ForfeitScoreNote';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
-import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { RESULT_READS, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import {
   NumberField,
   SelectField,
@@ -37,12 +40,12 @@ import {
 import { PersonName } from '../../features/competition/names';
 import { LeaguesNav } from '../../features/competition/nav';
 import { OperationStatus } from '../../features/competition/OperationStatus';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { isUuid } from '../../ui/RecordRef';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { fixtureTitle } from './FixtureScreen';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type Revision = Schema<'ResultRevision'>;
 type Fixture = Schema<'FixtureDetail'>;
@@ -136,7 +139,6 @@ function sideName(fixture: Fixture, entryId: string): string {
 
 export const RESULT_REVIEW_CATEGORY = 'competition.result_correction_review';
 
-const RESULT_KEYS = keys('/fixtures/{id}/results', '/results/{id}', '/seasons/{id}/standings');
 const CLASSIFICATION_OPTIONS = Object.entries(RESULT_CLASSIFICATION).map(([value, label]) => ({
   value,
   label,
@@ -153,13 +155,16 @@ function scoreLine(revision: Revision, fixture: Fixture): string {
 
 /** Open management review tasks raised for a revision (exceptions of the league manager queue). */
 function useReviewTasks() {
+  const enabled = usePermissions().mayReadQueue('league_manager');
   const open = useApiQuery({
     path: '/exceptions',
     request: { query: { queue: 'league_manager', status: 'open', limit: 100 } },
+    enabled,
   });
   const acknowledged = useApiQuery({
     path: '/exceptions',
     request: { query: { queue: 'league_manager', status: 'acknowledged', limit: 100 } },
+    enabled,
   });
   const items = [...(open.data?.items ?? []), ...(acknowledged.data?.items ?? [])].filter(
     (e) => e.category === RESULT_REVIEW_CATEGORY,
@@ -225,7 +230,7 @@ function PublishAction({
   seasonId: string;
 }) {
   const publish = useApiCommand('post', '/results/{id}/publish', {
-    invalidate: [...RESULT_KEYS, ['api', '/exceptions']],
+    invalidate: RESULT_READS,
   });
   const reload = useRefetch(['/fixtures/{id}/results']);
   const [reason, setReason] = useState('');
@@ -294,7 +299,7 @@ function PublishAction({
 }
 
 function ReturnAction({ revision }: { revision: Revision }) {
-  const returnResult = useApiCommand('post', '/results/{id}/return', { invalidate: RESULT_KEYS });
+  const returnResult = useApiCommand('post', '/results/{id}/return', { invalidate: RESULT_READS });
   const reload = useRefetch(['/fixtures/{id}/results']);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -345,7 +350,7 @@ function ReturnAction({ revision }: { revision: Revision }) {
         </Button>
       </div>
       {returnResult.status === 'success' && returnResult.data ? (
-        <SuccessNote>{`Result ${returnResult.data.status}: returned for correction`}</SuccessNote>
+        <SuccessNote>{`Result ${plainWords(returnResult.data.status)}: returned for correction`}</SuccessNote>
       ) : null}
       <CommandError
         error={returnResult.error}
@@ -384,8 +389,10 @@ function ResultForm({
   shootout: ShootoutContext;
   onDone?: () => void;
 }) {
-  const submitResult = useApiCommand('post', '/fixtures/{id}/results', { invalidate: RESULT_KEYS });
-  const resubmit = useApiCommand('post', '/results/{id}/submit', { invalidate: RESULT_KEYS });
+  const submitResult = useApiCommand('post', '/fixtures/{id}/results', {
+    invalidate: RESULT_READS,
+  });
+  const resubmit = useApiCommand('post', '/results/{id}/submit', { invalidate: RESULT_READS });
   const command = mode === 'resubmit' ? resubmit : submitResult;
   const reloadResults = useRefetch(['/fixtures/{id}/results', '/results/{id}']);
   const baseChanged = mode === 'correction' && isCorrectionBaseRefusal(command.error);
@@ -412,7 +419,8 @@ function ResultForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const apiErrors = fieldErrorsOf(command.error);
   const err = (key: string) => errors[key] ?? apiErrors[key];
-  const needsScores = classification === 'completed' || classification === 'forfeit';
+  // A forfeit's score comes from the rule set (SPK-RESULT-002), so it is not asked for.
+  const needsScores = classification === 'completed';
   const needsReason = mode === 'correction';
   const answersDispute = mode === 'correction' && disputeId !== null;
   const typedHome = home.trim() ? parseWholeNumber(home) : null;
@@ -567,6 +575,12 @@ function ResultForm({
           error={err('forfeitingEntryId')}
         />
       ) : null}
+      {classification === 'forfeit' ? (
+        <ForfeitScoreNote
+          score={fixture.forfeitScore}
+          winner={forfeiting ? (sides.find((s) => s.value !== forfeiting)?.label ?? null) : null}
+        />
+      ) : null}
       {classification === 'abandoned' ? (
         <fieldset>
           <legend>Abandonment</legend>
@@ -634,7 +648,7 @@ function ResultForm({
         </CommandButton>
       </div>
       {command.status === 'success' && command.data ? (
-        <SuccessNote>{`Revision ${command.data.revisionNo} ${command.data.status}`}</SuccessNote>
+        <SuccessNote>{`Revision ${command.data.revisionNo} ${plainWords(command.data.status)}`}</SuccessNote>
       ) : null}
       {baseChanged ? (
         <p className="error-text" role="alert" data-testid="correction-base-changed">
@@ -648,11 +662,11 @@ function ResultForm({
           <p>
             A played result can be entered once the game has kicked off
             {notStarted.scheduledStart
-              ? ` (scheduled ${formatInstant(notStarted.scheduledStart)})`
+              ? ` (scheduled ${formatInstant(notStarted.scheduledStart, fixture.venue?.timezone)})`
               : ''}
             . Before then only a forfeit, a cancellation or a postponement can be recorded.
           </p>
-          <p className="caption">Error code: INVALID_TRANSITION (FIXTURE_NOT_STARTED)</p>
+          <ErrorReference error={{ code: 'INVALID_TRANSITION' }} detail="FIXTURE_NOT_STARTED" />
         </section>
       ) : (
         <CommandError error={command.error} onRetry={submit} />
@@ -687,12 +701,13 @@ function RevisionCard({
           <span className="caption">{RESULT_CLASSIFICATION[revision.classification]}</span>
         </span>
         <span className="caption">
-          Submitted by {revision.submittedBy.actorLabel}
+          Submitted by <ActorName actor={revision.submittedBy} />
           {revision.submittedAt ? ` ${formatInstant(revision.submittedAt)}` : ''}
         </span>
         {revision.publishedBy ? (
           <span className="caption">
-            Published by {revision.publishedBy.actorLabel} {formatInstant(revision.publishedAt)}
+            Published by <ActorName actor={revision.publishedBy} />{' '}
+            {formatInstant(revision.publishedAt)}
           </span>
         ) : null}
         {revision.reason ? <span>Correction reason: {revision.reason}</span> : null}
@@ -771,6 +786,43 @@ function reviewTaskFor(
   return task?.id ?? null;
 }
 
+/**
+ * Entering a first result or a correction of the official one. It is shown only while no revision
+ * waits, so what was open here is closed again once a revision is submitted.
+ */
+function EnterResult({
+  fixture,
+  official,
+  disputeId,
+  shootout,
+}: {
+  fixture: Fixture;
+  official: Revision | null;
+  disputeId: string | null;
+  shootout: ShootoutContext;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="panel" aria-labelledby="enter-result-title">
+      <h3 id="enter-result-title">
+        {official ? 'Correct the official result' : 'Enter the result'}
+      </h3>
+      <Button variant="secondary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? 'Close' : official ? 'Start a correction' : 'Enter the result'}
+      </Button>
+      {open ? (
+        <ResultForm
+          fixture={fixture}
+          mode={official ? 'correction' : 'new'}
+          base={official}
+          disputeId={disputeId}
+          shootout={shootout}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function ResultsReviewScreen() {
   const { fixtureId = '' } = useParams();
   const [search] = useSearchParams();
@@ -783,7 +835,6 @@ export function ResultsReviewScreen() {
   });
   const tasks = useReviewTasks();
   const shootout = useShootout(fixture.data);
-  const [entering, setEntering] = useState(false);
   return (
     <section aria-labelledby="results-title" className="compete">
       <span className="eyebrow">Compete · Leagues · Fixture</span>
@@ -792,7 +843,6 @@ export function ResultsReviewScreen() {
       <p>
         <Link to={`/leagues/fixtures/${fixtureId}`}>Back to the fixture</Link>
       </p>
-      <PendingNote decision={PENDING.publicationAuthority} />
       <QueryBoundary
         query={results}
         label="result revisions"
@@ -849,27 +899,12 @@ export function ResultsReviewScreen() {
                 </p>
               ) : null}
               {!inProgress ? (
-                <section className="panel" aria-labelledby="enter-result-title">
-                  <h3 id="enter-result-title">
-                    {hasOfficial ? 'Correct the official result' : 'Enter the result'}
-                  </h3>
-                  <Button
-                    variant="secondary"
-                    aria-expanded={entering}
-                    onClick={() => setEntering((o) => !o)}
-                  >
-                    {entering ? 'Close' : hasOfficial ? 'Start a correction' : 'Enter the result'}
-                  </Button>
-                  {entering ? (
-                    <ResultForm
-                      fixture={fixtureData}
-                      mode={hasOfficial ? 'correction' : 'new'}
-                      base={official}
-                      disputeId={disputeId}
-                      shootout={shootout}
-                    />
-                  ) : null}
-                </section>
+                <EnterResult
+                  fixture={fixtureData}
+                  official={official}
+                  disputeId={disputeId}
+                  shootout={shootout}
+                />
               ) : (
                 <p className="caption">
                   {returned

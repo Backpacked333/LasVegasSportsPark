@@ -3,10 +3,13 @@
  * SPK-SCHED-008, SPK-UX-008, SPK-UX-009, §4.10, §4.14).
  */
 import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import {
   BOOKING,
+  calendar,
+  calendarItem,
   CHILD,
+  CHILD_TWO,
   ENROLLMENT,
   enrollment,
   fail,
@@ -18,6 +21,7 @@ import {
   ok,
   names,
   facility,
+  FACILITY,
   DENVER,
   scheduleChange,
   SELF,
@@ -130,6 +134,86 @@ describe('SCR-C-20 SessionDetailScreen', () => {
     expect(screen.queryByText(/Morgan|2016/)).toBeNull();
   });
 
+  it('SPK-UX-003 (family walkthrough): the session names the child, never "For Family member" while the name is read', async () => {
+    let release: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    const later = names({ [CHILD]: 'Sam' });
+    renderSession(
+      { sessionId: SESSION, enrollmentId: ENROLLMENT },
+      {
+        'GET /person-names': async (req) => {
+          await answered;
+          return (later as (r: typeof req) => Response | Promise<Response>)(req);
+        },
+      },
+    );
+    const card = await screen.findByTestId('session-card');
+    expect(within(card).queryByText(/Family member/)).toBeNull();
+    expect(within(card).queryByText(/^For /)).toBeNull();
+    release();
+    expect(await within(card).findByText('For Sam')).toBeOnTheScreen();
+    expect(within(card).queryByText(/Family member/)).toBeNull();
+  });
+
+  it('family walkthrough: a session with its own space names it in full, as Home does ("Court 2", never the offering\'s place)', async () => {
+    renderSession(
+      { sessionId: SESSION, enrollmentId: ENROLLMENT },
+      { 'GET /offerings/{id}/sessions': ok([session({ location: { label: 'Court 2' } })]) },
+    );
+    const card = await screen.findByTestId('session-card');
+    expect(
+      await within(card).findByLabelText(
+        'For: Sam. When: Sat, Oct 24, 10:00 AM to 11:00 AM PDT. Where: Main Park, Court 2',
+      ),
+    ).toBeOnTheScreen();
+    expect(within(card).queryByText(/North field/)).toBeNull();
+  });
+
+  it('family walkthrough: a session placed on one space by id names that space ("Court 2"), not the offering\'s "Court"', async () => {
+    const COURT_2 = '0192f1a0-0000-7000-8000-00000000b702';
+    renderSession(
+      { sessionId: SESSION, enrollmentId: ENROLLMENT },
+      {
+        'GET /offerings/{id}': ok(offering(undefined, undefined, 'Court')),
+        'GET /offerings/{id}/sessions': ok([session({ location: { resourceIds: [COURT_2] } })]),
+        'GET /facilities/{id}/wayfinding': ok({
+          facilityId: FACILITY,
+          gates: [],
+          spaces: [{ resourceId: COURT_2, name: 'Court 2', gateId: null, gateRevision: null }],
+          walkTimes: [],
+          availableActions: [],
+        }),
+      },
+    );
+    const card = await screen.findByTestId('session-card');
+    expect(
+      await within(card).findByLabelText(
+        'For: Sam. When: Sat, Oct 24, 10:00 AM to 11:00 AM PDT. Where: Main Park, Court 2',
+      ),
+    ).toBeOnTheScreen();
+  });
+
+  it('family walkthrough: a class both children take is "For Sam and Leo", as Home names it', async () => {
+    const both = [
+      { subjectPersonId: CHILD, permissions: ['view', 'register'] },
+      { subjectPersonId: CHILD_TWO, permissions: ['view', 'register'] },
+    ];
+    renderSession(
+      { sessionId: SESSION, enrollmentId: ENROLLMENT },
+      {
+        'GET /me': ok(me(both)),
+        'GET /person-names': names({ [CHILD]: 'Sam', [CHILD_TWO]: 'Leo' }),
+        'GET /me/family-calendar': ok(
+          calendar([calendarItem(), calendarItem({ id: 'item-leo', personId: CHILD_TWO })], {
+            participants: [CHILD, CHILD_TWO],
+          }),
+        ),
+      },
+    );
+    const card = await screen.findByTestId('session-card');
+    expect(await within(card).findByText('For Sam and Leo')).toBeOnTheScreen();
+  });
+
   it('SPK-COMMS-005: shows the latest change with old and new details in the facility zone', async () => {
     renderSession(
       { sessionId: SESSION, enrollmentId: ENROLLMENT },
@@ -152,6 +236,53 @@ describe('SCR-C-20 SessionDetailScreen', () => {
     ).toBeOnTheScreen();
     expect(app.fake.requests.some((r) => r.route === '/enrollments/{id}')).toBe(false);
   });
+
+  it('SPK-YOUTH-004: a booked makeup is given up from its page, asked once, and says that the makeup comes back', async () => {
+    let status = 'confirmed';
+    const app = createTestApp({
+      routes: routes({
+        'GET /session-bookings/{id}': () =>
+          fakeResponse(200, { ...booking, kind: 'makeup', status, revision: 2 }),
+        'POST /session-bookings/{id}/cancel': () => {
+          status = 'canceled';
+          return fakeResponse(200, { ...booking, kind: 'makeup', status, revision: 3 });
+        },
+      }),
+    });
+    render(<SessionDetailScreen sessionId={SESSION_TWO} bookingId={BOOKING} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Cancel this session' }));
+    expect(screen.getByText(/the makeup can be used for another session/)).toBeOnTheScreen();
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Yes, cancel this session' }));
+    });
+    const sent = app.fake.requests.find((r) => r.route === '/session-bookings/{id}/cancel');
+    expect(sent?.body).toMatchObject({ expectedRevision: 2 });
+    expect(sent?.headers['idempotency-key']).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('cancel-booking')).toBeNull());
+  });
+
+  it.each([
+    ['package', /The credit you used from your class pack may not come back/],
+    ['membership', /It may still count as a session of your membership/],
+  ])(
+    'SPK-COND-001, SPK-COND-002: giving up a session paid with a %s says beforehand that it may not come back',
+    async (entitlementBasis, words) => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /session-bookings/{id}': ok({ ...booking, kind: 'session', entitlementBasis }),
+        }),
+      });
+      render(<SessionDetailScreen sessionId={SESSION_TWO} bookingId={BOOKING} />, {
+        wrapper: app.wrapper,
+      });
+      fireEvent.press(await screen.findByRole('button', { name: 'Cancel this session' }));
+      expect(screen.getByText(words)).toBeOnTheScreen();
+      expect(screen.queryByText(/can be used for another session/)).toBeNull();
+    },
+  );
 
   it('a canceled session says so with the reason; a pending payment reads "Payment processing"', async () => {
     renderSession(

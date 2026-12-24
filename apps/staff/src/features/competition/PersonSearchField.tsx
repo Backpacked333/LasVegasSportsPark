@@ -8,6 +8,7 @@
  * The search text stays in the form: it is never put in the page address or logged. Enter in the
  * search box searches (it never submits the enclosing form, SPK-UX-009).
  */
+import { plainWords } from '../../ui/StatusBadge';
 import { useId, useState } from 'react';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -53,7 +54,7 @@ function SearchResults({
                   <span>
                     {name}{' '}
                     <span className="caption">
-                      · {person.kind} · {person.status}
+                      · {person.kind} · {plainWords(person.status)}
                     </span>
                   </span>
                   <Button

@@ -29,3 +29,25 @@ setUpTests();
 // slow worker must not turn a correct screen into a failed test. Still deterministic: every
 // response comes from the fake API, never from real time or the network.
 configure({ asyncUtilTimeout: 5_000 });
+
+// `expect(screen.queryBy…()).toBeNull()` inside waitFor fails until the element is gone, and Jest
+// then prints the element: the whole React tree behind it, about two seconds each time, in which
+// the screen cannot go on. On a busy machine that used up the 5 s. The rule is Jest's own; only the
+// text of a failure for a mounted element is short.
+expect.extend({
+  toBeNull(received: unknown) {
+    const pass = received === null;
+    const element = received as { type?: unknown; props?: Record<string, unknown> } | undefined;
+    const mounted = !pass && typeof element === 'object' && '_fiber' in (element as object);
+    return {
+      pass,
+      message: () => {
+        const hint = this.utils.matcherHint('toBeNull', undefined, '', { isNot: this.isNot });
+        if (!mounted) return `${hint}\n\nReceived: ${this.utils.printReceived(received)}`;
+        const { testID, accessibilityLabel } = element?.props ?? {};
+        const name = [testID, accessibilityLabel].filter((v) => typeof v === 'string').join(', ');
+        return `${hint}\n\nReceived a mounted ${String(element?.type)}${name ? ` (${name})` : ''}`;
+      },
+    };
+  },
+});

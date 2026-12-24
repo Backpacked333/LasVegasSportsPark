@@ -14,6 +14,7 @@ import {
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const VERSION = '0192f1a0-0000-7000-8000-0000000006a1';
 
@@ -86,7 +87,10 @@ describe('SCR-S-14 requires waiver', () => {
     });
     render(app.at(`/programs/offerings/${OFFERING_ID}`));
     const panel = await screen.findByRole('region', { name: 'Requires waiver' });
-    expect(within(panel).getByText(/Proposed \(DEC-095 pending\)/)).toBeInTheDocument();
+    expect(
+      within(panel).getByText(/Whether a missing waiver warns or blocks.*is what the approved/),
+    ).toBeInTheDocument();
+    expectNothingUndecided(panel);
     const liability = await within(panel).findByRole('checkbox', {
       name: 'Liability waiver (version 4): a missing waiver warns',
     });
@@ -125,6 +129,24 @@ describe('SCR-S-14 requires waiver', () => {
       within(panel).getByText('Changing the required waivers is not available to your role.'),
     ).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Save required waivers' })).toBeDisabled();
+  });
+
+  it('SPK-REG-011: with no approved waiver the offering links to where one is written', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          actions: ['catalog.manage_required_waivers'],
+          enabled: ['liability_waivers'],
+        }),
+        'GET /policy-versions': ok({ items: [], nextCursor: null }),
+        'GET /offerings/{id}/required-waivers': ok({ offeringId: OFFERING_ID, waivers: [] }),
+      }),
+    });
+    render(app.at(`/programs/offerings/${OFFERING_ID}`));
+    const panel = await screen.findByRole('region', { name: 'Requires waiver' });
+    expect(
+      await within(panel).findByRole('link', { name: 'Write and approve the waiver' }),
+    ).toHaveAttribute('href', '/programs/policies?new=waiver');
   });
 
   it('SPK-REG-011 with liability waivers turned off: the section is absent and the API is not asked', async () => {

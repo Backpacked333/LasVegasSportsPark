@@ -44,6 +44,13 @@ export function caseStatus(status: CaseStatus): StatusBadgeProps {
   }
 }
 
+/**
+ * How the team's answer reaches the customer (SPK-SUPPORT-002): staff call or write; the app shows
+ * the request's status, never the words of the answer.
+ */
+export const HOW_THE_ANSWER_ARRIVES =
+  'The facility team answers you by phone or email. Here you see how far your request is.';
+
 /** What a status means for the customer, in one sentence. */
 export function caseStatusMeaning(status: CaseStatus): string {
   switch (status) {

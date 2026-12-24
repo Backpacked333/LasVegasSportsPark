@@ -25,7 +25,9 @@ import {
   type BaseParamsState,
   type FieldErrors,
 } from '../../features/insight-admin/ReportParameters';
+import { useReportCatalog } from '../../features/insight-admin/use-report-catalog';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { formatInstant } from '../../features/insight-admin/format';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -35,9 +37,9 @@ import { PageHeader } from '../../ui/Page';
 export function OperatingReportsScreen() {
   const [search, setSearch] = useSearchParams();
   const requested = search.get('report');
+  const reports = useReportCatalog(OPERATING_REPORTS);
   const entry: ReportCatalogEntry =
-    OPERATING_REPORTS.find((e) => e.key === requested) ??
-    (OPERATING_REPORTS[0] as ReportCatalogEntry);
+    reports.find((e) => e.key === requested) ?? (reports[0] as ReportCatalogEntry);
   const { choices, loading, error: facilitiesError, refetch } = useFacilityChoices();
   const initial = useInitialBaseParams(choices);
   const [edited, setEdited] = useState<BaseParamsState | null>(null);
@@ -80,8 +82,8 @@ export function OperatingReportsScreen() {
               required
               value={entry.key}
               onChange={chooseReport}
-              options={OPERATING_REPORTS.map((e) => ({ value: e.key, label: e.title }))}
-              hint="The SPK-REPORT-002 operating reports. Each lists its metric definitions below."
+              options={reports.map((e) => ({ value: e.key, label: e.title }))}
+              hint="The operating reports. Each lists its metric definitions below."
             />
             <BaseParameterFields
               shape={entry.shape}
@@ -108,7 +110,7 @@ export function OperatingReportsScreen() {
           <section className="card ia-catalog" aria-labelledby="report-catalog-title">
             <h3 id="report-catalog-title">Report catalog</h3>
             <ul>
-              {OPERATING_REPORTS.map((e) => (
+              {reports.map((e) => (
                 <li key={e.key}>
                   <button
                     type="button"
@@ -148,11 +150,16 @@ const REPORT_ICON: Record<string, IconName> = {
 /** The latest stored runs (`GET /v1/reports/runs`): saved reports, only when runs exist. */
 function SavedRuns() {
   const runs = useApiQuery({ path: '/reports/runs', request: { query: { limit: 5 } } });
+  const mayOpen = useMayOpen();
+  // Like the tabs: the link waits for the permissions instead of showing and going away again.
+  const held = useTabsHeld();
   return (
     <section className="card ia-saved" aria-labelledby="saved-runs-title">
       <div className="card-head">
         <h3 id="saved-runs-title">Saved reports</h3>
-        <Link to="/reports/exports">All stored runs</Link>
+        {!held && mayOpen('/reports/exports') ? (
+          <Link to="/reports/exports">All stored runs</Link>
+        ) : null}
       </div>
       <div className="ia-saved-body">
         <QueryBoundary

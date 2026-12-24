@@ -19,24 +19,33 @@ import { RefundsScreen } from '../../screens/finance/RefundsScreen';
 import { OfferingPublicationScreen } from '../../screens/programs/OfferingPublicationScreen';
 import { OfferingSetupScreen } from '../../screens/programs/OfferingSetupScreen';
 import { OfferingUniformsScreen } from '../../screens/programs/OfferingUniformsScreen';
+import { EntitlementsScreen } from '../../screens/programs/EntitlementsScreen';
+import { PoliciesScreen } from '../../screens/programs/PoliciesScreen';
 import { ProgramScreen } from '../../screens/programs/ProgramScreen';
 import { ProgramsScreen } from '../../screens/programs/ProgramsScreen';
 import { AssistedRegistrationScreen } from '../../screens/registrations/AssistedRegistrationScreen';
 import { EnrollmentChangeScreen } from '../../screens/registrations/EnrollmentChangeScreen';
 import { EnrollmentsScreen } from '../../screens/registrations/EnrollmentsScreen';
 import { RegistrationQueueScreen } from '../../screens/registrations/RegistrationQueueScreen';
-import { RegistrationsScreen } from '../../screens/registrations/RegistrationsScreen';
+import { WaitingToPayScreen } from '../../screens/registrations/WaitingToPayScreen';
 import { WaitlistScreen } from '../../screens/registrations/WaitlistScreen';
+import {
+  RefundRequestScreen,
+  RefundRequestsScreen,
+} from '../../screens/finance/refund-requests/RefundRequestScreen';
 import './registration-finance.css';
 
 const ROUTES: readonly [path: string, element: ReactElement][] = [
   ['/programs', <ProgramsScreen />],
+  ['/programs/policies', <PoliciesScreen />],
+  ['/programs/entitlements', <EntitlementsScreen />],
   ['/programs/:programId', <ProgramScreen />],
   ['/programs/offerings/:offeringId', <OfferingSetupScreen />],
   ['/programs/offerings/:offeringId/publication', <OfferingPublicationScreen />],
   ['/programs/offerings/:offeringId/uniforms', <OfferingUniformsScreen />],
-  ['/registrations', <RegistrationsScreen />],
+  ['/registrations', <RegistrationQueueScreen />],
   ['/registrations/queue', <RegistrationQueueScreen />],
+  ['/registrations/waiting-to-pay', <WaitingToPayScreen />],
   ['/registrations/assisted', <AssistedRegistrationScreen />],
   ['/registrations/assisted/:basketId', <AssistedRegistrationScreen />],
   ['/registrations/waitlists', <WaitlistScreen />],
@@ -55,6 +64,9 @@ const ROUTES: readonly [path: string, element: ReactElement][] = [
   ['/finance/credits', <CreditsScreen />],
   ['/finance/credits/:creditId', <CreditsScreen />],
   ['/finance/reconciliation', <ReconciliationScreen />],
+  // Staff S 4b: refund requests from families ("Cancel a week").
+  ['/finance/refund-requests', <RefundRequestsScreen />],
+  ['/finance/refund-requests/:caseId', <RefundRequestScreen />],
 ];
 
 /** Route elements for `<Routes>` (React Router reads Route children through fragments). */

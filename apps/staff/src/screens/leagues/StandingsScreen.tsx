@@ -14,6 +14,7 @@ import type { Schema } from '@sportspark/api-client';
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError } from '../../features/competition/CommandError';
@@ -103,14 +104,22 @@ export function StandingsTable({
   const columns = 10 + (compact ? 0 : 2) + (showForm ? 1 : 0);
   return (
     <>
-      <p className="caption" data-testid="standings-provenance">
-        Rule set version {standings.ruleSetVersion} ({shortRef(standings.ruleSetId)}) · computed{' '}
-        {formatInstant(standings.computedAt)} · from {standings.sourceResultIds.length} official{' '}
+      {/* Tour issue 3-4 (SPK-UX-010): the rule set and the stored standings are named in words;
+          their ids stay on the element for support to quote, never in the text. */}
+      <p
+        className="caption"
+        data-testid="standings-provenance"
+        data-rule-set-id={standings.ruleSetId}
+        data-standings-id={standings.id ?? undefined}
+        title={`Rule set ${standings.ruleSetId}${standings.id ? `; standings ${standings.id}` : ''}`}
+      >
+        Rule set version {standings.ruleSetVersion} · computed {formatInstant(standings.computedAt)}{' '}
+        · from {standings.sourceResultIds.length} official{' '}
         {standings.sourceResultIds.length === 1 ? 'result' : 'results'}
         {standings.id === undefined
           ? ''
           : standings.id
-            ? ` · standings revision ${shortRef(standings.id)}`
+            ? ' · stored standings'
             : ' · live computation (no stored revision yet)'}
       </p>
       <div className="scoreboard-wrap">
@@ -329,9 +338,11 @@ function Bracket({
   });
   // No status filter: the API returns open and acknowledged tasks, and an acknowledged correction
   // review is still undecided (SCR-S-13 recovery state "under review").
+  const mayReadReviews = usePermissions().mayReadQueue('league_manager');
   const reviews = useApiQuery({
     path: '/exceptions',
     request: { query: { queue: 'league_manager', limit: 100 } },
+    enabled: mayReadReviews,
   });
   const reviewUnknown = reviews.data === undefined;
   const underReview = new Set<string>();

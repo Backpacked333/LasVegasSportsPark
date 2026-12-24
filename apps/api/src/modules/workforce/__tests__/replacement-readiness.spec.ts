@@ -152,6 +152,10 @@ describe('SPK-AT-012: referee declines shortly before kickoff — uncovered assi
         substitute.personId,
       ),
     ).toBe(false);
+    // SPK-RESULT-001: a missing result is asked of the same people.
+    expect(await assignmentCheck.acceptedOfficials?.(t.organizationId, [game.fixtureId])).toEqual(
+      new Map([[game.fixtureId, [referee.personId]]]),
+    );
 
     // 4. Six hours before kickoff the referee pulls out: uncovered, escalated, readiness blocked.
     const withdrawn = await post(t, `/v1/assignments/${refereeAssignmentId}/withdraw`, referee, {
@@ -194,6 +198,9 @@ describe('SPK-AT-012: referee declines shortly before kickoff — uncovered assi
     expect(
       await assignmentCheck.isAcceptedOfficial(t.organizationId, game.fixtureId, referee.personId),
     ).toBe(false);
+    expect(await assignmentCheck.acceptedOfficials?.(t.organizationId, [game.fixtureId])).toEqual(
+      new Map(),
+    );
 
     // 5. Replacement candidates are explained.
     const candidates = await t.http

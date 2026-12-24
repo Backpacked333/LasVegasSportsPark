@@ -16,7 +16,12 @@ import {
   requireWaiverFixture,
   type PolicyPort,
 } from '../../catalog';
-import { authHeaderForPerson, createAccountFixture, createPersonFixture } from '../../identity';
+import {
+  CodeMailsService,
+  authHeaderForPerson,
+  createAccountFixture,
+  createPersonFixture,
+} from '../../identity';
 import { seedResource } from '../../scheduling';
 import { ENROLLMENT_PORT, type EnrollmentPort } from '../enrollment.ports';
 import { definitionWithScope } from './package-g-support';
@@ -208,6 +213,35 @@ describe('rental-group rosters (SPK-COND-005, proposed amendment PA-09)', () => 
     await t.close();
   });
 
+  it('SPK-COND-005, §4.11: an invitation to an email address is emailed with a code of its own, until the renter withdraws it', async () => {
+    const { renter, bookingId } = await rental();
+    const stranger = await adult(t);
+    const emailed = await invite(renter, bookingId, {
+      recipientContact: { kind: 'email', value: 'mailed@example.test' },
+    });
+    expect(emailed.body).toMatchObject({
+      emailDelivery: 'queued',
+      emailedTo: 'm***@example.test',
+    });
+    const mails = t.app.get(CodeMailsService);
+    let mail = (await mails.take(1, 60, []))[0];
+    while (mail && mail.recipientEmail !== 'mailed@example.test') {
+      mail = (await mails.take(1, 60, []))[0];
+    }
+    const code = new RegExp(`${emailed.body.id}\\.([A-Za-z0-9_-]+)`).exec(mail?.body ?? '')?.[1];
+    expect(code).toBeDefined();
+    expect(code).not.toBe(emailed.body.token);
+    expect((await open(stranger, emailed.body.id, code as string)).status).toBe(200);
+    const withdrawn = await post(
+      t,
+      `/v1/booking-roster-invitations/${emailed.body.id}/revoke`,
+      renter.header,
+      { reason: 'Wrong address' },
+    );
+    expect(withdrawn.status).toBe(200);
+    expect((await open(stranger, emailed.body.id, code as string)).status).toBe(404);
+  });
+
   it('SPK-COND-005: the renter and staff add and invite people, each invited person joins for themselves or their child, staff and the renter see the roster, and being on it grants nothing else', async () => {
     const { renter, bookingId, booking } = await rental();
     const friend = await adult(t);
@@ -266,7 +300,9 @@ describe('rental-group rosters (SPK-COND-005, proposed amendment PA-09)', () => 
       booking: { id: bookingId, firstStart: booking.firstStart, occurrenceCount: 1 },
       requiredWaiverKeys: [],
     });
-    expect(mine.body[0].invitedByName).toEqual(expect.any(String));
+    // §4.14 (family walkthrough issue 27): staff sending it on the renter's behalf read as the
+    // front desk, never a staff member's name
+    expect(mine.body[0].invitedByName).toBe('The front desk');
     // nobody else can read or answer it
     expect(
       (await t.http.get(`/v1/booking-roster-invitations/${invited.body.id}`).set(stranger.header))
@@ -457,10 +493,25 @@ describe('rental-group rosters (SPK-COND-005, proposed amendment PA-09)', () => 
     const view = await open(await adult(t), pendingInvite.body.id, pendingInvite.body.token);
     expect(view.status, JSON.stringify(view.body)).toBe(200);
     expect(view.body.requiredWaiverKeys).toEqual([policyKey]);
+    // the renter who sent it is named (family walkthrough issue 27)
+    expect(view.body.invitedByName).not.toBe('The front desk');
+    expect(view.body.invitedByName).toEqual(expect.any(String));
     // the waiver blocks nothing here: a person whose waiver is missing was added, and the
     // booking is untouched (proposed default, DEC-103 pending)
     const unchanged = await t.http.get(`/v1/bookings/${bookingId}`).set(renter.header);
     expect(unchanged.body).toMatchObject({ status: booking.status, revision: booking.revision });
+
+    // SPK-REG-011: the app asks the renter and each joined member for it, and nobody else.
+    const needs = async (personId: string) => {
+      const res = await t.http.get(`/v1/people/${personId}/waivers`).set(desk.header);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.waivers as Array<{ policyKey: string; needed: boolean }>).find(
+        (w) => w.policyKey === policyKey,
+      )?.needed;
+    };
+    expect(await needs(renter.personId)).toBe(true);
+    expect(await needs(missing)).toBe(true);
+    expect(await needs((await adult(t)).personId)).toBe(false);
 
     // once the missing member accepts the waiver the roster says so
     await createAccountFixture(t, { personId: missing });

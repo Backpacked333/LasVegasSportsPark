@@ -17,12 +17,21 @@
  * A dead-lettered outbox or provider event offers Replay to its owner (`DeadLetterReplay.tsx`,
  * R3-OPERATIONS-03); "Mark resolved" on it before the replay settles is refused
  * (`dead_letter_replay_required`) and says to replay first, or close with a reason.
+ *
+ * Recovery mode after a restore offers its way out here (`RecoveryResume.tsx`, §5.8, SPK-AT-028).
+ *
+ * The follow-up of a canceled or changed place is settled here (`SettleConsequence`, SPK-REG-010):
+ * the difference is charged, or the money taken at the desk goes back. A refused pickup says whose
+ * child it is and who came (`PickupFollowUp`, SPK-ENTRY-007).
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { PickupFollowUp } from '../../features/operations/PickupFollowUp';
+import { SettleConsequence } from '../../features/registration-finance/SettleConsequence';
+import { ATTENTION_KEY } from '../../layout/AreaNav';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
@@ -34,6 +43,7 @@ import { StateView } from '../../ui/StateView';
 import { Icon } from '../../ui/Icon';
 import './today.css';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { codeLabel, exceptionCategoryLabel, queueLabel, actorPhrase } from '../../ui/codes';
 import { formatDateTime, formatMinutes } from '../../ui/time';
 import {
   EXCEPTION_STATUS_TONE,
@@ -47,6 +57,7 @@ import { AffectedRecordState } from './AffectedRecordState';
 import { AuditHistory } from './AuditHistory';
 import { DeadLetterReplay, ReplayRequiredNotice, isReplayRequired } from './DeadLetterReplay';
 import { NextActionLink } from './NextActionLink';
+import { RecoveryResume } from './RecoveryResume';
 import { useFacilityDirectory } from './useFacilityDirectory';
 
 type OperationalException = Schema<'OperationalException'>;
@@ -87,7 +98,9 @@ function LifecycleCommands({ exception }: { exception: OperationalException }) {
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const invalidate = [EXCEPTION_KEY, EXCEPTIONS_KEY, TODAY_KEY];
+  // The rail's counts too: back on Today (the same area) they are not read again by themselves
+  // (walkthrough issue 6: the old open-issues count after resolving).
+  const invalidate = [EXCEPTION_KEY, EXCEPTIONS_KEY, TODAY_KEY, ATTENTION_KEY];
   const acknowledge = useApiCommand('post', '/exceptions/{id}/acknowledge', { invalidate });
   const resolve = useApiCommand('post', '/exceptions/{id}/resolve', { invalidate });
   const close = useApiCommand('post', '/exceptions/{id}/close', { invalidate });
@@ -111,8 +124,8 @@ function LifecycleCommands({ exception }: { exception: OperationalException }) {
     }
     setNoteError(null);
     const path = { id: exception.id };
-    const done = (state: string) => {
-      setSuccess(`${SUCCESS_TEXT[verb]}. State: ${state}.`);
+    const done = () => {
+      setSuccess(`${SUCCESS_TEXT[verb]}.`);
       setNote('');
     };
     const promise =
@@ -128,7 +141,7 @@ function LifecycleCommands({ exception }: { exception: OperationalException }) {
             path,
             body: { expectedRevision: exception.revision, reason: trimmed },
           });
-    void promise.then((r) => done(r.status)).catch(() => undefined);
+    void promise.then(() => done()).catch(() => undefined);
   };
 
   if (verbs.size === 0) {
@@ -215,6 +228,7 @@ function LifecycleCommands({ exception }: { exception: OperationalException }) {
 
 function ExceptionView({ exception }: { exception: OperationalException }) {
   const facilities = useFacilityDirectory();
+  const queryClient = useQueryClient();
   const zone = facilities.timezone(exception.facilityId);
   const severity = SEVERITY_BADGE[exception.severity];
   const next = domainActions(exception.nextActions);
@@ -243,8 +257,8 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
           <Facts
             label="Exception details"
             items={[
-              ['Category', exception.category],
-              ['Owner queue', exception.ownerQueue],
+              ['Category', exceptionCategoryLabel(exception.category)],
+              ['Owner queue', queueLabel(exception.ownerQueue)],
               ['Facility', facilities.name(exception.facilityId) ?? 'Whole organization'],
               ['Opened', formatDateTime(exception.openedAt, zone)],
               ['Age', formatMinutes(exception.ageMinutes)],
@@ -262,6 +276,7 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
             ]}
           />
         </section>
+        <PickupFollowUp exception={exception} zone={zone} />
         <AffectedRecord exception={exception} />
         <section className="panel" aria-labelledby="next-title">
           <h3 id="next-title">Next permitted actions</h3>
@@ -272,19 +287,24 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
               {next.map((a) => (
                 <li key={`${a.action}-${a.href ?? ''}`}>
                   <NextActionLink action={a} />
-                  <span className="caption">{a.action}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
+        <SettleConsequence
+          exception={exception}
+          mayResolve={permittedVerbs(exception.nextActions).has('resolve')}
+          onResolved={() => void queryClient.invalidateQueries({ queryKey: ATTENTION_KEY })}
+        />
         <DeadLetterReplay exception={exception} />
+        <RecoveryResume exception={exception} />
         <section className="panel" aria-labelledby="history-title">
           <h3 id="history-title">Resolution history</h3>
           <ol aria-label="Resolution history">
             {exception.history.map((h, i) => (
               <li key={`${h.at}-${i}`}>
-                {formatDateTime(h.at, zone)}: {h.action} by {h.actorLabel}
+                {formatDateTime(h.at, zone)}: {codeLabel(h.action)} by {actorPhrase(h.actorLabel)}
                 {h.reason ? `. Note: ${h.reason}` : ''}
               </li>
             ))}

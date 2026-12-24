@@ -8,7 +8,7 @@ import type {
   RegistrationEligibilityReason,
   RegistrationIntent,
 } from '@sportspark/contracts';
-import { INTENT_OFFERING_KINDS } from '../enrollment.policy';
+import { INTENT_OFFERING_KINDS, offeringTakesIntent } from '../enrollment.policy';
 
 /**
  * SPK-REG-002: eligibility is evaluated from versioned policies and the configured reference date,
@@ -20,6 +20,8 @@ import { INTENT_OFFERING_KINDS } from '../enrollment.policy';
 export interface EligibilityOffering {
   id: string;
   kind: OfferingKind;
+  /** What the offering counts (`team_entries`, `seats`): a team offering takes no single player. */
+  capacityUnits?: readonly { unit: string }[];
   publicationState: PublicationState;
   ageBand: AgeBand;
   startsOn: string;
@@ -142,6 +144,19 @@ export function evaluateRegistrationEligibility(input: EligibilityInput): Eligib
       code: 'intent_offering_mismatch',
       severity: 'blocking',
       message: `A ${input.intent.replaceAll('_', ' ')} registration cannot target a ${input.offering.kind} offering.`,
+      source: offeringSource,
+      requiredAction: 'choose_matching_offering',
+    });
+  } else if (
+    !offeringTakesIntent(
+      { kind: input.offering.kind, capacityUnits: input.offering.capacityUnits ?? [] },
+      input.intent,
+    )
+  ) {
+    reasons.push({
+      code: 'intent_offering_mismatch',
+      severity: 'blocking',
+      message: 'This offering is for whole teams. Enter a team, or join one by its invitation.',
       source: offeringSource,
       requiredAction: 'choose_matching_offering',
     });

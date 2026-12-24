@@ -22,7 +22,13 @@ import {
   type OpenExceptionsSummary,
   listFacilityScope,
 } from '../../../kernel';
-import { MatchActions, ReadinessService } from '../../competition';
+import {
+  CompetitionActions,
+  MatchActions,
+  ReadinessService,
+  TeamEntriesService,
+  type AwaitingEntry,
+} from '../../competition';
 import { FacilitiesActions, RestrictionsService } from '../../facilities';
 import { EventsService, addDays, localDateOf, resolveLocal } from '../../scheduling';
 import {
@@ -71,6 +77,9 @@ interface SourceResult {
 
 type SourceStatus = Pick<TodaySource, 'status' | 'count' | 'truncated' | 'omitted'>;
 
+/** How many games' readiness one read of Today works out side by side (`readinessItems`). */
+const READINESS_AT_ONCE = 3;
+
 /** One facility's activities of the day, as the schedule source read them. */
 interface FacilitySchedule {
   facility: FacilityDay;
@@ -103,6 +112,7 @@ function groupOf(category: string): TodayItem['group'] {
  *   - today's fixture readiness blockers (competition `ReadinessService.evaluate`);
  *   - uncovered required assignments of today's activities (workforce `RequirementsService`), unless
  *     an open exception the viewer sees already covers the slot;
+ *   - teams that applied to a season and wait for a decision (competition `TeamEntriesService`);
  *   - maintenance restrictions in effect or proposed today (facilities `RestrictionsService`).
  * A source the viewer may not read is reported `not_permitted` and contributes nothing. Every item
  * carries title, severity, affected record, owner queue, age, deadline, the next actions the
@@ -124,6 +134,7 @@ export class TodayService {
     private readonly nextActions: NextActions,
     private readonly events: EventsService,
     private readonly readiness: ReadinessService,
+    private readonly teamEntries: TeamEntriesService,
     private readonly requirements: RequirementsService,
     private readonly restrictions: RestrictionsService,
     private readonly facilityDirectory: FacilityDirectory,
@@ -225,6 +236,28 @@ export class TodayService {
       sources.push({ source: 'kernel.operational_exceptions', facilityId: null, ...status });
     }
 
+    // Teams that applied and wait for a decision (competition), for those who decide them.
+    {
+      const status = await this.attempt(async () => {
+        const limit = Math.max(0, this.policy.todayTeamApplicationLimit);
+        const waiting = (
+          await this.teamEntries.listAwaitingDecision(principal, {
+            limit: limit + 1,
+            facilityIds: facilities.map((f) => f.id),
+          })
+        ).items;
+        const listed = waiting.slice(0, limit);
+        for (const entry of listed) {
+          items.push(await this.teamApplicationItem(principal, entry, now));
+        }
+        const next = waiting[limit];
+        if (next) items.push(await this.omittedTeamApplicationsItem(principal, next));
+        // How many more wait is not counted here.
+        return { count: listed.length, truncated: next !== undefined, omitted: null };
+      }, items);
+      sources.push({ source: 'competition.team_applications', facilityId: null, ...status });
+    }
+
     // Today's activities of every facility in scope, read first so that the readiness budget is
     // spent on the fixtures that matter most across the whole read (R3-PERFORMANCE-01).
     const days: FacilitySchedule[] = [];
@@ -272,7 +305,8 @@ export class TodayService {
           visible: scheduleStatus.status === 'ok',
         },
       });
-      const live = events.filter((e) => e.status !== 'canceled');
+      // What has ended can no longer be made ready or staffed: only what is still to finish.
+      const live = events.filter((e) => e.status !== 'canceled' && !finishedBy(e, now));
 
       // 2. Fixture readiness blockers (competition), for the fixtures the bound selected.
       if (scheduleStatus.status !== 'ok') {
@@ -287,8 +321,7 @@ export class TodayService {
           let readable = 0;
           const fixtures = live.filter(isFixtureEvent);
           const chosen = fixtures.filter((e) => evaluated.has(e.id));
-          for (const event of chosen) {
-            const item = await this.readinessItem(principal, event, now);
+          for (const item of await this.readinessItems(principal, chosen, now)) {
             if (item === 'not_permitted') continue;
             readable += 1;
             if (item) {
@@ -297,7 +330,7 @@ export class TodayService {
             }
           }
           if (chosen.length > 0 && readable === 0) throw errors.accessDenied();
-          const left = fixtures.filter((e) => !evaluated.has(e.id)).sort(readinessOrder(now));
+          const left = fixtures.filter((e) => !evaluated.has(e.id)).sort(readinessOrder);
           if (left.length > 0) {
             const omitted = await this.omittedReadinessItem(principal, facility, left, {
               evaluated: chosen.length,
@@ -440,8 +473,10 @@ export class TodayService {
   private readinessSelection(days: readonly FacilitySchedule[], now: Date): Set<string> {
     const candidates = days
       .filter((d) => d.status.status === 'ok')
-      .flatMap((d) => d.events.filter((e) => e.status !== 'canceled' && isFixtureEvent(e)));
-    candidates.sort(readinessOrder(now));
+      .flatMap((d) =>
+        d.events.filter((e) => e.status !== 'canceled' && !finishedBy(e, now) && isFixtureEvent(e)),
+      );
+    candidates.sort(readinessOrder);
     return new Set(
       candidates.slice(0, Math.max(0, this.policy.todayReadinessLimit)).map((e) => e.id),
     );
@@ -488,6 +523,54 @@ export class TodayService {
         bySeverity: rest.bySeverity,
         byQueue: rest.byQueue,
       },
+    };
+  }
+
+  /** SPK-COMP-004: a team that applied, with the way to the decision and to the team itself. */
+  private async teamApplicationItem(
+    principal: Principal,
+    entry: AwaitingEntry,
+    now: Date,
+  ): Promise<TodayItem> {
+    return {
+      ...TEAM_APPLICATION,
+      id: `team-application:${entry.id}`,
+      title: `${entry.teamName} applied to ${entry.seasonName}`,
+      facilityId: entry.facilityId,
+      affected: { type: 'team_entry', id: entry.id },
+      openedAt: entry.appliedAt,
+      ageMinutes: minutesBetween(entry.appliedAt, now),
+      nextActions: await this.nextActions.permitted(principal, [
+        decideOnTeams(entry, 'Accept or decline the team'),
+        {
+          definition: CompetitionActions.readTeamEntry,
+          label: 'Open the team',
+          method: 'GET',
+          href: `/v1/team-entries/${entry.id}`,
+          facilityId: entry.facilityId,
+        },
+      ]),
+      details: { teamEntryId: entry.id, seasonId: entry.seasonId },
+    };
+  }
+
+  /** The applications the bound left out, with the way to the longest waiting of them. */
+  private async omittedTeamApplicationsItem(
+    principal: Principal,
+    next: AwaitingEntry,
+  ): Promise<TodayItem> {
+    return {
+      ...TEAM_APPLICATION,
+      id: 'team-applications-omitted',
+      title: 'More teams applied and are not listed here',
+      facilityId: next.facilityId,
+      affected: { type: 'season', id: next.seasonId },
+      openedAt: null,
+      ageMinutes: null,
+      nextActions: await this.nextActions.permitted(principal, [
+        decideOnTeams(next, `Open the teams that applied to ${next.seasonName}`),
+      ]),
+      details: { listed: this.policy.todayTeamApplicationLimit, seasonId: next.seasonId },
     };
   }
 
@@ -548,6 +631,29 @@ export class TodayService {
     };
   }
 
+  /**
+   * The items of the chosen games in their order, a few games at a time (R3-PERFORMANCE-01). One
+   * game is about 75 short reads one after another, so ten in a row kept Today waiting for seconds
+   * as soon as the database was on another machine (measured: 3.2 s at 2 ms a round trip).
+   */
+  private async readinessItems(
+    principal: Principal,
+    events: readonly Event[],
+    now: Date,
+  ): Promise<Array<TodayItem | null | 'not_permitted'>> {
+    const out: Array<TodayItem | null | 'not_permitted'> = [];
+    let next = 0;
+    const lane = async (): Promise<void> => {
+      while (next < events.length) {
+        const index = next;
+        next += 1;
+        out[index] = await this.readinessItem(principal, events[index] as Event, now);
+      }
+    };
+    await Promise.all(Array.from({ length: READINESS_AT_ONCE }, lane));
+    return out;
+  }
+
   /** One item per fixture with blocking issues (or unconfirmed evidence, as information). */
   private async readinessItem(
     principal: Principal,
@@ -579,8 +685,8 @@ export class TodayService {
         blocking.length > 0 ? 'competition.readiness_blocked' : 'competition.readiness_unconfirmed',
       title:
         blocking.length > 0
-          ? `${event.title}: ${blocking.length} blocking readiness issue(s)`
-          : `${event.title}: readiness not confirmed (${issues.length} open check(s))`,
+          ? `${event.title}: ${blocking.length} blocking readiness ${blocking.length === 1 ? 'issue' : 'issues'}`
+          : `${event.title}: readiness not confirmed (${issues.length} open ${issues.length === 1 ? 'check' : 'checks'})`,
       severity: blocking.length > 0 ? 'high' : 'info',
       facilityId: event.facilityId,
       affected: { type: 'fixture', id: readiness.fixtureId },
@@ -767,24 +873,47 @@ export class TodayService {
   }
 }
 
+/** What every item about waiting team applications has in common (SPK-COMP-004). */
+const TEAM_APPLICATION = {
+  source: 'team_application',
+  group: 'registration',
+  category: 'competition.team_application_waiting',
+  severity: 'warning',
+  ownerQueue: 'league_manager',
+  status: 'unresolved',
+  deadlineAt: null,
+  overdue: false,
+  revision: null,
+  history: [],
+} satisfies Partial<TodayItem>;
+
+/** The way to a season's waiting applications, where each is accepted or declined. */
+function decideOnTeams(entry: AwaitingEntry, label: string) {
+  return {
+    definition: CompetitionActions.approveTeamEntry,
+    label,
+    method: 'GET' as const,
+    href: `/v1/team-entries?seasonId=${entry.seasonId}&status=applied`,
+    facilityId: entry.facilityId,
+  };
+}
+
 /** A fixture's scheduling event (the readiness source evaluates the fixture it names). */
 function isFixtureEvent(event: Event): boolean {
   return event.sourceType === 'fixture' && event.sourceId !== null;
 }
 
+/** An activity that is over: nobody can be assigned to it and its readiness no longer applies. */
+function finishedBy(event: Event, now: Date): boolean {
+  return new Date(event.scheduledEnd).getTime() <= now.getTime();
+}
+
 /**
- * R3-PERFORMANCE-01: which fixtures' readiness matters most now — those still to finish, soonest
- * start first (in progress, then upcoming), then finished ones, latest first; ties by event id.
+ * R3-PERFORMANCE-01: which fixtures' readiness matters most now — of those still to finish, the
+ * soonest start first (in progress, then upcoming); ties by event id.
  */
-function readinessOrder(now: Date): (a: Event, b: Event) => number {
-  const finished = (e: Event) => new Date(e.scheduledEnd).getTime() <= now.getTime();
-  return (a, b) => {
-    const fa = finished(a);
-    const fb = finished(b);
-    if (fa !== fb) return fa ? 1 : -1;
-    const sa = new Date(a.scheduledStart).getTime();
-    const sb = new Date(b.scheduledStart).getTime();
-    if (sa !== sb) return fa ? sb - sa : sa - sb;
-    return a.id.localeCompare(b.id);
-  };
+function readinessOrder(a: Event, b: Event): number {
+  const sa = new Date(a.scheduledStart).getTime();
+  const sb = new Date(b.scheduledStart).getTime();
+  return sa !== sb ? sa - sb : a.id.localeCompare(b.id);
 }

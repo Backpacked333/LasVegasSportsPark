@@ -172,18 +172,102 @@ describe('customer replies on their own support requests (SUP-06)', () => {
     ]);
   });
 
-  it('SCR-C-38: a resolved request takes no reply; the refusal says it is resolved', async () => {
+  it('SCR-C-38: a reply opens a resolved request again; a closed one takes none and says so', async () => {
     const caseId = await openRequest('Resolved question');
-    await staffTransition(caseId, 'resolve', {
-      resolution: { kind: 'information_provided', summary: 'Answered by phone' },
+    const resolution = { kind: 'information_provided', summary: 'Answered by phone' };
+    await staffTransition(caseId, 'resolve', { resolution });
+    const again = await reply(customer, caseId, 'One more thing');
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(again.body).toMatchObject({ status: 'open', resolvedAt: null });
+    const view = await get(t, `/v1/cases/${caseId}`, operator);
+    expect(view.body).toMatchObject({ status: 'open', resolution: null });
+    expect(view.body.events.at(-1)).toMatchObject({
+      kind: 'status',
+      fromStatus: 'resolved',
+      toStatus: 'open',
+      details: { event: 'reopen', via: 'customer_reply' },
     });
-    const res = await reply(customer, caseId, 'One more thing');
+
+    await staffTransition(caseId, 'resolve', { resolution });
+    await staffTransition(caseId, 'close');
+    const res = await reply(customer, caseId, 'And another');
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({
       code: 'INVALID_TRANSITION',
       nextAction: 'reload_current_state',
-      details: { code: 'CASE_RESOLVED' },
+      details: { code: 'CASE_CLOSED' },
     });
+  });
+
+  /** The Today items a viewer reads about one case. */
+  async function todayItems(viewer: Actor, caseId: string) {
+    const feed = await get(t, '/v1/today', viewer);
+    expect(feed.status, JSON.stringify(feed.body)).toBe(200);
+    return (feed.body.items as Array<{ affected: { id: string } | null }>).filter(
+      (i) => i.affected?.id === caseId,
+    );
+  }
+
+  it('SPK-UX-006 / SPK-SUPPORT-002: a request waits on Today for the desk and support until staff answer, and again when the customer writes back', async () => {
+    const desk = await staffMember(t, ['front_desk']);
+    const manager = await staffMember(t, ['general_manager']);
+    const leagues = await staffMember(t, ['league_manager']);
+    const caseId = await openRequest('Private words of the title');
+
+    // The roles that may read cases see it; the others do not.
+    for (const viewer of [desk, operator, manager]) {
+      expect(await todayItems(viewer, caseId)).toEqual([
+        expect.objectContaining({
+          category: 'support.customer_request_waiting',
+          title: 'A customer asks for help about a payment',
+          affected: { type: 'support_case', id: caseId },
+          status: 'open',
+          nextActions: expect.arrayContaining([
+            expect.objectContaining({ verb: 'view', href: `/v1/cases/${caseId}` }),
+          ]),
+        }),
+      ]);
+    }
+    expect(await todayItems(leagues, caseId)).toEqual([]);
+    // §4.14: nothing the customer wrote is in the item.
+    const text = JSON.stringify(await todayItems(desk, caseId));
+    expect(text).not.toContain('Private words');
+    expect(text).not.toContain('charged twice');
+
+    // A second message before an answer adds no second item, and handing the case to another
+    // team is not an answer.
+    await reply(customer, caseId, 'Private addition');
+    await staffTransition(caseId, 'wait_internal');
+    expect(await todayItems(desk, caseId)).toHaveLength(1);
+
+    // Answered: the item is done.
+    await staffTransition(caseId, 'wait_customer');
+    expect(await todayItems(desk, caseId)).toEqual([]);
+    // The customer writes back: it waits again.
+    await reply(customer, caseId, 'Private answer');
+    expect(await todayItems(desk, caseId)).toEqual([
+      expect.objectContaining({ title: 'A customer answered on their request about a payment' }),
+    ]);
+
+    // Staff thought it was done; the customer says it is not.
+    await staffTransition(caseId, 'resolve', {
+      resolution: { kind: 'information_provided', summary: 'Answered by phone' },
+    });
+    expect(await todayItems(desk, caseId)).toEqual([]);
+    await reply(customer, caseId, 'Private: it still says I owe');
+    const waiting = await todayItems(desk, caseId);
+    expect(waiting).toHaveLength(1);
+    expect(JSON.stringify(waiting)).not.toContain('Private');
+  });
+
+  it('SPK-UX-006: a case staff opened themselves raises no item', async () => {
+    const res = await post(t, '/v1/cases', operator, {
+      category: 'other',
+      title: 'Staff case',
+      subjectPersonId: customer.personId,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(await todayItems(operator, res.body.id as string)).toEqual([]);
   });
 
   it('§4.10: anyone else’s request, a staff case and an unknown id are not found; an empty reply is refused', async () => {

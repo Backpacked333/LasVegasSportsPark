@@ -50,6 +50,17 @@ export class HouseholdsService {
       subjectPersonIds: selfService && principal.personId ? [principal.personId] : undefined,
     });
     return runInTransaction(this.uow, async ({ trx }) => {
+      if (selfService && principal.personId) {
+        // §4.9: a merge or a deletion of this record that is running finishes first.
+        await lockPersonsForShare(trx, organizationId, [principal.personId]);
+        const self = await trx
+          .selectFrom('persons')
+          .select('status')
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', principal.personId)
+          .executeTakeFirst();
+        if (self?.status !== 'active') throw errors.protectedNotFound('person');
+      }
       const id = newId();
       await trx
         .insertInto('households')
@@ -166,6 +177,24 @@ export class HouseholdsService {
       }
       return this.detail(trx, organizationId, householdId);
     });
+  }
+
+  /**
+   * S 4c (SPK-IAM-001, §4.10): staff who read a person's authority read the household's members
+   * by id. A household is grouping only; reading it grants nothing over its members, whose own
+   * records stay behind their own reads. An unknown household (or another organization's) is not
+   * found.
+   */
+  async read(principal: Principal, id: string): Promise<Household> {
+    const organizationId = principal.organizationId;
+    if (!organizationId) throw errors.authenticationRequired();
+    await this.authorization.require(principal, IdentityActions.readAuthority, {
+      type: 'household',
+      id,
+      organizationId,
+      protected: true,
+    });
+    return this.detail(this.db, organizationId, id);
   }
 
   async detail(db: Db | Trx, organizationId: string, id: string): Promise<Household> {

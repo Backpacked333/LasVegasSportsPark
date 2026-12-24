@@ -75,9 +75,14 @@ function FixtureList({ fixtures, results }: { fixtures: readonly Fixture[]; resu
             <td>
               {results ? (
                 fixture.score ? (
-                  <span className="public-score">
-                    {fixture.score.home} : {fixture.score.away}
-                  </span>
+                  <>
+                    <span className="public-score">
+                      {fixture.score.home} : {fixture.score.away}
+                    </span>
+                    {fixture.playedAgain ? (
+                      <div>Played again: this result does not count.</div>
+                    ) : null}
+                  </>
                 ) : (
                   STATUS_WORDS[fixture.status]
                 )

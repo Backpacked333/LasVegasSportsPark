@@ -168,6 +168,12 @@ export class AuthorizationService {
     if (decision.allowed) return;
     if (decision.protectedRecord) throw errors.protectedNotFound(target.type);
     if (principal.kind === 'anonymous') throw errors.authenticationRequired();
+    // §4.14: the person's own role would allow this, once they sign in with the second step. A
+    // protected record stays "not found" above: a password alone must not reveal that it exists.
+    const definition = typeof action === 'string' ? actionRegistry.get(action) : action;
+    if (definition?.staffRoles.some((role) => principal.withheldStaffRoles?.includes(role))) {
+      throw errors.secondStepRequired();
+    }
     if (
       decision.reason === 'no applicable authority' &&
       (target.subjectPersonIds?.length ?? 0) > 0

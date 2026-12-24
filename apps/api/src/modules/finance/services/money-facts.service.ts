@@ -17,6 +17,7 @@ import {
 } from '@sportspark/db';
 import { sql, type Selectable } from 'kysely';
 import {
+  AuditWriter,
   AuthorizationService,
   CLOCK,
   OperationalExceptions,
@@ -34,7 +35,8 @@ import {
   type Reader,
   type ReceiptRow,
 } from '../finance.shared';
-import { LedgerService } from '../ledger/ledger.service';
+import { LedgerService, type PostJournalInput } from '../ledger/ledger.service';
+import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 
 export type ObligationRow = Selectable<ObligationsTable>;
@@ -73,6 +75,8 @@ export interface RecordReceiptInput {
   obligationId: string | null;
   orderId: string | null;
   receivedAt: Date;
+  /** SPK-PAY-004: the player's share this money is for, when it was named (desk or app). */
+  contributionRequestId?: string | null;
   actor: Principal;
   correlationId: string | null;
   operationId?: string | null;
@@ -116,6 +120,8 @@ export class MoneyFacts {
     private readonly exceptions: OperationalExceptions,
     private readonly policy: FinancePolicyResolver,
     private readonly authorization: AuthorizationService,
+    private readonly audit: AuditWriter,
+    private readonly scope: FinanceCustomerScope,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -186,6 +192,79 @@ export class MoneyFacts {
     throw errors.resourceConflict(
       'This balance belongs to a registration checkout that is still awaiting payment; pay it through that checkout.',
       { code: 'CHECKOUT_PAYMENT_PENDING', checkoutId: checkout?.id ?? null },
+    );
+  }
+
+  /** Money at the desk is taken at a facility of the organization. */
+  async assertFacility(db: Reader, organizationId: string, id: string): Promise<void> {
+    const facility = await db
+      .selectFrom('facilities')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', id)
+      .executeTakeFirst();
+    if (!facility) throw errors.notFound('facility', id);
+  }
+
+  /**
+   * SPK-PAY-007, SPK-PAY-012: no money at the desk for a player's share of a team fee while a card
+   * payment of that share is in flight or unknown. Several shares may be paid side by side, so
+   * `assertPayableOutsideCheckout` leaves them out; the same share twice would go toward the team's
+   * fee unseen, because nothing of it is excess. The share is the one named, else what the payer
+   * was asked for (as `settleRequests` reads it) or is paying now.
+   *
+   * The shares are locked before the payments are read, in the order `payContribution` takes them,
+   * so of a payment started now and money taken now one sees the other.
+   */
+  async assertShareNotBeingPaid(
+    trx: Trx,
+    obligation: ObligationRow,
+    share: { contributionRequestId: string | null; payerPersonId: string },
+    principal: Principal,
+  ): Promise<void> {
+    if (obligation.mode !== 'team_with_contributions') return;
+    const organizationId = obligation.organization_id;
+    const named = share.contributionRequestId;
+    const payer = named ? [] : await this.scope.idsOf(organizationId, share.payerPersonId, trx);
+    const shares = await trx
+      .selectFrom('contribution_requests')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', obligation.id)
+      .where((eb) =>
+        named
+          ? eb('id', '=', named)
+          : eb.and([eb('status', '=', 'requested'), eb('requested_person_id', 'in', payer)]),
+      )
+      .orderBy('created_at')
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    const charging = await trx
+      .selectFrom('payment_attempts')
+      .select(['id', 'organization_id', 'status', 'purpose', 'payer_person_id'])
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', obligation.id)
+      .where('purpose', '=', 'contribution')
+      .where('status', 'in', [...LIVE_ATTEMPT_STATES])
+      .where((eb) =>
+        eb.or([
+          ...(shares.length > 0
+            ? [
+                eb(
+                  'contribution_request_id',
+                  'in',
+                  shares.map((s) => s.id),
+                ),
+              ]
+            : []),
+          ...(payer.length > 0 ? [eb('payer_person_id', 'in', payer)] : []),
+        ]),
+      )
+      .executeTakeFirst();
+    if (!charging) return;
+    throw errors.paymentOutcomeUnknown(
+      await outcomeUnknownDetails(this.authorization, principal, charging),
     );
   }
 
@@ -262,13 +341,17 @@ export class MoneyFacts {
     return row;
   }
 
-  /** Cancels an open obligation (an order that was never paid); its posting is reversed. */
+  /**
+   * Cancels an open obligation (an order that was never paid); its posting is reversed. With
+   * `keepPaid`, what was paid stays paid: only the rest is taken back from the ledger.
+   */
   async cancelObligation(
     trx: Trx,
     obligation: ObligationRow,
     reason: string,
     actor: Principal,
     correlationId: string | null,
+    options: { keepPaid?: boolean } = {},
   ): Promise<void> {
     if (obligation.status !== 'open') return;
     const now = this.clock.now();
@@ -284,16 +367,457 @@ export class MoneyFacts {
       .where('id', '=', obligation.id)
       .where('status', '=', 'open')
       .execute();
-    await this.ledger.reverse(trx, {
+    const source = { sourceType: 'obligation', sourceId: obligation.id, actor, correlationId };
+    const paidMinor = Number(obligation.allocated_minor);
+    if (options.keepPaid && paidMinor > 0) {
+      const restMinor = Number(obligation.amount_minor) - paidMinor;
+      await this.postCanceledRest(trx, obligation, restMinor, source);
+    } else {
+      await this.ledger.reverse(trx, {
+        ...source,
+        organizationId: obligation.organization_id,
+        description: `Canceled: ${obligation.description}`,
+        purpose: 'obligation_created',
+        reversalPurpose: 'obligation_canceled',
+      });
+    }
+    await this.closeRequests(trx, obligation, 'obligation_canceled', actor, correlationId);
+  }
+
+  /** Part of a canceled fee is no longer receivable; the other part was paid (SPK-PAY-010). */
+  private async postCanceledRest(
+    trx: Trx,
+    obligation: ObligationRow,
+    amountMinor: number,
+    source: Pick<PostJournalInput, 'sourceType' | 'sourceId' | 'actor' | 'correlationId'>,
+  ): Promise<void> {
+    await this.ledger.post(trx, {
+      ...source,
       organizationId: obligation.organization_id,
-      sourceType: 'obligation',
-      sourceId: obligation.id,
-      purpose: 'obligation_created',
-      reversalPurpose: 'obligation_canceled',
+      purpose: 'obligation_canceled',
       description: `Canceled: ${obligation.description}`,
-      actor,
-      correlationId,
+      currency: obligation.currency,
+      lines: [
+        {
+          account: 'deferred_revenue',
+          debitMinor: amountMinor,
+          orderId: obligation.order_id,
+          obligationId: obligation.id,
+        },
+        {
+          account: 'customer_receivable',
+          creditMinor: amountMinor,
+          personId: obligation.debtor_person_id ?? obligation.responsible_payer_person_id,
+          orderId: obligation.order_id,
+          obligationId: obligation.id,
+        },
+      ],
     });
+  }
+
+  /**
+   * SPK-PAY-012, SPK-PAY-010: a desk payment was taken back, so what it had paid is owed again. The
+   * caller has recorded the reversal; the database lets the allocated amount fall, and `settled`
+   * return to `open`, only to exactly what the recorded facts leave (0688). An installment this
+   * payment had settled is unpaid again (its plan active), and a player's share it had paid is
+   * asked for again. A fee whose rest was canceled stays canceled (0694): the part this payment had
+   * paid is canceled with it, in the ledger too, and nobody is asked for a share of it.
+   */
+  async reopenObligation(
+    trx: Trx,
+    obligation: ObligationRow,
+    amountMinor: number,
+    { receiptId, reversalId }: { receiptId: string; reversalId: string },
+    reason: string,
+    actor: Principal,
+    correlationId: string | null,
+  ): Promise<void> {
+    const organizationId = obligation.organization_id;
+    const now = this.clock.now();
+    const canceled = obligation.status === 'canceled';
+    const updated = await trx
+      .updateTable('obligations')
+      .set({
+        allocated_minor: obligation.allocated_minor - amountMinor,
+        ...(canceled ? {} : { status: 'open' as const, settled_at: null }),
+        revision: obligation.revision + 1,
+      })
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', obligation.id)
+      .where('revision', '=', obligation.revision)
+      .executeTakeFirst();
+    if (Number(updated.numUpdatedRows) === 0) {
+      throw errors.resourceConflict('The obligation changed; nothing was taken back.', {
+        code: 'OBLIGATION_CHANGED',
+        obligationId: obligation.id,
+      });
+    }
+    if (canceled) {
+      await this.postCanceledRest(trx, obligation, amountMinor, {
+        sourceType: 'cash_tender_reversal',
+        sourceId: reversalId,
+        actor,
+        correlationId,
+      });
+    }
+    if (obligation.status === 'settled' && obligation.source_kind === 'installment') {
+      const installment = await trx
+        .updateTable('installments')
+        .set((eb) => ({
+          status: 'failed',
+          paid_at: null,
+          failed_at: now,
+          last_failure_reason: reason,
+          // Never charged again by itself: the family or the desk pays it.
+          next_retry_at: null,
+          revision: eb('revision', '+', 1),
+        }))
+        .where('organization_id', '=', organizationId)
+        .where('obligation_id', '=', obligation.id)
+        .where('status', '=', 'paid')
+        .returning('plan_id')
+        .executeTakeFirst();
+      if (installment) {
+        await trx
+          .updateTable('installment_plans')
+          .set((eb) => ({
+            status: 'active',
+            completed_at: null,
+            revision: eb('revision', '+', 1),
+          }))
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', installment.plan_id)
+          .where('status', '=', 'completed')
+          .execute();
+      }
+    }
+    await this.reopenShares(trx, obligation, receiptId, reason, actor, correlationId);
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Shares asked of players (SPK-PAY-004): a request follows the money, whatever paid it
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * After money is allocated to a fee the players share: the payer's open request (or the one the
+   * payment names) is paid once what counts toward it (`paidTowardShare`) reaches its amount; less
+   * leaves it open.
+   */
+  private async settleRequests(
+    trx: Trx,
+    obligation: ObligationRow,
+    input: RecordReceiptInput,
+    receiptId: string,
+  ): Promise<void> {
+    if (obligation.mode !== 'team_with_contributions') return;
+    const organizationId = obligation.organization_id;
+    let q = trx
+      .selectFrom('contribution_requests')
+      .select(['id', 'requested_person_id', 'amount_minor', 'created_at', 'revision'])
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', obligation.id)
+      .where('status', '=', 'requested');
+    q = input.contributionRequestId
+      ? q.where('id', '=', input.contributionRequestId)
+      : q.where(
+          'requested_person_id',
+          'in',
+          await this.scope.idsOf(organizationId, input.payerPersonId, trx),
+        );
+    const requests = await q.orderBy('created_at').orderBy('id').forUpdate().execute();
+    for (const request of requests) {
+      const named = input.contributionRequestId === request.id;
+      const paid = await this.paidTowardShare(trx, obligation, request);
+      const reached = paid.totalMinor >= request.amount_minor;
+      if (!reached && !(named && input.amountMinor >= request.amount_minor)) continue;
+      await trx
+        .updateTable('contribution_requests')
+        .set({
+          status: 'paid',
+          paid_at: input.receivedAt,
+          receipt_id: receiptId,
+          revision: request.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', request.id)
+        .where('revision', '=', request.revision)
+        .execute();
+    }
+  }
+
+  /** What is still to pay of an open share, counted as `settleRequests` counts it. */
+  async leftOfShare(
+    trx: Trx,
+    obligation: ObligationRow,
+    request: { id: string; requested_person_id: string; amount_minor: number; created_at: Date },
+  ): Promise<number> {
+    const paid = await this.paidTowardShare(trx, obligation, request);
+    return Math.max(0, request.amount_minor - paid.totalMinor);
+  }
+
+  /**
+   * What counts toward one share: the money that names it, whoever paid, and the player's own money
+   * that names no share, since it was asked. Money taken back does not count, and neither does a
+   * payment that already completed another share, so nothing is counted for two.
+   */
+  private async paidTowardShare(
+    trx: Trx,
+    obligation: ObligationRow,
+    request: { id: string; requested_person_id: string; created_at: Date },
+  ): Promise<{ totalMinor: number; lastReceiptId: string | null }> {
+    const organizationId = obligation.organization_id;
+    const player = await this.scope.idsOf(organizationId, request.requested_person_id, trx);
+    const receipts = await trx
+      .selectFrom('receipts')
+      .leftJoin('cash_tenders as t', (join) =>
+        join
+          .onRef('t.organization_id', '=', 'receipts.organization_id')
+          .onRef('t.id', '=', 'receipts.cash_tender_id'),
+      )
+      .leftJoin('payment_attempts as a', (join) =>
+        join
+          .onRef('a.organization_id', '=', 'receipts.organization_id')
+          .onRef('a.id', '=', 'receipts.payment_attempt_id'),
+      )
+      .select(['receipts.id', 'receipts.amount_minor'])
+      .where('receipts.organization_id', '=', organizationId)
+      .where('receipts.obligation_id', '=', obligation.id)
+      // Both written by the database's clock.
+      .where('receipts.created_at', '>=', request.created_at)
+      .where((eb) => {
+        const named = eb.fn.coalesce('t.contribution_request_id', 'a.contribution_request_id');
+        return eb.or([
+          eb(named, '=', request.id),
+          eb.and([eb(named, 'is', null), eb('receipts.payer_person_id', 'in', player)]),
+        ]);
+      })
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('cash_tender_reversals as r')
+              .select('r.id')
+              .whereRef('r.organization_id', '=', 'receipts.organization_id')
+              .whereRef('r.cash_tender_id', '=', 'receipts.cash_tender_id')
+              .where('r.kind', '<>', 'refund'),
+          ),
+        ),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('contribution_requests as other')
+              .select('other.id')
+              .whereRef('other.organization_id', '=', 'receipts.organization_id')
+              .whereRef('other.receipt_id', '=', 'receipts.id')
+              .where('other.id', '<>', request.id),
+          ),
+        ),
+      )
+      .orderBy('receipts.created_at')
+      .orderBy('receipts.id')
+      .execute();
+    return {
+      totalMinor: receipts.reduce((sum, r) => sum + r.amount_minor, 0),
+      lastReceiptId: receipts[receipts.length - 1]?.id ?? null,
+    };
+  }
+
+  /**
+   * SPK-PAY-010: a payment toward the fee was taken back, so the shares stand as they would without
+   * it. A share is asked for again when what is left no longer reaches its amount, also when the
+   * payment was only one part of it. The shares that ended because the fee was settled are asked
+   * for again: the fee is not settled any more. One open request per player and fee: when another
+   * one was asked meanwhile, that one stands. A player who is asked again is told so (SPK-COMMS-002),
+   * except the payer, whose own notice about the money taken back says it. Of a canceled fee no
+   * share is asked for again: one that is no longer paid ends with the fee.
+   */
+  private async reopenShares(
+    trx: Trx,
+    obligation: ObligationRow,
+    receiptId: string,
+    reason: string,
+    actor: Principal,
+    correlationId: string | null,
+  ): Promise<void> {
+    if (obligation.mode !== 'team_with_contributions') return;
+    const organizationId = obligation.organization_id;
+    const back = await trx
+      .selectFrom('receipts')
+      .leftJoin('cash_tenders as t', (join) =>
+        join
+          .onRef('t.organization_id', '=', 'receipts.organization_id')
+          .onRef('t.id', '=', 'receipts.cash_tender_id'),
+      )
+      .select(['receipts.payer_person_id', 't.contribution_request_id'])
+      .where('receipts.organization_id', '=', organizationId)
+      .where('receipts.id', '=', receiptId)
+      .executeTakeFirstOrThrow();
+    const payer = await this.scope.idsOf(organizationId, back.payer_person_id, trx);
+    const feeCanceled = obligation.status === 'canceled';
+    const shares = await trx
+      .selectFrom('contribution_requests')
+      .select([
+        'id',
+        'requested_person_id',
+        'amount_minor',
+        'status',
+        'receipt_id',
+        'created_at',
+        'revision',
+      ])
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', obligation.id)
+      .where((eb) =>
+        eb.or([
+          eb.and([
+            eb('status', '=', 'paid'),
+            eb.or([
+              eb('receipt_id', '=', receiptId),
+              // What the payment could have counted toward (paidTowardShare).
+              back.contribution_request_id
+                ? eb('id', '=', back.contribution_request_id)
+                : eb('requested_person_id', 'in', payer),
+            ]),
+          ]),
+          ...(feeCanceled
+            ? []
+            : [
+                eb.and([
+                  eb('status', '=', 'canceled'),
+                  eb('cancel_reason', '=', 'obligation_settled'),
+                ]),
+              ]),
+        ]),
+      )
+      .orderBy('created_at')
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    for (const share of shares) {
+      let kept: string | null = null;
+      if (share.status === 'paid') {
+        const left = await this.paidTowardShare(trx, obligation, share);
+        // Paid by something else than the money taken back; the paying receipt stays a real one.
+        if (left.totalMinor >= share.amount_minor) kept = left.lastReceiptId;
+        if (kept && share.receipt_id !== receiptId) continue;
+      }
+      const asked =
+        kept || feeCanceled
+          ? undefined
+          : await trx
+              .selectFrom('contribution_requests')
+              .select('id')
+              .where('organization_id', '=', organizationId)
+              .where('obligation_id', '=', obligation.id)
+              .where('requested_person_id', '=', share.requested_person_id)
+              .where('status', '=', 'requested')
+              .executeTakeFirst();
+      if (asked && share.status === 'canceled') continue;
+      const ended = feeCanceled ? 'obligation_canceled' : asked ? reason : null;
+      await trx
+        .updateTable('contribution_requests')
+        .set({
+          ...(kept
+            ? { receipt_id: kept }
+            : {
+                status: ended ? ('canceled' as const) : ('requested' as const),
+                paid_at: null,
+                receipt_id: null,
+                canceled_at: ended ? this.clock.now() : null,
+                cancel_reason: ended,
+              }),
+          revision: share.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', share.id)
+        .where('revision', '=', share.revision)
+        .execute();
+      if (kept) continue;
+      await this.audit.record(trx, {
+        organizationId,
+        actor,
+        action: feeCanceled
+          ? 'finance.contribution_request_closed'
+          : 'finance.contribution_request_reopened',
+        targetType: 'contribution_request',
+        targetId: share.id,
+        beforeRevision: share.revision,
+        afterRevision: share.revision + 1,
+        reason,
+        correlationId,
+        details: { obligationId: obligation.id, receiptId },
+      });
+      if (ended || payer.includes(share.requested_person_id)) continue;
+      await this.outbox.enqueue(trx, FinanceEvents.contributionRequested, {
+        organizationId,
+        aggregateType: 'contribution_request',
+        aggregateId: share.id,
+        correlationId,
+        payload: {
+          organizationId,
+          contributionRequestId: share.id,
+          obligationId: obligation.id,
+          requestedPersonId: share.requested_person_id,
+          amountMinor: share.amount_minor,
+          currency: obligation.currency,
+        },
+      });
+    }
+  }
+
+  /** The fee is settled or gone: nobody is asked for a share of it any more. */
+  private async closeRequests(
+    trx: Trx,
+    obligation: ObligationRow,
+    reason: 'obligation_settled' | 'obligation_canceled',
+    actor: Principal,
+    correlationId: string | null,
+  ): Promise<void> {
+    if (obligation.mode !== 'team_with_contributions') return;
+    const closed = await trx
+      .updateTable('contribution_requests')
+      .set((eb) => ({
+        status: 'canceled',
+        canceled_at: this.clock.now(),
+        cancel_reason: reason,
+        revision: eb('revision', '+', 1),
+      }))
+      .where('organization_id', '=', obligation.organization_id)
+      .where('obligation_id', '=', obligation.id)
+      .where('status', '=', 'requested')
+      .returning(['id', 'revision', 'requested_person_id', 'amount_minor'])
+      .execute();
+    for (const request of closed) {
+      await this.audit.record(trx, {
+        organizationId: obligation.organization_id,
+        actor,
+        action: 'finance.contribution_request_closed',
+        targetType: 'contribution_request',
+        targetId: request.id,
+        beforeRevision: request.revision - 1,
+        afterRevision: request.revision,
+        reason,
+        correlationId,
+        details: { obligationId: obligation.id },
+      });
+      await this.outbox.enqueue(trx, FinanceEvents.contributionRequestClosed, {
+        organizationId: obligation.organization_id,
+        aggregateType: 'contribution_request',
+        aggregateId: request.id,
+        correlationId,
+        payload: {
+          organizationId: obligation.organization_id,
+          contributionRequestId: request.id,
+          obligationId: obligation.id,
+          requestedPersonId: request.requested_person_id,
+          amountMinor: request.amount_minor,
+          currency: obligation.currency,
+          reason,
+        },
+      });
+    }
   }
 
   /** SPK-PAY-004: total, received, allocated and remaining from one consistent read. */
@@ -314,7 +838,38 @@ export class MoneyFacts {
       .where('obligation_id', '=', obligation.id)
       .where('source_kind', '=', 'credit_redemption')
       .executeTakeFirst();
-    const receivedMinor = Number(receipts?.received ?? 0) + Number(credits?.total ?? 0);
+    // SPK-PAY-012: a payment recorded by mistake and a returned check were not received; the extra
+    // of an overpayment that was handed back is no longer in excess.
+    const taken = await db
+      .selectFrom('cash_tender_reversals')
+      .innerJoin('cash_tenders', (join) =>
+        join
+          .onRef('cash_tenders.organization_id', '=', 'cash_tender_reversals.organization_id')
+          .onRef('cash_tenders.id', '=', 'cash_tender_reversals.cash_tender_id'),
+      )
+      .innerJoin('receipts', (join) =>
+        join
+          .onRef('receipts.organization_id', '=', 'cash_tenders.organization_id')
+          .onRef('receipts.cash_tender_id', '=', 'cash_tenders.id'),
+      )
+      .select((eb) => [
+        eb.fn
+          .coalesce(
+            eb.fn.sum<number>(
+              sql`case when cash_tender_reversals.kind <> 'refund' then cash_tender_reversals.amount_minor else 0 end`,
+            ),
+            sql<number>`0`,
+          )
+          .as('reversed'),
+        eb.fn
+          .coalesce(eb.fn.sum<number>('cash_tender_reversals.credit_minor'), sql<number>`0`)
+          .as('excess'),
+      ])
+      .where('receipts.organization_id', '=', obligation.organization_id)
+      .where('receipts.obligation_id', '=', obligation.id)
+      .executeTakeFirst();
+    const receivedMinor =
+      Number(receipts?.received ?? 0) + Number(credits?.total ?? 0) - Number(taken?.reversed ?? 0);
     const remainingMinor =
       obligation.status === 'open' ? obligation.amount_minor - obligation.allocated_minor : 0;
     return {
@@ -322,7 +877,7 @@ export class MoneyFacts {
       receivedMinor,
       allocatedMinor: obligation.allocated_minor,
       remainingMinor,
-      excessMinor: Number(receipts?.excess ?? 0),
+      excessMinor: Number(receipts?.excess ?? 0) - Number(taken?.excess ?? 0),
       currency: obligation.currency,
     };
   }
@@ -330,7 +885,7 @@ export class MoneyFacts {
   /**
    * Allocates against a locked open obligation with a conditional UPDATE: the database check
    * (allocated <= amount) is the final guarantee and the deferred trigger keeps the allocated
-   * amount equal to the sum of allocation rows.
+   * amount equal to the sum of allocation rows. Answers whether this settled the obligation.
    */
   private async allocate(
     trx: Trx,
@@ -340,8 +895,8 @@ export class MoneyFacts {
       { kind: 'receipt'; receiptId: string } | { kind: 'credit_redemption'; redemptionId: string },
     at: Date,
     correlationId: string | null,
-  ): Promise<void> {
-    if (amountMinor <= 0) return;
+  ): Promise<boolean> {
+    if (amountMinor <= 0) return false;
     const settles = obligation.allocated_minor + amountMinor === obligation.amount_minor;
     const updated = await trx
       .updateTable('obligations')
@@ -392,6 +947,7 @@ export class MoneyFacts {
         payload: { organizationId: obligation.organization_id, obligationId: obligation.id },
       });
     }
+    return settles;
   }
 
   /** An installment is paid when its obligation settles, whatever paid it (card, cash, credit). */
@@ -529,6 +1085,16 @@ export class MoneyFacts {
         input.receivedAt,
         input.correlationId,
       );
+      await this.settleRequests(trx, obligation, input, receiptId);
+      if (obligation.status === 'settled') {
+        await this.closeRequests(
+          trx,
+          obligation,
+          'obligation_settled',
+          input.actor,
+          input.correlationId,
+        );
+      }
     }
     let overpaymentCreditId: string | null = null;
     if (excessMinor > 0) {
@@ -580,7 +1146,7 @@ export class MoneyFacts {
       sourceKind: 'overpayment',
       sourceId: receiptId,
       status: 'pending_approval',
-      reason: 'Payment exceeded the remaining balance (SPK-PAY-005)',
+      reason: 'Payment exceeded the remaining balance',
       actor: input.actor,
     });
     await this.exceptions.raise(trx, {
@@ -801,7 +1367,7 @@ export class MoneyFacts {
         redeemed_at: now,
       })
       .execute();
-    await this.allocate(
+    const settled = await this.allocate(
       trx,
       obligation,
       input.amountMinor,
@@ -809,6 +1375,15 @@ export class MoneyFacts {
       now,
       input.correlationId,
     );
+    if (settled) {
+      await this.closeRequests(
+        trx,
+        obligation,
+        'obligation_settled',
+        input.actor,
+        input.correlationId,
+      );
+    }
     await this.ledger.post(trx, {
       organizationId: input.organizationId,
       sourceType: 'credit_redemption',

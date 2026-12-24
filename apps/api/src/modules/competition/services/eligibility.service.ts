@@ -52,6 +52,19 @@ import {
   type SuspensionSubject,
 } from '../ports';
 
+/** Reasons that concern the entry or the season as a whole, not one player on the sheet. */
+const NOT_ABOUT_THE_PLAYER = new Set(['entry_not_active', 'season_closed']);
+
+/**
+ * Whether a rostered player may play the game the reasons were evaluated for: what the referee's
+ * match sheet and the arrival desk show, without why (§4.14, SPK-DISC-004).
+ */
+export function playerMayPlay(
+  reasons: ReadonlyArray<Pick<EligibilityReason, 'severity' | 'code'>>,
+): boolean {
+  return !reasons.some((r) => r.severity === 'blocking' && !NOT_ABOUT_THE_PLAYER.has(r.code));
+}
+
 /** One player of a roster evaluation and the membership considered (default active). */
 export interface RosterPlayer {
   personId: string;
@@ -339,6 +352,70 @@ export class EligibilityService implements EligibilityPort {
         person: persons.get(personId) ?? null,
       });
     }
+    return out;
+  }
+
+  /**
+   * SPK-CAP-003, SPK-AT-013: which of these players a suspension keeps out of the entry's game that
+   * starts at `at`. A suspension of a number of games covers only that many games of the entry
+   * (each is served when its result is official), so an answer for a later game still counts. A game
+   * that kicked off before the suspension was approved serves none of it (`serveFixture`), however
+   * long its result is missing.
+   */
+  async suspendedFrom(
+    organizationId: string,
+    teamEntryId: string,
+    at: Date,
+    personIds: readonly string[],
+    trx?: Trx,
+  ): Promise<Set<string>> {
+    const out = new Set<string>();
+    if (personIds.length === 0) return out;
+    const db: Reader = trx ?? currentTransaction() ?? this.db;
+    const entry = await db
+      .selectFrom('team_entries')
+      .innerJoin('seasons', (join) =>
+        join
+          .onRef('seasons.organization_id', '=', 'team_entries.organization_id')
+          .onRef('seasons.id', '=', 'team_entries.season_id'),
+      )
+      .select(['team_entries.season_id as season_id', 'seasons.competition_id as competition_id'])
+      .where('team_entries.organization_id', '=', organizationId)
+      .where('team_entries.id', '=', teamEntryId)
+      .executeTakeFirst();
+    if (!entry) return out;
+    const resolving = await this.directory.personIdsResolvingToMany(organizationId, personIds, trx);
+    const suspensions = await this.suspensionsOfMany(
+      organizationId,
+      personIds.map((personId) => ({
+        personId,
+        personIds: [...new Set([personId, ...(resolving.get(personId) ?? [])])],
+      })),
+      at,
+      { competitionId: entry.competition_id, seasonId: entry.season_id, teamEntryId },
+      trx,
+    );
+    if ([...suspensions.values()].every((own) => own.length === 0)) return out;
+    const earlier = await db
+      .selectFrom('fixtures')
+      .select('scheduled_start')
+      .where('organization_id', '=', organizationId)
+      .where('status', '=', 'scheduled')
+      .where('scheduled_start', '<', at)
+      .where((eb) =>
+        eb.or([eb('home_entry_id', '=', teamEntryId), eb('away_entry_id', '=', teamEntryId)]),
+      )
+      .execute();
+    const kickoffs = earlier.flatMap((f) =>
+      f.scheduled_start ? [new Date(f.scheduled_start).getTime()] : [],
+    );
+    const keepsOut = (s: ActiveSuspension): boolean => {
+      const left = s.matchesLeft ?? null;
+      if (left === null) return true;
+      const from = s.servesFrom ? Date.parse(s.servesFrom) : 0;
+      return kickoffs.filter((kickoff) => kickoff >= from).length < left;
+    };
+    for (const [personId, own] of suspensions) if (own.some(keepsOut)) out.add(personId);
     return out;
   }
 

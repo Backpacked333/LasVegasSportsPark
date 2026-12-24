@@ -19,7 +19,10 @@ const EXPLICIT: Readonly<Record<string, NavigationAreaId | null>> = {
   'finance.checkout': 'registrations',
   'finance.read_checkout': 'registrations',
   'finance.recover_checkout': 'registrations',
+  'finance.close_card_page': 'registrations',
   'finance.record_tender': 'registrations',
+  'finance.read_tenders': 'registrations',
+  'finance.read_disputes': 'registrations',
   'finance.redeem_credit': 'registrations',
   'finance.read_credit': 'registrations',
   'finance.read_obligation': 'registrations',
@@ -38,9 +41,10 @@ const EXPLICIT: Readonly<Record<string, NavigationAreaId | null>> = {
   'operations.resume_after_recovery': 'admin',
   // A queue owner replays its own dead letter from the Today exception (R3-OPERATIONS-03).
   'core.replay_own_dead_letter': 'today',
-  // The assistant answers inside Today; reviewing and applying recommendations is administration.
-  'automation.ask': 'today',
-  'automation.read_request': 'today',
+  // The assistant answers inside Today for whoever may open Today; every staff member may ask, so on
+  // its own it opens no area. Reviewing and applying recommendations is administration.
+  'automation.ask': null,
+  'automation.read_request': null,
   // Where a record is authoritative is shown inside the owning screens.
   'migration.read_authority': null,
   'reporting.read_metric_definitions': 'reports',

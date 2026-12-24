@@ -153,11 +153,16 @@ describe('area routes (SPK-UX-005)', () => {
   });
 
   it('keeps no placeholder on Administration: SCR-S-56 is linked to its own page (Package G)', async () => {
-    const app = createTestApp();
+    // Walkthrough issue 8: linked for a viewer who may read devices.
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['entry.read_access_devices'] }),
+      },
+    });
     render(app.at('/admin'));
     const nav = await screen.findByRole('navigation', { name: 'Administration screens' });
     expect(
-      within(nav).getByRole('link', { name: 'Access hardware (conditional)' }),
+      await within(nav).findByRole('link', { name: 'Access hardware (conditional)' }),
     ).toHaveAttribute('href', '/admin/access-hardware');
     expect(screen.queryByText(/Not built yet/)).toBeNull();
   });
@@ -261,7 +266,9 @@ describe('accessible names on every control (SPK-UX-009)', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
-        'GET /me/permissions': mePermissions({ actions: ['identity.lookup_person'] }),
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.lookup_person', 'competition.read_discipline'],
+        }),
         'GET /incidents': ok([]),
         'GET /suspensions': ok([]),
         'GET /competitions': ok([competition()]),

@@ -15,6 +15,8 @@ import {
   offering,
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const CANCELLATION_MISSING = {
   code: 'cancellation_policy_missing',
@@ -26,6 +28,7 @@ function check(
   overrides: Partial<{
     publishable: boolean;
     problems: { code: string; field: string; message: string }[];
+    warnings: { code: string; field: string; message: string }[];
     publicationState: 'draft' | 'published' | 'registration_open';
   }> = {},
 ) {
@@ -35,6 +38,7 @@ function check(
     revision: 4,
     publishable: false,
     problems: [CANCELLATION_MISSING],
+    warnings: [],
     ...overrides,
   });
 }
@@ -64,10 +68,99 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Not ready to publish')).toBeInTheDocument();
     expect(screen.getByText(/Checked against revision 4/)).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-007/)).toBeInTheDocument();
+    expectNothingUndecided();
     expect(screen.getByRole('button', { name: 'Validate and publish' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open registration' })).toBeNull();
     expect(app.fake.requests.some((r) => r.route === '/offerings/{id}/price-rules')).toBe(false);
+  });
+
+  it('SPK-CAT-004: once published, the check reports nothing missing instead of a problem', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/publication-check': check({
+          publicationState: 'registration_open',
+          publishable: false,
+          problems: [],
+        }),
+      }),
+    });
+    render(app.at(PATH));
+    expect(await screen.findByText('Nothing is missing')).toBeInTheDocument();
+    expect(screen.getByText(/past publication/)).toBeInTheDocument();
+    expect(screen.queryByText('Not ready to publish')).toBeNull();
+  });
+
+  it('SPK-CAT-004: published but not open yet, the page names the next step instead of calling it past', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}': ok(offering({ publicationState: 'published' })),
+        'GET /offerings/{id}/publication-check': check({
+          publicationState: 'published',
+          publishable: false,
+          problems: [],
+        }),
+      }),
+    });
+    render(app.at(PATH));
+    expect(
+      await screen.findByText(/Families can register once registration is opened/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/past publication/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open registration' })).toBeInTheDocument();
+  });
+
+  it('SPK-PAY-002, SPK-CAT-004: a missing price says who enters it and where', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/publication-check': check({
+          publishable: false,
+          problems: [
+            {
+              code: 'price_rule_missing',
+              field: 'priceRules',
+              message: 'A current or future price rule is required.',
+            },
+          ],
+        }),
+      }),
+    });
+    render(app.at(PATH));
+    const problems = await screen.findByRole('list', { name: 'Publication check problems' });
+    expect(
+      within(problems).getByText(
+        /A finance operator, a general manager or a system administrator enters the price/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(problems).getByRole('link', { name: 'Open the offering' })).toHaveAttribute(
+      'href',
+      `/programs/offerings/${OFFERING_ID}`,
+    );
+  });
+
+  it('SPK-CAT-002: sessions without a space are pointed out before publishing and do not stop it', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/publication-check': check({
+          publishable: true,
+          problems: [],
+          warnings: [
+            {
+              code: 'sessions_without_space',
+              field: 'sessions',
+              message: '3 upcoming sessions have no space booked.',
+            },
+          ],
+        }),
+      }),
+    });
+    render(app.at(PATH));
+    const list = await screen.findByRole('list', { name: 'Worth checking before publishing' });
+    expect(within(list).getByText('3 upcoming sessions have no space booked.')).toBeInTheDocument();
+    expect(within(list).getByRole('link', { name: 'Open the sessions' })).toHaveAttribute(
+      'href',
+      `/programs/offerings/${OFFERING_ID}`,
+    );
+    expect(screen.getByText('Ready to publish')).toBeInTheDocument();
   });
 
   it('SPK-CAT-004: says the offering is ready only when the API reports it publishable', async () => {
@@ -125,9 +218,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
         queryKey: ['api', '/offerings/{id}/publication-check'],
       });
     });
-    await waitFor(() =>
-      expect(within(panel).getByText(/Error code: SERVICE_UNAVAILABLE/)).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(getErrorCode(panel, 'SERVICE_UNAVAILABLE')).toBeInTheDocument());
   });
 
   it('SPK-CAT-004: publishing with missing configuration shows the server report and changes nothing', async () => {
@@ -147,7 +238,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
               {
                 code: 'price_rule_missing',
                 field: 'priceRules',
-                message: 'A current or future price rule is required (SPK-PAY-001).',
+                message: 'A current or future price rule is required.',
               },
             ],
           },
@@ -163,7 +254,9 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     expect(
       within(problems).getByText(/A current or future price rule is required/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    // §6.7, SPK-UX-010: the sentence says it; the field and problem names stay off the screen.
+    expect(within(problems).queryByText(/priceRules|price rule missing/)).toBeNull();
+    expect(getErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     const publish = app.fake.requests.find((r) => r.route === '/offerings/{id}/publish');
     expect(publish?.body).toEqual({ expectedRevision: 4 });
     expect(publish?.headers['idempotency-key']).toMatch(/^key-/);
@@ -185,7 +278,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     await user.type(screen.getByLabelText(/^Reason or note/), 'Coach unavailable');
     await user.click(screen.getByRole('button', { name: 'Pause registration' }));
     expect(
-      await screen.findByText('Done: the offering is now registration_paused.'),
+      await screen.findByText('Done: the offering is now registration paused.'),
     ).toBeInTheDocument();
     expect(
       app.fake.requests.find((r) => r.route === '/offerings/{id}/registration/pause')?.body,
@@ -234,7 +327,7 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     render(app.at(PATH));
     await user.click(await screen.findByRole('button', { name: 'Validate and publish' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/catalog\.publish_offering/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to publish offering/)).toBeInTheDocument();
   });
 
   it('keeps the offering on screen offline with its age and disables the commands', async () => {

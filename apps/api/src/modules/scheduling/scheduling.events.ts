@@ -39,6 +39,46 @@ export const EventChanged = defineEvent(
      * an older change (§4.12, §4.6). Optional only for events enqueued before it was carried.
      */
     revision: z.number().int().positive().optional(),
+    /**
+     * Set when this change is one of several made together (a published draft, a whole series, the
+     * events one closure called off):
+     * `scheduling.events_changed_together` carries them all, so people are told once about the group
+     * and not once per event (SPK-COMMS-002, SPK-COMMS-005). Absent or null for a change on its own.
+     */
+    groupId: z.uuid().nullable().optional(),
+  }),
+);
+
+/**
+ * Several events changed in one decision (SPK-COMMS-002 "schedule publication or change"): a draft
+ * was published, a series was created, edited or canceled, a closure called its events off. Each
+ * change is also its own
+ * `scheduling.event_changed` for the records that follow single events; this one is for telling
+ * people, once.
+ */
+export const EventsChangedTogether = defineEvent(
+  'scheduling.events_changed_together',
+  z.object({
+    groupId: z.uuid(),
+    facilityId: z.uuid(),
+    /** The publication this was, when it was one; null for a series or a closure. */
+    publicationId: z.uuid().nullable(),
+    reason: z.string().nullable(),
+    changes: z.array(
+      z.object({
+        eventId: z.uuid(),
+        change: EventChangeKind,
+        before: EventDetailsSchema.nullable(),
+        after: EventDetailsSchema.nullable(),
+        commitments: z.array(
+          z.object({ partyType: z.enum(['team', 'person', 'equipment']), partyId: z.uuid() }),
+        ),
+        revision: z.number().int().positive(),
+        /** The record the event belongs to (a league game, a class session), as in `event_changed`. */
+        sourceType: z.string().nullable(),
+        sourceId: z.uuid().nullable(),
+      }),
+    ),
   }),
 );
 
@@ -105,8 +145,25 @@ export const ClosureWithdrawn = defineEvent(
   }),
 );
 
+/**
+ * SPK-SCHED-011 (proposed amendment PA-18): a slot hold ended, so its range is free again (or, when
+ * consumed, belongs to the record named). Dispatched with no handler yet.
+ */
+export const SlotHoldEnded = defineEvent(
+  'scheduling.slot_hold_ended',
+  z.object({
+    slotHoldId: z.uuid(),
+    facilityId: z.uuid(),
+    resourceId: z.uuid(),
+    outcome: z.enum(['released', 'expired', 'consumed']),
+    consumedBy: z.object({ type: z.string(), id: z.uuid() }).nullable(),
+  }),
+);
+
 export const SchedulingEvents = {
+  SlotHoldEnded,
   EventChanged,
+  EventsChangedTogether,
   SchedulePublished,
   ClosureApplied,
   ClosureLifted,

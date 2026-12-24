@@ -68,7 +68,7 @@ function Unreadable({ kind }: { kind: string }) {
     <p>
       <StatusBadge tone="warning" label="Definition not readable" /> The {kind} definition does not
       have the shape catalog requires, so nothing is assumed about it. Correct it in Programs and
-      camps (SCR-S-14).
+      camps.
     </p>
   );
 }
@@ -216,7 +216,7 @@ export function DefinitionView({ definitionId }: { definitionId: string | null }
     return (
       <p>
         <StatusBadge tone="warning" label="No entitlement definition" /> The offering names no
-        definition, so what it grants is not stated (SCR-S-14).
+        definition, so what it grants is not stated.
       </p>
     );
   }

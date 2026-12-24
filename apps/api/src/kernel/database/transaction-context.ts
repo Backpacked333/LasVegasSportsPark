@@ -109,7 +109,11 @@ async function runInHolder<T>(holder: TransactionHolder, fn: () => Promise<T>): 
   }
 }
 
-/** The executor to read through: the active transaction when inside a command, else the root database. */
-export function executorFor(db: Db): Db | Trx {
+/**
+ * The executor to read through: the active transaction when inside a command, else the root
+ * database. It is a `Db` for every caller; with `Db | Trx` the compiler had to compare both types
+ * at each use, and with this many tables an incremental build gave up there (TS2590).
+ */
+export function executorFor(db: Db): Db {
   return currentTransaction() ?? db;
 }

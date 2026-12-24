@@ -23,9 +23,15 @@ import {
   TOKEN,
 } from '../../account/__tests__/fixtures';
 import { FamilyScreen } from '../FamilyScreen';
-import { SHARE_MESSAGE, WITHHELD_REVOKE_REASON } from '../InviteAdultForm';
+import { SHARE_LEAD, WITHHELD_REVOKE_REASON } from '../InviteAdultForm';
 import { illustrations } from '../../../artwork/manifest';
 import { openSupportDetails, pullToRefresh } from '../../../testing/ui-surfaces';
+
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({
+  ...jest.requireActual('expo-router'),
+  useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+}));
 
 const SAM = person(CHILD, 'Sam', 'Morgan', 'child');
 const INVITATION = '0192f1a0-0000-7000-8000-00000000c001';
@@ -48,6 +54,8 @@ function issued(overrides: Record<string, unknown> = {}) {
     revision: 1,
     createdAt: '2026-10-24T12:00:00.000Z',
     token: TOKEN,
+    emailDelivery: 'not_sent',
+    emailedTo: null,
     ...overrides,
   };
 }
@@ -126,6 +134,9 @@ function familyApp(
   });
 }
 
+/** The organization's staff check who collects a child (`supervised_pickup`, DEC-075). */
+const PICKUP_ON = mePermissions({ enabled: ['supervised_pickup'] });
+
 /** The family app with an empty family (no authorities, no grants). */
 function emptyFamilyApp(routes: Record<string, unknown> = {}) {
   return familyApp({ 'GET /me': ok(me({})), 'GET /me/access-grants': grantsRoute([]), ...routes });
@@ -138,7 +149,7 @@ async function openInvite() {
 
 describe('SCR-C-31 FamilyScreen', () => {
   it('SPK-IAM-003: lists each permission separately as allowed or not, in words and glyphs', async () => {
-    const app = familyApp();
+    const app = familyApp({ 'GET /me/permissions': PICKUP_ON });
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const sam = await screen.findByTestId('person-access-0');
     expect(await within(sam).findByRole('header', { name: 'Sam Morgan' })).toBeOnTheScreen();
@@ -147,7 +158,7 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(within(sam).getByLabelText(/^Pay: not allowed\./)).toBeOnTheScreen();
     expect(within(sam).getByLabelText(/^Receive messages: not allowed\./)).toBeOnTheScreen();
     expect(within(sam).getByLabelText(/^Complete forms: not allowed\./)).toBeOnTheScreen();
-    expect(within(sam).getByLabelText(/^Collect: allowed\./)).toBeOnTheScreen();
+    expect(await within(sam).findByLabelText(/^Collect: allowed\./)).toBeOnTheScreen();
     expect(within(sam).getByText('Pay: Not allowed')).toBeOnTheScreen();
   });
 
@@ -172,6 +183,18 @@ describe('SCR-C-31 FamilyScreen', () => {
         '/me/permissions',
       ]),
     );
+  });
+
+  it('SPK-IAM-003, SPK-ENTRY-007: who may only collect a child sees whose permission it is, by the name on it', async () => {
+    const app = familyApp({
+      'GET /me/permissions': PICKUP_ON,
+      'GET /me/access-grants': grantsRoute([
+        grantView('collect', { subjectPersonId: CHILD_TWO, subjectDisplayName: 'Rio Morgan' }),
+      ]),
+    });
+    render(<FamilyScreen />, { wrapper: app.wrapper });
+    const second = await screen.findByTestId('person-access-1');
+    expect(await within(second).findByRole('header', { name: 'Rio Morgan' })).toBeOnTheScreen();
   });
 
   it('empty: says that no family members are recorded yet', async () => {
@@ -225,41 +248,75 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(app.fake.requests.some((r) => r.route === '/me/access-grants')).toBe(false);
   });
 
-  it("shows adding a child (DEC-004), pickup (DEC-075, DEC-005), other adults' permissions (DEC-004) and ending them (DEC-089) as pending", async () => {
+  it('SPK-IAM-001 (family walkthrough issue 19): adding a child opens the add-a-child screen, never "ask the front desk"; ending the access of an adult who acts for you (DEC-089) stays with the desk', async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
-    expect(
-      await screen.findByLabelText(
-        'Adding a child from the app. Ask the front desk to make this change for you.',
-      ),
-    ).toBeOnTheScreen();
+    fireEvent.press(await screen.findByTestId('family-add-child'));
+    expect(mockPush).toHaveBeenCalledWith('/people/new');
+    expect(screen.queryByLabelText(/^Adding a child from the app/)).toBeNull();
     expect(
       screen.getByLabelText(
-        'Supervised pickup arrangements. Tell the front desk who is collecting your child.',
+        "Ending another adult's permissions over you. Ask the front desk to change this for you.",
       ),
     ).toBeOnTheScreen();
-    expect(
-      screen.getByLabelText(
-        'Seeing the permissions other adults hold over the people you manage. Ask the front desk to make this change for you.',
-      ),
-    ).toBeOnTheScreen();
-    expect(
-      screen.getByLabelText(
-        "Ending another adult's permissions over you or the people you manage. Ask the front desk to change this for you.",
-      ),
-    ).toBeOnTheScreen();
+    // What other adults may do for a child is readable now, on the child's page.
+    expect(screen.queryByLabelText(/^Seeing the permissions other adults hold/)).toBeNull();
     await openSupportDetails(screen);
-    // Adding a child and seeing other adults' permissions both wait on DEC-004.
-    expect(screen.getAllByText('Decision: DEC-004')).toHaveLength(2);
-    expect(screen.getByText('Decisions: DEC-075, DEC-005')).toBeOnTheScreen();
     expect(screen.getByText('Decisions: DEC-089, DEC-004')).toBeOnTheScreen();
+  });
+
+  it('DEC-075, SPK-ENTRY-007: pickup is spoken of only while staff check who collects a child', async () => {
+    const off = familyApp();
+    const { unmount } = render(<FamilyScreen />, { wrapper: off.wrapper });
+    await screen.findByTestId('person-access-0');
+    await waitFor(() =>
+      expect(off.fake.requests.some((r) => r.route === '/me/permissions')).toBe(true),
+    );
+    await act(async () => undefined);
+    expect(screen.queryByText(/pick ?up/i)).toBeNull();
+    // Nor is taking the child home listed among what a parent may do.
+    const sam = within(screen.getByTestId('person-access-0'));
+    expect(sam.getByLabelText(/^View: allowed\./)).toBeOnTheScreen();
+    expect(sam.queryByLabelText(/^Collect/)).toBeNull();
+    unmount();
+    const on = familyApp({ 'GET /me/permissions': PICKUP_ON });
+    render(<FamilyScreen />, { wrapper: on.wrapper });
+    expect(await screen.findByTestId('family-pickup')).toHaveTextContent(
+      "To let another adult pick up your child, invite them from the child's card and choose Collect, or ask the front desk.",
+    );
+  });
+
+  it("SPK-IAM-003: a parent opens who has access from the child's card; an adult who only helps out is not offered it", async () => {
+    const app = familyApp();
+    const { unmount } = render(<FamilyScreen />, { wrapper: app.wrapper });
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'See who has access to Sam Morgan' }),
+    );
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/people/[id]', params: { id: CHILD } });
+    unmount();
+    const helper = familyApp({
+      'GET /me/permissions': mePermissions({ actions: ['identity.revoke_access'] }),
+      'GET /me/access-grants': grantsRoute(
+        HELD.map((grant) => ({ ...grant, relationshipKind: 'delegate' })),
+      ),
+    });
+    render(<FamilyScreen />, { wrapper: helper.wrapper });
+    expect(
+      await screen.findByRole('button', { name: 'Care notes for Sam Morgan' }),
+    ).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^Give up a permission/ })).toBeOnTheScreen(),
+    );
+    expect(screen.queryByRole('button', { name: /^See who has access/ })).toBeNull();
+    // SPK-IAM-004: only a parent or guardian passes permissions on.
+    expect(screen.queryByRole('button', { name: /^Invite an adult/ })).toBeNull();
   });
 
   it('permission restriction: a permission the parent does not hold cannot be passed on', async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const form = await openInvite();
-    expect(within(form).getByRole('checkbox', { name: 'Collect' })).not.toBeDisabled();
+    expect(within(form).getByRole('checkbox', { name: 'View' })).not.toBeDisabled();
     expect(within(form).getByRole('checkbox', { name: 'Pay' })).toBeDisabled();
     expect(within(form).getByRole('checkbox', { name: 'Pay' })).toHaveProp(
       'accessibilityHint',
@@ -290,12 +347,13 @@ describe('SCR-C-31 FamilyScreen', () => {
 
   it('SPK-IAM-004: invites a pickup delegate with only the chosen permission, shows the API expiry and shares the link', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
-    const app = familyApp({ 'POST /invitations': { status: 201, body: issued() } }, true, {
-      supervisedPickup: true,
+    const app = familyApp({
+      'POST /invitations': { status: 201, body: issued() },
+      'GET /me/permissions': PICKUP_ON,
     });
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const form = await openInvite();
-    fireEvent.press(within(form).getByRole('radio', { name: /^Pickup delegate/ }));
+    fireEvent.press(await within(form).findByRole('radio', { name: /^Pickup delegate/ }));
     fireEvent.changeText(within(form).getByLabelText('Their email address'), 'jo@example.test');
     fireEvent.press(within(form).getByRole('checkbox', { name: 'Collect' }));
     expect(within(form).getByRole('checkbox', { name: 'Collect' })).toBeChecked();
@@ -319,26 +377,51 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(share).toHaveBeenCalledTimes(1);
     const message = share.mock.calls[0]?.[0] as { message: string };
     expect(message.message).toBe(
-      `${SHARE_MESSAGE} sportspark://link?to=invitation&id=${INVITATION}&token=${TOKEN}`,
+      `${SHARE_LEAD} Open this link to answer: sportspark://link?to=invitation&id=${INVITATION}&token=${TOKEN}\n\nIf it does not open, install the Sportspark app, sign in with jo@example.test, then open You and Invitations.`,
     );
     expect(message.message).not.toContain('Sam'); // no names leave the app in the link (§4.14)
     share.mockRestore();
   });
 
-  it('pending DEC-075 and POL-044: pickup and the invitation expiry are shown as waiting on a decision, not as decided', async () => {
+  it('SPK-IAM-004: an emailed invitation says where the email went and still shares the link', async () => {
+    const app = familyApp({
+      'POST /invitations': {
+        status: 201,
+        body: issued({ emailDelivery: 'queued', emailedTo: 'j***@example.test' }),
+      },
+    });
+    render(<FamilyScreen />, { wrapper: app.wrapper });
+    const form = await openInvite();
+    fireEvent.changeText(within(form).getByLabelText('Their email address'), 'jo@example.test');
+    fireEvent.press(within(form).getByRole('checkbox', { name: 'View' }));
+    fireEvent.press(within(form).getByRole('button', { name: 'Create invitation' }));
+    const result = await screen.findByTestId('invitation-issued');
+    expect(
+      within(result).getByText(/An email is on its way to j\*\*\*@example\.test/),
+    ).toBeOnTheScreen();
+    expect(within(result).getByRole('button', { name: 'Share invitation link' })).toBeEnabled();
+  });
+
+  it('SPK-IAM-004: an invitation link pasted as a claim code opens the invitation', async () => {
+    const app = familyApp();
+    render(<FamilyScreen />, { wrapper: app.wrapper });
+    fireEvent.changeText(
+      await screen.findByLabelText('Claim code'),
+      ` sportspark://link?to=invitation&id=${INVITATION}&token=${TOKEN} `,
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Claim record' }));
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(`/link?to=invitation&id=${INVITATION}&token=${TOKEN}`),
+    );
+    expect(app.fake.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
+    // The link and its code do not stay on the screen.
+    expect(screen.getByLabelText('Claim code')).toHaveProp('value', '');
+  });
+
+  it('pending POL-044: the invitation expiry is shown as waiting on a decision, not as decided', async () => {
     const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const form = await openInvite();
-    expect(within(form).queryByRole('radio', { name: /^Pickup delegate/ })).toBeNull();
-    expect(within(form).getByRole('radio', { name: /^Delegate/ })).toBeOnTheScreen();
-    expect(within(form).queryByText(/supervised sessions \(pickup\)/)).toBeNull();
-    expect(
-      within(form).getByLabelText(
-        'Supervised pickup. Tell the front desk who is collecting your child.',
-      ),
-    ).toBeOnTheScreen();
-    await openSupportDetails(within(form));
-    expect(within(form).getByText('Decisions: DEC-075, DEC-005')).toBeOnTheScreen();
     expect(
       within(form).getByLabelText(
         'Choosing how long an invitation stays open. Check the invitation for the date it closes.',
@@ -349,12 +432,14 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(within(form).queryByText(/invitation policy sets how long/)).toBeNull();
   });
 
-  it('pickup decided as not used (DEC-075): neither a pickup delegate nor Collect is offered', async () => {
-    const app = familyApp({}, true, { supervisedPickup: false });
+  it('DEC-075: while nobody checks who collects a child, neither a pickup delegate nor Collect is offered, and another adult still is', async () => {
+    const app = familyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });
     const form = await openInvite();
-    expect(within(form).queryByRole('radio', { name: /Delegate/ })).toBeNull();
+    expect(within(form).getByRole('radio', { name: /^Another adult/ })).toBeOnTheScreen();
+    expect(within(form).queryByRole('radio', { name: /Delegate/i })).toBeNull();
     expect(within(form).queryByRole('checkbox', { name: 'Collect' })).toBeNull();
+    expect(within(form).queryByText(/pick ?up/i)).toBeNull();
   });
 
   it('withdraws an issued invitation with a reason and the expected revision', async () => {
@@ -609,7 +694,7 @@ describe('SCR-C-31 FamilyScreen', () => {
         'GET /me/access-grants': grantsRoute([]),
         'GET /me/households': ok({ items: [] }),
         'GET /me/invitations': page([]),
-        'POST /claims/{token}/accept': () => {
+        'POST /claims/accept': () => {
           claimed = true;
           return fakeResponse(200, {
             claim: {

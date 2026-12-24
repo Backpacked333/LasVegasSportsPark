@@ -6,15 +6,22 @@
  *   (`POST /v1/releases`); the dashboard never decides it and never shows cached authority (the
  *   pass scan's `holderMayCollect` is not displayed). Schedule visibility and payment permission
  *   do not establish pickup authority; the API's denial reason says so.
- * - For a session (the coach's own, or one the desk chooses) the collecting adult is identified
- *   first with the collector check (`POST /v1/releases/collector-checks`, ENT-02): read-only, it
+ * - The adults on the child's list are the first choice (`GET /v1/releases/authorized-collectors`,
+ *   read when the child is chosen; for a child on site without a session, by facility): staff pick
+ *   the name and confirm that they checked photo ID, which the record keeps (`identityCheck`). No
+ *   pass is needed. Being on the list when it was read is not enough: the release checks again.
+ * - For a session (the coach's own, or one the desk chooses) an adult with a pass can instead be
+ *   identified with the collector check (`POST /v1/releases/collector-checks`, ENT-02): read-only, it
  *   records nothing and names the collector only when their pass is active, they hold `collect`
  *   over this child now and the child takes part in the session. Every other answer is the same
  *   "not confirmed" with no name, so the check reveals nothing about the pass or its holder
  *   (§4.10, §4.14). The release then re-checks authority and the record names the grant it relied
  *   on (`authorityGrantId`, staff readers only).
- * - Children on site without a session (desk only): the collector is identified by the desk pass
- *   scan, and authority is checked when the release is recorded.
+ * - Children on site without a session (desk only): a pass is read by the desk pass scan, and
+ *   authority is checked when the release is recorded.
+ * - Who has already left comes from the reads (`latestRelease`, the open visits), read again every
+ *   20 s, so every device shows the same and a reload changes nothing. The API refuses a second
+ *   release and names the one that stands.
  * - The record shows child, collecting person, verification outcome, staff actor, time,
  *   restriction or escalation, and release outcome. One child at a time: partial completion is
  *   per child (one released, one escalated). A record stays listed after the release closes the
@@ -22,10 +29,13 @@
  * - Every time (collector check, confirmation, record) is in the facility zone (SPK-SCHED-008).
  * - An adult without the collect grant is denied, or escalated when staff choose the escalation
  *   (the procedure itself is DEC-005, pending).
- * - Offline, release is unavailable: the manual outage procedure is DEC-034 (pending) and cached
- *   authority is never asserted.
+ * - Offline, release is unavailable and cached authority is never asserted: the panel says what to
+ *   do by hand (`docs/runbooks/outage-and-offline.md`, pickup during an outage): the child stays
+ *   with staff, the parent is phoned, a manager signs the paper form. Which paper form counts as
+ *   an approved procedure in the record is DEC-034 (pending).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useMemo, useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -39,12 +49,12 @@ import {
   TextField,
   fieldErrorsOf,
 } from '../../features/operations/fields';
-import { formatInstant, initialsOf, shortRef } from '../../features/operations/format';
+import { formatClock, formatInstant, initialsOf, shortRef } from '../../features/operations/format';
+import { alreadyReleased } from '../../features/operations/released';
 import { VERIFICATION_OUTCOME } from '../../features/operations/labels';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary, type QueryLike } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import './arrival.css';
 
@@ -53,8 +63,21 @@ type RecordedRelease = Schema<'RecordedRelease'>;
 type CollectorCheck = Schema<'CollectorCheck'>;
 
 type Collector =
-  | { kind: 'person'; personId: string; name: string; checkedAt?: string }
+  | {
+      kind: 'person';
+      personId: string;
+      name: string;
+      checkedAt?: string;
+      /**
+       * `pass`: their own pass was read. `list` and `household`: staff picked the name (from the
+       * child's list, or among the adults of a household's pass), so photo ID is checked.
+       */
+      via: 'list' | 'household' | 'pass';
+    }
   | { kind: 'description'; description: string };
+
+/** How often the panel reads who is still waiting while it is open. */
+const WAITING_REFRESH_MS = 20_000;
 
 export interface ReleasePanelProps {
   facilityId: string;
@@ -70,15 +93,15 @@ export function ReleasePanel({ facilityId, timezone, activity }: ReleasePanelPro
       <div className="ops-section" data-testid="release-offline">
         <StatusBadge tone="warning" label="Release needs a connection" />
         <p>
-          Supervised release needs an online check of current pickup authority. Authority cached on
-          this device is never used.
+          Nobody can be checked while this device is offline, and an older list on it is never used.
         </p>
-        <StateView
-          variant="pending-decision"
-          subject="A manual outage procedure for supervised release"
-          decisions={['DEC-005', 'DEC-034']}
-          owner="Operations"
-        />
+        <ol className="list" aria-label="Until the connection is back">
+          <li>Keep the child with you.</li>
+          <li>Phone the parent or guardian on the printed sheet.</li>
+          <li>
+            A manager checks photo ID and signs the paper pickup form before the child leaves.
+          </li>
+        </ol>
       </div>
     );
   }
@@ -111,6 +134,7 @@ function OnlineRelease({ facilityId, timezone, activity }: ReleasePanelProps) {
     path: '/visits',
     request: { query: { facilityId, status: 'on_site', limit: 200 } },
     enabled: !activity,
+    refetchInterval: WAITING_REFRESH_MS,
   });
   const attendance = useApiQuery({
     path: '/attendance',
@@ -118,6 +142,7 @@ function OnlineRelease({ facilityId, timezone, activity }: ReleasePanelProps) {
       query: activity ? attendanceQuery(activity) : { activityType: 'event', activityId: '' },
     },
     enabled: !!activity,
+    refetchInterval: WAITING_REFRESH_MS,
   });
   const source = (activity ? attendance : onSite) as QueryLike<unknown>;
 
@@ -163,7 +188,12 @@ function OnlineRelease({ facilityId, timezone, activity }: ReleasePanelProps) {
     if (activity && (entry?.status === 'unavailable' || entry?.status === 'error')) return true;
     return entry?.status === 'loading' || (entry?.status === 'ok' && entry.kind === 'child');
   });
-  const awaiting = children.filter((id) => !released.includes(id));
+  // Everybody the attendance read says has left, on this device or another (SPK-ENTRY-007).
+  const gone = (attendance.data?.people ?? []).flatMap((p) =>
+    p.latestRelease ? [{ personId: p.personId, release: p.latestRelease }] : [],
+  );
+  const goneIds = new Set(gone.map((g) => g.personId));
+  const awaiting = children.filter((id) => !released.includes(id) && !goneIds.has(id));
   const withRecords = [...new Set([...children, ...recorded])];
 
   return (
@@ -225,7 +255,25 @@ function OnlineRelease({ facilityId, timezone, activity }: ReleasePanelProps) {
           )}
         </QueryBoundary>
       </section>
-      {childId ? (
+      {gone.length > 0 ? (
+        <section className="ops-section" aria-labelledby="gone-title">
+          <h3 id="gone-title">Already left</h3>
+          <ul className="list" aria-label="Already left">
+            {gone.map(({ personId, release }) => (
+              <li key={personId}>
+                <b>{childName(personId)}</b>
+                <span className="caption">
+                  {' '}
+                  {formatClock(release.releasedAt, timezone)}
+                  {release.collectorDisplayName ? ` with ${release.collectorDisplayName}` : ''}
+                  {release.staffDisplayName ? `, released by ${release.staffDisplayName}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {childId && !goneIds.has(childId) ? (
         <ReleaseForm
           key={childId}
           facilityId={facilityId}
@@ -289,6 +337,7 @@ function CollectorByPassScan({
                 kind: 'person',
                 personId: holder.personId,
                 name: `${holder.givenName} ${holder.familyName}`.trim(),
+                via: 'pass',
               }
             : null,
           result,
@@ -309,8 +358,8 @@ function CollectorByPassScan({
         </p>
       ) : (
         <p className="caption">
-          Identify the adult collecting the child. Their authority is checked when you release. To
-          check authority before releasing, release from the child&rsquo;s session.
+          Scan the adult&rsquo;s pass, or choose the child below and pick the adult from the
+          child&rsquo;s list. Either way the list is checked again when you release.
         </p>
       )}
       <form
@@ -352,7 +401,17 @@ function CollectorByPassScan({
                   type="radio"
                   name="collector-adult"
                   checked={collector?.kind === 'person' && collector.personId === p.personId}
-                  onChange={() => onCollector({ kind: 'person', personId: p.personId, name }, scan)}
+                  onChange={() =>
+                    onCollector(
+                      {
+                        kind: 'person',
+                        personId: p.personId,
+                        name,
+                        via: p.relation === 'holder' ? 'pass' : 'household',
+                      },
+                      scan,
+                    )
+                  }
                 />
                 {name}
               </label>
@@ -438,6 +497,7 @@ function CollectorCheckStep({
                 personId: r.collector.personId,
                 name: r.collector.displayName,
                 checkedAt: r.checkedAt,
+                via: 'pass',
               }
             : null,
           r,
@@ -446,7 +506,7 @@ function CollectorCheckStep({
       .catch(() => undefined);
   return (
     <div className="ops-section" role="group" aria-label={`Collecting person for ${childName}`}>
-      <h4>Collecting person</h4>
+      <h4>Or check a pass</h4>
       <form
         className="ops-form"
         onSubmit={(event) => {
@@ -537,15 +597,24 @@ function ReleaseForm({
   const now = useNow();
   const [checked, setChecked] = useState<Collector | null>(null);
   const [checkAnswered, setCheckAnswered] = useState(false);
+  const [listed, setListed] = useState<Collector | null>(null);
+  const [idChecked, setIdChecked] = useState(false);
   const [withhold, setWithhold] = useState(false);
   const [restrictionNotes, setRestrictionNotes] = useState('');
   const [escalate, setEscalate] = useState(false);
   const [escalationNotes, setEscalationNotes] = useState('');
-  const [problems, setProblems] = useState<{ collector?: string; restriction?: string }>({});
-  const collector = activity ? checked : deskCollector;
+  const [problems, setProblems] = useState<{
+    collector?: string;
+    restriction?: string;
+    identity?: string;
+  }>({});
+  // A name picked from the child's list wins until a pass or a description replaces it.
+  const collector = listed ?? (activity ? checked : deskCollector);
+  const toIdentify = collector?.kind === 'person' && collector.via !== 'pass' ? collector : null;
   const key = `release|${childPersonId}`;
   const outcome = commands.outcome(key);
   const apiErrors = fieldErrorsOf(outcome.error);
+  const earlier = alreadyReleased(outcome.error);
 
   const submit = async () => {
     const next: typeof problems = {};
@@ -554,8 +623,11 @@ function ReleaseForm({
         activity && checkAnswered
           ? 'The checked pass does not confirm a collector. Describe the collecting person to record a denial or escalation.'
           : activity
-            ? 'Identify the collecting person: check their pass or describe them.'
-            : 'Identify the collecting person: scan their pass or describe them.';
+            ? 'Identify the collecting person: pick them from the list, check their pass or describe them.'
+            : 'Identify the collecting person: pick them from the list, scan their pass or describe them.';
+    }
+    if (toIdentify && !withhold && !idChecked) {
+      next.identity = `Look at ${toIdentify.name}'s photo ID first, then tick the box.`;
     }
     if (withhold && !restrictionNotes.trim()) next.restriction = 'Say why the release is withheld.';
     setProblems(next);
@@ -569,6 +641,11 @@ function ReleaseForm({
             ? { personId: collector.personId }
             : { description: collector.description },
         ...(activity ? { activity } : {}),
+        ...(collector.kind === 'person' && collector.via === 'pass'
+          ? { identityCheck: 'pass' as const }
+          : toIdentify && idChecked
+            ? { identityCheck: 'photo_id' as const }
+            : {}),
         decision: withhold ? 'withhold' : 'release',
         escalate,
         // The API default: the child's open visit is closed together with a release.
@@ -583,14 +660,48 @@ function ReleaseForm({
   return (
     <section className="ops-section" aria-labelledby="release-form-title">
       <h3 id="release-form-title">Release {childName}</h3>
+      <ListedAdults
+        activity={activity}
+        facilityId={facilityId}
+        childPersonId={childPersonId}
+        childName={childName}
+        picked={listed?.kind === 'person' ? listed.personId : null}
+        onPick={(adult) => {
+          setListed(adult);
+          setIdChecked(false);
+          if (adult.kind === 'person') {
+            onChecked({ personId: adult.personId, displayName: adult.name });
+          }
+          setProblems({});
+        }}
+      />
+      {toIdentify ? (
+        <>
+          <CheckboxField
+            label={`I checked photo ID: this is ${toIdentify.name}`}
+            checked={idChecked}
+            onChange={(value) => {
+              setIdChecked(value);
+              setProblems((p) => ({ ...p, identity: undefined }));
+            }}
+          />
+          {problems.identity ? (
+            <p className="error-text" role="alert">
+              <span aria-hidden="true">✕ </span>
+              {problems.identity}
+            </p>
+          ) : null}
+        </>
+      ) : null}
       {activity ? (
         <CollectorCheckStep
           activity={activity}
           childPersonId={childPersonId}
           childName={childName}
-          collector={checked}
+          collector={listed ? null : checked}
           timezone={timezone}
           onCollector={(c, check) => {
+            setListed(null);
             setChecked(c);
             setCheckAnswered(check !== null);
             if (c?.kind === 'person') onChecked({ personId: c.personId, displayName: c.name });
@@ -600,7 +711,11 @@ function ReleaseForm({
       ) : null}
       <p className="caption">
         {collector?.kind === 'person' && collector.checkedAt
-          ? `Collector confirmed at ${formatInstant(collector.checkedAt, timezone)}; pickup authority is checked again when you confirm.`
+          ? `${
+              collector.via === 'pass'
+                ? 'Collector confirmed at'
+                : `${collector.name} was on the list at`
+            } ${formatInstant(collector.checkedAt, timezone)}; pickup authority is checked again when you confirm.`
           : `Checked against current pickup authority at ${formatInstant(now.toISOString(), timezone)} when you confirm.`}
       </p>
       {problems.collector ? (
@@ -627,7 +742,7 @@ function ReleaseForm({
         label="If the collector is not authorised, escalate under the pickup procedure"
         checked={escalate}
         onChange={setEscalate}
-        hint="The pickup procedure is pending (DEC-005, Operations); without escalation a denial is recorded and raised for follow-up."
+        hint="Tick this to mark a refusal as urgent on the Today page. It calls nobody: keep the child with you and call the manager on duty."
       />
       {escalate ? (
         <TextAreaField
@@ -642,9 +757,111 @@ function ReleaseForm({
         </Button>
       </div>
       {outcome.status === 'error' && outcome.error ? (
-        <CommandError error={outcome.error} onRetry={() => void submit()} subject="This child" />
+        earlier ? (
+          <p className="error-text" role="alert">
+            <span aria-hidden="true">✕ </span>
+            {childName} already left at {formatClock(earlier.releasedAt, timezone)}
+            {earlier.collector ? ` with ${earlier.collector}` : ''}. If {childName} is still here,
+            tell the manager now.
+          </p>
+        ) : (
+          <CommandError error={outcome.error} onRetry={() => void submit()} subject="This child" />
+        )
       ) : null}
     </section>
+  );
+}
+
+/** The adults who may collect this child now, by name: staff match the person with photo ID. */
+function ListedAdults({
+  activity,
+  facilityId,
+  childPersonId,
+  childName,
+  picked,
+  onPick,
+}: {
+  activity?: ActivityRef;
+  facilityId: string;
+  childPersonId: string;
+  childName: string;
+  picked: string | null;
+  onPick: (adult: Collector) => void;
+}) {
+  const adults = useApiQuery({
+    path: '/releases/authorized-collectors',
+    request: {
+      query: {
+        ...(activity ? attendanceQuery(activity) : { facilityId }),
+        participantPersonId: childPersonId,
+      },
+    },
+    staleTime: 0,
+  });
+  if (adults.error) {
+    return (
+      <p className="caption" role="alert">
+        The list of adults could not load. Check a pass, or call the manager.
+      </p>
+    );
+  }
+  if (!adults.data) {
+    return (
+      <p className="caption" aria-busy="true">
+        Loading the adults on {childName}&rsquo;s list…
+      </p>
+    );
+  }
+  // SPK-IAM-005: the desk picks an adult knowing that a manager is deciding who may collect.
+  const review = adults.data.restrictions.find((r) => r.code === 'access_review_open');
+  const dispute = review ? (
+    <p className="error-text" role="alert">
+      {review.message}
+    </p>
+  ) : null;
+  if (adults.data.collectors.length === 0) {
+    return (
+      <>
+        {dispute}
+        <p className="caption">
+          Nobody on {childName}&rsquo;s list may collect now. Keep {childName} here and call the
+          manager.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      {dispute}
+      <fieldset className="ops-fieldset">
+        <legend>Who is collecting {childName}?</legend>
+        <div className="release-children">
+          {adults.data.collectors.map((a) => (
+            <label key={a.personId} className="release-child">
+              <input
+                type="radio"
+                name={`listed-adult-${childPersonId}`}
+                value={a.personId}
+                checked={picked === a.personId}
+                onChange={() =>
+                  onPick({
+                    kind: 'person',
+                    personId: a.personId,
+                    name: a.displayName,
+                    checkedAt: adults.data?.checkedAt,
+                    via: 'list',
+                  })
+                }
+              />
+              <span className="ops-avatar" aria-hidden="true">
+                {initialsOf(a.displayName)}
+              </span>
+              {a.displayName}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </>
   );
 }
 
@@ -739,7 +956,8 @@ function ReleaseRecordView({
           <span className="caption">Raised for follow-up in the Today workspace.</span>
         ) : null}
         <span className="caption">
-          Checked {formatInstant(r.authorityCheckedAt, timezone)} by {r.staffActor.actorLabel}
+          Checked {formatInstant(r.authorityCheckedAt, timezone)} by{' '}
+          <ActorName actor={r.staffActor} />
           {recorded.departure ? '; departure recorded' : ''}.
         </span>
       </div>

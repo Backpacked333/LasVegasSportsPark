@@ -141,4 +141,30 @@ export const SchedulingActions = defineActions({
     staffRoles: ['scheduler', 'general_manager', 'system_administrator'],
     requirements: ['SPK-SCHED-010'],
   },
+  /**
+   * Slot holds (SPK-SCHED-011, proposed amendment PA-18; capability `slot_holds`, pending DEC-120).
+   * The roles are those that take a rental or party booking for a customer
+   * (`enrollment.request_booking`), plus the system administrator. Placing a hold is a new
+   * commitment and is refused while the switch is off; releasing one never is.
+   */
+  holdSlot: {
+    id: 'scheduling.hold_slot',
+    description:
+      'Hold a space and time range while a booking is taken; keep or release a hold one placed',
+    staffRoles: [
+      'front_desk',
+      'program_manager',
+      'scheduler',
+      'general_manager',
+      'system_administrator',
+    ],
+    capability: 'slot_holds',
+    requirements: ['SPK-SCHED-011'],
+  },
+  manageSlotHolds: {
+    id: 'scheduling.manage_slot_holds',
+    description: "Release a colleague's slot hold",
+    staffRoles: ['scheduler', 'general_manager', 'system_administrator'],
+    requirements: ['SPK-SCHED-011'],
+  },
 });

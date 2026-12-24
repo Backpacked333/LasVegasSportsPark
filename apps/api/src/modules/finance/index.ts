@@ -11,6 +11,7 @@ export {
   FAKE_PAYMENTS_WEBHOOK_SECRET,
   FakePaymentProvider,
   FakePaymentTokens,
+  FakeSetupTokens,
   fakeFeeFor,
   type FakeRefundOutcome,
 } from './providers/fake-payment.provider';
@@ -24,6 +25,9 @@ export { LedgerService, balancedLines, type PostingLine } from './ledger/ledger.
 export { FinancePolicyResolver } from './services/finance-policy.resolver';
 export { MoneyFacts } from './services/money-facts.service';
 export { PaymentsService } from './services/payments.service';
+export { PaymentMethodsService } from './services/payment-methods.service';
+export { PayTimePlansService } from './services/pay-time-plans.service';
+export { MoneyDocumentsService } from './services/money-documents.service';
 export { RefundsService } from './services/refunds.service';
 export { CreditsService } from './services/credits.service';
 export { ObligationsService } from './services/obligations.service';

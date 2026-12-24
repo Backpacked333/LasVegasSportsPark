@@ -4,20 +4,29 @@
  * §4.15, SPK-AT-018).
  *
  * - `GET /v1/attendance` gives each person's current state, full history and name (ENT-01, names
- *   only); for a session the expected participants come from confirmed enrollments and session
- *   bookings, named through `GET /v1/person-names` (a person the viewer may not view keeps a short
- *   reference).
+ *   only), and for a session the participants it expects (`expected`, named), the read the assigned
+ *   coach's tiles use. Only when that read does not say (`expected: null`) do confirmed enrollments
+ *   and session bookings name who is expected, for a role that holds those lists
+ *   (`useExpectedFallback`), named through `GET /v1/person-names` (a person the viewer may not view
+ *   keeps a short reference). A coach never asks for them (tour issue 3-2).
  * - A first observation is `POST /v1/attendance-observations`. Changing a recorded state is a
  *   correction, a new row that keeps actor, time and the required reason
  *   (`POST /v1/attendance-observations/{id}/corrections`); nothing is overwritten.
  * - Conflicting observations (for example two offline devices) are shown as conflicts for review,
  *   never resolved silently; each conflicting observation can be corrected with a reason.
+ * - A participant with an allergy or another care note says so on their row, as on the coach's tiles;
+ *   the text is read (audited) when it is opened (SPK-ENTRY-004, `CareNotes`).
  * - Counts are observed attendance, never verified occupancy (SPK-ENTRY-008).
+ * - A player of a league game says the team, and whether a form is missing or the player may not
+ *   play: never which form or why (SPK-ENTRY-001, SPK-DISC-004, §4.14).
+ * - A child without an emergency contact on file says so, and "Call family" opens the numbers of
+ *   the adults to phone, on the activity's day and audited (`FamilyContacts`, SPK-ENTRY-004).
  * - Offline, observations are queued against the roster as last loaded (its age shown) and
  *   synchronised once on reconnection; corrections need a connection. The snapshot and observed
  *   times are on the service's clock as seen at that load (`offline/clock.ts`).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useCallback, useMemo, useState } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import {
@@ -27,9 +36,21 @@ import {
 } from '../../features/operations/activity';
 import { useKeyedCommands } from '../../features/operations/commands';
 import { nameOf, usePersonNames } from '../../features/operations/context';
+import {
+  CallFamilyButton,
+  useEmergencyContactFlags,
+} from '../../features/operations/FamilyContacts';
+import {
+  CareFlagsUnread,
+  CareNotesButton,
+  useCareFlags,
+  type CareKind,
+} from '../../features/operations/CareNotes';
+import { useExpectedFallback } from '../../features/operations/expected';
 import { CommandError } from '../../features/operations/feedback';
 import { TextAreaField, fieldErrorsOf } from '../../features/operations/fields';
 import { formatInstant, initialsOf } from '../../features/operations/format';
+import { teamLine } from '../../features/operations/games';
 import { OBSERVED_STATE, OBSERVED_STATES } from '../../features/operations/labels';
 import { serviceClockOf } from '../../features/operations/offline/clock';
 import { useOfflineQueue } from '../../features/operations/offline/OfflineQueueProvider';
@@ -53,6 +74,7 @@ export interface AttendancePanelProps {
   title: string;
 }
 
+const NO_KINDS: readonly CareKind[] = [];
 const ATTENDANCE_KEY = ['api', '/attendance'] as const;
 
 export function AttendancePanel({ activity, facilityId, timezone, title }: AttendancePanelProps) {
@@ -64,32 +86,22 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
     request: { query: attendanceQuery(activity) },
   });
   const isSession = activity.type === 'session';
-  const enrollments = useApiQuery({
-    path: '/enrollments',
-    request: {
-      query: {
-        offeringId: isSession ? activity.offeringId : undefined,
-        status: 'confirmed',
-        limit: 200,
-      },
-    },
-    enabled: isSession,
-  });
-  const bookings = useApiQuery({
-    path: '/session-bookings',
-    request: {
-      query: { sessionId: isSession ? activity.sessionId : undefined, status: 'confirmed' },
-    },
-    enabled: isSession,
-  });
+  const fallback = useExpectedFallback(activity, facilityId, attendance.data);
   const commands = useKeyedCommands({ invalidate: [ATTENDANCE_KEY] });
 
-  const expectedIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const e of enrollments.data?.items ?? []) ids.add(e.participantPersonId);
-    for (const b of bookings.data ?? []) if (b) ids.add(b.participantPersonId);
-    return ids;
-  }, [enrollments.data, bookings.data]);
+  // The participants the session expects, named by the attendance read, else the fallback lists.
+  const expectedNames = useMemo(() => {
+    const byId = new Map<string, string | null>();
+    for (const e of attendance.data?.expected ?? []) {
+      byId.set(
+        e.personId,
+        e.displayName ?? ([e.givenName, e.familyName].filter(Boolean).join(' ') || null),
+      );
+    }
+    for (const id of fallback.personIds) if (!byId.has(id)) byId.set(id, null);
+    return byId;
+  }, [attendance.data, fallback.personIds]);
+  const expectedIds = useMemo(() => [...expectedNames.keys()], [expectedNames]);
 
   const people = useMemo(() => {
     const byId = new Map<string, PersonAttendance | null>();
@@ -101,22 +113,37 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
   // ENT-01: the attendance read names its people (after authorizing the read); the expected
   // participants without a record yet are named through the minimal names read.
   const unnamed = useMemo(
-    () => people.filter((p) => !p.record?.displayName).map((p) => p.personId),
-    [people],
+    () =>
+      people
+        .filter((p) => !p.record?.displayName && !expectedNames.get(p.personId))
+        .map((p) => p.personId),
+    [people, expectedNames],
   );
   const names = usePersonNames(unnamed);
+  const playerOf = useMemo(
+    () => new Map((attendance.data?.expected ?? []).map((e) => [e.personId, e.player])),
+    [attendance.data],
+  );
   const labelOf = useCallback(
     (personId: string, record: PersonAttendance | null) =>
-      record?.displayName ?? nameOf(names, personId),
-    [names],
+      record?.displayName ?? expectedNames.get(personId) ?? nameOf(names, personId),
+    [names, expectedNames],
   );
   const sorted = useMemo(
     () =>
-      [...people].sort((a, b) =>
-        labelOf(a.personId, a.record).localeCompare(labelOf(b.personId, b.record)),
+      // The two teams of a game stay apart.
+      [...people].sort(
+        (a, b) =>
+          (playerOf.get(a.personId)?.teamName ?? '').localeCompare(
+            playerOf.get(b.personId)?.teamName ?? '',
+          ) || labelOf(a.personId, a.record).localeCompare(labelOf(b.personId, b.record)),
       ),
-    [people, labelOf],
+    [people, labelOf, playerOf],
   );
+
+  const personIds = useMemo(() => people.map((p) => p.personId), [people]);
+  const contactFlags = useEmergencyContactFlags(activity, personIds);
+  const careFlags = useCareFlags(activity, personIds);
 
   // One snapshot per roster load: queued items name the roster they were observed against. The
   // snapshot and every observation queued against it are dated on one clock, the service's as
@@ -188,14 +215,20 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
       <QueryBoundary
         query={attendance}
         label="attendance"
-        isEmpty={() =>
-          people.length === 0 && !(isSession && (enrollments.isLoading || bookings.isLoading))
+        isEmpty={() => people.length === 0 && !(isSession && fallback.loading)}
+        empty={
+          isSession && fallback.unavailable
+            ? {
+                title: 'The list is not available',
+                description:
+                  'We could not read who is registered for this session. Ask the front desk for the list, and try again.',
+              }
+            : {
+                title: 'No participants to record',
+                description:
+                  'Nobody is expected for this activity and nothing has been recorded yet. Expected participants appear here when they are enrolled or booked, or on the roster of a team that plays.',
+              }
         }
-        empty={{
-          title: 'No participants to record',
-          description:
-            'Nobody is expected for this activity and nothing has been recorded yet. Expected participants appear here when they are enrolled or booked.',
-        }}
         unavailableOffline={['corrections']}
       >
         {() => (
@@ -230,7 +263,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
               {counts.conflict > 0 ? `, conflicting ${counts.conflict}` : ''}. Observed attendance,
               not verified occupancy.
             </p>
-            {isSession && (enrollments.error || bookings.error) ? (
+            {isSession && fallback.unavailable ? (
               <p className="caption">
                 The expected participant list is not available to you; people with recorded
                 observations are shown.
@@ -243,20 +276,17 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
                 description="This roster is older than the configured maximum roster age. Reconnect to refresh it before recording."
               />
             ) : null}
-            {!online && maxAge === null ? (
-              <StateView
-                variant="pending-decision"
-                subject="A maximum roster age for offline queuing"
-                decisions={['DEC-033']}
-                owner="Operations"
-              />
-            ) : null}
+            {careFlags.unread ? <CareFlagsUnread onRetry={careFlags.retry} /> : null}
             <ul className="list attendance-list" aria-label="Participants">
               {sorted.map(({ personId, record: rec }) => (
                 <AttendanceRow
                   key={personId}
                   name={labelOf(personId, rec)}
                   personId={personId}
+                  activity={activity}
+                  hasEmergencyContact={contactFlags.get(personId) ?? null}
+                  careKinds={careFlags.kinds.get(personId) ?? NO_KINDS}
+                  player={playerOf.get(personId) ?? null}
                   record={rec}
                   timezone={timezone}
                   online={online}
@@ -279,6 +309,10 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
 function AttendanceRow({
   name,
   personId,
+  activity,
+  hasEmergencyContact,
+  careKinds,
+  player,
   record,
   timezone,
   online,
@@ -289,6 +323,13 @@ function AttendanceRow({
 }: {
   name: string;
   personId: string;
+  activity: ActivityRef;
+  /** For a child on the activity's day; null for an adult, another day or a role without it. */
+  hasEmergencyContact: boolean | null;
+  /** What operational care notes there are, by kind; empty for a role that may not read them. */
+  careKinds: readonly CareKind[];
+  /** For a league game: the team, whether a form is missing and whether the player may play. */
+  player: Schema<'GamePlayerStanding'> | null;
   record: PersonAttendance | null;
   timezone: string | null;
   online: boolean;
@@ -337,6 +378,7 @@ function AttendanceRow({
       </span>
       <div className="row-text">
         <span className="row-title">{name}</span>
+        {player ? <span className="caption">{teamLine(player)}</span> : null}
         {conflict ? (
           <StatusBadge tone="danger" label="Conflicting observations: kept for review" />
         ) : record?.effectiveState ? (
@@ -347,6 +389,17 @@ function AttendanceRow({
         ) : (
           <StatusBadge tone="neutral" label="Not recorded" />
         )}
+        {player && !player.mayPlay ? <StatusBadge tone="danger" label="May not play" /> : null}
+        {player?.formsMissing ? <StatusBadge tone="warning" label="Form missing" /> : null}
+        {careKinds.length > 0 ? (
+          <StatusBadge
+            tone={careKinds.includes('allergy') ? 'danger' : 'info'}
+            label={careKinds.includes('allergy') ? 'Allergy' : 'Care note'}
+          />
+        ) : null}
+        {hasEmergencyContact === false ? (
+          <StatusBadge tone="warning" label="No emergency contact" />
+        ) : null}
         {queued.map((state, i) => (
           <StatusBadge
             key={`${state}-${i}`}
@@ -388,11 +441,18 @@ function AttendanceRow({
               aria-label={`Correct the ${OBSERVED_STATE[h.observedState].label.toLowerCase()} observation of ${name}`}
               onClick={() => setCorrecting({ observationId: h.id, state: h.observedState })}
             >
-              Correct “{OBSERVED_STATE[h.observedState].label}” by {h.recordedBy.actorLabel}
+              Correct “{OBSERVED_STATE[h.observedState].label}” by{' '}
+              <ActorName actor={h.recordedBy} />
             </Button>
           ))}
         </div>
       )}
+      {careKinds.length > 0 ? (
+        <CareNotesButton activity={activity} personId={personId} name={name} />
+      ) : null}
+      {hasEmergencyContact !== null ? (
+        <CallFamilyButton activity={activity} personId={personId} name={name} />
+      ) : null}
       {!online && currentIds.length > 0 ? (
         <span className="caption">Corrections need a connection.</span>
       ) : null}
@@ -518,7 +578,7 @@ function History({
               tone={OBSERVED_STATE[h.observedState].tone}
               label={OBSERVED_STATE[h.observedState].label}
             />{' '}
-            observed {formatInstant(h.observedAt, timezone)} by {h.recordedBy.actorLabel}
+            observed {formatInstant(h.observedAt, timezone)} by <ActorName actor={h.recordedBy} />
             {h.source === 'offline_sync' ? ' (synchronised from an offline device)' : ''}
             {h.correctsObservationId ? `; correction: ${h.correctionReason ?? ''}` : ''}
             {h.correctedByObservationId ? '; later corrected' : ''}

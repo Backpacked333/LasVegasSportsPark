@@ -17,6 +17,8 @@ import {
   personNames,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 function request(overrides: Record<string, unknown> = {}) {
   return {
@@ -104,7 +106,7 @@ describe('SCR-S-18 PlacementBoardScreen (SPK-PLACE-001 to SPK-PLACE-003)', () =>
       seasonId: ID.season,
       status: 'unassigned',
     });
-    expect(screen.getByText(/depends on DEC-031, DEC-051/)).toBeInTheDocument();
+    expectNothingUndecided();
   });
 
   it('SPK-PLACE-001: pages through every placement request with the API cursor', async () => {
@@ -186,7 +188,7 @@ describe('SCR-S-18 PlacementBoardScreen (SPK-PLACE-001 to SPK-PLACE-003)', () =>
     await user.click(await screen.findByRole('button', { name: 'Show candidate teams' }));
     await user.click(await screen.findByRole('button', { name: 'Assign to Red' }));
     expect(await screen.findByText('The roster is full.')).toBeInTheDocument();
-    expect(screen.getByText(/Error code: CAPACITY_UNAVAILABLE/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'CAPACITY_UNAVAILABLE')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'See alternatives' }));
     await waitFor(() =>
       expect(

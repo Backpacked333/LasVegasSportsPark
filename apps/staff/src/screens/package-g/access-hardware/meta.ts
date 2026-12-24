@@ -18,10 +18,4 @@ export const ACCESS_HARDWARE = {
   purpose:
     'Device inventory, access policy, revocation, event ingestion, outages, audit; hardware access is neither attendance nor pickup authorisation.',
   requirements: 'SPK-COND-004, §3.16 Access hardware',
-  pending: {
-    subject: 'Hardware interfaces, offline device behaviour and the access hardware policy',
-    decisions: ['DEC-023', 'DEC-032', 'POL-043'],
-    owner:
-      'Technical lead/account owners (DEC-023); Operations and Technical lead/operator (DEC-032); Product owner and Technical lead/account owners (POL-043)',
-  },
 } as const satisfies PackageGScreen;

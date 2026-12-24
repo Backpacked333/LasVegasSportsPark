@@ -48,19 +48,13 @@ export function AccessHardwareScreen() {
       >
         <p className="caption">
           A hardware access is recorded as a facility arrival only: never attendance, a check-in or
-          pickup authority (SPK-COND-004).
+          pickup authority.
         </p>
         <Routes>
           <Route index element={<DevicesPage />} />
           <Route path="facilities/:facilityId/devices/:deviceId" element={<DevicePage />} />
           <Route path="*" element={<StateView variant="unavailable" />} />
         </Routes>
-        <StateView
-          variant="pending-decision"
-          subject={ACCESS_HARDWARE.pending.subject}
-          decisions={[...ACCESS_HARDWARE.pending.decisions]}
-          owner={ACCESS_HARDWARE.pending.owner}
-        />
       </CapabilityGate>
     </section>
   );

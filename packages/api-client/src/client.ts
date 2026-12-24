@@ -28,7 +28,7 @@ import {
   type CommandIntent,
   type KeyGenerator,
 } from './idempotency';
-import type { SessionStore } from './session';
+import { awaitsRenewal, type SessionStore } from './session';
 import type {
   ApiResponse,
   HttpMethod,
@@ -59,6 +59,8 @@ export interface ApiClientOptions {
   onUpdateRequired?: (error: UpdateRequiredError) => void;
   /** Called when the API answers AUTHENTICATION_REQUIRED: the session expired or was revoked. */
   onAuthenticationRequired?: (error: ApiError) => void;
+  /** Called when the API answers SECOND_STEP_REQUIRED: the staff site opens that step (§4.14). */
+  onSecondStepRequired?: (error: ApiError) => void;
   /**
    * Called when a command answers ACCESS_DENIED `details.code: 'CAPABILITY_DISABLED'` (K-12): the
    * apps refresh `GET /v1/me/permissions` so every gate shows the switch as it now is.
@@ -206,6 +208,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       [CLIENT_INFO_HEADER]: clientHeader,
     };
     const session = await options.session.load();
+    // §4.13, SPK-UX-008: an outage of the identity provider is a lost connection, not the end of
+    // the session. Nothing is sent, the session and what the person typed stay, and they try again.
+    if (session && awaitsRenewal(session, now())) {
+      throw networkError(new Error('The session could not be renewed.'));
+    }
     if (session) headers.Authorization = `Bearer ${session.token}`;
     if (opts.intent) headers[IDEMPOTENCY_KEY_HEADER] = opts.intent.key;
     let body: string | undefined;
@@ -246,6 +253,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         // server's `Cache-Control: no-store`, so a child's record or a receipt read under one
         // session is never served again from a cache after sign-out or on a shared workstation.
         cache: 'no-store',
+        ...(opts.keepalive ? { keepalive: true } : {}),
       });
       text = await readText(response, controller.signal);
     } catch (cause) {
@@ -270,6 +278,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       );
       if (error instanceof UpdateRequiredError) options.onUpdateRequired?.(error);
       else if (error.isAuthenticationRequired) options.onAuthenticationRequired?.(error);
+      else if (error.isSecondStepRequired) options.onSecondStepRequired?.(error);
       else if (error.isCapabilityDisabled) options.onCapabilityDisabled?.(error);
       throw error;
     }

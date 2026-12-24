@@ -170,9 +170,13 @@ export function bookingStatus(status: string): StatusBadgeProps {
 
 /**
  * A family calendar item's status from what the calendar carries: the enrollment's or the
- * booking's own state. Placement and payment detail need the enrollment (see enrollmentStatus).
+ * booking's own state, or `canceled` when the facility canceled the session (SPK-AT-009).
+ * Placement and payment detail need the enrollment (see enrollmentStatus).
  */
 export function calendarItemStatus(item: Pick<FamilyCalendarItem, 'kind' | 'status'>) {
+  if (item.status === 'canceled') {
+    return { tone: 'danger', label: 'Canceled' } satisfies StatusBadgeProps;
+  }
   if (item.kind === 'session_booking') return bookingStatus(item.status);
   if (item.status === 'pending' || item.status === 'confirmed') {
     return enrollmentStatus({ status: item.status });
@@ -205,17 +209,24 @@ export function fixtureAcceptsRsvp(status: FixtureStatus): boolean {
   return status === 'unscheduled' || status === 'scheduled' || status === 'postponed';
 }
 
+/** Why an answer of a suspended player does not count (SPK-AT-013); no name: the reader themself. */
+export function suspendedAnswerNote(name: string | null): string {
+  return name
+    ? `${name} is suspended and may not play this game, so the answer does not count.`
+    : 'You are suspended and may not play this game, so your answer does not count.';
+}
+
 /** RSVP (SPK-CAP-003): never attendance, never eligibility. */
 export function rsvpStatus(state: RsvpState | null | undefined): StatusBadgeProps {
   switch (state) {
     case 'available':
-      return { tone: 'success', label: 'Available' };
+      return { tone: 'success', label: 'Going' };
     case 'unavailable':
-      return { tone: 'danger', label: 'Unavailable' };
+      return { tone: 'danger', label: 'Not going' };
     case 'tentative':
-      return { tone: 'pending', label: 'Tentative' };
+      return { tone: 'pending', label: 'Maybe' };
     default:
-      return { tone: 'neutral', label: 'No response' };
+      return { tone: 'neutral', label: 'No answer' };
   }
 }
 

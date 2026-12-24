@@ -19,6 +19,13 @@ const request = (overrides: Partial<ChannelSendRequest> = {}): ChannelSendReques
     body: 'Body',
     category: 'operational',
     correlationId: null,
+    kind: 'staff_broadcast',
+    senderName: 'Sports park',
+    replyTo: null,
+    link: null,
+    appLink: null,
+    unsubscribeUrl: null,
+    postalAddress: null,
     ...overrides,
     address,
     addresses: overrides.addresses ?? [address],
@@ -88,7 +95,7 @@ describe('fake messaging providers (§5.2 provider-selection gate, SPK-COMMS-004
     expect(push.deviceSends).toHaveLength(2);
   });
 
-  it('signs receipts so the webhook can authenticate them, independent of key order', () => {
+  it('§4.11: signs receipts over their exact bytes, so the same facts written another way are refused', () => {
     const email = new FakeEmailProvider();
     const { body, signature } = email.receipt(
       { attemptId: newId(), organizationId: newId() },
@@ -96,9 +103,30 @@ describe('fake messaging providers (§5.2 provider-selection gate, SPK-COMMS-004
     );
     expect(FakeMessagingProvider.verify(body, signature)).toBe(true);
     const reordered = { data: { ...body.data }, type: body.type, id: body.id };
-    expect(FakeMessagingProvider.verify(reordered, signature)).toBe(true);
+    expect(FakeMessagingProvider.verify(reordered, signature)).toBe(false);
+    expect(FakeMessagingProvider.verify(Buffer.from(JSON.stringify(body)), signature)).toBe(true);
     expect(FakeMessagingProvider.verify({ ...body, id: 'tampered' }, signature)).toBe(false);
     expect(FakeMessagingProvider.verify(body, undefined)).toBe(false);
     expect(FakeMessagingProvider.verify(body, 'short')).toBe(false);
+  });
+
+  it('§4.14 / §5.2: a configured webhook secret replaces the published constant for receipts', async () => {
+    const secret = 'm'.repeat(40);
+    const push = new FakePushProvider({ FAKE_WEBHOOK_SECRET: secret });
+    const req = request({ channel: 'push', addresses: ['device-1'] });
+    await push.send(req);
+    const { body, signature } = push.receipt(req, 'delivered');
+    expect(FakeMessagingProvider.verify(body, signature, secret)).toBe(true);
+    expect(FakeMessagingProvider.verify(body, signature)).toBe(false);
+    expect(FakeMessagingProvider.verify(body, FakeMessagingProvider.sign(body), secret)).toBe(
+      false,
+    );
+    // Unset, the constant stays the default.
+    const email = new FakeEmailProvider();
+    const { body: plain, signature: plainSignature } = email.receipt(
+      request({ channel: 'email' }),
+      'delivered',
+    );
+    expect(FakeMessagingProvider.verify(plain, plainSignature)).toBe(true);
   });
 });

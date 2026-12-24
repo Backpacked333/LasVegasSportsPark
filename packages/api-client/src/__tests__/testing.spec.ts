@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createApiClient } from '../client';
 import type { ApiError } from '../errors';
+import { API_ROUTES } from '../generated/routes';
 import { MemorySessionStore } from '../session';
 import { apiErrorBody, createFakeFetch, fakeResponse, sequentialKeys } from '../testing';
 
@@ -32,8 +33,24 @@ describe('@sportspark/api-client/testing', () => {
     expect(fake.requests.map((r) => [r.method, r.route, r.query])).toEqual([
       ['GET', '/me/inbox', { limit: '5' }],
       ['POST', '/assignments/{id}/accept', {}],
-      ['GET', null, {}],
+      ['GET', '/me', {}],
     ]);
+    expect(fake.requests.map((r) => r.answered)).toEqual([true, true, false]);
     expect(fake.requests[1]?.headers['idempotency-key']).toBe('key-00000001');
+  });
+
+  it('names the route of a request the test has no answer for, so "not requested" cannot pass by accident', async () => {
+    const fake = createFakeFetch();
+    const asked = async (path: string) => {
+      await fake.fetch(`http://api.test/v1${path}`, { method: 'GET' });
+      return fake.requests.at(-1)?.route;
+    };
+    expect(await asked('/people/p1')).toBe('/people/{id}');
+    expect(await asked('/people/p1?limit=5')).toBe('/people/{id}');
+    // A fixed path wins over an id in the same place.
+    expect(await asked('/me/inbox')).toBe('/me/inbox');
+    expect(await asked('/no/such/path')).toBeNull();
+    // Every path of the API is found under its own name.
+    for (const route of API_ROUTES) expect(await asked(route)).toBe(route);
   });
 });

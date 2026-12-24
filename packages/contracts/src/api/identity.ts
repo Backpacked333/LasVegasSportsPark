@@ -81,6 +81,16 @@ const ContactPointInput = z.object({
 // ---------------------------------------------------------------------------------------------
 // Persons and contact points
 // ---------------------------------------------------------------------------------------------
+/**
+ * SPK-IAM-008 (proposed amendment PA-21; capability `person_colours`, DEC-125): the handoff's five
+ * person colours, by name. A person keeps one colour everywhere they are shown; the family may
+ * choose it. The value is a name, never a colour: each app's theme maps it in both themes, and the
+ * person's name is always beside it.
+ */
+export const PERSON_COLOURS = ['pink', 'blue', 'orange', 'teal', 'purple'] as const;
+export const PersonColourSchema = z.enum(PERSON_COLOURS).openapi('PersonColour');
+export type PersonColour = z.infer<typeof PersonColourSchema>;
+
 export const PersonSchema = z
   .object({
     id: z.uuid(),
@@ -88,6 +98,8 @@ export const PersonSchema = z
     givenName: z.string(),
     familyName: z.string(),
     dateOfBirth: DateOnly.nullable(),
+    /** The colour the family chose (SPK-IAM-008, Proposed); null when none was chosen. */
+    colour: PersonColourSchema.nullable(),
     status: PersonStatusSchema,
     mergedIntoPersonId: z.uuid().nullable(),
     revision: Revision,
@@ -117,6 +129,10 @@ export const CreatePersonBody = z
     familyName: PersonName,
     dateOfBirth: DateOnly.optional(),
     contactPoints: z.array(ContactPointInput).max(10).default([]),
+    /** SPK-IAM-008 (Proposed): refused while the organization has not turned person colours on. */
+    colour: PersonColourSchema.optional(),
+    /** Kept with the audit record, e.g. how staff confirmed a contact point marked `verified`. */
+    reason: Reason.optional(),
   })
   .openapi('CreatePersonRequest');
 export type CreatePersonInput = z.infer<typeof CreatePersonBody>;
@@ -126,12 +142,20 @@ export const UpdatePersonBody = withCommandMeta({
   familyName: PersonName.optional(),
   dateOfBirth: DateOnly.nullable().optional(),
   status: z.enum(['active', 'inactive']).optional(),
+  /**
+   * SPK-IAM-008 (Proposed): choose a colour, or null to go back to the derived one. A change is
+   * refused while the organization has not turned person colours on.
+   */
+  colour: PersonColourSchema.nullable().optional(),
 })
   .extend({ expectedRevision: Revision })
   .openapi('UpdatePersonRequest');
 export type UpdatePersonInput = z.infer<typeof UpdatePersonBody>;
 
-export const AddContactPointBody = ContactPointInput.openapi('AddContactPointRequest');
+export const AddContactPointBody = ContactPointInput.extend({
+  /** Kept with the audit record, e.g. how staff confirmed a contact point marked `verified`. */
+  reason: Reason.optional(),
+}).openapi('AddContactPointRequest');
 export type AddContactPointInput = z.infer<typeof AddContactPointBody>;
 
 export const PersonDetailSchema = PersonSchema.extend({
@@ -182,6 +206,35 @@ export const CreateAccountBody = withCommandMeta({
 }).openapi('CreateAccountRequest');
 export type CreateAccountInput = z.infer<typeof CreateAccountBody>;
 
+/**
+ * SPK-IAM-002, SPK-UX-001 "Fresh installation": the first request of a person the identity
+ * provider has verified and who has no login account yet. The bearer token is the proof; the body
+ * only names the organization (by slug, as anonymous discovery does), because no principal exists
+ * to take it from (§4.8). Nothing else is accepted: an unknown field is refused, not ignored.
+ */
+export const RegisterAccountBody = z
+  .object({ organizationSlug: z.string().trim().min(1).max(200) })
+  .strict()
+  .openapi('RegisterAccountRequest');
+export type RegisterAccountInput = z.infer<typeof RegisterAccountBody>;
+
+/**
+ * SPK-IAM-001: the adult record of the person who signed in, created by that person. The date of
+ * birth is required because an adult record is the only kind a person may create for themselves
+ * (a child never holds the account's authority). Contact points are not accepted here: they come
+ * from the identity provider's verified claims. `expectedRevision` is the login account's (§4.9).
+ * A field that names an account, an organization, a kind, a role or a contact is refused rather
+ * than ignored, so no caller believes it took effect.
+ */
+export const CreateOwnPersonBody = withCommandMeta({
+  givenName: PersonName,
+  familyName: PersonName,
+  dateOfBirth: DateOnly,
+})
+  .strict()
+  .openapi('CreateOwnPersonRequest');
+export type CreateOwnPersonInput = z.infer<typeof CreateOwnPersonBody>;
+
 export const RelinkAccountBody = withCommandMeta({
   issuer: z.string().trim().min(1).max(500),
   subject: z.string().trim().min(1).max(500),
@@ -217,6 +270,11 @@ export const MeResponse = z
       personId: z.uuid().nullable(),
       staffRoles: z.array(StaffRole),
       facilityIds: z.array(z.uuid()),
+      /**
+       * True when this person holds staff roles that this sign-in does not carry because it lacks
+       * the second step they need (§4.14, DEC-091); absent otherwise.
+       */
+      secondStepRequired: z.boolean().optional(),
     }),
     person: PersonSchema.nullable(),
     staffMemberships: z.array(StaffMembershipSchema),
@@ -323,6 +381,30 @@ export const RevokeAccessGrantBody = withCommandMeta({})
 export type RevokeAccessGrantInput = z.infer<typeof RevokeAccessGrantBody>;
 
 // ---------------------------------------------------------------------------------------------
+// Emailed codes
+// ---------------------------------------------------------------------------------------------
+/**
+ * What became of the email that carries a code (§4.11): `not_sent` (none was queued: hand the code
+ * over), `queued`, `sent` (the email service took it, which is not proof it arrived), `failed`, or
+ * `unknown` (no trustworthy answer; it is never sent again on its own).
+ */
+export const EmailDeliverySchema = z
+  .enum(['not_sent', 'queued', 'sent', 'failed', 'unknown'])
+  .openapi('EmailDelivery');
+export type EmailDeliveryValue = z.infer<typeof EmailDeliverySchema>;
+
+export const SendCodeEmailBody = withCommandMeta({}).openapi('SendCodeEmailRequest');
+export type SendCodeEmailInput = z.infer<typeof SendCodeEmailBody>;
+export const CodeEmailSchema = z
+  .object({
+    emailDelivery: EmailDeliverySchema,
+    /** The address the email goes to, masked; null when none was queued. */
+    emailedTo: z.string().nullable(),
+  })
+  .openapi('CodeEmail');
+export type CodeEmail = z.infer<typeof CodeEmailSchema>;
+
+// ---------------------------------------------------------------------------------------------
 // Invitations
 // ---------------------------------------------------------------------------------------------
 export const InvitationScopeSchema = z.discriminatedUnion('type', [
@@ -374,11 +456,19 @@ export const CreateInvitationBody = withCommandMeta({
 export type CreateInvitationInput = z.infer<typeof CreateInvitationBody>;
 
 /** The one-time token is returned only on creation so the inviter (or messaging) can deliver it. */
-export const InvitationIssuedResponse = InvitationSchema.extend({ token: z.string() }).openapi(
-  'InvitationIssued',
-);
+export const InvitationIssuedResponse = InvitationSchema.extend({
+  token: z.string(),
+  ...CodeEmailSchema.shape,
+}).openapi('InvitationIssued');
 
-export const AcceptInvitationBody = z.object({ token: Token }).openapi('AcceptInvitationRequest');
+/**
+ * `token` is the link's secret. Optional for the signed-in recipient answering from their own
+ * invitation list (`GET /v1/me/invitations`: the invitation names them, or one of their verified
+ * contact points), as for a team invitation; anyone else without it gets NOT_FOUND (§4.10).
+ */
+export const AcceptInvitationBody = z
+  .object({ token: Token.optional() })
+  .openapi('AcceptInvitationRequest');
 export const InvitationAcceptedResponse = z
   .object({
     invitation: InvitationSchema,
@@ -419,6 +509,12 @@ export const IssueClaimBody = withCommandMeta({
   kind: ClaimKindSchema,
   requestedPermissions: z.array(GrantPermissionSchema).max(6).default([]),
   recipientContact: z.object({ kind: ContactPointKindSchema, value: ContactValue }).optional(),
+  /**
+   * Whether the code is also emailed. Left out, a claim addressed to an email address is emailed
+   * there. A self claim is emailed only when asked, and only to the person's own confirmed address
+   * (whoever holds its code can use it).
+   */
+  emailCode: z.boolean().optional(),
   expiresInHours: z
     .number()
     .int()
@@ -447,7 +543,10 @@ export const IssueClaimBody = withCommandMeta({
   .openapi('IssueClaimRequest');
 export type IssueClaimInput = z.infer<typeof IssueClaimBody>;
 
-export const ClaimIssuedResponse = ClaimSchema.extend({ token: z.string() }).openapi('ClaimIssued');
+export const ClaimIssuedResponse = ClaimSchema.extend({
+  token: z.string(),
+  ...CodeEmailSchema.shape,
+}).openapi('ClaimIssued');
 /** The claim token travels in the body, never in the URL path (§4.14). */
 export const AcceptClaimBody = z.object({ token: Token }).openapi('AcceptClaimRequest');
 export const RevokeClaimBody = withCommandMeta({})
@@ -568,6 +667,94 @@ export const AccessReviewDecisionBody = withCommandMeta({
 }).openapi('AccessReviewDecisionRequest');
 export type AccessReviewDecisionInput = z.infer<typeof AccessReviewDecisionBody>;
 
+/** SPK-IAM-005: the longest a desk's pickup hold lasts without a manager's decision. */
+export const PICKUP_HOLD_MAX_HOURS = 24;
+
+/**
+ * SPK-IAM-005, SPK-ENTRY-007: the front desk stops named adults from collecting the reviewed child
+ * until a manager decides. Only their `collect` permission is suspended, for at most
+ * `PICKUP_HOLD_MAX_HOURS`; a review never suspends anybody by itself.
+ */
+export const PlacePickupHoldBody = withCommandMeta({
+  personIds: z.array(z.uuid()).min(1).max(10),
+  /** When the hold ends by itself; `PICKUP_HOLD_MAX_HOURS` from now when left out, and at most. */
+  effectiveTo: Instant.optional(),
+})
+  .extend({ reason: Reason })
+  .openapi('PlacePickupHoldRequest');
+export type PlacePickupHoldInput = z.infer<typeof PlacePickupHoldBody>;
+
+export const PickupHoldSchema = z
+  .object({
+    reviewId: z.uuid(),
+    subjectPersonId: z.uuid(),
+    /** The adults who may not collect the child while the hold lasts. */
+    heldPersonIds: z.array(z.uuid()),
+    heldUntil: Instant,
+  })
+  .openapi('PickupHold');
+export type PickupHold = z.infer<typeof PickupHoldSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Emergency contacts (SPK-IAM-001, §4.14)
+// ---------------------------------------------------------------------------------------------
+/** At most this many emergency contacts per child (the database allows positions 1 and 2). */
+export const EMERGENCY_CONTACT_LIMIT = 2;
+
+/** A phone number as a person writes it: digits, spaces and + ( ) - . only, 7 to 20 digits. */
+const ContactPhone = z
+  .string()
+  .trim()
+  .max(32)
+  .regex(/^\+?[0-9 ().-]+$/, 'Enter a phone number')
+  .refine((v) => {
+    const digits = v.replace(/\D/g, '').length;
+    return digits >= 7 && digits <= 20;
+  }, 'Enter a phone number');
+
+export const EmergencyContactSchema = z
+  .object({
+    position: z.number().int().min(1).max(EMERGENCY_CONTACT_LIMIT),
+    name: z.string(),
+    phone: z.string(),
+    relationship: z.string(),
+  })
+  .openapi('EmergencyContact');
+export type EmergencyContact = z.infer<typeof EmergencyContactSchema>;
+
+/**
+ * Who to phone when a child is hurt or nobody comes for them: up to two people, first one first.
+ * They need no account and gain no permission: an emergency contact may not collect the child.
+ */
+export const EmergencyContactsSchema = z
+  .object({
+    personId: z.uuid(),
+    contacts: z.array(EmergencyContactSchema),
+    /** 0 while nothing was ever saved; sent back as `expectedRevision`. */
+    revision: z.number().int().nonnegative(),
+    updatedAt: Instant.nullable(),
+  })
+  .openapi('EmergencyContacts');
+export type EmergencyContacts = z.infer<typeof EmergencyContactsSchema>;
+
+/** Replaces the whole list; an empty list removes everybody. */
+export const PutEmergencyContactsBody = z
+  .object({
+    expectedRevision: z.number().int().nonnegative(),
+    contacts: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1).max(120),
+          phone: ContactPhone,
+          relationship: z.string().trim().min(1).max(60),
+        }),
+      )
+      .max(EMERGENCY_CONTACT_LIMIT),
+    reason: Reason.optional(),
+  })
+  .openapi('PutEmergencyContactsRequest');
+export type PutEmergencyContactsInput = z.infer<typeof PutEmergencyContactsBody>;
+
 // ---------------------------------------------------------------------------------------------
 // Duplicates and merges
 // ---------------------------------------------------------------------------------------------
@@ -671,6 +858,8 @@ export const PersonNameSchema = z
     familyName: z.string(),
     displayName: z.string(),
     kind: PersonKindSchema,
+    /** The colour the family chose (SPK-IAM-008, Proposed); null when none was chosen. */
+    colour: PersonColourSchema.nullable(),
   })
   .openapi('PersonName');
 export type PersonName = z.infer<typeof PersonNameSchema>;
@@ -764,11 +953,11 @@ export const ListInvitationsQuery = PageRequestSchema.extend({
 });
 export type ListInvitationsQueryInput = z.infer<typeof ListInvitationsQuery>;
 /**
- * ID-03: declining needs the same proof as accepting (the token, sent in the body). A command
- * (§4.9): `expectedRevision` is the revision read through GET /v1/me/invitations/{id}, so a
+ * ID-03: declining needs the same proof as accepting (the token, sent in the body, or being the
+ * recipient the invitation names). A command (§4.9): `expectedRevision` is the revision read through GET /v1/me/invitations/{id}, so a
  * decision made against a stale view is refused (STALE_REVISION).
  */
-export const DeclineInvitationBody = withCommandMeta({ token: Token })
+export const DeclineInvitationBody = withCommandMeta({ token: Token.optional() })
   .extend({ reason: Reason.optional() })
   .openapi('DeclineInvitationRequest');
 export type DeclineInvitationInput = z.infer<typeof DeclineInvitationBody>;
@@ -794,14 +983,25 @@ export const GrantViewSchema = z
     status: GrantStatusSchema,
     /** SPK-IAM-005: a disputed-access review's restriction is in force on this grant. */
     underReview: z.boolean(),
+    /**
+     * Only for `over_my_children`: the parent or guardian who invited the holder, null when it was
+     * recorded any other way.
+     */
+    invitedBy: z.object({ personId: z.uuid(), displayName: z.string() }).nullable().optional(),
+    /** Only for `over_my_children`: whether the caller may end it themselves now (SPK-IAM-006). */
+    mayRevoke: z.boolean().optional(),
     revision: Revision,
   })
   .openapi('GrantView');
 export type GrantView = z.infer<typeof GrantViewSchema>;
 export const GrantViewPageSchema = pageSchema(GrantViewSchema).openapi('GrantViewPage');
 export const ListMyAccessGrantsQuery = PageRequestSchema.extend({
-  /** `held`: grants I hold over others (default); `over_me`: grants others hold over me. */
-  direction: z.enum(['held', 'over_me']).optional(),
+  /**
+   * `held`: grants I hold over others (default); `over_me`: grants others hold over me;
+   * `over_my_children`: what other adults may do for the children I am a parent or guardian of now,
+   * in effect, starting later or paused. An adult who only helps out gets none of these.
+   */
+  direction: z.enum(['held', 'over_me', 'over_my_children']).optional(),
 });
 export type ListMyAccessGrantsQueryInput = z.infer<typeof ListMyAccessGrantsQuery>;
 
@@ -815,6 +1015,12 @@ export const ClaimSummarySchema = z
     expiresAt: Instant,
     createdAt: Instant,
     recipientHint: z.string().nullable(),
+    /** What a guardian claim gives whoever accepts it; empty for a person's own record. */
+    requestedPermissions: z.array(GrantPermissionSchema),
+    /** The staff member who issued it; null when the record names none. */
+    issuedBy: z.object({ personId: z.uuid(), displayName: z.string() }).nullable(),
+    ...CodeEmailSchema.shape,
+    revision: Revision,
   })
   .openapi('ClaimSummary');
 export const HouseholdSummarySchema = z
@@ -830,6 +1036,12 @@ export const PersonAuthoritySchema = z
     pendingInvitations: z.array(InvitationViewSchema),
     /** Whether an active login account represents the person (claimed). */
     accountLinked: z.boolean(),
+    /**
+     * SPK-AT-025: that account, only for staff who may recover login accounts
+     * (`identity.manage_account`, and for a staff member's login also the authority that assigns
+     * staff roles): what `POST /accounts/{id}/relink` needs. Never the sign-in's own identifier.
+     */
+    account: z.object({ id: z.uuid(), issuer: z.string(), revision: Revision }).optional(),
     claims: z.array(ClaimSummarySchema),
   })
   .openapi('PersonAuthority');
@@ -1007,7 +1219,7 @@ const errorResponse = (description: string) => ({
 });
 
 function register(input: {
-  method: 'get' | 'post' | 'patch';
+  method: 'get' | 'post' | 'put' | 'patch';
   path: string;
   summary: string;
   requirements: string;
@@ -1131,6 +1343,18 @@ register({
 });
 register({
   method: 'post',
+  path: '/claims/{id}/email',
+  summary:
+    'Email a pending claim a new code (again); the code of an earlier email stops working, the one handed over does not',
+  requirements: 'SPK-IAM-002, §4.11, §4.14',
+  params: IdParams,
+  body: SendCodeEmailBody,
+  response: CodeEmailSchema,
+  status: 200,
+  idempotent: true,
+});
+register({
+  method: 'post',
   path: '/claims/{id}/revoke',
   summary: 'Revoke a pending claim (a leaked or misdelivered token can no longer be accepted)',
   requirements: 'SPK-IAM-002, SPK-IAM-006',
@@ -1147,6 +1371,25 @@ register({
   requirements: 'SPK-IAM-001, SPK-IAM-002',
   body: CreateAccountBody,
   response: AccountSchema,
+  idempotent: true,
+});
+register({
+  method: 'post',
+  path: '/accounts/register',
+  summary:
+    'Register a login account for the verified identity of the bearer token (no person, no access)',
+  requirements: 'SPK-IAM-001, SPK-IAM-002, SPK-UX-001',
+  body: RegisterAccountBody,
+  response: AccountSchema,
+  status: 200,
+});
+register({
+  method: 'post',
+  path: '/me/person',
+  summary: 'Create the adult record of the signed-in person and link the account to it',
+  requirements: 'SPK-IAM-001, SPK-IAM-002, SPK-IAM-007',
+  body: CreateOwnPersonBody,
+  response: PersonDetailSchema,
   idempotent: true,
 });
 register({
@@ -1168,6 +1411,15 @@ register({
   body: CreateHouseholdBody,
   response: HouseholdSchema,
   idempotent: true,
+});
+register({
+  method: 'get',
+  path: '/households/{id}',
+  summary:
+    "Read a household and its members (staff who read people's authority; S 4c household record)",
+  requirements: 'SPK-IAM-001, SPK-IAM-003, §4.5, §4.10',
+  params: IdParams,
+  response: HouseholdSchema,
 });
 register({
   method: 'post',
@@ -1299,6 +1551,36 @@ register({
 });
 register({
   method: 'post',
+  path: '/access-reviews/{id}/pickup-hold',
+  summary: 'Stop named adults from collecting the reviewed child until a manager decides',
+  requirements: 'SPK-IAM-005, SPK-ENTRY-007',
+  params: IdParams,
+  body: PlacePickupHoldBody,
+  response: PickupHoldSchema,
+  status: 200,
+  idempotent: true,
+});
+register({
+  method: 'get',
+  path: '/people/{id}/emergency-contacts',
+  summary: "A child's emergency contacts, for a guardian who may register them or desk staff",
+  requirements: 'SPK-IAM-001, §4.14',
+  params: IdParams,
+  response: EmergencyContactsSchema,
+});
+register({
+  method: 'put',
+  path: '/people/{id}/emergency-contacts',
+  summary: "Replace a child's emergency contacts (at most two)",
+  requirements: 'SPK-IAM-001, §4.14, §4.9',
+  params: IdParams,
+  body: PutEmergencyContactsBody,
+  response: EmergencyContactsSchema,
+  status: 200,
+  idempotent: true,
+});
+register({
+  method: 'post',
   path: '/duplicate-candidates',
   summary: 'Flag two people as a duplicate candidate for review',
   requirements: 'SPK-IAM-007',
@@ -1398,7 +1680,7 @@ register({
 register({
   method: 'post',
   path: '/invitations/{id}/decline',
-  summary: 'Decline an invitation as its recipient (the token is sent in the body)',
+  summary: 'Decline an invitation as its recipient (a token is sent in the body)',
   requirements: 'SPK-IAM-004, §4.6',
   params: IdParams,
   body: DeclineInvitationBody,

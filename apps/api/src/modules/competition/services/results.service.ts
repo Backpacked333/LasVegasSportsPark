@@ -47,6 +47,7 @@ import { ASSIGNMENT_CHECK_PORT, type AssignmentCheckPort } from '../competition-
 import {
   customerResultView,
   detailsOf,
+  sidesOf,
   toResultRevision,
   withRuleSetRoles,
 } from '../competition-matches.shared';
@@ -66,6 +67,7 @@ import {
   type SeasonRow,
 } from '../competition.shared';
 import { FixtureMachine } from '../competition.state-machines';
+import { forfeitScore } from '../matches/forfeit-score';
 import { BracketsService, type CorrectionImpact } from './brackets.service';
 import { DisciplineService } from './discipline.service';
 import { FixturesService } from './fixtures.service';
@@ -116,40 +118,6 @@ function outcomeOfClassification(
 
 /** Fixture states that already hold a recorded outcome (a correction keeps the fixture there). */
 const OUTCOME_STATES: readonly FixtureRow['status'][] = ['played', 'forfeit', 'abandoned'];
-
-/** Winner and loser of a decided game (forfeit: the forfeiting side loses); null when undecided. */
-function sidesOf(
-  revision: RevisionRow,
-  fixture: FixtureRow,
-): { winnerEntryId: string | null; loserEntryId: string | null } {
-  const home = fixture.home_entry_id;
-  const away = fixture.away_entry_id;
-  if (!away) return { winnerEntryId: null, loserEntryId: null };
-  if (revision.classification === 'forfeit' && revision.forfeiting_entry_id) {
-    const loser = revision.forfeiting_entry_id;
-    return { winnerEntryId: loser === home ? away : home, loserEntryId: loser };
-  }
-  if (
-    revision.classification === 'completed' &&
-    revision.home_score !== null &&
-    revision.away_score !== null &&
-    revision.home_score !== revision.away_score
-  ) {
-    return revision.home_score > revision.away_score
-      ? { winnerEntryId: home, loserEntryId: away }
-      : { winnerEntryId: away, loserEntryId: home };
-  }
-  // CMP-10: a drawn playoff game decided by a shootout (rule set tiebreak.playoff 'shootout').
-  const shootout = revision.shootout_winner_entry_id ?? null;
-  if (
-    revision.classification === 'completed' &&
-    shootout !== null &&
-    (shootout === home || shootout === away)
-  ) {
-    return { winnerEntryId: shootout, loserEntryId: shootout === home ? away : home };
-  }
-  return { winnerEntryId: null, loserEntryId: null };
-}
 
 /** STALE_REVISION: the official result a correction was based on is no longer the official one. */
 function staleCorrectionBase(
@@ -240,6 +208,7 @@ export class ResultsService {
       const context = await this.loadContext(trx, organizationId, fixtureId, { forUpdate: true });
       await this.authorizeSubmit(trx, principal, context);
       this.validateInput(context.fixture, input);
+      const score = this.recordedScore(context, input);
       this.assertFixtureTakesResult(context.fixture, input.classification, 'submit_result');
       this.assertKickoffPassed(context.fixture, input.classification);
       await this.assertShootoutAllowed(trx, context, input);
@@ -285,8 +254,8 @@ export class ResultsService {
           revision_no: revisionNo,
           status,
           classification: input.classification,
-          home_score: input.homeScore ?? null,
-          away_score: input.awayScore ?? null,
+          home_score: score.homeScore,
+          away_score: score.awayScore,
           forfeiting_entry_id: input.forfeitingEntryId ?? null,
           shootout_winner_entry_id: input.shootoutWinnerEntryId ?? null,
           details: json(this.detailsFromInput(input, incidentIds)),
@@ -364,6 +333,7 @@ export class ResultsService {
       assertExpectedRevision(input.expectedRevision, revision.revision);
       const next = ResultMachine.next(revision.status, 'submit');
       this.validateInput(context.fixture, input);
+      const score = this.recordedScore(context, input);
       this.assertFixtureTakesResult(context.fixture, input.classification, 'submit_result');
       this.assertKickoffPassed(context.fixture, input.classification);
       await this.assertShootoutAllowed(trx, context, input);
@@ -375,8 +345,8 @@ export class ResultsService {
         .set({
           status: next,
           classification: input.classification,
-          home_score: input.homeScore ?? null,
-          away_score: input.awayScore ?? null,
+          home_score: score.homeScore,
+          away_score: score.awayScore,
           forfeiting_entry_id: input.forfeitingEntryId ?? null,
           shootout_winner_entry_id: input.shootoutWinnerEntryId ?? null,
           details: json(
@@ -1318,6 +1288,33 @@ export class ResultsService {
         });
       }
     }
+  }
+
+  /**
+   * SPK-RESULT-002: the score of the revision. A forfeit takes the rule set's score against the
+   * side that forfeited, so the sender may leave the score out; another score (which could show
+   * the forfeiting team as the winner) is refused with the expected one.
+   */
+  private recordedScore(
+    context: FixtureContext,
+    input: SubmitResultInput | ResubmitResultInput,
+  ): { homeScore: number | null; awayScore: number | null } {
+    const given = { homeScore: input.homeScore ?? null, awayScore: input.awayScore ?? null };
+    if (input.classification !== 'forfeit') return given;
+    const expected = forfeitScore(
+      context.rules.forfeit,
+      input.forfeitingEntryId === context.fixture.home_entry_id,
+    );
+    if (
+      (given.homeScore !== null && given.homeScore !== expected.homeScore) ||
+      (given.awayScore !== null && given.awayScore !== expected.awayScore)
+    ) {
+      throw errors.validation(
+        `A forfeit by this team is recorded as ${expected.homeScore}-${expected.awayScore} (home first) under the league's rules.`,
+        { code: 'FORFEIT_SCORE_MISMATCH', fixtureId: context.fixture.id, ...expected },
+      );
+    }
+    return expected;
   }
 
   private detailsFromInput(

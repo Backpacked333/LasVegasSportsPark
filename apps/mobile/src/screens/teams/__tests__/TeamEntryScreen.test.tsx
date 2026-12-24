@@ -95,6 +95,28 @@ describe('SCR-C-27 TeamEntryScreen', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(`/team/${IDS.newEntry}`);
   });
 
+  it('SPK-REG-001: from a league’s own page its season is chosen already; one that is not open is not', async () => {
+    const app = createTeamsTestApp({
+      routes: routes({ 'POST /team-entries': { status: 201, body: created() } }),
+    });
+    const { unmount } = render(<TeamEntryScreen renewFrom={null} seasonId={IDS.season} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.changeText(await screen.findByLabelText('Team name'), 'Desert Foxes');
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Enter the team' }));
+    });
+    expect(app.bodiesOf('POST', '/team-entries')).toEqual([
+      { seasonId: IDS.season, team: { name: 'Desert Foxes' } },
+    ]);
+    unmount();
+    render(<TeamEntryScreen renewFrom={null} seasonId={IDS.priorSeason} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Enter the team' }));
+    expect(screen.getByText('✕ Choose a season.')).toBeOnTheScreen();
+  });
+
   it('checks the team name and season before sending', async () => {
     const app = renderEntry(null);
     fireEvent.press(await screen.findByRole('button', { name: 'Enter the team' }));
@@ -174,6 +196,8 @@ describe('SCR-C-27 TeamEntryScreen', () => {
             recipientPersonId: IDS.player2,
           }),
           token: 'tok_renewal_abcdefghijklmnop',
+          emailDelivery: 'not_sent',
+          emailedTo: null,
           eligibilityPreview: null,
         },
       },
@@ -245,6 +269,8 @@ describe('SCR-C-27 TeamEntryScreen', () => {
                   recipientPersonId: IDS.player2,
                 }),
                 token: 'tok_renewal_abcdefghijklmnop',
+                emailDelivery: 'not_sent',
+                emailedTo: null,
                 eligibilityPreview: null,
               });
         },
@@ -330,6 +356,8 @@ describe('SCR-C-27 TeamEntryScreen', () => {
                   recipientPersonId: IDS.player2,
                 }),
                 token: 'tok_renewal_abcdefghijklmnop',
+                emailDelivery: 'not_sent',
+                emailedTo: null,
                 eligibilityPreview: null,
               });
         },
@@ -475,6 +503,40 @@ describe('SCR-C-27 TeamEntryScreen', () => {
 
   it('empty: no season is open for team entries', async () => {
     renderEntry(null, { 'GET /seasons': { status: 200, body: [] } });
+    expect(
+      await screen.findByRole('header', { name: 'No season open for new teams' }),
+    ).toBeOnTheScreen();
+  });
+
+  it('SPK-REG-001 (family walkthrough issue 20): a season whose entries closed is not offered, and one whose entries open later cannot be chosen yet', async () => {
+    const LATER = '0192f1a0-0000-7000-8000-00000000e5a1';
+    renderEntry(null, {
+      'GET /seasons': {
+        status: 200,
+        body: [
+          season({ name: 'Fall 2026', registrationClosesAt: '2026-10-14T04:00:00.000Z' }),
+          season({
+            id: LATER,
+            name: 'Spring 2027',
+            registrationOpensAt: '2026-11-01T16:00:00.000Z',
+            registrationClosesAt: '2027-01-15T16:00:00.000Z',
+          }),
+        ],
+      },
+    });
+    expect(
+      await screen.findByRole('radio', { name: /^Adult Coed League: Spring 2027/ }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('radio', { name: /^Adult Coed League: Fall 2026/ })).toBeNull();
+  });
+
+  it("empty: every season's entries closed reads as no season open for new teams", async () => {
+    renderEntry(null, {
+      'GET /seasons': {
+        status: 200,
+        body: [season({ registrationClosesAt: '2026-10-14T04:00:00.000Z' })],
+      },
+    });
     expect(
       await screen.findByRole('header', { name: 'No season open for new teams' }),
     ).toBeOnTheScreen();

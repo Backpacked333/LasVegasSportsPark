@@ -30,7 +30,7 @@ import {
   type RecordAuthorityPort,
 } from './authorization/record-authority.port';
 import { CapabilityService } from './capabilities/capability.service';
-import { SystemClock } from './clock';
+import { clockFor } from './clock';
 import { loadConfig, type AppConfig } from './config';
 import { DatabaseLifecycle, databaseProvider } from './database/database.provider';
 import { UnitOfWork } from './database/unit-of-work';
@@ -44,14 +44,18 @@ import {
 import { OrganizationSettingsService } from './core/organization-settings.service';
 import { OperationalExceptions } from './exceptions/operational-exceptions.service';
 import { FacilityDirectory } from './facilities/facility-directory';
+import { FacilitySettingsService } from './facilities/facility-settings.service';
 import { HealthController } from './health/health.controller';
+import { ClientReportCounter } from './client-reports/client-report-counter';
+import { ClientReportsController } from './client-reports/client-reports.controller';
 import { ReadinessState } from './health/readiness-state';
 import { MetricsController } from './metrics/metrics.controller';
 import { MetricsSnapshotService } from './metrics/metrics-snapshot.service';
+import { ModuleGauges } from './metrics/module-gauges';
 import { DomainExceptionFilter } from './http/domain-exception.filter';
 import { IdempotencySweeper } from './http/idempotency-sweeper';
 import { IdempotencyInterceptor } from './http/idempotency.interceptor';
-import { RateLimitGuard, rateLimiterProvider } from './http/rate-limit';
+import { RateLimitGuard, RateLimits, rateLimiterProvider } from './http/rate-limit';
 import { Inbox } from './inbox/inbox';
 import { INTEGRATION_REGISTRY, IntegrationRegistry } from './integrations/integration-registry';
 import { PeriodicJobRegistry, PeriodicJobRunner } from './jobs/periodic-jobs';
@@ -59,6 +63,7 @@ import { lazyPort } from './lazy-port';
 import { OperationsController } from './operations/operations.controller';
 import { OperationsService } from './operations/operations.service';
 import { EventHandlerRegistry } from './outbox/event-handler.registry';
+import { PersonalDataRegistry } from './privacy/personal-data.registry';
 import { DeadLetters } from './outbox/dead-letters';
 import { DeadLettersController } from './outbox/dead-letters.controller';
 import { Outbox } from './outbox/outbox';
@@ -92,6 +97,7 @@ export const TEAM_AUTHORITY_IMPL = Symbol('TEAM_AUTHORITY_IMPL');
 export const KERNEL_CONTROLLERS = [
   HealthController,
   MetricsController,
+  ClientReportsController,
   OperationsController,
   RecoveryController,
   FacilitiesController,
@@ -155,7 +161,10 @@ export class KernelModule implements OnModuleInit {
       DatabaseLifecycle,
       ReadinessState,
       MetricsSnapshotService,
-      { provide: CLOCK, useClass: SystemClock },
+      ClientReportCounter,
+      ModuleGauges,
+      // Real time, or moved by SPORTSPARK_DEMO_TIME_SHIFT_MS for a demo (refused in production).
+      { provide: CLOCK, useValue: clockFor(config) },
       {
         provide: IDENTITY_PROVIDER,
         useFactory: (): IdentityProviderPort => {
@@ -213,6 +222,7 @@ export class KernelModule implements OnModuleInit {
       AuditReader,
       AuditLogService,
       FacilityDirectory,
+      FacilitySettingsService,
       CapabilityService,
       OrganizationSettingsService,
       MePermissionsService,
@@ -222,6 +232,7 @@ export class KernelModule implements OnModuleInit {
       PeriodicJobRegistry,
       PeriodicJobRunner,
       EventHandlerRegistry,
+      PersonalDataRegistry,
       Outbox,
       DeadLetters,
       OperationalExceptions,
@@ -233,6 +244,7 @@ export class KernelModule implements OnModuleInit {
       RecoveryChecks,
       RecoveryMode,
       rateLimiterProvider,
+      RateLimits,
       // Global guards run in this order: rate limits (§4.14, before authentication so a stranger
       // cannot guess at speed), authentication, client compatibility (SPK-AT-027, after
       // authentication so an unauthenticated old client still gets 401), recovery (SPK-AT-028).
@@ -269,6 +281,7 @@ export class KernelModule implements OnModuleInit {
         PeriodicJobRegistry,
         PeriodicJobRunner,
         EventHandlerRegistry,
+        PersonalDataRegistry,
         Outbox,
         OperationalExceptions,
         OutboxDispatcher,
@@ -278,8 +291,10 @@ export class KernelModule implements OnModuleInit {
         BackgroundWorkers,
         RecoveryChecks,
         RecoveryMode,
+        RateLimits,
         ReadinessState,
         MetricsSnapshotService,
+        ModuleGauges,
       ],
     };
   }

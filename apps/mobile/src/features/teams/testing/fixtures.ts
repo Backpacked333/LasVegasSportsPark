@@ -133,6 +133,7 @@ export function member(
     removedAt: null,
     removalReason: null,
     eligibility: { status: 'eligible', blocking: 0, warnings: 0, codes: [] },
+    waiversSigned: null,
     ...overrides,
   };
 }
@@ -332,6 +333,7 @@ export function me(overrides: Partial<Schema<'Me'>> = {}): Schema<'Me'> {
       givenName: 'Casey',
       familyName: 'Captain',
       dateOfBirth: null,
+      colour: null,
       status: 'active',
       mergedIntoPersonId: null,
       revision: 1,
@@ -456,6 +458,7 @@ export function fixtureDetail(
     responses: [],
     rosterStatus: null,
     venue: null,
+    playersNeeded: null,
     ...overrides,
   };
 }
@@ -570,6 +573,7 @@ export function paymentAttempt(
     provider: 'fake',
     providerReference: 'fake_ref_1',
     actionRequired: null,
+    waitingFor: null,
     failureReason: null,
     evidenceSource: 'sync_response',
     payerPersonId: IDS.me,

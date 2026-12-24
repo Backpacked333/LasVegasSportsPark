@@ -31,6 +31,8 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { formatMoney, humanize } from './format';
 import { severityBadge } from './labels';
+import { permissionPhrase } from '../../ui/codes';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 export interface FieldIssue {
   path: string;
@@ -132,12 +134,7 @@ export interface CommandErrorProps {
 }
 
 function Reference({ error }: { error: ApiError }) {
-  return (
-    <p className="caption">
-      Error code: {error.code}
-      {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-    </p>
-  );
+  return <ErrorReference error={error} />;
 }
 
 export function CommandError({ error, onRetry, onReload, onRequote, currency }: CommandErrorProps) {
@@ -152,7 +149,7 @@ export function CommandError({ error, onRetry, onReload, onRequote, currency }: 
           title="Not available to you"
           description={
             action
-              ? `Your account does not have the permission ${action} for this record. Ask an administrator if you need it.`
+              ? `Your account does not have ${permissionPhrase(action)} for this record. Ask an administrator if you need it.`
               : `Your account is not permitted to do this here. ${error.message}`
           }
         />
@@ -167,7 +164,7 @@ export function CommandError({ error, onRetry, onReload, onRequote, currency }: 
         <StatusBadge tone="warning" label="Recovery required: payment outcome unknown" />
         <p>
           The outcome of an earlier payment is not known yet. Do not take payment again: reconcile
-          the attempt from the provider&apos;s evidence first (SPK-PAY-007).
+          the attempt from the provider&apos;s evidence first.
         </p>
         <Reference error={error} />
         {attempt ? (
@@ -214,7 +211,7 @@ export function CommandError({ error, onRetry, onReload, onRequote, currency }: 
         <StatusBadge tone="warning" label="Recovery required: a refund is pending" />
         <p>
           A refund already reserves these funds. The reservation stays until that refund is
-          reconciled, so the same money is never refunded twice (SPK-PAY-008).
+          reconciled, so the same money is never refunded twice.
         </p>
         {reserved !== null ? (
           <p>
@@ -274,9 +271,7 @@ export function CommandError({ error, onRetry, onReload, onRequote, currency }: 
         {problems.length > 0 ? (
           <ul aria-label="Publication problems">
             {problems.map((problem, i) => (
-              <li key={`${problem.code}-${i}`}>
-                {problem.message} <span className="caption">({humanize(problem.code)})</span>
-              </li>
+              <li key={`${problem.code}-${i}`}>{problem.message}</li>
             ))}
           </ul>
         ) : null}

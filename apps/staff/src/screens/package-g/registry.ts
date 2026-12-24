@@ -3,11 +3,8 @@
  * each in the area the inventory assigns it, behind its capability switch (K-12; applicability
  * DEC-016 and DEC-072 to DEC-082, Product owner). Every switch starts off.
  *
- * `pending` lists what stays undecided once the switch is on (decision and policy registers); a
- * placeholder shows it with `StateView variant="pending-decision"` and never invents the value.
- * Each screen's descriptor lives in its own directory (`<slug>/meta.ts`), so a builder replaces
- * only that directory: the screen, its tests and its descriptor (dropping `pending` once the screen
- * shows those states itself).
+ * Each screen's descriptor lives in its own directory (`<slug>/meta.ts`). What the park has not
+ * settled about them is listed for administrators on `/admin/decisions`, never on the screens.
  */
 import type { CapabilityId, NavigationAreaId } from '@sportspark/api-client';
 import { RENTALS } from './rentals/meta';
@@ -31,7 +28,6 @@ export interface PackageGScreen {
   purpose: string;
   /** Requirements the screen implements. */
   requirements: string;
-  pending: { subject: string; decisions: readonly string[]; owner?: string } | null;
 }
 
 export const PACKAGE_G_SCREENS = {

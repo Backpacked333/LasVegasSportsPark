@@ -5,7 +5,7 @@
  * SPK-UX-008 state the list defines.
  */
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import {
   IDS,
   accountRoutes,
@@ -18,6 +18,8 @@ import {
   createMoneyTestApp as createTestApp,
   settleApps,
 } from '../../../features/money/testing/money-test-app';
+import { payByWords } from '../../../features/registration/desk-words';
+import { basket, deskReservation } from '../../../features/registration/testing/fixtures';
 import { EnrollmentsScreen } from '../EnrollmentsScreen';
 import { activityArtwork } from '../../../artwork/manifest';
 import {
@@ -83,6 +85,26 @@ describe('SCR-C-32 EnrollmentsScreen', () => {
     expect(screen.getByText(/Error code: INTEGRATION_UNAVAILABLE/)).toBeOnTheScreen();
   });
 
+  it('SPK-REG-006, SPK-PAY-012: a place reserved for paying at the desk says so with its deadline', async () => {
+    const reservation = deskReservation();
+    const held = basket({ status: 'held', deskReservation: reservation });
+    const app = createTestApp({
+      routes: routes({
+        'GET /enrollments': page([
+          enrollment({ status: 'pending', pendingReason: 'payment', basketId: held.id }),
+        ]),
+        'GET /me/baskets': page([held]),
+        'GET /me/registration-checkouts': page([]),
+      }),
+    });
+    render(<EnrollmentsScreen />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByLabelText(
+        `Reserved. Pay at the front desk by ${payByWords(reservation.payBy, 'America/Los_Angeles')}`,
+      ),
+    ).toBeOnTheScreen();
+  });
+
   it('SPK-REG-003: lists current enrollments and history as separate records with their own states', async () => {
     const app = createTestApp({ routes: routes() });
     render(<EnrollmentsScreen />, { wrapper: app.wrapper });
@@ -119,6 +141,27 @@ describe('SCR-C-32 EnrollmentsScreen', () => {
     await screen.findByRole('header', { name: 'Current' });
     const last = app.fake.requests.filter((r) => r.route === '/enrollments').at(-1);
     expect(last?.query.participantPersonId).toBe(IDS.child);
+  });
+
+  it('SPK-REG-003 (family walkthrough issue 7): from You it opens on "Everyone", each person\'s registrations under their name, and one person can still be chosen', async () => {
+    const app = createTestApp({ routes: routes() });
+    render(<EnrollmentsScreen startWithEveryone />, { wrapper: app.wrapper });
+    const group = await screen.findByLabelText('Show registrations for');
+    expect(within(group).getByRole('radio', { name: 'Everyone' })).toBeChecked();
+    expect(await screen.findByTestId(`people-gate-${IDS.self}`)).toBeOnTheScreen();
+    expect(await screen.findByTestId(`people-gate-${IDS.child}`)).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(
+        new Set(
+          app.fake.requests
+            .filter((r) => r.route === '/enrollments')
+            .map((r) => r.query.participantPersonId),
+        ),
+      ).toEqual(new Set([IDS.self, IDS.child])),
+    );
+    fireEvent.press(within(group).getByRole('radio', { name: 'You' }));
+    expect(within(group).getByRole('radio', { name: 'You' })).toBeChecked();
+    expect(screen.queryByTestId(`people-gate-${IDS.child}`)).toBeNull();
   });
 
   it('SPK-UX-009: each row is a button whose label reads activity, kind, dates and status', async () => {

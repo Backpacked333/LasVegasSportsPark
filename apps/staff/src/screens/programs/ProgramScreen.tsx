@@ -8,6 +8,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -26,7 +27,7 @@ import { LoadMore } from '../../ui/LoadMore';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { OfferingForm } from './OfferingForm';
 import { CapacityMeter } from '../../features/grow/Grow';
-import { capacityOf, poolsOf, sportOf } from './program-capacity';
+import { capacityOf, placesOf, sportOf } from './program-capacity';
 import { ProgramForm, ageBandText } from './ProgramsScreen';
 import './programs.css';
 
@@ -102,7 +103,7 @@ function NewOffering({ programId }: { programId: string }) {
       <h3 id="new-offering-title">New draft offering</h3>
       <p className="caption">
         A new offering is a draft: nothing is visible to customers until it is published and
-        registration is opened (SPK-CAT-004).
+        registration is opened.
       </p>
       <OfferingForm
         mode="create"
@@ -139,10 +140,11 @@ export function ProgramScreen() {
     enabled: program.data !== undefined,
   });
   // Capacity beside each offering; shared with the programs list, silent when not available.
+  const { mayRead } = usePermissions();
   const pools = useApiQuery({
     path: '/capacity-pools',
     request: { query: { scopeType: 'offering' } },
-    enabled: program.data !== undefined,
+    enabled: program.data !== undefined && mayRead('enrollment.read_capacity'),
   });
   return (
     <section aria-labelledby="program-title" className="grow">
@@ -201,7 +203,7 @@ export function ProgramScreen() {
                 {(items) => (
                   <ul className="list offering-rows" aria-label="Offerings">
                     {items.map((offering) => {
-                      const cap = pools.data ? capacityOf(poolsOf(offering.id, pools.data)) : null;
+                      const cap = pools.data ? capacityOf(placesOf(offering, pools.data)) : null;
                       return (
                         <li key={offering.id}>
                           <div className="row-text">

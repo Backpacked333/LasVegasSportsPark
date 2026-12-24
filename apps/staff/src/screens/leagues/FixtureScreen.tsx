@@ -5,8 +5,10 @@
  * numbers, playing status and team roles from the effective roster at kickoff, never a date of
  * birth, contact, eligibility reason or suspension detail. RSVP counts are shown per side and
  * labelled as RSVP: they are neither attendance nor eligibility, and a missing RSVP is never a
- * block. Times are in the venue's time zone when the fixture has one (SPK-SCHED-008). Results
- * (SCR-S-11) and disputes (SCR-S-12) of the fixture are linked.
+ * block. A game's date and field are set, moved, postponed or called off here
+ * (`FixtureScheduleForm.tsx`), a replay is added and linked (`FixtureReplay.tsx`), and its referees are asked for and found (`FixtureOfficials.tsx`).
+ * Times are in the venue's time zone when the fixture has one (SPK-SCHED-008). Results (SCR-S-11)
+ * and disputes (SCR-S-12) of the fixture are linked.
  */
 import type { Schema } from '@sportspark/api-client';
 import { Link, useParams } from 'react-router';
@@ -16,7 +18,11 @@ import { FIXTURE_STATUS, ROSTER_STATUS, humanizeCode } from '../../features/comp
 import { LeaguesNav } from '../../features/competition/nav';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { ReadinessPanel } from './Readiness';
+import { PrintMatchSheet } from '../workspace/MatchSheetPaper';
+import { FixtureOfficials } from './FixtureOfficials';
+import { FixtureReplay } from './FixtureReplay';
+import { FixtureCommands } from './FixtureScheduleForm';
+import { ReadinessPanel, nothingToPrepare } from './Readiness';
 
 type FixtureSide = Schema<'FixtureSide'>;
 type MatchSheet = Schema<'MatchSheet'>;
@@ -29,6 +35,7 @@ function Rsvp({ side }: { side: FixtureSide }) {
       <span className="caption">
         RSVP: {a.available} available, {a.tentative} tentative, {a.unavailable} unavailable,{' '}
         {a.noResponse} no response
+        {a.outdated ? ` (${a.outdated} answered before the time changed)` : ''}
       </span>
     </li>
   );
@@ -65,6 +72,9 @@ function MatchSheetSide({ side, view }: { side: MatchSheet['sides'][number]; vie
                     ) : (
                       'Not stated'
                     )}
+                    {player.mayPlay === false ? (
+                      <StatusBadge tone="danger" label="May not play" />
+                    ) : null}
                   </td>
                 ) : null}
                 {view === 'full' ? (
@@ -91,8 +101,8 @@ function MatchSheetPanel({ fixtureId }: { fixtureId: string }) {
     <section className="panel" aria-labelledby="match-sheet-title">
       <h3 id="match-sheet-title">Match sheet</h3>
       <p className="caption">
-        The effective rosters at kickoff: names, numbers, playing status and team roles only. Dates
-        of birth, contacts, eligibility reasons and suspension details are never on the sheet.
+        The effective rosters at kickoff: names, numbers, playing status, team roles and who may not
+        play. Dates of birth, contacts and the reasons a player may not play are never on the sheet.
       </p>
       <QueryBoundary
         query={sheet}
@@ -111,6 +121,7 @@ function MatchSheetPanel({ fixtureId }: { fixtureId: string }) {
             {data.sides.map((side) => (
               <MatchSheetSide key={side.entryId} side={side} view={data.view} />
             ))}
+            <PrintMatchSheet sheet={data} />
           </>
         )}
       </QueryBoundary>
@@ -159,7 +170,9 @@ export function FixtureScreen() {
                             ? `, ${data.venue.resources.map((r) => r.name).join(', ')}`
                             : ''
                         }`
-                      : 'Not set'}
+                      : data.status === 'scheduled'
+                        ? 'Not recorded yet'
+                        : 'Not set'}
                   </dd>
                 </div>
                 <div>
@@ -180,7 +193,10 @@ export function FixtureScreen() {
                   </li>
                 </ul>
               </nav>
-              {data.away ? (
+              <FixtureCommands fixture={data} />
+              <FixtureReplay fixture={data} />
+              <FixtureOfficials fixture={data} title={fixtureTitle(data)} timeZone={zone} />
+              {nothingToPrepare(data.status) ? null : data.away ? (
                 <ReadinessPanel fixtureId={data.id} timeZone={zone} />
               ) : (
                 <p>This fixture is a bye: there is no match to prepare.</p>

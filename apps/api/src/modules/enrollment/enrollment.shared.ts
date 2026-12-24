@@ -11,6 +11,7 @@ import {
   type BasketLineAddon,
   type BasketLineUniform,
   type CapacityPool,
+  type DeskReservation,
   type EligibilityOverride,
   type EligibilityResult,
   type Enrollment,
@@ -159,7 +160,7 @@ export function resolveCustomerPayer(
   if (staff) return requested;
   if (!allowed.includes(requested)) {
     throw errors.participantAuthorityRequired(
-      'A customer may name only themselves as payer; staff may name another payer (SPK-REG-009).',
+      'A customer may name only themselves as payer; staff may name another payer.',
     );
   }
   return requested;
@@ -616,6 +617,7 @@ export function toBasket(
   row: Selectable<BasketsTable>,
   lines: BasketLine[],
   holds: Hold[],
+  deskReservation: DeskReservation | null,
 ): Basket {
   const subtotalMinor = lines.reduce((sum, line) => sum + lineSubtotal(line), 0);
   return {
@@ -635,6 +637,7 @@ export function toBasket(
     lastOperationId: row.last_operation_id,
     lines,
     holds,
+    deskReservation,
     revision: row.revision,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -756,6 +759,8 @@ export function toWaitlistOffer(row: Selectable<WaitlistOffersTable>): WaitlistO
     acceptedSessionBookingId: row.accepted_session_booking_id,
     declinedAt: isoOrNull(row.declined_at),
     expiredAt: isoOrNull(row.expired_at),
+    extensionCount: row.extension_count,
+    extendedMinutes: row.extended_minutes,
     revision: row.revision,
   };
 }
@@ -822,4 +827,17 @@ export function toTrialParticipation(
     revision: row.revision,
     createdAt: iso(row.created_at),
   };
+}
+
+/** "Tuesday, November 3 at 5:00 PM PST": a moment as people say it, on the facility's clock. */
+export function spokenDateTime(instant: Date, timezone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(instant);
 }

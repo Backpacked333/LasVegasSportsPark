@@ -24,7 +24,11 @@ const TODAY = '2027-01-16';
  */
 describe('SPK-IAM-004: a parent invites a sitter who may then collect (assembled application)', () => {
   it('the sitter reads the invitation before accepting; two accepts at once grant once; the sitter collects through the online check; a revoked grant stops the next pickup', async () => {
-    const t: TestApp = await journeyApp({ clockStart: CLOCK_START });
+    const t: TestApp = await journeyApp({
+      clockStart: CLOCK_START,
+      // The organization checks who collects a child (DEC-075; off until it turns the switch on).
+      capabilities: ['supervised_pickup'],
+    });
     try {
       const pm = await staff(t, ['program_manager']);
       const coach = await staff(t, ['coach']);
@@ -162,6 +166,17 @@ describe('SPK-IAM-004: a parent invites a sitter who may then collect (assembled
         }),
       );
       expect(await check()).toMatchObject({ mayCollect: false, collector: null });
+      // The child comes back to the session, so there is a next pickup (a child who has left is not
+      // released again).
+      t.clock.advance(5 * 60_000);
+      await ok(
+        post(t, '/v1/attendance-observations', coach.header, {
+          personId: kid,
+          activity,
+          observedState: 'present',
+        }),
+        201,
+      );
       const denied = await ok<{ release: Record<string, unknown> }>(
         post(t, '/v1/releases', coach.header, {
           facilityId: t.facilityId,

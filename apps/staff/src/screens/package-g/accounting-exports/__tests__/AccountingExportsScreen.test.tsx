@@ -28,10 +28,13 @@ import {
   permissions,
 } from '../../../../features/pos-access-accounting/__tests__/fixtures';
 import { createTestApp } from '../../../../testing/test-app';
+import { expectDecisions } from '../../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const BASE = '/finance/accounting-exports';
 const BATCH_PATH = `${BASE}/batches/${BATCH_ID}`;
 const ACCOUNTING = [
+  'finance.read_accounting',
   'finance.manage_accounting_mappings',
   'finance.approve_accounting_mapping',
   'finance.export_accounting',
@@ -70,20 +73,22 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
+    // Walkthrough issue 10 (adapted): the tab stays while the switch is off, and says so.
     await user.click(
-      within(nav).getByRole('link', { name: 'Accounting export batches (SCR-S-57)' }),
+      await within(nav).findByRole('link', { name: 'Accounting export batches · turned off' }),
     );
     const pageEl = await screen.findByTestId('package-g-accounting-exports');
     expect(pageEl).toHaveAccessibleName('Accounting export batches');
     const notice = await within(pageEl).findByTestId('state-turned-off');
     expect(notice).toHaveTextContent('Accounting export turned off');
-    expect(notice).toHaveTextContent(
-      `(${CAPABILITY_PRESENTATION.accounting.decisions.join(', ')})`,
-    );
+    expectDecisions(notice, ...CAPABILITY_PRESENTATION.accounting.decisions);
     expect(await screen.findByRole('list', { name: 'Export batches' })).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Prepare a batch' })).toBeNull();
-    // DEC-022: the connection itself stays a pending decision.
-    expect(within(pageEl).getByTestId('state-pending-decision')).toHaveTextContent('DEC-022');
+    // DEC-022: no accounting system is connected, so the screen says what to do by hand.
+    const connection = within(pageEl).getByTestId('state-not-set-up');
+    expectDecisions(connection, 'DEC-022');
+    expect(connection).toHaveTextContent('No accounting system is connected');
+    expect(connection).toHaveTextContent('enter its totals in your accounting software by hand');
   });
 
   it('SPK-PAY-010: lists batches with their UTC period, status and per-currency totals', async () => {
@@ -125,7 +130,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
       name: 'Accounts without an approved mapping',
     });
     expect(
-      within(accounts).getByRole('link', { name: 'Propose a mapping for taxes_payable' }),
+      within(accounts).getByRole('link', { name: 'Propose a mapping for Taxes payable' }),
     ).toHaveAttribute('href', `${BASE}/mappings?propose=taxes_payable`);
     const call = app.fake.requests.find(
       (r) => r.method === 'POST' && r.route === '/accounting-export-batches',
@@ -201,11 +206,11 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at(BATCH_PATH));
     const table = await screen.findByRole('table', { name: 'Batch lines' });
-    expect(within(table).getByText('Cash on hand (cash_on_hand) to 1000-CASH')).toBeInTheDocument();
+    expect(within(table).getByText('Cash on hand to 1000-CASH')).toBeInTheDocument();
     expect(within(table).getByText('in this export')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Submit the batch' }));
     expect(await screen.findByText('Accepted by the accounting connection')).toBeInTheDocument();
-    expect(screen.getByText(/Reference: ACC-REF-1/)).toBeInTheDocument();
+    expect(screen.getByText(/Reference in the accounting system: ACC-REF-1/)).toBeInTheDocument();
     const call = app.fake.requests.find(
       (r) => r.route === '/accounting-export-batches/{id}/submit',
     );
@@ -328,7 +333,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     await user.type(within(form).getByLabelText(/^Reason for canceling/), 'Wrong period');
     await user.click(within(form).getByRole('button', { name: 'Cancel the batch' }));
     const stale = await screen.findByTestId('state-stale');
-    expect(stale).toHaveTextContent('Error code: STALE_REVISION');
+    expect(getErrorCode(stale, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter(
       (r) => r.route === '/accounting-export-batches/{id}',
     ).length;
@@ -352,7 +357,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     render(app.at(BATCH_PATH));
     await user.click(await screen.findByRole('button', { name: 'Submit the batch' }));
     expect(
-      await screen.findByText(/Error code: ACCESS_DENIED \(CAPABILITY_DISABLED\)/),
+      await findErrorCode(document.body, 'ACCESS_DENIED (CAPABILITY_DISABLED)'),
     ).toBeInTheDocument();
   });
 
@@ -380,14 +385,14 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at(`${BASE}/mappings?propose=taxes_payable`));
     const unmapped = await screen.findByRole('list', { name: 'Unmapped ledger accounts' });
-    expect(within(unmapped).getByText('Taxes payable (taxes_payable)')).toBeInTheDocument();
-    expect(within(unmapped).queryByText('Point-of-sale revenue (pos_revenue)')).toBeNull();
+    expect(within(unmapped).getByText('Taxes payable')).toBeInTheDocument();
+    expect(within(unmapped).queryByText('Point-of-sale revenue')).toBeNull();
     const form = screen.getByRole('form', { name: 'Propose a mapping' });
     expect(within(form).getByLabelText(/^Ledger account/)).toHaveValue('taxes_payable');
     await user.type(within(form).getByLabelText(/^External account/), '2200-TAX');
     await user.click(within(form).getByRole('button', { name: 'Propose the mapping' }));
     expect(await within(form).findByRole('status')).toHaveTextContent(
-      'Mapping of taxes_payable proposed. Another person approves it.',
+      'Mapping of Taxes payable proposed. Another person approves it.',
     );
     const call = app.fake.requests.find(
       (r) => r.method === 'POST' && r.route === '/accounting-mappings',
@@ -433,10 +438,10 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
       ).toBeInTheDocument(),
     );
     expect(
-      within(list).queryByRole('button', { name: 'Approve the mapping of fees_payable' }),
+      within(list).queryByRole('button', { name: 'Approve the mapping of Fees payable' }),
     ).toBeNull();
     await user.click(
-      within(list).getByRole('button', { name: 'Approve the mapping of taxes_payable' }),
+      within(list).getByRole('button', { name: 'Approve the mapping of Taxes payable' }),
     );
     expect(await within(list).findByTestId('state-validation')).toHaveTextContent(
       'Another person approves this',
@@ -455,9 +460,11 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     render(app.at(`${BASE}/mappings`));
     const list = await screen.findByRole('list', { name: 'Account mappings' });
     await user.click(
-      within(list).getByRole('button', { name: 'Retire the mapping of pos_revenue' }),
+      within(list).getByRole('button', { name: 'Retire the mapping of Point-of-sale revenue' }),
     );
-    const form = within(list).getByRole('form', { name: 'Retire the mapping of pos_revenue' });
+    const form = within(list).getByRole('form', {
+      name: 'Retire the mapping of Point-of-sale revenue',
+    });
     expect(form).toHaveTextContent('entries on this account are not exported');
     await user.type(within(form).getByLabelText(/^Reason/), 'Chart of accounts changed');
     await user.click(within(form).getByRole('button', { name: 'Retire it' }));
@@ -476,7 +483,7 @@ describe('SCR-S-57 AccountingExportsScreen', () => {
     });
     render(app.at(BASE));
     expect(
-      await screen.findByText('Preparing batches needs the permission finance.export_accounting.'),
+      await screen.findByText('Preparing batches needs permission to prepare accounting exports.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Prepare a batch' })).toBeNull();
   });

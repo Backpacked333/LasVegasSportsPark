@@ -10,6 +10,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
+import { AppliedTeamsNote } from '../../features/competition/AppliedTeams';
 import { SelectField } from '../../features/competition/fields';
 import { formatDateOnly } from '../../features/competition/format';
 import { SEASON_STATUS } from '../../features/competition/labels';
@@ -83,6 +84,9 @@ export function TeamsScreen() {
                       </span>
                       <span className="row-title">{season.name}</span>
                       <StatusBadge tone={badge.tone} label={`Season ${badge.label}`} />
+                      {season.status !== 'completed' && season.status !== 'archived' ? (
+                        <AppliedTeamsNote seasonId={season.id} seasonName={season.name} />
+                      ) : null}
                       {progress ? (
                         <>
                           <span className="comp-meta">{progress.label}</span>

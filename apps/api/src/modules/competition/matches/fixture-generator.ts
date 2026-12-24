@@ -67,6 +67,18 @@ export interface GeneratorInput {
    * publication. A resource without an entry occupies only itself.
    */
   resourceConflictUnits?: Record<string, readonly string[]>;
+  /**
+   * What the calendar already holds, per conflict unit (epoch milliseconds, turnover included):
+   * other bookings and divisions, slot holds and closures (SPK-SCHED-002, SPK-SCHED-009). A start
+   * time that would overlap one of them is not a candidate, so no proof ever counts it.
+   */
+  alreadyOccupied?: Record<string, ReadonlyArray<readonly [number, number]>>;
+  /**
+   * What the open, unpublished schedule drafts of other divisions want on the same conflict units
+   * (SPK-SCHED-005): start times that would overlap one are left out too, and counted by division,
+   * because whichever of the two drafts is published second would be refused.
+   */
+  plannedElsewhere?: PlannedElsewhere[];
   fairnessPreferences: FairnessPreference[];
   playoffStructure: PlayoffStructure | null;
   /** Facility-local wall clock to instant (DST-aware); null when the time does not exist. */
@@ -80,6 +92,14 @@ export interface GeneratorInput {
   maxGamesPerTeamPerDay?: number | null;
   /** CMP-15: officials each game needs; the per-day demand report multiplies by it. */
   officialsPerGame?: number | null;
+}
+
+/** One other division's open schedule draft and the times it wants (epoch ms, turnover included). */
+export interface PlannedElsewhere {
+  divisionId: string;
+  divisionName: string;
+  scheduleDraftId: string;
+  occupied: Record<string, ReadonlyArray<readonly [number, number]>>;
 }
 
 export interface GeneratorResult {
@@ -233,8 +253,16 @@ function inBlackout(date: string, blackouts: Blackout[]): boolean {
   return blackouts.some((b) => b.start <= date && date <= b.end);
 }
 
-function buildSlots(input: GeneratorInput): Slot[] {
+function buildSlots(input: GeneratorInput): {
+  slots: Slot[];
+  occupied: number;
+  /** Start times left out for each entry of `plannedElsewhere`, in its order. */
+  planned: number[];
+} {
   const slots: Slot[] = [];
+  let occupied = 0;
+  const elsewhere = input.plannedElsewhere ?? [];
+  const planned = elsewhere.map(() => 0);
   const timesByWeekday = new Map<number, string[]>();
   for (const t of input.allowedStartTimes) {
     const list = timesByWeekday.get(t.weekday) ?? [];
@@ -254,7 +282,7 @@ function buildSlots(input: GeneratorInput): Slot[] {
         const end = new Date(start.getTime() + input.matchDurationMinutes * 60_000);
         for (const resourceId of input.resourceIds) {
           const buffers = input.resourceBuffers?.[resourceId];
-          slots.push({
+          const slot: Slot = {
             index: slots.length,
             date,
             time,
@@ -265,7 +293,19 @@ function buildSlots(input: GeneratorInput): Slot[] {
             occupiedEnd: end.getTime() + (buffers?.cleanupMinutes ?? 0) * 60_000,
             isEarly: position === 0 && times.length > 1,
             isLate: position === times.length - 1 && times.length > 1,
-          });
+          };
+          if (overlapsAny(input, input.alreadyOccupied, slot)) {
+            occupied += 1;
+            continue;
+          }
+          const inTheWay = elsewhere.map((d) => overlapsAny(input, d.occupied, slot));
+          if (inTheWay.includes(true)) {
+            inTheWay.forEach((hit, i) => {
+              if (hit) planned[i] = (planned[i] ?? 0) + 1;
+            });
+            continue;
+          }
+          slots.push(slot);
         }
       });
     }
@@ -275,10 +315,23 @@ function buildSlots(input: GeneratorInput): Slot[] {
   slots.forEach((s, i) => {
     s.index = i;
   });
-  return slots;
+  return { slots, occupied, planned };
 }
 
-/** Whether the slot's resource is already held at an overlapping time (one game per resource). */
+/** Whether `occupied` already holds a conflict unit of the slot's resource at that time. */
+function overlapsAny(
+  input: GeneratorInput,
+  occupied: Record<string, ReadonlyArray<readonly [number, number]>> | undefined,
+  slot: Slot,
+): boolean {
+  if (!occupied) return false;
+  return unitsOf(input, slot.resourceId).some((unit) =>
+    (occupied[unit] ?? []).some(
+      ([start, end]) => start < slot.occupiedEnd && slot.occupiedStart < end,
+    ),
+  );
+}
+
 /** The conflict units a slot's resource occupies (itself when scheduling names none). */
 function unitsOf(input: GeneratorInput, resourceId: string): readonly string[] {
   const units = input.resourceConflictUnits?.[resourceId];
@@ -920,6 +973,34 @@ export function generateFixtures(
 ): GeneratorResult {
   const startedAt = now();
   const teamCount = input.teamEntryIds.length;
+  const { slots, occupied: occupiedStartTimes, planned } = buildSlots(input);
+  const plannedElsewhere = (input.plannedElsewhere ?? []).flatMap((d, i) => {
+    const startTimes = planned[i] ?? 0;
+    return startTimes > 0
+      ? [
+          {
+            divisionId: d.divisionId,
+            divisionName: d.divisionName,
+            scheduleDraftId: d.scheduleDraftId,
+            startTimes,
+          },
+        ]
+      : [];
+  });
+  // Reported only when the calendar was read, so "0" always means "read, and nothing is taken".
+  const calendar = {
+    ...(input.alreadyOccupied ? { occupiedStartTimes } : {}),
+    ...(plannedElsewhere.length > 0 ? { plannedElsewhere } : {}),
+  };
+  const taken = [
+    occupiedStartTimes > 0
+      ? `; ${occupiedStartTimes} start time(s) were left out because the space is already taken`
+      : '',
+    ...plannedElsewhere.map(
+      (d) =>
+        `; ${d.startTimes} start time(s) were left out because the unpublished schedule of ${d.divisionName} uses the space then`,
+    ),
+  ].join('');
   const infeasible = (
     summary: string,
     violations: ConstraintViolation[] = [],
@@ -934,6 +1015,7 @@ export function generateFixtures(
       candidatesTried: 0,
       stoppedBy: 'proof',
       summary,
+      ...calendar,
     },
   });
 
@@ -946,12 +1028,11 @@ export function generateFixtures(
 
   const { games } = roundRobin(input.teamEntryIds, input.opponentFrequency);
   const realGames = games.filter((g) => g.awayEntryId !== null);
-  const slots = buildSlots(input);
   const capacity = slotCapacity(slots);
 
   if (capacity < realGames.length) {
     return infeasible(
-      `${realGames.length} games need slots but at most ${capacity} game(s) fit between ${input.startsOn} and ${input.endsOn} on ${input.resourceIds.length} resource(s) outside blackouts (one game per resource at a time, turnover included).`,
+      `${realGames.length} games need slots but at most ${capacity} game(s) fit between ${input.startsOn} and ${input.endsOn} on ${input.resourceIds.length} resource(s) outside blackouts (one game per resource at a time, turnover included)${taken}.`,
       [
         {
           constraint: 'capacity',
@@ -967,7 +1048,7 @@ export function generateFixtures(
     const dates = new Set(slots.map((s) => s.date)).size;
     if (dates < gamesPerTeam) {
       return infeasible(
-        `Each team plays ${gamesPerTeam} games on distinct days (hard "no consecutive games") but only ${dates} playable day(s) exist.`,
+        `Each team plays ${gamesPerTeam} games on distinct days (hard "no consecutive games") but only ${dates} playable day(s) exist${taken}.`,
         [
           {
             constraint: 'no_consecutive_games',
@@ -984,7 +1065,7 @@ export function generateFixtures(
     const dates = new Set(slots.map((s) => s.date)).size;
     if (dates * dailyCap < gamesPerTeam) {
       return infeasible(
-        `Each team plays ${gamesPerTeam} games, at most ${dailyCap} a day, but only ${dates} playable day(s) exist.`,
+        `Each team plays ${gamesPerTeam} games, at most ${dailyCap} a day, but only ${dates} playable day(s) exist${taken}.`,
         [
           {
             constraint: 'max_games_per_team_per_day',
@@ -1001,7 +1082,7 @@ export function generateFixtures(
     const matching = slots.filter((s) => matchesPreferred(s, [pref])).length;
     if (matching < gamesPerTeam) {
       return infeasible(
-        `A hard ${pref.kind.replaceAll('_', ' ')} preference leaves ${matching} matching slot(s) for a team that must play ${gamesPerTeam} games.`,
+        `A hard ${pref.kind.replaceAll('_', ' ')} preference leaves ${matching} matching slot(s) for a team that must play ${gamesPerTeam} games${taken}.`,
         [
           {
             constraint: pref.kind,
@@ -1084,6 +1165,7 @@ export function generateFixtures(
         summary: optimal
           ? 'Every game is scheduled and no fairness preference is violated: the penalty of zero is the minimum possible, so the proposal is optimal.'
           : `Every game is scheduled with a fairness penalty of ${best.penalty.toFixed(2)} after ${tried} candidate(s); a better arrangement may exist, so optimality is not claimed.`,
+        ...calendar,
         ...demandOf(best),
       },
     };
@@ -1106,7 +1188,7 @@ export function generateFixtures(
       summary: [
         `No proposal satisfied every hard constraint within ${tried} candidate(s)${stoppedBy === 'time_limit' ? ' before the time limit' : ''}.`,
         partial && partial.unscheduled > 0
-          ? `${partial.unscheduled} game(s) could not be placed under the minimum rest, round order and allowed times.`
+          ? `${partial.unscheduled} game(s) could not be placed under the minimum rest, round order and allowed times${taken}.`
           : null,
         conflicting.length > 0
           ? `Hard preferences that could not be met together: ${conflicting.map((c) => c.replaceAll('_', ' ')).join(', ')}. Relax one of them or mark it as a preference.`
@@ -1115,6 +1197,7 @@ export function generateFixtures(
       ]
         .filter((s): s is string => s !== null)
         .join(' '),
+      ...calendar,
       ...demandOf(partial),
     },
   };

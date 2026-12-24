@@ -9,8 +9,6 @@ import { usePermissions } from '../../../api/permissions';
 import { AreaTabs, COMMUNICATIONS_TABS } from '../../../features/operations/AreaTabs';
 import { CapabilityGate } from '../../../ui/CapabilityGate';
 import { PageHeader } from '../../../ui/Page';
-import { StatusBadge } from '../../../ui/StatusBadge';
-import { PROPOSED_NOTE } from './labels';
 import './sequences.css';
 
 export function SequencesPage({
@@ -38,9 +36,6 @@ export function SequencesPage({
         actions={actions}
       />
       <AreaTabs label="Communications screens" tabs={COMMUNICATIONS_TABS} />
-      <p className="ms-badges">
-        <StatusBadge tone="info" label={PROPOSED_NOTE} />
-      </p>
       <CapabilityGate
         capability="message_sequences"
         whenOff="notice"

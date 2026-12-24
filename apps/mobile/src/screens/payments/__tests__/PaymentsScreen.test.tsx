@@ -32,6 +32,7 @@ import {
   createMoneyTestApp as createTestApp,
   settleApps,
 } from '../../../features/money/testing/money-test-app';
+import { PaymentsHomeScreen } from '../PaymentsHomeScreen';
 import { PaymentsScreen } from '../PaymentsScreen';
 import { openSupportDetails, pullToRefresh } from '../../../testing/ui-surfaces';
 import { Artwork } from '../../../ui/Artwork';
@@ -99,6 +100,52 @@ describe('SCR-C-34 PaymentsScreen', () => {
       debtorPersonId: IDS.self,
       limit: '50',
     });
+  });
+
+  it('family walkthrough issue 9: "Everyone" opens with the total due, the same figure as Payments\' "due in all"', async () => {
+    const forSam = obligation({
+      id: IDS.obligationB,
+      description: 'Spring Rec League',
+      orderId: null,
+      debtor: { kind: 'person', personId: IDS.child, teamEntryId: null },
+      totals: { ...DUE.totals, amountMinor: 12000, remainingMinor: 12000 },
+    });
+    const byDebtor: FakeHandler = (req) =>
+      fakeResponse(200, {
+        items: req.query.debtorPersonId === IDS.child ? [forSam] : [DUE, PAID],
+        nextCursor: null,
+      });
+    const home = createTestApp({ routes: routes({ 'GET /obligations': byDebtor }) });
+    const homeView = render(<PaymentsHomeScreen />, { wrapper: home.wrapper });
+    const inAll = (await screen.findByTestId('payments-due-in-all')).props.children as string;
+    expect(inAll).toBe('$160.00 due in all · 2 to pay');
+    homeView.unmount();
+
+    const app = createTestApp({ routes: routes({ 'GET /obligations': byDebtor }) });
+    render(<PaymentsScreen startWithEveryone />, { wrapper: app.wrapper });
+    expect(await screen.findByTestId('payments-everyone-total')).toHaveTextContent(inAll);
+  });
+
+  it('family walkthrough: choosing a child shows the balances for the child, whoever is billed, with the payer on the row', async () => {
+    // Billed to the account holder; its order's place is Sam's.
+    const campForSam = obligation({ description: 'Registration order' });
+    const app = createTestApp({
+      routes: routes({
+        'GET /obligations': (req) =>
+          fakeResponse(200, {
+            items: req.query.debtorPersonId === IDS.self ? [campForSam] : [],
+            nextCursor: null,
+          }),
+        'GET /orders/{id}': { status: 200, body: order() },
+      }),
+    });
+    render(<PaymentsScreen />, { wrapper: app.wrapper });
+    // The account holder's own view: nothing is for them.
+    expect(await screen.findByTestId('payments-empty')).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('radio', { name: 'Sam' }));
+    const row = await screen.findByTestId(`obligation-${campForSam.id}`);
+    expect(within(row).getByText(/^Autumn U10 League/)).toBeOnTheScreen();
+    expect(within(row).getByText(/Billed to you/)).toBeOnTheScreen();
   });
 
   it('SPK-PAY-005: an overpayment stays visible, never a silent zero', async () => {

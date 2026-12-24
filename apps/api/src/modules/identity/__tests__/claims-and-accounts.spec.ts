@@ -1,6 +1,6 @@
 import { newId } from '@sportspark/contracts';
 import { json } from '@sportspark/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { idempotencyStoreContains } from '../../../testing/idempotency-store';
 import { createTestApp, type TestApp } from '../../../testing/test-app';
 import { IdentityModule } from '../identity.module';
@@ -118,6 +118,57 @@ describe('claims and accounts (SPK-IAM-002, SPK-AT-025)', () => {
     });
   });
 
+  it('§4.14, SPK-IAM-002: a hundred families on the facility network accept their claims in one window; the ceiling still answers 429 with Retry-After', async () => {
+    const evening = await createTestApp({
+      imports: [IdentityModule],
+      principalResolver: 'module',
+      clockStart: '2026-10-23T18:00:00Z',
+    });
+    try {
+      const staff = await createStaffMemberFixture(evening, { roles: ['front_desk'] });
+      const desk = await authHeaderForPerson(evening, staff.personId);
+      const accept = async (token: string) =>
+        evening.http
+          .post('/v1/claims/accept')
+          .set(
+            await authHeaderForAccount(
+              evening,
+              (await createAccountFixture(evening, { personId: null })).id,
+            ),
+          )
+          .set('Idempotency-Key', key())
+          .send({ token });
+      const statuses: number[] = [];
+      for (let i = 0; i < 100; i += 1) {
+        const parent = await createPersonFixture(evening, { kind: 'adult' });
+        const issued = await evening.http
+          .post(`/v1/people/${parent}/claims`)
+          .set(desk)
+          .set('Idempotency-Key', key())
+          .send({ kind: 'self' });
+        statuses.push((await accept(issued.body.token as string)).status);
+      }
+      expect(new Set(statuses)).toEqual(new Set([200]));
+    } finally {
+      await evening.close();
+    }
+    const flooded = await createTestApp({
+      imports: [IdentityModule],
+      principalResolver: 'module',
+      clockStart: '2026-10-23T18:00:00Z',
+      env: { RATE_LIMITS: 'claims=1/600' },
+    });
+    try {
+      const guess = () => flooded.http.post('/v1/claims/accept').send({ token: 'x'.repeat(43) });
+      expect((await guess()).status).toBe(401);
+      const refused = await guess();
+      expect(refused.status).toBe(429);
+      expect(refused.headers['retry-after']).toBe('600');
+    } finally {
+      await flooded.close();
+    }
+  }, 240_000);
+
   it('SPK-IAM-002: a guardian claim grants only the permissions staff wrote on it', async () => {
     const people = await createOrganizationPeople(t);
     const staff = await authHeaderForPerson(t, people.staff.personId);
@@ -165,6 +216,48 @@ describe('claims and accounts (SPK-IAM-002, SPK-AT-025)', () => {
     ]);
     expect(await authority.hasPermission(t.organizationId, parent, child, 'collect')).toBe(false);
     expect(await authority.hasPermission(t.organizationId, parent, child, 'view')).toBe(true);
+  });
+
+  it('SPK-IAM-002: while time passes during the claim, the answer still calls the given permissions effective', async () => {
+    const people = await createOrganizationPeople(t);
+    const child = await createPersonFixture(t, { kind: 'child' });
+    const parent = await createPersonFixture(t, { kind: 'adult' });
+    const account = await createAccountFixture(t, { personId: parent });
+    await createContactPointFixture(t, {
+      personId: parent,
+      kind: 'email',
+      value: 'moving-clock@example.test',
+      verified: true,
+    });
+    const issued = await t.http
+      .post(`/v1/people/${child}/claims`)
+      .set(await authHeaderForPerson(t, people.staff.personId))
+      .set('Idempotency-Key', key())
+      .send({
+        kind: 'guardian',
+        requestedPermissions: ['view'],
+        recipientContact: { kind: 'email', value: 'moving-clock@example.test' },
+      });
+    expect(issued.status).toBe(201);
+    const header = await authHeaderForAccount(t, account.id);
+    // A clock that moves between two readings, as a real one does.
+    const start = t.clock.now().getTime();
+    let readings = 0;
+    const moving = vi.spyOn(t.clock, 'now').mockImplementation(() => {
+      readings += 1;
+      return new Date(start + readings);
+    });
+    try {
+      const accepted = await t.http
+        .post(`/v1/claims/${issued.body.token}/accept`)
+        .set(header)
+        .set('Idempotency-Key', key())
+        .send();
+      expect(accepted.status).toBe(200);
+      expect(accepted.body.grants).toMatchObject([{ permission: 'view', effective: true }]);
+    } finally {
+      moving.mockRestore();
+    }
   });
 
   it('SPK-IAM-002: self-claim validation — wrong token, expired, already-linked account, child subject', async () => {
@@ -331,6 +424,37 @@ describe('claims and accounts (SPK-IAM-002, SPK-AT-025)', () => {
       .send({ token: issued.body.token });
     expect(accepted.status).toBe(200);
     expect(await authority.hasPermission(t.organizationId, guardian, child, 'collect')).toBe(true);
+  });
+
+  it("SPK-IAM-002, SPK-IAM-007: an account with no person cannot take a child's claim; the answer says to make its own record first, and the claim stays open", async () => {
+    const people = await createOrganizationPeople(t);
+    const staff = await authHeaderForPerson(t, people.staff.personId);
+    const child = await createPersonFixture(t, { kind: 'child' });
+    const issued = await t.http
+      .post(`/v1/people/${child}/claims`)
+      .set(staff)
+      .set('Idempotency-Key', key())
+      .send({
+        kind: 'guardian',
+        requestedPermissions: ['view'],
+        recipientContact: { kind: 'email', value: `parent-${newId()}@example.test` },
+      });
+    expect(issued.status).toBe(201);
+    const newcomer = await createAccountFixture(t, { personId: null });
+    const refused = await t.http
+      .post('/v1/claims/accept')
+      .set(await authHeaderForAccount(t, newcomer.id))
+      .set('Idempotency-Key', key())
+      .send({ token: issued.body.token });
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe('ACCESS_DENIED');
+    expect(refused.body.details).toMatchObject({ code: 'OWN_RECORD_REQUIRED' });
+    const claim = await t.db
+      .selectFrom('claims')
+      .select(['status', 'accepted_by_account_id'])
+      .where('subject_person_id', '=', child)
+      .executeTakeFirstOrThrow();
+    expect(claim).toEqual({ status: 'pending', accepted_by_account_id: null });
   });
 
   it('SPK-IAM-002: a revoked claim cannot be accepted', async () => {

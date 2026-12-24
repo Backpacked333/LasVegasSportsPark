@@ -4,8 +4,10 @@ import type {
   AccessReviewStatus,
   CareNoteStatus,
   ClaimStatus,
+  CodeMailStatus,
   DuplicateCandidateStatus,
   InvitationStatus,
+  PrivacyRequestStatus,
   RelationshipStatus,
   StaffInvitationStatus,
   StaffMembershipStatus,
@@ -150,4 +152,51 @@ export const DuplicateCandidateMachine = defineStateMachine<
   states: ['open', 'merged', 'dismissed'],
   terminal: ['merged', 'dismissed'],
   transitions: { open: { merge: 'merged', dismiss: 'dismissed' }, merged: {}, dismissed: {} },
+});
+
+/**
+ * An email that carries a code (migration 0116, §4.6, §4.11): queued, handed to the provider, then
+ * exactly what the provider said. `unknown` (no trustworthy answer) is never sent again on its own;
+ * "Send again" withdraws it and queues a new email with a new code. A provider that took nothing and
+ * asked to come back later puts the email back in the queue.
+ */
+export type CodeMailEvent = 'hand_over' | 'accept' | 'reject' | 'lose' | 'postpone' | 'withdraw';
+export const CodeMailMachine = defineStateMachine<CodeMailStatus, CodeMailEvent>({
+  name: 'CodeMail',
+  initial: 'queued',
+  states: ['queued', 'sending', 'sent', 'failed', 'unknown', 'withdrawn'],
+  terminal: ['withdrawn'],
+  transitions: {
+    queued: { hand_over: 'sending', reject: 'failed', withdraw: 'withdrawn' },
+    sending: {
+      accept: 'sent',
+      reject: 'failed',
+      lose: 'unknown',
+      postpone: 'queued',
+      withdraw: 'withdrawn',
+    },
+    sent: { withdraw: 'withdrawn' },
+    failed: { withdraw: 'withdrawn' },
+    unknown: { withdraw: 'withdrawn' },
+    withdrawn: {},
+  },
+});
+
+/**
+ * §4.14: a request to delete or copy a person's data (migration 0132). `start` is the review: a
+ * manager read it and took it on; a deletion is carried out only after it.
+ */
+export type PrivacyRequestEvent = 'start' | 'complete' | 'decline' | 'withdraw';
+export const PrivacyRequestMachine = defineStateMachine<PrivacyRequestStatus, PrivacyRequestEvent>({
+  name: 'PrivacyRequest',
+  initial: 'received',
+  states: ['received', 'in_progress', 'completed', 'declined', 'withdrawn'],
+  terminal: ['completed', 'declined', 'withdrawn'],
+  transitions: {
+    received: { start: 'in_progress', decline: 'declined', withdraw: 'withdrawn' },
+    in_progress: { complete: 'completed', decline: 'declined', withdraw: 'withdrawn' },
+    completed: {},
+    declined: {},
+    withdrawn: {},
+  },
 });

@@ -12,6 +12,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppProviders } from '../src/providers/AppProviders';
 import { consoleCrashReporter, installGlobalCrashHandler } from '../src/providers/crash-report';
 import { createDeviceServices } from '../src/providers/services';
+import { PushProvider } from '../src/push/PushProvider';
 import { RootNavigator } from '../src/navigation/RootNavigator';
 import { ErrorBoundary } from '../src/ui/ErrorBoundary';
 import { GlassProvider } from '../src/ui/GlassSurface';
@@ -23,6 +24,8 @@ const services = createDeviceServices();
 const reporter = services.crashReporter ?? consoleCrashReporter;
 // Errors no screen caught (SPK-UX-006, §5.11): reported, then React Native's own handling.
 installGlobalCrashHandler(reporter, services.now);
+// What an earlier run could not send, sent now.
+void reporter.sendWaiting?.();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts(FONT_ASSETS);
@@ -37,7 +40,10 @@ export default function RootLayout() {
             <MotionProvider>
               <BottomSheetModalProvider>
                 <ToastProvider>
-                  <RootNavigator />
+                  {/* Notices on this phone, registered for whoever is signed in (src/push). */}
+                  <PushProvider>
+                    <RootNavigator />
+                  </PushProvider>
                 </ToastProvider>
               </BottomSheetModalProvider>
             </MotionProvider>

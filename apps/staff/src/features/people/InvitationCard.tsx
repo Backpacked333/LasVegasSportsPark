@@ -7,14 +7,15 @@
  * A pending invitation is revoked with a reason and its expected revision (§4.9) and an
  * idempotency key per intent. STALE_REVISION or INVALID_TRANSITION (accepted or revoked meanwhile)
  * offers "Reload", which re-reads the lists the invitation came from. Offline, revoking is not
- * offered (§4.15). The one-time token is shown only on the record a creation returned.
+ * offered (§4.15). The link with the one-time token is shown only on the record a creation returned,
+ * in the form the customer app opens (SCR-C-39).
  *
  * People are named through `GET /v1/person-names` (`names.tsx`: a child by given name only,
  * §4.14), never with the invitation's own `displayName` strings, which the API composes from given
  * and family name whatever the person's kind. A list names all its cards in one read
  * (`InvitationCardList`).
  */
-import type { Schema } from '@sportspark/api-client';
+import { appLink, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -22,7 +23,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
 import { Facts, TextField } from '../../ui/FormFields';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
 import { PERSON_NAMES_MAX, PersonName, usePeopleNames, type PeopleNames } from './names';
 import { INVITATION_STATUS_TONE } from './people';
@@ -38,7 +39,7 @@ export const INVITATION_LIST_KEYS = [
 
 /** The outcome of a revoke, in the machine's words (journeys.md section 3 rule 4). */
 export function revokedMessage(invitation: Invitation): string {
-  return `Invitation revoked. State: ${invitation.status}.`;
+  return `Invitation ${plainWords(invitation.status)}.`;
 }
 
 function isView(invitation: Invitation | InvitationView): invitation is InvitationView {
@@ -77,7 +78,7 @@ export function InvitationCard({
    */
   onRevoked?: (invitation: Invitation) => void;
 }) {
-  const { online } = useApp();
+  const { online, services } = useApp();
   const queryClient = useQueryClient();
   const own = usePeopleNames(names ? [] : invitationPersonIds(invitation));
   const shownNames = names ?? own;
@@ -125,7 +126,7 @@ export function InvitationCard({
       <span className="actions-row">
         <StatusBadge tone={INVITATION_STATUS_TONE[status]} label={`Status: ${status}`} />
         {status !== invitation.status ? (
-          <span className="caption">(recorded as {invitation.status})</span>
+          <span className="caption">(recorded as {plainWords(invitation.status)})</span>
         ) : null}
       </span>
       <Facts
@@ -177,15 +178,17 @@ export function InvitationCard({
                 self={self}
               />
             ) : (
-              `household ${invitation.scope.householdId}`
+              <span key="scope" data-household-id={invitation.scope.householdId}>
+                Their household
+              </span>
             ),
           ],
-          ['Relationship', invitation.relationshipKind],
-          ['Requested permissions', invitation.requestedPermissions.join(', ')],
+          ['Relationship', plainWords(invitation.relationshipKind)],
+          ['Requested permissions', invitation.requestedPermissions.map(plainWords).join(', ')],
           [
             'Granted permissions',
             invitation.grantedPermissions.length > 0
-              ? invitation.grantedPermissions.join(', ')
+              ? invitation.grantedPermissions.map(plainWords).join(', ')
               : 'None until accepted',
           ],
           ['Open until', formatDateTime(invitation.expiresAt)],
@@ -196,13 +199,18 @@ export function InvitationCard({
           ['Declined', invitation.declinedAt ? formatDateTime(invitation.declinedAt) : 'No'],
           ['Revoked', invitation.revokedAt ? formatDateTime(invitation.revokedAt) : 'No'],
           ['Issued', formatDateTime(invitation.createdAt)],
-          ['Reference', <code key="id">{invitation.id}</code>],
         ]}
       />
       {token ? (
         <p>
-          One-time invitation code, shown only now. Give it only to the recipient:{' '}
-          <code>{token}</code>
+          Invitation link, shown only now. Send it only to the recipient. It opens the Sportspark
+          app, or they paste it there under You, Invitations:{' '}
+          <code>
+            {appLink(
+              { to: 'invitation', id: invitation.id, token },
+              services.config.linkHost ?? null,
+            )}
+          </code>
         </p>
       ) : null}
       {revocable && online ? (

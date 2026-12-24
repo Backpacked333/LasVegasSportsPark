@@ -36,7 +36,6 @@ import { useApp, useNow } from '../../../providers/AppProviders';
 import { Button } from '../../../ui/Button';
 import { SelectField, TextField } from '../../../ui/FormFields';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
-import { StateView } from '../../../ui/StateView';
 import { CommandProblem, validationPath } from '../participation/CommandProblem';
 import { DateField } from '../participation/DateField';
 import { formatInstant, plural } from '../participation/format';
@@ -277,7 +276,7 @@ export function NewBooking({ kind }: { kind: BookingKind }) {
         isEmpty={() => bookable.length === 0}
         empty={{
           title: `No bookable ${words.one} offering`,
-          description: `An offering can be booked once it is published with approved booking terms (POL-040).`,
+          description: `An offering can be booked once it is published with approved booking terms.`,
         }}
         unavailableOffline={['booking']}
       >
@@ -471,7 +470,7 @@ export function NewBooking({ kind }: { kind: BookingKind }) {
                                 required
                                 value={count}
                                 onChange={setCount}
-                                hint="2 to 52, including the first; the API checks every one."
+                                hint="2 to 52, including the first; the system checks every one."
                                 error={fieldError('recurrence.count')}
                               />
                             </>
@@ -526,14 +525,6 @@ export function NewBooking({ kind }: { kind: BookingKind }) {
           </form>
         )}
       </QueryBoundary>
-      {!offeringId && bookable.length === 0 && offerings.data ? (
-        <StateView
-          variant="pending-decision"
-          subject={`Booking terms for ${words.many}`}
-          decisions={['POL-040']}
-          owner="Product and operations; Finance approves the terms"
-        />
-      ) : null}
     </section>
   );
 }

@@ -58,6 +58,11 @@ describe('facility on workspace assignments and available actions on staff lists
     const second = await scheduleFixture(t, world, { date: '2027-01-22' });
     await propose(leagueManager, first.fixtureId, true);
     await propose(leagueManager, second.fixtureId, true);
+    const { name: fieldName } = await t.db
+      .selectFrom('resources')
+      .select('name')
+      .where('id', '=', world.pitch.pitchId)
+      .executeTakeFirstOrThrow();
     const directory = t.app.get(FacilityDirectory);
     const describeSpy = vi.spyOn(directory, 'describe');
     try {
@@ -73,6 +78,8 @@ describe('facility on workspace assignments and available actions on staff lists
           timezone: 'America/Los_Angeles',
         });
         expect(item.activity.facilityId).toBe(t.facilityId);
+        // With several games at one hour, the referee has to read which field theirs is on.
+        expect(item.activity.spaces).toEqual([fieldName]);
       }
       // one directory read per response, however many assignments it lists
       expect(describeSpy).toHaveBeenCalledTimes(1);

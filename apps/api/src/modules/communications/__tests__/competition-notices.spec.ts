@@ -14,17 +14,20 @@ import {
   createSeasonFixture,
   createTeamEntryFixture,
 } from '../../competition';
+import { EventChanged, EventsService, createScheduledEvent, seedResource } from '../../scheduling';
 import {
   authHeaderForPerson,
   createAccountFixture,
+  createContactPointFixture,
   createOrganizationPeople,
   createPersonFixture,
   type OrganizationPeople,
 } from '../../identity';
 import { CommunicationsModule } from '../communications.module';
+import { CodeMailSenderWorker } from '../services/code-mail-sender';
 import { CompetitionNotices } from '../services/competition-notices';
 import { NotificationsService } from '../services/notifications.service';
-import { dispatchOutbox, recipientsOf } from '../testing/communications-fixtures';
+import { dispatchOutbox, fakeProviders, recipientsOf } from '../testing/communications-fixtures';
 import { withDeclaredPortDoubles } from './support';
 
 /**
@@ -174,7 +177,7 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
     );
   });
 
-  it('SPK-CAP-001: a team invitation to a known person queues one team_invitation notice; a contact-only invitation queues none', async () => {
+  it('SPK-CAP-001: a team invitation to a known person queues one team_invitation notice', async () => {
     const { teamEntryId } = await team('Herons');
     const invitee = await adult();
     const invitationId = newId();
@@ -220,16 +223,111 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
         r.resolved_basis,
       ]),
     ).toEqual([[people.adult.personId, 'receive_messages']]);
+  });
 
-    const contactOnly = newId();
-    const contactEvent = await announce(CompetitionEvents.teamInvitationCreated, contactOnly, {
-      invitationId: contactOnly,
-      teamEntryId,
-      recipientPersonId: null,
-      recipientContactKind: 'email',
-      expiresAt: '2026-10-26T12:00:00.000Z',
+  it('SPK-CAP-001: an invitation to an email address is announced once to whoever proved that address, and to nobody else', async () => {
+    const { captain, teamEntryId } = await team('Bitterns');
+    const header = await authHeaderForPerson(t, captain);
+    const holder = await adult();
+    const claimant = await adult();
+    await createContactPointFixture(t, {
+      personId: holder,
+      kind: 'email',
+      value: 'proved@example.test',
+      verified: true,
     });
-    expect(await noticesFrom(contactEvent)).toHaveLength(0);
+    await createContactPointFixture(t, {
+      personId: claimant,
+      kind: 'email',
+      value: 'only.typed@example.test',
+      verified: false,
+    });
+    const invite = async (value: string) => {
+      const issued = await t.http
+        .post(`/v1/team-entries/${teamEntryId}/invitations`)
+        .set(header)
+        .set('Idempotency-Key', `k-${newId()}`)
+        .send({ recipientContact: { kind: 'email', value } });
+      expect(issued.status).toBe(201);
+      return issued.body as Record<string, unknown> & { id: string };
+    };
+    const noticesAbout = (invitationId: string) =>
+      t.db
+        .selectFrom('notifications')
+        .select(['id', 'source_event_id'])
+        .where('subject_id', '=', invitationId)
+        .execute();
+
+    const proved = await invite('Proved@Example.test');
+    const typed = await invite('only.typed@example.test');
+    const nobody = await invite('nobody@example.test');
+    await dispatchOutbox(t.app);
+
+    const [notice, ...more] = await noticesAbout(proved.id);
+    expect(more).toHaveLength(0);
+    expect((await recipientsOf(t.db, org, notice?.id as string)).map((r) => r.person_id)).toEqual([
+      holder,
+    ]);
+    expect(await noticesAbout(typed.id)).toHaveLength(0);
+    expect(await noticesAbout(nobody.id)).toHaveLength(0);
+
+    // Replaying the event composes nothing.
+    const event = await t.db
+      .selectFrom('outbox_events')
+      .selectAll()
+      .where('aggregate_id', '=', proved.id)
+      .where('event_type', '=', CompetitionEvents.teamInvitationCreated.type)
+      .executeTakeFirstOrThrow();
+    await t.app.get(UnitOfWork).run(({ trx }) =>
+      t.app.get(CompetitionNotices).onTeamInvitationCreated(trx, {
+        id: event.id,
+        organizationId: org,
+        correlationId: null,
+        payload: event.payload,
+      } as never),
+    );
+    expect(await noticesAbout(proved.id)).toHaveLength(1);
+
+    // §4.10: the captain's answers are alike, whoever holds the address.
+    const shape = (body: Record<string, unknown>) => ({
+      keys: Object.keys(body).sort(),
+      emailDelivery: body['emailDelivery'],
+    });
+    expect(shape(proved)).toEqual(shape(nobody));
+    expect(shape(typed)).toEqual(shape(nobody));
+  });
+
+  it('SPK-CAP-001, §4.11: a team invitation is emailed without a code, and whoever signs in with that address accepts it', async () => {
+    const { captain, teamEntryId } = await team('Avocets');
+    const email = fakeProviders(t.app).email;
+    await t.app.get(CodeMailSenderWorker).runOnce();
+    email.reset();
+    const issued = await t.http
+      .post(`/v1/team-entries/${teamEntryId}/invitations`)
+      .set(await authHeaderForPerson(t, captain))
+      .set('Idempotency-Key', `k-${newId()}`)
+      .send({ recipientContact: { kind: 'email', value: 'new.player@example.test' } });
+    expect(issued.body).toMatchObject({ emailDelivery: 'queued', emailedTo: 'n***@example.test' });
+    await t.app.get(CodeMailSenderWorker).runOnce();
+    expect(email.sent).toHaveLength(1);
+    expect(email.sent[0]?.address).toBe('new.player@example.test');
+    expect(email.sent[0]?.title).toContain('Avocets');
+    expect(email.sent[0]?.body).toContain('sign in with new.player@example.test');
+    expect(email.sent[0]?.body).not.toContain(issued.body.token);
+
+    const player = await adult();
+    await createContactPointFixture(t, {
+      personId: player,
+      kind: 'email',
+      value: 'new.player@example.test',
+      verified: true,
+    });
+    const accepted = await t.http
+      .post(`/v1/team-invitations/${issued.body.id}/accept`)
+      .set(await authHeaderForPerson(t, player))
+      .set('Idempotency-Key', `k-${newId()}`)
+      .send({});
+    expect(accepted.status).toBe(200);
   });
 
   it('SPK-COMMS-002: a published result is one result_published notice to both entries’ team audiences', async () => {
@@ -243,6 +341,9 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       seasonId,
       homeEntryId: home.teamEntryId,
       awayEntryId: away.teamEntryId,
+      status: 'played',
+      scheduledStart: new Date('2026-11-10T03:00:00Z'),
+      scheduledEnd: new Date('2026-11-10T04:00:00Z'),
     });
     const resultRevisionId = newId();
     const eventId = await announce(MatchEvents.resultPublished, resultRevisionId, {
@@ -266,6 +367,8 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       subject_type: 'fixture',
       subject_id: fixtureId,
       title: 'Result published: Owls vs Ravens',
+      // The local day: the same teams meet more than once.
+      body: 'The official result of Owls vs Ravens on Mon, Nov 9 is published.',
       status: 'dispatched',
     });
     const recipients = (await recipientsOf(t.db, org, notices[0]?.id as string)).map(
@@ -369,6 +472,161 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       .execute();
     expect(all).toHaveLength(1);
   });
+  it('SPK-FIX-002 / SPK-COMMS-005: a game that waits for a new date is told as postponed, a game called off as canceled', async () => {
+    const home = await team('Rainers');
+    const away = await team('Suns');
+    const newDate = {
+      scheduledStart: '2026-11-14T18:00:00.000Z',
+      scheduledEnd: '2026-11-14T19:00:00.000Z',
+    };
+    const newEvent = async () => {
+      const { resourceId } = await seedResource(t.db, {
+        organizationId: org,
+        facilityId: t.facilityId,
+      });
+      return createScheduledEvent(t.app.get(EventsService), {
+        organizationId: org,
+        facilityId: t.facilityId,
+        resourceIds: [resourceId],
+        start: newDate.scheduledStart,
+        end: newDate.scheduledEnd,
+      });
+    };
+    const loseTheEvent = async (status: 'postponed' | 'scheduled' | 'canceled') => {
+      const schedulingEventId = newId();
+      const fixtureId = await createFixtureFixture(t, {
+        seasonId,
+        homeEntryId: home.teamEntryId,
+        awayEntryId: away.teamEntryId,
+        status,
+        ...(status === 'scheduled' ? { ...newDate, schedulingEventId: (await newEvent()).id } : {}),
+      });
+      const details = {
+        title: 'Rainers v Suns',
+        kind: 'game',
+        status: 'published',
+        facilityId: t.facilityId,
+        timezone: 'America/Los_Angeles',
+        scheduledStart: '2026-11-07T18:00:00.000Z',
+        scheduledEnd: '2026-11-07T19:00:00.000Z',
+        resources: [{ id: newId(), name: 'Field 2' }],
+      };
+      const sourceEventId = await announce(EventChanged, schedulingEventId, {
+        eventId: schedulingEventId,
+        facilityId: t.facilityId,
+        change: 'canceled',
+        before: details,
+        after: { ...details, status: 'canceled' },
+        sourceType: 'fixture',
+        sourceId: fixtureId,
+        seriesId: null,
+        commitments: [home, away].map((side) => ({ partyType: 'team', partyId: side.teamEntryId })),
+        publicationId: null,
+        closureId: null,
+        reason: 'Rain on the field',
+        revision: 2,
+      });
+      const notices = await noticesFrom(sourceEventId);
+      expect(notices).toHaveLength(1);
+      const recipients = await recipientsOf(t.db, org, notices[0]?.id as string);
+      expect(recipients.map((r) => r.person_id).sort()).toEqual(
+        [home.captain, away.captain].sort(),
+      );
+      return notices[0];
+    };
+    const postponed = {
+      kind: 'cancellation',
+      title: 'Postponed: Rainers v Suns',
+      body: 'Rainers v Suns on Sat, Nov 7, 10:00 AM to 11:00 AM at Field 2 is postponed. You will be told when it has a new date. Reason: Rain on the field',
+      // The app reads this, so it does not call the game canceled.
+      details_after: expect.objectContaining({
+        waitsForDate: true,
+        fixtureId: expect.any(String) as string,
+      }) as unknown,
+    };
+    expect(await loseTheEvent('postponed')).toMatchObject(postponed);
+    // The game already has its new date when this notice is written, or a closure took its event and
+    // the league has not marked the game yet: nobody called the game off.
+    expect(await loseTheEvent('scheduled')).toMatchObject(postponed);
+    const calledOff = await loseTheEvent('canceled');
+    expect(calledOff).toMatchObject({
+      kind: 'cancellation',
+      title: 'Canceled: Rainers v Suns',
+    });
+    expect(calledOff?.details_after).not.toHaveProperty('waitsForDate');
+  });
+
+  it('SPK-CAP-003: a game that gets another date after a postponement asks its players to answer again', async () => {
+    const home = await team('Orcas');
+    const away = await team('Seals');
+    const { resourceId } = await seedResource(t.db, {
+      organizationId: org,
+      facilityId: t.facilityId,
+      name: 'Field 7',
+    });
+    const announceDate = async (fixtureId: string, start: string, end: string) => {
+      const scheduled = await createScheduledEvent(t.app.get(EventsService), {
+        organizationId: org,
+        facilityId: t.facilityId,
+        resourceIds: [resourceId],
+        start,
+        end,
+        title: 'Orcas v Seals',
+        sourceId: fixtureId,
+        commitments: [home, away].map((side) => ({
+          partyType: 'team' as const,
+          partyId: side.teamEntryId,
+          role: side === home ? 'home_team' : 'away_team',
+        })),
+      });
+      await dispatchOutbox(t.app);
+      const notice = await t.db
+        .selectFrom('notifications')
+        .select(['title', 'body'])
+        .where('organization_id', '=', org)
+        .where('subject_id', '=', scheduled.id)
+        .executeTakeFirstOrThrow();
+      return { notice, eventId: scheduled.id };
+    };
+    const [first, firstEnd] = ['2026-11-07T18:00:00.000Z', '2026-11-07T19:00:00.000Z'];
+    const fixtureId = await createFixtureFixture(t, {
+      seasonId,
+      homeEntryId: home.teamEntryId,
+      awayEntryId: away.teamEntryId,
+    });
+    const firstDate = await announceDate(fixtureId, first, firstEnd);
+    expect(firstDate.notice.body).not.toContain('answer again');
+    await t.db
+      .updateTable('fixtures')
+      .set({
+        status: 'scheduled',
+        scheduling_event_id: firstDate.eventId,
+        scheduled_start: first,
+        scheduled_end: firstEnd,
+      })
+      .where('id', '=', fixtureId)
+      .execute();
+    await t.db
+      .updateTable('fixtures')
+      .set({
+        status: 'postponed',
+        scheduling_event_id: null,
+        scheduled_start: null,
+        scheduled_end: null,
+      })
+      .where('id', '=', fixtureId)
+      .execute();
+    const again = await announceDate(
+      fixtureId,
+      '2026-11-14T18:00:00.000Z',
+      '2026-11-14T19:00:00.000Z',
+    );
+    expect(again.notice).toMatchObject({
+      title: 'Scheduled: Orcas v Seals',
+      body: 'Orcas v Seals is scheduled for Sat, Nov 14, 10:00 AM to 11:00 AM at Field 7. Players: please answer again whether you can play.',
+    });
+  });
+
   it('SPK-RESULT-001: a result reminder queues one protected notice to the named captains, with the staff note, once', async () => {
     const home = await team('Comets');
     const away = await team('Meteors');

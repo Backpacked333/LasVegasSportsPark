@@ -52,12 +52,42 @@ describe('SCR-C-06 InboxScreen', () => {
 
     expect(await screen.findByText('Kickoff moved')).toBeOnTheScreen();
     expect(screen.getByLabelText('Unread')).toBeOnTheScreen();
+    // Handoff M 2d: unread is the dot (named "Unread"), not a badge with the word.
+    expect(screen.queryByText('Unread')).toBeNull();
     expect(screen.getByText('Updated just now')).toBeOnTheScreen();
 
     const request = app.fake.requests[0];
     expect(request?.headers.authorization).toBe('Bearer test-token');
     expect(request?.headers['x-sportspark-client']).toBe('sportspark-mobile/0.1.0 (ios)');
     expect(request?.query).toEqual({ limit: '50' });
+  });
+
+  it('SPK-REG-006, SPK-UX-003: a reserved place that is paid leaves To do and stays under All', async () => {
+    const BASKET = '0192f1a0-0000-7000-8000-00000000c801';
+    const reserved = {
+      ...ITEM,
+      kind: 'payment_attention',
+      title: 'Reserved: Junior Skills',
+      subject: { type: 'desk_reservation', id: '0192f1a0-0000-7000-8000-00000000c802' },
+      detailsAfter: { basketId: BASKET },
+    };
+    const app = createTestApp({
+      routes: {
+        'GET /me/inbox': page([reserved]),
+        'GET /baskets/{id}': ok({
+          id: BASKET,
+          status: 'fulfilled',
+          lines: [],
+          deskReservation: { id: reserved.subject.id, status: 'paid' },
+        }),
+      },
+    });
+    render(<InboxScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByText('Reserved: Junior Skills')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('tab', { name: /^To do/ }));
+    await waitFor(() => expect(screen.queryByText('Reserved: Junior Skills')).toBeNull());
+    fireEvent.press(screen.getByRole('tab', { name: /^All/ }));
+    expect(await screen.findByText('Reserved: Junior Skills')).toBeOnTheScreen();
   });
 
   it('shows a loading state first', async () => {
@@ -488,7 +518,8 @@ describe('SCR-C-06 InboxScreen: reading, acknowledging, revocation and replaced 
     expect(
       await screen.findByRole('button', { name: 'Kit for Saturday, For: You, Sam, Unread' }),
     ).toBeOnTheScreen();
-    expect(screen.getByText('For: You, Sam')).toBeOnTheScreen();
+    // Handoff M 2d: on screen the names lead the notice's one line ("You, Sam · …").
+    expect(screen.getByText(/^You, Sam · /)).toBeOnTheScreen();
     expect(screen.queryByText(/Morgan/)).toBeNull();
     expect(app.fake.requests.some((r) => r.route === '/people/{id}')).toBe(false);
   });

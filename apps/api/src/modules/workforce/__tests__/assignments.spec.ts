@@ -174,6 +174,8 @@ describe('assignments (§4.6 Assignment machine, SPK-STAFF-001..003, §4.8 accep
     });
     // outside the escalation window (kickoff in 5 days): no uncovered escalation
     expect(declined.body.uncovered).toBeNull();
+    // SPK-STAFF-001: warnings are for whoever proposes, and always a list
+    expect(declined.body.warnings).toEqual([]);
     const reoffer = await post(t, `/v1/assignments/${a.body.assignment.id}/offer`, scheduler, {});
     expect(reoffer.body.code).toBe('INVALID_TRANSITION');
 

@@ -16,8 +16,11 @@ import { useApiPages } from '../../api/useApiPages';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { formatInstant, shortRef } from '../registration-finance/format';
+import { formatInstant } from '../registration-finance/format';
 import { CORE_ACTIONS, useOffer } from './permission';
+import { actionLabel, actorWords, codeLabel, fieldLabel } from '../../ui/codes';
+import { formatScalar, UUID_PATTERN } from '../insight-admin/format';
+import { supportReference } from '../../ui/ErrorReference';
 
 type AuditRecord = Schema<'AuditRecord'>;
 
@@ -33,12 +36,11 @@ function revisionText(record: AuditRecord): string | null {
   return `revision ${record.beforeRevision} to ${record.afterRevision ?? 'none'}`;
 }
 
-function detailText(value: unknown): string {
-  if (value === null || value === undefined) return 'none';
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-    return String(value);
-  }
-  return JSON.stringify(value);
+/** A recorded detail in words: a reference is "Recorded" (it stays in the audit), an instant local. */
+function detailText(value: unknown, zone: string | null): string {
+  if (typeof value === 'string' && UUID_PATTERN.test(value)) return 'Recorded';
+  if (typeof value === 'string' && /^[a-z]+(?:_[a-z]+)+$/u.test(value)) return codeLabel(value);
+  return formatScalar(value, zone);
 }
 
 function AuditRow({ record, zone }: { record: AuditRecord; zone: string | null }) {
@@ -47,14 +49,18 @@ function AuditRow({ record, zone }: { record: AuditRecord; zone: string | null }
   return (
     <li>
       <div className="row-text">
-        <span className="row-title">{record.action}</span>
+        <span className="row-title" data-action={record.action}>
+          {actionLabel(record.action)}
+        </span>
         <span className="caption">
-          {formatInstant(record.occurredAt, zone)} by {record.actor.actorLabel || record.actor.kind}
+          {formatInstant(record.occurredAt, zone)} by {actorWords(record.actor.actorLabel)}
           {revision ? ` · ${revision}` : ''}
         </span>
         {record.reason ? <span className="caption">Reason: {record.reason}</span> : null}
         {record.correlationId ? (
-          <span className="caption">Correlation {record.correlationId}</span>
+          <span className="caption" data-correlation-id={record.correlationId}>
+            Reference for support: {supportReference(record.correlationId)}
+          </span>
         ) : null}
         {details.length > 0 ? (
           <details>
@@ -62,8 +68,8 @@ function AuditRow({ record, zone }: { record: AuditRecord; zone: string | null }
             <dl>
               {details.map(([key, value]) => (
                 <div key={key}>
-                  <dt>{key}</dt>
-                  <dd>{detailText(value)}</dd>
+                  <dt>{fieldLabel(key)}</dt>
+                  <dd>{detailText(value, zone)}</dd>
                 </div>
               ))}
             </dl>
@@ -154,9 +160,7 @@ export function AuditTrail({
       </Button>
       {open ? (
         <>
-          <p className="caption">
-            Reading the audit is itself audited (§4.14). Record {shortRef(targetId)}.
-          </p>
+          <p className="caption">Reading the audit is itself audited.</p>
           <AuditList targetType={targetType} targetId={targetId} subject={subject} zone={zone} />
         </>
       ) : null}

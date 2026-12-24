@@ -2,6 +2,7 @@ import {
   AppealStatusSchema,
   defineEvent,
   DisputeStatusSchema,
+  Instant,
   ResultClassificationSchema,
   ResultStatusSchema,
   SolverOutcomeSchema,
@@ -154,6 +155,11 @@ export const MatchEvents = {
       severity: z.string(),
       fixtureId: z.uuid().nullable(),
       subjectPersonId: z.uuid().nullable(),
+      /** S 4d (0472): the program session and facility of a session incident; absent before. */
+      sessionId: z.uuid().nullable().optional(),
+      facilityId: z.uuid().nullable().optional(),
+      /** When it happened, which may be a day before the report; absent on earlier events. */
+      occurredAt: Instant.optional(),
     }),
   ),
   incidentChanged: defineEvent(
@@ -183,6 +189,14 @@ export const MatchEvents = {
       previousStatus: SuspensionStatusSchema.nullable(),
       matchesServed: z.number().int(),
       servedFixtureId: z.uuid().nullable(),
+      /**
+       * What it covers, for the notice about it (SPK-COMMS-002): a number of games, a period, and
+       * the competitions (null: all). Absent on events recorded before they were stated.
+       */
+      matchCount: z.number().int().nullable().optional(),
+      effectiveFrom: Instant.nullable().optional(),
+      effectiveTo: Instant.nullable().optional(),
+      competitionIds: z.array(z.uuid()).nullable().optional(),
     }),
   ),
   appealSubmitted: defineEvent(

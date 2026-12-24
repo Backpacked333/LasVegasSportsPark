@@ -322,6 +322,52 @@ describe('public competition views (SPK-SCHED-010)', () => {
     expect((await anonymous(`${slug}/seasons/${seasonCode}`)).status).toBe(200);
   });
 
+  it('SPK-RESULT-005: the results of a public season say which game was played again and no longer counts, so they add up to the table', async () => {
+    const start = new Date('2026-12-15T03:00:00Z');
+    const data = await league('Replay', start);
+    await t.db
+      .updateTable('fixtures')
+      .set({ status: 'played' })
+      .where('id', '=', data.fixtureId)
+      .execute();
+    const published = await publish(data.competitionId);
+    const results = async () => {
+      const res = await anonymous(`${slug}/seasons/${published.body.seasons[0].publicCode}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.divisions as Array<{ fixtures: Json[] }>)[0]!.fixtures.map((f) => [
+        f['score'],
+        f['playedAgain'],
+      ]);
+    };
+    const replay = await post('/fixtures', leagueManager, {
+      seasonId: data.seasonId,
+      divisionId: data.divisionId,
+      round: 1,
+      homeEntryId: data.home.teamEntryId,
+      awayEntryId: data.away.teamEntryId,
+      replayOfFixtureId: data.fixtureId,
+    });
+    expect(replay.status, JSON.stringify(replay.body)).toBe(201);
+    // The first game counts until its replay has an official result.
+    expect(await results()).toEqual([
+      [{ home: 5, away: 3 }, undefined],
+      [null, undefined],
+    ]);
+    await createResultRevisionFixture(t, {
+      fixtureId: replay.body.fixture.id as string,
+      homeScore: 0,
+      awayScore: 1,
+    });
+    expect(await results()).toEqual([
+      [{ home: 5, away: 3 }, true],
+      [{ home: 0, away: 1 }, undefined],
+    ]);
+    const down = await post(`/competitions/${data.competitionId}/unpublish`, leagueManager, {
+      expectedRevision: published.body.revision,
+    });
+    expect(down.status, JSON.stringify(down.body)).toBe(200);
+  });
+
   it('SPK-SCHED-010: on the facility schedule a game shows team names and score only when its competition is public; otherwise it reads "League game"', async () => {
     const day = '2026-11-18';
     const open = await league('Tuesday', new Date('2026-11-19T03:00:00Z'));
@@ -554,6 +600,8 @@ describe('public competition views (SPK-SCHED-010)', () => {
         reason: 'age_not_stated',
         seasonName: 'Aurora winter',
         divisionName: 'Gold',
+        seasonId: season.seasonId,
+        divisionId: gold,
         message:
           'Division "Gold" (Aurora winter) does not say its players are adults. Set its age band with a minimum age of 18 or more.',
       },
@@ -562,6 +610,8 @@ describe('public competition views (SPK-SCHED-010)', () => {
         reason: 'age_not_stated',
         seasonName: 'Aurora winter',
         divisionName: 'Silver',
+        seasonId: season.seasonId,
+        divisionId: silver,
         message:
           'Division "Silver" (Aurora winter) does not say its players are adults. Set its age band with a minimum age of 18 or more.',
       },
@@ -773,11 +823,13 @@ describe('public competition views (SPK-SCHED-010)', () => {
     expect(competition.status).toBe(200);
     expect(competition.body.seasons.map((s: Json) => s['code'])).toEqual([seasonCode]);
     const withNext = await get(`/competitions/${data.competitionId}/publication`, leagueManager);
-    expect(withNext.body.seasons.map((s: Json) => [s['name'], s['hasDivisions']]).sort()).toEqual([
-      ['Dune spring', false],
-      ['Dune winter', true],
+    expect(
+      withNext.body.seasons.map((s: Json) => [s['name'], s['hasDivisions'], s['shown']]).sort(),
+    ).toEqual([
+      ['Dune spring', false, false],
+      ['Dune winter', true, true],
     ]);
-    // Once it has an adult division it is shown; a youth one takes the whole competition down.
+    // Once it has an adult division it is shown; a youth one hides that season in full.
     const nextDivision = await createDivisionFixture(t, {
       seasonId: next.seasonId,
       name: 'Open',
@@ -790,7 +842,106 @@ describe('public competition views (SPK-SCHED-010)', () => {
       .where('id', '=', nextDivision)
       .execute();
     expect(answerOf(await anonymous(`${slug}/seasons/${nextCode}`))).toEqual(NOT_AVAILABLE);
-    await notServed();
+    expect(await served()).toEqual([200, 200, true]);
+  });
+
+  it('SPK-SCHED-010: preparing the next season never takes the running one offline: a season with a division that states no adult age is hidden alone, and shown once the age is set', async () => {
+    const start = new Date('2026-11-25T03:00:00Z');
+    const data = await league('Mesa', start);
+    const published = await publish(data.competitionId);
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    const code = published.body.publicCode as string;
+    const winter = published.body.seasons[0].publicCode as string;
+    const spring = await post('/seasons', leagueManager, {
+      competitionId: data.competitionId,
+      name: 'Mesa spring',
+      ruleSetId: (
+        await t.db
+          .selectFrom('seasons')
+          .select('rule_set_id')
+          .where('id', '=', data.seasonId)
+          .executeTakeFirstOrThrow()
+      ).rule_set_id,
+      startsOn: '2027-03-01',
+      endsOn: '2027-05-31',
+    });
+    expect(spring.status, JSON.stringify(spring.body)).toBe(201);
+    // While the season is prepared it has no public page, whatever its divisions say.
+    const adults = await post('/divisions', leagueManager, {
+      seasonId: spring.body.id,
+      name: 'Adults',
+      criteria: ADULTS,
+    });
+    expect(adults.status, JSON.stringify(adults.body)).toBe(201);
+    const prepared = await get(`/competitions/${data.competitionId}/publication`, leagueManager);
+    expect(prepared.body.blockers).toEqual([]);
+    expect(prepared.body.seasons).toMatchObject([
+      { name: 'Mesa spring', status: 'draft', shown: false },
+      { name: 'Mesa winter', shown: true },
+    ]);
+    expect(
+      answerOf(await anonymous(`${slug}/seasons/${prepared.body.seasons[0].publicCode}`)),
+    ).toEqual(NOT_AVAILABLE);
+    const opened = await t.http
+      .patch(`/v1/seasons/${spring.body.id}`)
+      .set(leagueManager.header)
+      .set('Idempotency-Key', key())
+      .send({ expectedRevision: spring.body.revision, status: 'open' });
+    expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+    const division = await post('/divisions', leagueManager, {
+      seasonId: spring.body.id,
+      name: 'Open',
+    });
+    expect(division.status, JSON.stringify(division.body)).toBe(201);
+    const springCode = (
+      await t.db
+        .selectFrom('seasons')
+        .select('public_code')
+        .where('id', '=', spring.body.id as string)
+        .executeTakeFirstOrThrow()
+    ).public_code as string;
+
+    const seasonsShown = async () =>
+      (await anonymous(`${slug}/competitions/${code}`)).body.seasons.map((s: Json) => s['name']);
+    expect((await anonymous(`${slug}/seasons/${winter}`)).status).toBe(200);
+    expect(await seasonsShown()).toEqual(['Mesa winter']);
+    expect(answerOf(await anonymous(`${slug}/seasons/${springCode}`))).toEqual(NOT_AVAILABLE);
+    // The staff read names the season that is not shown and the division to correct.
+    const state = await get(`/competitions/${data.competitionId}/publication`, leagueManager);
+    expect(state.body).toMatchObject({
+      visibility: 'public',
+      blockers: [
+        {
+          scope: 'division',
+          reason: 'age_not_stated',
+          seasonId: spring.body.id,
+          divisionId: division.body.id,
+        },
+      ],
+    });
+    expect(state.body.seasons.map((s: Json) => [s['name'], s['shown']])).toEqual([
+      ['Mesa spring', false],
+      ['Mesa winter', true],
+    ]);
+
+    // Setting the age on the division is enough: no need to publish again.
+    const corrected = await t.http
+      .patch(`/v1/divisions/${division.body.id}`)
+      .set(leagueManager.header)
+      .set('Idempotency-Key', key())
+      .send({ criteria: ADULTS, expectedRevision: division.body.revision });
+    expect(corrected.status, JSON.stringify(corrected.body)).toBe(200);
+    expect(await seasonsShown()).toEqual(['Mesa spring', 'Mesa winter']);
+    expect((await anonymous(`${slug}/seasons/${springCode}`)).status).toBe(200);
+
+    // A youth division in the running season hides that season in full, and only that one.
+    await createDivisionFixture(t, {
+      seasonId: data.seasonId,
+      name: 'Academy',
+      criteria: { ageBand: { minAge: 14, maxAge: 16 } },
+    });
+    expect(answerOf(await anonymous(`${slug}/seasons/${winter}`))).toEqual(NOT_AVAILABLE);
+    expect(await seasonsShown()).toEqual(['Mesa spring']);
   });
 
   it('SPK-SCHED-010: the under-18 rule fails closed: only a stated minimum age of 18 or more makes a division adult, and wording is only ever a further refusal', () => {
@@ -895,7 +1046,7 @@ describe('public competition views (SPK-SCHED-010)', () => {
       publicationBlockers({
         competitionName: competition,
         seasons: [season],
-        divisions: divisions.map((division) => ({ seasonId: 's1', ...division })),
+        divisions: divisions.map((division) => ({ id: 'd1', seasonId: 's1', ...division })),
         currentYear: 2026,
       }).map((blocker) => blocker.reason);
     const adult = criteria({ ageBand: { minAge: 18, maxAge: null } });

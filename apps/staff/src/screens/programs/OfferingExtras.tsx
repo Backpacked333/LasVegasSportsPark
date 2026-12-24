@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useCurrencyField } from '../../features/registration-finance/currency';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
 import { CheckboxField, SelectField, TextField } from '../../features/registration-finance/fields';
 import {
@@ -27,7 +28,6 @@ import {
   localToInstant,
   parseMoneyInput,
 } from '../../features/registration-finance/format';
-import { PENDING } from '../../features/registration-finance/pending';
 import { Button } from '../../ui/Button';
 import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -148,8 +148,7 @@ export function TierEditor({
       <p className="caption">
         Price tiers: a tier names what the participant attends and its price, and exactly one tier
         applies to a registration. With tiers, the base price is used only while tiers are turned
-        off. Proposed, pending {PENDING.priceTiersAddons.ids.join(', ')} (owner:{' '}
-        {PENDING.priceTiersAddons.owner}).
+        off.
       </p>
       <ul className="list" aria-label="Price tiers">
         {rows.map((row, i) => (
@@ -271,7 +270,7 @@ export function OfferingAddons({ offering }: { offering: Offering }) {
   });
   const [name, setName] = useState('');
   const [price, setPrice] = useState('');
-  const [currency, setCurrency] = useState(offering.price?.currency ?? '');
+  const [currency, setCurrency] = useCurrencyField(offering.price?.currency);
   const [selection, setSelection] = useState<'per_registration' | 'per_session'>(
     'per_registration',
   );
@@ -319,9 +318,7 @@ export function OfferingAddons({ offering }: { offering: Offering }) {
       <p className="caption">
         Optional extras with their own price, such as lunch or early drop-off: chosen once for the
         registration or for each day, with an optional capacity of their own. Each is its own line
-        on the quote and the receipt. A price is never edited: retire the add-on and add it again
-        (SPK-PAY-002). Proposed, pending {PENDING.priceTiersAddons.ids.join(', ')} (owner:{' '}
-        {PENDING.priceTiersAddons.owner}).
+        on the quote and the receipt. A price is never edited: retire the add-on and add it again.
       </p>
       <QueryBoundary
         query={addons}
@@ -454,7 +451,7 @@ export function OfferingUniform({ offering }: { offering: Offering }) {
   const [sizes, setSizes] = useState('');
   const [required, setRequired] = useState(false);
   const [price, setPrice] = useState('');
-  const [currency, setCurrency] = useState(offering.price?.currency ?? '');
+  const [currency, setCurrency] = useCurrencyField(offering.price?.currency);
   const [returningFree, setReturningFree] = useState(false);
   const [local, setLocal] = useState<Record<string, string>>({});
   const server = fieldErrorsOf(create.error);
@@ -508,8 +505,7 @@ export function OfferingUniform({ offering }: { offering: Offering }) {
       <h3 id="uniform-title">Uniform</h3>
       <p className="caption">
         The kit this offering requires or offers. The customer chooses a size when registering; a
-        priced uniform is its own line on the quote. Stock is not counted. Proposed, pending{' '}
-        {PENDING.uniforms.ids.join(', ')} (owner: {PENDING.uniforms.owner}).
+        priced uniform is its own line on the quote. Stock is not counted.
       </p>
       <p>
         <Link to={`/programs/offerings/${offering.id}/uniforms`}>

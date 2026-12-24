@@ -1,7 +1,19 @@
 import { isIP } from 'node:net';
 import os from 'node:os';
 import type { FactoryProvider } from '@nestjs/common';
-import { CLIENT_APPS, CLIENT_PLATFORMS, ProviderGateSchema, z } from '@sportspark/contracts';
+import {
+  CLIENT_APPS,
+  CLIENT_PLATFORMS,
+  ProviderGateSchema,
+  StaffRole,
+  z,
+} from '@sportspark/contracts';
+import {
+  DATABASE_SSL_MODES,
+  databaseTransportProtected,
+  UNPROTECTED_DATABASE_MESSAGE,
+} from '@sportspark/db';
+import { SECOND_STEP_ROLES_DEFAULT, type SecondStepClaim } from './auth/second-step';
 import { APP_CONFIG } from './tokens';
 
 /**
@@ -33,18 +45,31 @@ export type OidcAlgorithm = (typeof OIDC_ALGORITHMS)[number];
  * `fake` is the deterministic test adapter (development and tests only, refused in production);
  * `none` means no provider is selected and the port refuses every call with a recorded failure,
  * so production can boot while a gate's decision (named here) is pending and the work that needs
- * the provider stays visibly unavailable. A real adapter's name joins the list when its decision
- * is recorded and the adapter exists.
+ * the provider stays visibly unavailable. A real adapter's name is in the list once the adapter
+ * exists; it runs only when chosen and its gate's decision is named in PROVIDER_DECISIONS.
  */
 export const PROVIDER_SELECTORS = {
-  PAYMENT_PROVIDER: { gate: 'payments', decisionRef: 'DEC-019', choices: ['fake', 'none'] },
+  // The real card adapter exists (finance/providers) and stays off until it is chosen here with
+  // every setting it needs (`checkPaymentSettings`) and `payments=DEC-019` in PROVIDER_DECISIONS.
+  PAYMENT_PROVIDER: {
+    gate: 'payments',
+    decisionRef: 'DEC-019',
+    choices: ['fake', 'none', 'stripe'],
+  },
   ACCOUNTING_PROVIDER: { gate: 'accounting', decisionRef: 'DEC-022', choices: ['fake', 'none'] },
   ACCESS_DEVICE_PROVIDER: { gate: 'hardware', decisionRef: 'DEC-023', choices: ['fake', 'none'] },
-  MESSAGING_PUSH_PROVIDER: { gate: 'messaging', decisionRef: 'DEC-020', choices: ['fake', 'none'] },
+  // The two real messaging adapters exist (communications/providers) and stay off until chosen
+  // here: each also needs its own settings (`checkMessagingSettings`) and `messaging=DEC-020` in
+  // PROVIDER_DECISIONS (the integration register refuses it otherwise). Text messages have none.
+  MESSAGING_PUSH_PROVIDER: {
+    gate: 'messaging',
+    decisionRef: 'DEC-020',
+    choices: ['fake', 'none', 'expo'],
+  },
   MESSAGING_EMAIL_PROVIDER: {
     gate: 'messaging',
     decisionRef: 'DEC-020',
-    choices: ['fake', 'none'],
+    choices: ['fake', 'none', 'resend'],
   },
   MESSAGING_SMS_PROVIDER: { gate: 'messaging', decisionRef: 'DEC-020', choices: ['fake', 'none'] },
 } as const;
@@ -52,6 +77,14 @@ export type ProviderSelector = keyof typeof PROVIDER_SELECTORS;
 export type ProviderChoice = (typeof PROVIDER_SELECTORS)[ProviderSelector]['choices'][number];
 
 const providerChoice = z.enum(['fake', 'none']).optional();
+
+/** An optional value for which an empty variable (`NAME=`, as env files often carry) means unset. */
+function blankIsUnset<T extends z.ZodType>(schema: T) {
+  return z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    schema.optional(),
+  );
+}
 
 /** The issuer the local development identity provider writes into its tokens. */
 export const LOCAL_ISSUER = 'sportspark-local';
@@ -71,7 +104,13 @@ export const ConfigSchema = z
         'NODE_ENV must be set explicitly to development, test or production (the local identity provider, /v1/dev/tokens and automatic migration are refused only when it is production)',
     }),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    APP_VERSION: z.string().default('0.1.0'),
+    /**
+     * The build this process runs (§5.8 rollback evidence, §6.8 item 11): `GET /v1/health` and
+     * `GET /v1/ready` report it, the JSON logger and the waiting-for-handler messages name it.
+     * Unset or empty, `loadConfig` derives it from `SOURCE_COMMIT` (set by the image build) or
+     * `VERCEL_GIT_COMMIT_SHA` (the staging host); `0.1.0` only for a developer build.
+     */
+    APP_VERSION: z.string().trim().min(1).default('0.1.0'),
     DATABASE_URL: z.string().min(1).optional(),
     PGLITE_DATA_DIR: z.string().min(1).optional(),
     /** Connections the API or worker process keeps open at most (technical value). */
@@ -79,9 +118,11 @@ export const ConfigSchema = z
     /**
      * Transport encryption to the database (§4.14 encrypted transport): `require` encrypts,
      * `verify-full` also verifies the server certificate (against DATABASE_SSL_CA_PATH when set).
-     * Unset leaves it to the connection string's `sslmode`.
+     * When set it replaces the connection string's own `sslmode`. Unset leaves it to the string,
+     * where the driver reads `sslmode=require` as "verify the certificate", which fails on a
+     * managed database with its own certificate authority: set DATABASE_SSL.
      */
-    DATABASE_SSL: z.enum(['disable', 'require', 'verify-full']).optional(),
+    DATABASE_SSL: z.enum(DATABASE_SSL_MODES).optional(),
     DATABASE_SSL_CA_PATH: z.string().min(1).optional(),
     /** Server-side statement timeout for every pooled connection, in ms (unset: none). */
     DATABASE_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).optional(),
@@ -117,6 +158,24 @@ export const ConfigSchema = z
     /** Tolerated clock difference when checking token times (technical value). */
     AUTH_CLOCK_SKEW_SECONDS: z.coerce.number().int().min(0).max(300).default(30),
     /**
+     * Staff roles that need a second step at sign-in (§4.14 multifactor authentication for
+     * privileged staff; which roles is DEC-091, pending), comma-separated; `none` asks nobody for
+     * one. A token without the second step does not carry a staff membership that holds one of them:
+     * the person keeps their other roles and their own family's records.
+     */
+    AUTH_SECOND_STEP_ROLES: blankIsUnset(z.string()).transform((value, ctx) =>
+      parseSecondStepRoles(value, ctx),
+    ),
+    /**
+     * How the provider's token says that the second step was done: `<claim>=<value>` entries,
+     * comma-separated, any one of which is enough (`aal=aal2,amr=mfa`). A list claim matches when
+     * it holds the value. Unset, nobody is asked, so production refuses to start without either
+     * this or `AUTH_SECOND_STEP_ROLES=none`.
+     */
+    AUTH_SECOND_STEP_CLAIMS: blankIsUnset(z.string()).transform((value, ctx) =>
+      parseSecondStepClaims(value, ctx),
+    ),
+    /**
      * The provider-selection decisions this deployment runs under (§5.2), as `<gate>=DEC-###`
      * entries, for example `identity=DEC-018`. A real provider adapter registers only when its
      * gate's decision record is named here (the integration register refuses it otherwise); the
@@ -126,12 +185,70 @@ export const ConfigSchema = z
       .string()
       .default('')
       .transform((value, ctx) => parseProviderDecisions(value, ctx)),
-    PAYMENT_PROVIDER: providerChoice,
+    PAYMENT_PROVIDER: z.enum(PROVIDER_SELECTORS.PAYMENT_PROVIDER.choices).optional(),
+    /** The payment service's secret (server) key. Test keys only outside production (secret). */
+    PAYMENT_SECRET_KEY: blankIsUnset(z.string().trim().min(16).max(500)),
+    /** The signing secret of the payment service's webhook endpoint (secret). */
+    PAYMENT_WEBHOOK_SECRET: blankIsUnset(z.string().trim().min(16).max(500)),
+    /** The payment service's publishable key: what an app may know of the account. */
+    PAYMENT_PUBLISHABLE_KEY: blankIsUnset(z.string().trim().min(16).max(500)),
+    /** The payment service's address; tests point it at a stub of their own. */
+    PAYMENT_API_URL: z
+      .url()
+      .default('https://api.stripe.com')
+      .transform((value) => value.replace(/\/+$/, '')),
+    /**
+     * Where the service's own card page lives; apps open no other address for a payment. Only the
+     * origin counts: they compare it exactly, so a slash left at the end would open no page at all.
+     */
+    PAYMENT_PAGE_ORIGIN: z
+      .url()
+      .default('https://checkout.stripe.com')
+      .transform((value) => new URL(value).origin),
+    /**
+     * How long one call to the payment service may take before its outcome counts as unknown
+     * (SPK-PAY-007, technical value). Far below the time after which an unknown outcome is looked
+     * up, so a lookup never overtakes the call it asks about.
+     */
+    PAYMENT_CALL_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(20_000),
     ACCOUNTING_PROVIDER: providerChoice,
     ACCESS_DEVICE_PROVIDER: providerChoice,
-    MESSAGING_PUSH_PROVIDER: providerChoice,
-    MESSAGING_EMAIL_PROVIDER: providerChoice,
+    MESSAGING_PUSH_PROVIDER: z.enum(PROVIDER_SELECTORS.MESSAGING_PUSH_PROVIDER.choices).optional(),
+    MESSAGING_EMAIL_PROVIDER: z
+      .enum(PROVIDER_SELECTORS.MESSAGING_EMAIL_PROVIDER.choices)
+      .optional(),
     MESSAGING_SMS_PROVIDER: providerChoice,
+    /** The email service's API key (secret). Required when a real email adapter is selected. */
+    MESSAGING_EMAIL_API_KEY: blankIsUnset(z.string().trim().min(8).max(500)),
+    /** The address emails come from, on a domain verified with the email service. */
+    MESSAGING_EMAIL_FROM: blankIsUnset(z.email()),
+    /** The inbox a person's answer to an email goes to (someone must read it). */
+    MESSAGING_EMAIL_REPLY_TO: blankIsUnset(z.email()),
+    /** Signing secret of the email service's delivery webhook (secret, `whsec_...`). */
+    MESSAGING_EMAIL_WEBHOOK_SECRET: blankIsUnset(z.string().trim().min(16).max(500)),
+    /** Where the email adapter calls (technical value; a stub server in tests). */
+    MESSAGING_EMAIL_API_URL: z.url().default('https://api.resend.com'),
+    /**
+     * The push service's access token (secret). Required when a real push adapter is selected:
+     * with it, and "enhanced security" switched on at the service, nobody else who learns a
+     * device's token can push to it.
+     */
+    MESSAGING_PUSH_ACCESS_TOKEN: blankIsUnset(z.string().trim().min(8).max(500)),
+    /** Where the push adapter calls (technical value; a stub server in tests). */
+    MESSAGING_PUSH_API_URL: z.url().default('https://exp.host/--/api/v2'),
+    /**
+     * How long one provider call may take before it is given up and recorded as `unknown`
+     * (SPK-COMMS-004, technical value). Always shorter than the delivery worker's 60 s claim.
+     */
+    MESSAGING_SEND_TIMEOUT_MS: z.coerce.number().int().min(100).max(45_000).default(15_000),
+    /**
+     * The address people reach this API at from the internet (`https://api.example.org`): the
+     * links in messages are built on it (`/v1/open`, `/v1/unsubscribe`). The one place the address
+     * of message links is set.
+     */
+    PUBLIC_LINK_BASE_URL: blankIsUnset(z.url()),
+    /** Signs the unsubscribe links in promotional email (secret, at least 32 characters). */
+    PUBLIC_LINK_SECRET: blankIsUnset(z.string().trim().min(32).max(500)),
     AUTH_TOKEN_TTL_SECONDS: z.coerce
       .number()
       .int()
@@ -163,6 +280,17 @@ export const ConfigSchema = z
     READY_QUEUE_LAG_SECONDS: z.coerce.number().int().min(10).default(300),
     /** `degraded` once no periodic job has succeeded for this long (worker stopped or stuck). */
     READY_WORKER_STALE_SECONDS: z.coerce.number().int().min(60).default(900),
+    /**
+     * How the database is backed up (§5.8), for `GET /v1/ready`: `scheduled` when the deployment's
+     * backup service has a destination (BACKUP_DIR or BACKUP_S3_ENDPOINT; assumed when either is
+     * set), `managed` when the database provider makes the backups. Unset without a destination
+     * reads `degraded` in production: nobody is making backups.
+     */
+    BACKUP_ARRANGEMENT: z.enum(['scheduled', 'managed']).optional(),
+    BACKUP_DIR: z.string().optional(),
+    BACKUP_S3_ENDPOINT: z.string().optional(),
+    /** `degraded` once the last scheduled backup is older than this: a daily one plus two hours. */
+    BACKUP_MAX_AGE_HOURS: z.coerce.number().int().min(1).default(26),
     /**
      * Enables `GET /v1/metrics` (Prometheus text, global counts) for a scraper that sends this
      * value in `X-Metrics-Token` (§5.11). Unset: the route does not exist.
@@ -323,8 +451,30 @@ export const ConfigSchema = z
      * server, so a load balancer notices and routes new requests elsewhere (technical value).
      */
     API_SHUTDOWN_DELAY_MS: z.coerce.number().int().min(0).max(60_000).default(0),
+    /**
+     * Development only (refused in production, like the fake providers): runs the injected clock
+     * (`CLOCK`) this many milliseconds ahead of real time (behind when negative), still moving,
+     * so a demo started at night can be seeded and walked through at a daytime facility hour.
+     * `pnpm demo --at HH:MM` computes it. Everything that reads the injected clock (the seed,
+     * the workers, every read and command) agrees; database defaults (`now()`) and the browsers'
+     * own clocks do not move. Unset: real time. At most one week either way.
+     */
+    SPORTSPARK_DEMO_TIME_SHIFT_MS: z.coerce
+      .number()
+      .int()
+      .min(-7 * 24 * 3_600_000)
+      .max(7 * 24 * 3_600_000)
+      .optional(),
   })
   .superRefine((cfg, ctx) => {
+    if (cfg.NODE_ENV === 'production' && cfg.SPORTSPARK_DEMO_TIME_SHIFT_MS !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SPORTSPARK_DEMO_TIME_SHIFT_MS'],
+        message:
+          'SPORTSPARK_DEMO_TIME_SHIFT_MS moves the clock for a demo (development only) and cannot run in production',
+      });
+    }
     if (cfg.AUTH_MODE === 'local') {
       if (cfg.NODE_ENV === 'production') {
         ctx.addIssue({
@@ -373,6 +523,17 @@ export const ConfigSchema = z
         });
       }
     }
+    if (
+      cfg.NODE_ENV === 'production' &&
+      cfg.AUTH_SECOND_STEP_ROLES.length > 0 &&
+      cfg.AUTH_SECOND_STEP_CLAIMS.length === 0
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['AUTH_SECOND_STEP_CLAIMS'],
+        message: `AUTH_SECOND_STEP_CLAIMS must say how the identity provider's token shows that the second sign-in step was done (for example aal=aal2,amr=mfa), because ${cfg.AUTH_SECOND_STEP_ROLES.join(', ')} need it. AUTH_SECOND_STEP_ROLES=none runs without a second step for anyone.`,
+      });
+    }
     if (cfg.NODE_ENV === 'production') {
       for (const [key, selector] of Object.entries(PROVIDER_SELECTORS) as Array<
         [ProviderSelector, (typeof PROVIDER_SELECTORS)[ProviderSelector]]
@@ -393,6 +554,8 @@ export const ConfigSchema = z
         }
       }
     }
+    checkMessagingSettings(cfg, ctx);
+    checkPaymentSettings(cfg, ctx);
     if (cfg.NODE_ENV === 'production') {
       // §4.14 (security review M-3): the rate limits of the public and token routes key on the
       // client address Express reports. Unset behind a proxy, every visitor shares the proxy's
@@ -446,12 +609,11 @@ export const ConfigSchema = z
       !databaseTransportProtected(cfg.DATABASE_URL)
     ) {
       // §4.14 encrypted transport: without DATABASE_SSL the URL decides; a remote database must
-      // be reached over TLS (sslmode in the URL, or DATABASE_SSL), never plaintext by default.
+      // be reached over TLS, never plaintext by default. The database commands refuse the same.
       ctx.addIssue({
         code: 'custom',
         path: ['DATABASE_SSL'],
-        message:
-          'DATABASE_SSL must be require or verify-full in production for a database on another host (or DATABASE_URL must set sslmode=require, verify-ca or verify-full) (§4.14 encrypted transport)',
+        message: UNPROTECTED_DATABASE_MESSAGE,
       });
     }
     if (cfg.NODE_ENV === 'production' && cfg.DATABASE_SSL === 'disable') {
@@ -471,10 +633,168 @@ export const ConfigSchema = z
     }
   });
 
+/** What the real card adapter cannot run without, and why (§5.2, DEC-019). */
+const PAYMENT_ADAPTER_NEEDS = {
+  PAYMENT_SECRET_KEY: "the payment service's secret key",
+  PAYMENT_WEBHOOK_SECRET:
+    'the signing secret of its webhook, so a payment is believed only when the service reported it',
+  PAYMENT_PUBLISHABLE_KEY: "the payment service's publishable key, which the apps are told",
+  PUBLIC_LINK_BASE_URL: 'the public address a payer comes back to after the card page',
+} as const;
+
+const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?(?:\/|$)/;
+
+/**
+ * The real card adapter runs only with every setting it needs (§5.2, DEC-019). Real money and test
+ * money never mix: production refuses a test key, everything else refuses a live one, and the two
+ * keys must belong to the same side. Its addresses are https everywhere; a stub on this machine is
+ * the one exception, outside production.
+ */
+function checkPaymentSettings(
+  cfg: Partial<Record<keyof typeof PAYMENT_ADAPTER_NEEDS, string | undefined>> & {
+    NODE_ENV: string;
+    PAYMENT_PROVIDER?: string | undefined;
+    PAYMENT_API_URL: string;
+    PAYMENT_PAGE_ORIGIN: string;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (cfg.PAYMENT_PROVIDER !== 'stripe') return;
+  const production = cfg.NODE_ENV === 'production';
+  const refuse = (key: string, message: string): void => {
+    ctx.addIssue({ code: 'custom', path: [key], message });
+  };
+  for (const key of Object.keys(PAYMENT_ADAPTER_NEEDS) as Array<
+    keyof typeof PAYMENT_ADAPTER_NEEDS
+  >) {
+    if (cfg[key] === undefined) {
+      refuse(
+        key,
+        `${key} is required when PAYMENT_PROVIDER=stripe (${PAYMENT_ADAPTER_NEEDS[key]})`,
+      );
+    }
+  }
+  // https://docs.stripe.com/keys: `sk_` or `rk_` on the server, `pk_` in an app, each `_test_` or
+  // `_live_`. The messages never repeat the value.
+  const kinds = { PAYMENT_SECRET_KEY: '(?:sk|rk)', PAYMENT_PUBLISHABLE_KEY: 'pk' } as const;
+  for (const [key, prefix] of Object.entries(kinds) as Array<[keyof typeof kinds, string]>) {
+    const value = cfg[key];
+    if (value === undefined) continue;
+    const mode = new RegExp(`^${prefix}_(test|live)_[A-Za-z0-9_]{8,}$`).exec(value)?.[1];
+    if (mode === undefined) {
+      refuse(
+        key,
+        `${key} is not ${key === 'PAYMENT_SECRET_KEY' ? 'a secret key (sk_... or rk_...)' : 'a publishable key (pk_...)'}`,
+      );
+    } else if (production && mode === 'test') {
+      refuse(key, `${key} is a test key; production takes real payments only with a live key`);
+    } else if (!production && mode === 'live') {
+      refuse(key, `${key} is a live key; only production may take real payments`);
+    }
+  }
+  if (
+    cfg.PAYMENT_WEBHOOK_SECRET !== undefined &&
+    !/^whsec_\S{10,}$/.test(cfg.PAYMENT_WEBHOOK_SECRET)
+  ) {
+    refuse(
+      'PAYMENT_WEBHOOK_SECRET',
+      'PAYMENT_WEBHOOK_SECRET must be the whole signing secret of the webhook endpoint, starting with whsec_',
+    );
+  }
+  for (const key of ['PAYMENT_API_URL', 'PAYMENT_PAGE_ORIGIN', 'PUBLIC_LINK_BASE_URL'] as const) {
+    const value = cfg[key];
+    if (value === undefined || value.startsWith('https://')) continue;
+    if (!production && LOOPBACK.test(value)) continue;
+    refuse(
+      key,
+      `${key} must be an https address${production ? ' in production' : ' (or one on this machine)'} (§4.14 encrypted transport)`,
+    );
+  }
+}
+
+/** What a real email adapter cannot run without, and why (§5.2, DEC-020). */
+const EMAIL_ADAPTER_NEEDS = {
+  MESSAGING_EMAIL_API_KEY: "the email service's API key",
+  MESSAGING_EMAIL_FROM: 'the address emails come from',
+  MESSAGING_EMAIL_REPLY_TO: 'the inbox that answers to emails go to',
+  MESSAGING_EMAIL_WEBHOOK_SECRET:
+    'the signing secret of its delivery webhook, so a bounce or complaint is believed only when the service sent it',
+  PUBLIC_LINK_BASE_URL: 'the public address the links in emails are built on',
+  PUBLIC_LINK_SECRET: 'the secret that signs unsubscribe links',
+} as const;
+
+/**
+ * A real messaging adapter runs only with every setting it needs (§5.2, DEC-020), so a deployment
+ * that half-configured email refuses to boot instead of failing one message at a time. The gate's
+ * recorded decision is checked where every real adapter registers (`IntegrationRegistry`).
+ */
+function checkMessagingSettings(
+  cfg: Partial<Record<keyof typeof EMAIL_ADAPTER_NEEDS, string | undefined>> & {
+    NODE_ENV: string;
+    MESSAGING_EMAIL_PROVIDER?: string | undefined;
+    MESSAGING_PUSH_PROVIDER?: string | undefined;
+    MESSAGING_EMAIL_API_URL: string;
+    MESSAGING_PUSH_ACCESS_TOKEN?: string | undefined;
+    MESSAGING_PUSH_API_URL: string;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const refuse = (key: string, message: string): void => {
+    ctx.addIssue({ code: 'custom', path: [key], message });
+  };
+  if (cfg.MESSAGING_EMAIL_PROVIDER === 'resend') {
+    for (const key of Object.keys(EMAIL_ADAPTER_NEEDS) as Array<keyof typeof EMAIL_ADAPTER_NEEDS>) {
+      if (cfg[key] === undefined) {
+        refuse(
+          key,
+          `${key} is required when MESSAGING_EMAIL_PROVIDER=resend (${EMAIL_ADAPTER_NEEDS[key]})`,
+        );
+      }
+    }
+    if (
+      cfg.MESSAGING_EMAIL_WEBHOOK_SECRET !== undefined &&
+      !/^whsec_[A-Za-z0-9+/]{16,}={0,2}$/.test(cfg.MESSAGING_EMAIL_WEBHOOK_SECRET)
+    ) {
+      refuse(
+        'MESSAGING_EMAIL_WEBHOOK_SECRET',
+        'MESSAGING_EMAIL_WEBHOOK_SECRET must be the whole signing secret of the webhook endpoint, starting with whsec_',
+      );
+    }
+  }
+  if (cfg.MESSAGING_PUSH_PROVIDER === 'expo' && cfg.MESSAGING_PUSH_ACCESS_TOKEN === undefined) {
+    refuse(
+      'MESSAGING_PUSH_ACCESS_TOKEN',
+      "MESSAGING_PUSH_ACCESS_TOKEN is required when MESSAGING_PUSH_PROVIDER=expo (the push service's access token, so nobody else can push to our devices)",
+    );
+  }
+  if (cfg.NODE_ENV !== 'production') return;
+  for (const key of [
+    'PUBLIC_LINK_BASE_URL',
+    'MESSAGING_EMAIL_API_URL',
+    'MESSAGING_PUSH_API_URL',
+  ] as const) {
+    const value = cfg[key];
+    if (value !== undefined && !value.startsWith('https://')) {
+      refuse(key, `${key} must be an https address in production (§4.14 encrypted transport)`);
+    }
+  }
+}
+
 export type AppConfig = z.infer<typeof ConfigSchema> & {
   /** Each module's parsed settings section (`defineModuleSettings`, K-15), by module name. */
   readonly moduleSettings: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /**
+   * The policy settings this process runs without (`policySetting`): whoever deploys is told, in
+   * the start-up log and on the staff settings screen, what does not work until they are set.
+   */
+  readonly unsetPolicySettings: readonly UnsetPolicySetting[];
 };
+
+/** One policy setting with no value: its environment variable and what follows from that. */
+export interface UnsetPolicySetting {
+  readonly name: string;
+  readonly effect: string;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Module settings (K-15, IF-43)
@@ -541,9 +861,38 @@ export function defineModuleSettings<S extends z.ZodRawShape>(
   return definition;
 }
 
-/** A policy value: optional, no default (absent = the item's conservative behaviour). */
-export function policySetting<T extends z.ZodType>(schema: T) {
-  return schema.optional();
+const unsetEffects = new WeakMap<z.ZodType, string>();
+const UNDESCRIBED_EFFECT = 'The careful behaviour described where the setting is defined applies.';
+
+/**
+ * A policy value: optional, no default (absent = the item's conservative behaviour). `whenUnset`
+ * says in plain words what staff and customers notice while it has no value; it is shown to
+ * whoever runs the system (`unsetPolicySettings`).
+ */
+export function policySetting<T extends z.ZodType>(schema: T, whenUnset?: string) {
+  const setting = schema.optional();
+  unsetEffects.set(setting, whenUnset ?? UNDESCRIBED_EFFECT);
+  return setting;
+}
+
+/** Every policy setting of every module: its environment variable and what being unset means. */
+export function policySettingList(): Array<UnsetPolicySetting & { module: string; key: string }> {
+  return moduleSettingsDefinitionList().flatMap((definition) =>
+    Object.entries(definition.schema.shape).flatMap(([key, schema]) => {
+      const effect = unsetEffects.get(schema as z.ZodType);
+      return effect === undefined
+        ? []
+        : [{ module: definition.module, key, name: `${definition.prefix}${key}`, effect }];
+    }),
+  );
+}
+
+/** One line per policy setting without a value, for the start-up log of a deployed process. */
+export function unsetPolicySettingLines(
+  config: Pick<AppConfig, 'NODE_ENV' | 'unsetPolicySettings'>,
+): string[] {
+  if (config.NODE_ENV !== 'production') return [];
+  return config.unsetPolicySettings.map(({ name, effect }) => `${name} is not set. ${effect}`);
 }
 
 /** A technical value (interval, batch size, retry threshold): may default. */
@@ -642,6 +991,12 @@ export const RATE_LIMIT_NAMES = [
   'invitations',
   'account_recovery',
   'public_views',
+  'account_registration',
+  'client_reports',
+  'public_catalog',
+  'calendar_feeds',
+  'payment_checks',
+  'discount_codes',
 ] as const;
 type RateLimitOverrides = Readonly<
   Partial<Record<(typeof RATE_LIMIT_NAMES)[number], { limit: number; windowSeconds: number }>>
@@ -755,6 +1110,62 @@ function parseAlgorithms(value: string, ctx: z.RefinementCtx): readonly OidcAlgo
   return algorithms as OidcAlgorithm[];
 }
 
+function parseSecondStepRoles(
+  value: string | undefined,
+  ctx: z.RefinementCtx,
+): readonly StaffRole[] {
+  if (value === undefined) return SECOND_STEP_ROLES_DEFAULT;
+  if (value.trim() === 'none') return [];
+  const names = value
+    .split(',')
+    .map((role) => role.trim())
+    .filter(Boolean);
+  const roles: StaffRole[] = [];
+  for (const name of names) {
+    const role = StaffRole.safeParse(name);
+    if (role.success) roles.push(role.data);
+    else {
+      ctx.addIssue({
+        code: 'custom',
+        message: `AUTH_SECOND_STEP_ROLES entry "${name}" is not a staff role (${StaffRole.options.join(', ')}); none, on its own, asks nobody for a second step`,
+      });
+    }
+  }
+  if (names.length === 0) {
+    ctx.addIssue({ code: 'custom', message: 'AUTH_SECOND_STEP_ROLES names no role' });
+  }
+  return [...new Set(roles)];
+}
+
+/** What a token says after a password alone; as proof of the second step it would turn it off. */
+const PASSWORD_ALONE: readonly string[] = ['aal=aal1', 'amr=password', 'amr=pwd'];
+
+function parseSecondStepClaims(
+  value: string | undefined,
+  ctx: z.RefinementCtx,
+): readonly SecondStepClaim[] {
+  return (value ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const at = entry.indexOf('=');
+      const claim = { name: entry.slice(0, at).trim(), value: entry.slice(at + 1).trim() };
+      if (at < 1 || !claim.name || !claim.value) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `AUTH_SECOND_STEP_CLAIMS entry "${entry}" must be <claim>=<value>, for example aal=aal2`,
+        });
+      } else if (PASSWORD_ALONE.includes(`${claim.name}=${claim.value}`)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `AUTH_SECOND_STEP_CLAIMS entry "${entry}" is what a sign-in with a password alone says; name what only the second step adds, for example aal=aal2`,
+        });
+      }
+      return claim;
+    });
+}
+
 const DECISION_REF = /^DEC-\d{3}$/;
 
 /** `identity=DEC-018,payments=DEC-019` → gate → decision record. */
@@ -794,28 +1205,40 @@ export function providerSelection(config: AppConfig, key: ProviderSelector): Pro
   return 'fake';
 }
 
-/**
- * Whether a database URL already protects its transport: it names a TLS sslmode, or the database
- * is on this host (a loopback address or a Unix socket), so the traffic crosses no network.
- */
-function databaseTransportProtected(url: string): boolean {
-  // A Unix socket (`?host=/var/run/postgresql`, or `socket:/path`) is local by definition; such
-  // URLs often have an empty host, which the URL parser rejects.
-  if (/^socket:/i.test(url) || /[?&]host=(?:\/|%2F)/i.test(url)) return true;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  const sslmode = parsed.searchParams.get('sslmode');
-  if (sslmode === 'require' || sslmode === 'verify-ca' || sslmode === 'verify-full') return true;
-  const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  return host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host);
+/** Who makes the database backups (§5.8); see `BACKUP_ARRANGEMENT`. */
+export function backupArrangement(
+  config: Pick<AppConfig, 'BACKUP_ARRANGEMENT' | 'BACKUP_DIR' | 'BACKUP_S3_ENDPOINT'>,
+): 'scheduled' | 'managed' | 'none' {
+  if (config.BACKUP_ARRANGEMENT) return config.BACKUP_ARRANGEMENT;
+  return config.BACKUP_DIR || config.BACKUP_S3_ENDPOINT ? 'scheduled' : 'none';
 }
 
+/**
+ * The build identifier a process reports as `APP_VERSION` (§5.8 rollback evidence, §6.8 item 11):
+ * an explicit `APP_VERSION` wins (a named release), else the commit the image was built from
+ * (`SOURCE_COMMIT`, set by the Dockerfile from the CI and deploy workflows), else the commit the
+ * staging host deployed (`VERCEL_GIT_COMMIT_SHA`). Empty values and the image's `unknown`
+ * placeholder count as unset; `undefined` lets the developer-build default (`0.1.0`) apply.
+ */
+export function buildVersion(env: NodeJS.ProcessEnv): string | undefined {
+  const present = (value: string | undefined): string | undefined => {
+    const trimmed = value?.trim();
+    return trimmed && trimmed !== 'unknown' ? trimmed : undefined;
+  };
+  return (
+    present(env['APP_VERSION']) ??
+    present(env['SOURCE_COMMIT']) ??
+    present(env['VERCEL_GIT_COMMIT_SHA'])
+  );
+}
+
+/**
+ * Reads and checks the whole configuration. An empty value counts as unset (an environment file
+ * may list a variable without a value), so it gets its default or its "must be set" message.
+ */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = ConfigSchema.safeParse(env);
+  const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const parsed = ConfigSchema.safeParse({ ...present, APP_VERSION: buildVersion(env) });
   const modules = parseModuleSettings(env);
   const lines = [
     ...(parsed.success
@@ -826,7 +1249,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!parsed.success || lines.length > 0) {
     throw new Error(`Invalid configuration:\n${lines.join('\n')}`);
   }
-  return { ...parsed.data, moduleSettings: modules.settings };
+  return {
+    ...parsed.data,
+    moduleSettings: modules.settings,
+    unsetPolicySettings: policySettingList()
+      .filter(({ module, key }) => modules.settings[module]?.[key] === undefined)
+      .map(({ name, effect }) => ({ name, effect })),
+  };
 }
 
 /**

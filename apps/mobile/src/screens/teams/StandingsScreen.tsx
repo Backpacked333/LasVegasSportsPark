@@ -9,10 +9,11 @@
  * narratives are never requested or shown (SPK-DISC-004). Sharing standings publicly depends on
  * the public information policy (DEC-012, pending) and is not offered.
  *
- * Tournament pools (CMP-15, §3.16, capability `tournaments`, DEC-078): a pool's table is
- * PoolStandingsScreen. Where the organization has tournaments turned on, this screen says that the
- * API does not yet name the pool a team plays in (no pool list for a division or an entry,
- * reported), so no pool table can be listed here; with tournaments off nothing is shown.
+ * Tournament pools (CMP-15, §3.16, capability `tournaments`, DEC-078): where the organization has
+ * tournaments turned on, the division's pools (`GET /v1/divisions/{id}/pools`) are listed, the
+ * team's own first and named so, and each opens its table (PoolStandingsScreen); this is the way
+ * into that screen (family walkthrough issue 4: it was reachable only by typing its route). With
+ * tournaments off nothing is shown.
  *
  * The table (ADR-008): figures in tabular digits so columns line up; the person's own team is
  * highlighted with a tonal fill and an accent bar, and named "(your team)", so the highlight is
@@ -31,7 +32,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { formatDay, formatInstant, ordinal, plural } from '../../features/teams/format';
 import type { Workspace } from '../../features/teams/queries';
 import { idParam, teamRoutes } from '../../features/teams/routes';
-import { fixtureStatus } from '../../features/teams/status';
+import { fixtureStatus, hasTable, needsDivision } from '../../features/teams/status';
 import { TeamFrame } from '../../features/teams/TeamFrame';
 import { AppHeader } from '../../ui/AppHeader';
 import { Section } from '../../ui/Section';
@@ -40,6 +41,7 @@ import { ListRow } from '../../ui/ListRow';
 import { QueryBoundary, QueryErrorView } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { fonts, makeStyles, spacing, tabular, type, useTheme } from '../../ui/theme';
+import { useStandings } from './WorkspaceExtras';
 
 /** The published component is nullable (reported); a null answer reads as "no official results". */
 type Standings = NonNullable<Schema<'Standings'>>;
@@ -300,13 +302,8 @@ function Bracket({ workspace, names }: { workspace: Workspace; names: Map<string
 function StandingsContent({ workspace }: { workspace: Workspace }) {
   const styles = useStyles();
   const entryId = workspace.entry.id;
-  const standings = useApiQuery({
-    path: '/seasons/{id}/standings',
-    request: {
-      path: { id: workspace.season.id },
-      query: workspace.division ? { divisionId: workspace.division.id } : {},
-    },
-  });
+  const standings = useStandings(workspace);
+  const placed = hasTable(workspace.entry) && !needsDivision(standings.error);
   const names = new Map<string, string>([[entryId, workspace.team.name]]);
   for (const game of workspace.upcomingFixtures) {
     if (game.opponent) names.set(game.opponent.entryId, game.opponent.teamName);
@@ -322,49 +319,96 @@ function StandingsContent({ workspace }: { workspace: Workspace }) {
         title={`${workspace.season.name}${workspace.division ? `: ${workspace.division.name}` : ''}`}
       />
       <Section title="Standings">
-        <QueryBoundary
-          query={standings}
-          label="the standings"
-          isEmpty={(s) => !s || s.rows.length === 0 || s.sourceResultIds.length === 0}
-          empty={{
-            title: 'No official results yet',
-            description:
-              'Standings appear once the league publishes official results. Provisional results are never counted.',
-          }}
-        >
-          {(s) =>
-            s ? (
-              <View style={styles.group}>
-                <StandingsTable standings={s} entryId={entryId} />
-                <Text variant="caption" tone="muted">
-                  {`Calculated ${formatInstant(s.computedAt)} from ${plural(s.sourceResultIds.length, 'official result')} with ${ruleSetName}, version ${s.ruleSetVersion}. Provisional results are never counted.`}
-                </Text>
-              </View>
-            ) : null
-          }
-        </QueryBoundary>
+        {!placed ? (
+          <StateView
+            variant="empty"
+            title="No table yet"
+            description="The table shows here once the league has approved the team and placed it in a division."
+          />
+        ) : (
+          <QueryBoundary
+            query={standings}
+            label="the standings"
+            isEmpty={(s) => !s || s.rows.length === 0 || s.sourceResultIds.length === 0}
+            empty={{
+              title: 'No official results yet',
+              description:
+                'Standings appear once the league publishes official results. Provisional results are never counted.',
+            }}
+          >
+            {(s) =>
+              s ? (
+                <View style={styles.group}>
+                  <StandingsTable standings={s} entryId={entryId} />
+                  <Text variant="caption" tone="muted">
+                    {`Calculated ${formatInstant(s.computedAt)} from ${plural(s.sourceResultIds.length, 'official result')} with ${ruleSetName}, version ${s.ruleSetVersion}. Provisional results are never counted.`}
+                  </Text>
+                </View>
+              ) : null
+            }
+          </QueryBoundary>
+        )}
       </Section>
       {standings.data ? (
         <TiebreakList explanations={standings.data.tiebreakExplanations} names={names} />
       ) : null}
       <Results workspace={workspace} names={names} />
       <Bracket workspace={workspace} names={names} />
-      <TournamentPools />
+      <TournamentPools workspace={workspace} />
     </View>
   );
 }
 
 /** Shown only while the organization has tournaments on (DEC-016, DEC-078). */
-function TournamentPools() {
+function TournamentPools({ workspace }: { workspace: Workspace }) {
+  const router = useRouter();
   const tournaments = usePermissions().isCapabilityEnabled('tournaments');
+  const divisionId = workspace.division?.id ?? null;
+  const pools = useApiQuery({
+    path: '/divisions/{id}/pools',
+    request: { path: { id: divisionId ?? '' } },
+    enabled: tournaments === true && divisionId !== null,
+  });
   if (tournaments !== true) return null;
+  const mine = (pool: Schema<'Pool'>) =>
+    pool.entries.some((e) => e.teamEntryId === workspace.entry.id);
+  const list = [...(pools.data ?? [])].sort((a, b) => Number(mine(b)) - Number(mine(a)));
   return (
     <Section title="Tournament pools" testID="tournament-pools">
-      <StateView
-        variant="unavailable"
-        title="Pool tables not listed yet"
-        description="This league can run tournament pools, but the service does not yet say which pool a team plays in, so pool tables cannot be listed here."
-      />
+      {divisionId === null ? (
+        <StateView
+          variant="empty"
+          title="No pools yet"
+          description="Pools are listed once the league places the team in a division."
+        />
+      ) : pools.data === undefined ? (
+        pools.error ? (
+          <QueryErrorView error={pools.error} onRetry={() => void pools.refetch()} />
+        ) : null
+      ) : list.length === 0 ? (
+        <StateView
+          variant="empty"
+          title="No pools yet"
+          description="The league has not set up pools in this division."
+        />
+      ) : (
+        <View accessibilityRole="list">
+          {list.map((pool) => (
+            <ListRow
+              key={pool.id}
+              title={pool.name}
+              subtitle={
+                mine(pool)
+                  ? `Your team's pool · ${plural(pool.entries.length, 'team')}`
+                  : plural(pool.entries.length, 'team')
+              }
+              onPress={() => router.push(teamRoutes.pool(workspace.entry.id, pool.id))}
+              accessibilityHint="Opens the pool's table"
+              testID={`pool-${pool.id}`}
+            />
+          ))}
+        </View>
+      )}
     </Section>
   );
 }

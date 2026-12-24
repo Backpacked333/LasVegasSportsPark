@@ -32,6 +32,7 @@ import {
   type,
   useTheme,
 } from '../../ui/theme';
+import { a11yState } from '../../ui/a11y-state';
 
 /** The words of a person card after the name, as screen readers hear them. */
 export function personCardDetail(summary: string | undefined, lines: readonly string[]): string {
@@ -80,7 +81,7 @@ export function PersonCard({
     <Pressable
       accessibilityRole={mode}
       accessibilityLabel={detail ? `${name}. ${detail}` : name}
-      accessibilityState={{ checked, disabled }}
+      {...a11yState({ checked, disabled })}
       disabled={disabled}
       onPress={() => {
         haptic();
@@ -163,7 +164,7 @@ export function RegistrationTypePicker<V extends string>({
         accessibilityRole="button"
         accessibilityLabel={REGISTRATION_TYPE_LABEL}
         accessibilityValue={{ text: current?.label ?? 'Choose' }}
-        accessibilityState={{ expanded: open }}
+        {...a11yState({ expanded: open })}
         style={({ pressed }) => [field.box, field.boxButton, pressed ? field.pressed : null]}
         testID="registration-type"
       >

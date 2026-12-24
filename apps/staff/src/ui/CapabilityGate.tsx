@@ -4,7 +4,7 @@
  *
  * - While `GET /v1/me/permissions` loads: the loading state. If it fails with nothing cached: the
  *   error (code, "Try again") or the offline state, never a guess either way.
- * - Off: the "turned off" state naming the decisions that may turn it on (same words as the
+ * - Off: the "turned off" state saying who turns it on (same words as the
  *   assistant panel's "turned off" and as a command refused with CAPABILITY_DISABLED).
  *   `whenOff="notice"` shows that state above the children instead of replacing them, for screens
  *   of existing records the API keeps readable while a switch is off (reads, cancellations, ends
@@ -80,7 +80,6 @@ export function CapabilityGate({
       variant="turned-off"
       subject={label}
       decisions={unique(ids.flatMap((id) => CAPABILITY_PRESENTATION[id].decisions))}
-      owner={ids[0] ? CAPABILITY_PRESENTATION[ids[0]].owner : undefined}
       stillAvailable={whenOff === 'notice' ? stillAvailable : undefined}
     />
   );

@@ -1,4 +1,9 @@
-import { newId, type DomainEvent, type EventPayload } from '@sportspark/contracts';
+import {
+  newId,
+  type DomainEvent,
+  type EventPayload,
+  type FamilyReason,
+} from '@sportspark/contracts';
 import { json } from '@sportspark/db';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -71,8 +76,15 @@ describe('a canceled session ends its bookings and waiters (R2-JOURNEYS-01, SPK-
       scheduledEnd: new Date(Date.parse(start) + HOUR),
     });
 
-  const cancelSession = async (sessionId: string, reason = 'Pitch flooded') => {
-    const canceled = await post(t, `/v1/sessions/${sessionId}/cancel`, manager.header, { reason });
+  const cancelSession = async (
+    sessionId: string,
+    reason = 'Pitch flooded',
+    choice: { familyReason?: FamilyReason } = {},
+  ) => {
+    const canceled = await post(t, `/v1/sessions/${sessionId}/cancel`, manager.header, {
+      reason,
+      ...choice,
+    });
     expect(canceled.status, JSON.stringify(canceled.body)).toBe(200);
     await drain(t);
   };
@@ -230,7 +242,7 @@ describe('a canceled session ends its bookings and waiters (R2-JOURNEYS-01, SPK-
       expect(reversed.status, JSON.stringify(reversed.body)).toBe(200);
       expect((await bookingRow(near.body.id as string)).credit_disposition).toBe('returned');
       expect(await redeemedCount(entitlementId)).toBe(1);
-      // The family calendar no longer lists the canceled session.
+      // SPK-AT-009: the family calendar keeps the session the facility canceled, marked as off.
       const calendar = await t.http
         .get('/v1/me/family-calendar')
         .query({
@@ -239,17 +251,24 @@ describe('a canceled session ends its bookings and waiters (R2-JOURNEYS-01, SPK-
         })
         .set(member.header);
       expect(calendar.status).toBe(200);
-      const sessions = calendar.body.items.map((i: { sessionId: string }) => i.sessionId);
-      expect(sessions).not.toContain(saturday);
-      expect(sessions).toContain(later);
+      const statusOf = (id: string) =>
+        calendar.body.items
+          .filter((i: { sessionId: string }) => i.sessionId === id)
+          .map((i: { status: string }) => i.status);
+      expect(statusOf(saturday)).toEqual(['canceled']);
+      expect(statusOf(later)).toEqual(['confirmed']);
 
       // Well before the notice deadline, the approved policy returns the credit at once.
-      await cancelSession(later, 'Tournament moved');
+      // §4.14: the reason staff chose for families is on the booking and in its notice.
+      await cancelSession(later, 'Tournament moved', { familyReason: 'field_closed' });
       expect(await bookingRow(far.body.id as string)).toEqual({
         status: 'canceled',
         credit_disposition: 'returned',
-        cancel_reason: SESSION_CANCELED_EVENT_REASON,
+        cancel_reason: 'The field is closed.',
       });
+      expect((await bookingNotices(far.body.id as string))[0]?.body).toContain(
+        'so the booking is canceled. Reason: The field is closed. ',
+      );
       expect(await raisedFor(far.body.id as string)).toEqual([]);
       expect(await redeemedCount(entitlementId)).toBe(0);
       expect(await bookingNotices(far.body.id as string)).toEqual([

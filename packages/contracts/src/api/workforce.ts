@@ -212,7 +212,8 @@ export const CreateAssignmentRequirementBody = withCommandMeta({
   offeringId: z.uuid().optional(),
   kind: AssignmentKindSchema,
   role: WorkforceSlug,
-  requiredCount: z.number().int().min(1).max(50),
+  /** 0 says that the target needs none of this role (SPK-READY-001). */
+  requiredCount: z.number().int().min(0).max(50),
   mustBeAccepted: z.boolean().default(true),
   requiredQualifications: z.array(WorkforceSlug).max(20).default([]),
 })
@@ -221,7 +222,7 @@ export const CreateAssignmentRequirementBody = withCommandMeta({
 export type CreateAssignmentRequirementBody = z.infer<typeof CreateAssignmentRequirementBody>;
 
 export const UpdateAssignmentRequirementBody = withCommandMeta({
-  requiredCount: z.number().int().min(1).max(50).optional(),
+  requiredCount: z.number().int().min(0).max(50).optional(),
   mustBeAccepted: z.boolean().optional(),
   requiredQualifications: z.array(WorkforceSlug).max(20).optional(),
 })
@@ -323,9 +324,55 @@ export const UncoveredNoticeSchema = z
   })
   .openapi('UncoveredAssignmentNotice');
 
+export const SafeguardingStatusSchema = z
+  .enum(['held', 'missing', 'unverified', 'expired'])
+  .openapi('SafeguardingStatus');
+export type SafeguardingStatus = z.infer<typeof SafeguardingStatusSchema>;
+
+/** SPK-STAFF-001: what an assignment would say about the person's background check. */
+export const SafeguardingCheckQuery = z
+  .object({
+    personId: z.uuid(),
+    kind: AssignmentKindSchema,
+    targetType: AssignmentTargetTypeSchema,
+    targetId: z.uuid(),
+    offeringId: z.uuid().optional(),
+  })
+  .refine(targetRefinement, targetRefinementMessage);
+export type SafeguardingCheckQuery = z.infer<typeof SafeguardingCheckQuery>;
+
+export const SafeguardingCheckSchema = z
+  .object({
+    /** Whether the work is with children, so the check is asked about at all. */
+    required: z.boolean(),
+    /** `block`: the organization refuses such an assignment instead of warning. */
+    enforcement: z.enum(['warn', 'block']),
+    status: SafeguardingStatusSchema.nullable(),
+    validTo: Instant.nullable(),
+    message: z.string().nullable(),
+  })
+  .openapi('SafeguardingCheck');
+export type SafeguardingCheck = z.infer<typeof SafeguardingCheckSchema>;
+
+/** Something staff should know about an assignment that was made all the same. */
+export const AssignmentWarningSchema = z
+  .object({
+    /** `safeguarding_missing`, `safeguarding_unverified` or `safeguarding_expired`. */
+    code: z.string(),
+    message: z.string(),
+    qualificationKind: z.string(),
+  })
+  .openapi('AssignmentWarning');
+export type AssignmentWarning = z.infer<typeof AssignmentWarningSchema>;
+
 export const AssignmentOutcomeSchema = z
   .object({
     assignment: AssignmentSchema,
+    /**
+     * SPK-STAFF-001: what the proposal or offer should not hide, for example someone at a children's
+     * session without a verified background check. Empty on the assignee's own commands.
+     */
+    warnings: z.array(AssignmentWarningSchema),
     /** Multi-step commands (time-bounded access, replacement) expose their outcome at GET /operations/{id}. */
     operationId: z.uuid().nullable(),
     /** Present when the command left a required slot uncovered inside the escalation window. */
@@ -348,6 +395,13 @@ export type AssignmentEventValue = z.infer<typeof AssignmentEventSchema>;
  */
 export const StaffAssignmentSchema = AssignmentSchema.extend({
   availableActions: z.array(AssignmentEventSchema),
+  /**
+   * SPK-STAFF-001: the person's background check on the day of a children's session; null for other
+   * work and in a person's own list.
+   */
+  safeguarding: z
+    .object({ status: SafeguardingStatusSchema, validTo: Instant.nullable() })
+    .nullable(),
 }).openapi('StaffAssignment');
 export type StaffAssignment = z.infer<typeof StaffAssignmentSchema>;
 
@@ -690,6 +744,8 @@ export const WorkspaceAssignmentSchema = z
       facilityId: z.uuid(),
       /** WRK-01, SPK-SCHED-008, SPK-UX-007: show the activity's times in this facility's zone. */
       facility: AssignmentFacilitySchema,
+      /** SPK-UX-007: the fields or rooms the activity is on now, by name; empty when it has none. */
+      spaces: z.array(z.string()).optional(),
       scheduledStart: Instant,
       scheduledEnd: Instant,
       /** Team names only for fixtures; never dates of birth, contacts or payment data (§4.14). */
@@ -876,6 +932,12 @@ query(
   'List assignments with the machine events the caller may perform on each now (WRK-01)',
   ListAssignmentsQuery,
   pageSchema(StaffAssignmentSchema),
+);
+query(
+  '/assignment-safeguarding',
+  "Whether someone proposed for a children's session has a verified background check on its day (SPK-STAFF-001)",
+  SafeguardingCheckQuery,
+  SafeguardingCheckSchema,
 );
 query('/assignments/{id}', 'Read an assignment (staff or the assignee)', null, AssignmentSchema);
 command(

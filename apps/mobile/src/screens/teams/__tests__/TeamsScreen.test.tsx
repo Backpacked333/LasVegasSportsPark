@@ -172,6 +172,39 @@ describe('SCR-C-21 TeamsScreen', () => {
     await app.settle();
   });
 
+  it('SPK-COMP-004: a team the league has not approved yet has no table: it says so and asks for none', async () => {
+    const waiting = myTeamEntry({ nextFixture: null, divisionName: null });
+    const app = renderTeams({
+      'GET /me/team-entries': {
+        status: 200,
+        body: [
+          {
+            ...waiting,
+            teamEntry: { ...waiting.teamEntry, status: 'applied', divisionId: null },
+          },
+        ],
+      },
+    });
+    expect(
+      await screen.findByLabelText('Standing, Not yet, Once the team is approved'),
+    ).toBeOnTheScreen();
+    await app.settle();
+    expect(app.requestsTo('GET', '/seasons/{id}/standings')).toHaveLength(0);
+  });
+
+  it('SPK-COMP-004: an approved team without a division yet reads so, not as a failed read', async () => {
+    const app = renderTeams({
+      'GET /seasons/{id}/standings': {
+        status: 400,
+        body: apiErrorBody('VALIDATION_FAILED', { details: { code: 'DIVISION_REQUIRED' } }),
+      },
+    });
+    expect(
+      await screen.findByLabelText('Standing, Not yet, Once the team has a division'),
+    ).toBeOnTheScreen();
+    await app.settle();
+  });
+
   describe('the next game’s RSVP quick action (SCR-C-04, SPK-CAP-003, CMP-04)', () => {
     const answered = (state: string, revision: number) => ({
       id: '0192f1a0-0000-7000-8000-00000000fa01',
@@ -200,7 +233,7 @@ describe('SCR-C-21 TeamsScreen', () => {
         expect.objectContaining({ checked: true }),
       );
       fireEvent.press(within(group).getByRole('radio', { name: 'Not going' }));
-      expect(await within(card).findByText('Answer recorded: Unavailable.')).toBeOnTheScreen();
+      expect(await within(card).findByText('Answer recorded: Not going.')).toBeOnTheScreen();
       expect(app.requestsTo('GET', '/fixtures/{id}')[0]?.params).toEqual({ id: IDS.fixture });
       expect(app.bodiesOf('POST', '/fixtures/{id}/availability')).toEqual([
         { state: 'unavailable', expectedRevision: 2 },
@@ -231,6 +264,11 @@ describe('SCR-C-21 TeamsScreen', () => {
           items: [
             contributionRequest(),
             contributionRequest({ id: '0192f1a0-0000-7000-8000-000000000062', status: 'paid' }),
+            // The captain paid the whole fee meanwhile.
+            contributionRequest({
+              id: '0192f1a0-0000-7000-8000-000000000063',
+              obligation: { ...contributionRequest().obligation, status: 'settled' },
+            }),
           ],
           nextCursor: null,
         },
@@ -239,7 +277,7 @@ describe('SCR-C-21 TeamsScreen', () => {
     const share = await screen.findByRole('button', {
       name: 'Your share, Fall 2026 team fee, $75.00',
     });
-    // A paid share is not asked for again.
+    // A paid share, or one of a fee that is already settled, is not asked for again.
     expect(within(screen.getByTestId('your-share')).getAllByRole('button')).toHaveLength(1);
     fireEvent.press(share);
     expect(mockRouter.push).toHaveBeenCalledWith(`/team/contribution/${IDS.contribution}`);

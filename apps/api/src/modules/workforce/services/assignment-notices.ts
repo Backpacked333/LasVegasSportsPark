@@ -1,5 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { newId, systemPrincipal, type DomainEvent, type EventPayload } from '@sportspark/contracts';
+import {
+  newId,
+  systemPrincipal,
+  type DomainEvent,
+  type EventPayload,
+  type StaffRole,
+} from '@sportspark/contracts';
 import type { AssignmentNoticeKind } from '@sportspark/db';
 import {
   CLOCK,
@@ -11,16 +17,27 @@ import {
 import {
   COMMUNICATIONS_POLICY,
   NotificationsService,
+  digestKey,
   type CommunicationsPolicy,
 } from '../../communications';
-import { localDateOf, localTimeOf } from '../../scheduling';
+import { PeopleService, STAFF_DIRECTORY_PORT, type StaffDirectoryPort } from '../../identity';
+import { localDateOf } from '../../scheduling';
+import { WorkforceActions } from '../workforce.actions';
 import { WorkforceEvents } from '../workforce.events';
-import { actorView } from '../workforce.shared';
+import { actorView, type AssignmentRow } from '../workforce.shared';
+import { MergedPersons } from './merged-persons';
 
 type AssignmentChanged = EventPayload<typeof WorkforceEvents.assignmentChanged>;
 
 /** What an assignee is told about one `workforce.assignment_changed`. */
 type Notice = 'offered' | 'rescheduled' | 'withdrawn' | 'declined';
+
+/** Who hears of a declined offer that nobody at the facility made any more, by what it was for. */
+const DECLINE_FALLBACK: Record<AssignmentRow['target_type'], StaffRole[]> = {
+  fixture: ['league_manager'],
+  session: ['program_manager', 'league_manager'],
+  event: ['program_manager', 'league_manager'],
+};
 
 interface Times {
   start: Date;
@@ -29,6 +46,23 @@ interface Times {
 
 const sameTimes = (a: Times, b: Times): boolean =>
   a.start.getTime() === b.start.getTime() && a.end.getTime() === b.end.getTime();
+
+/**
+ * Both ends in the facility's time, as people write them: "Sat, Jan 2, 2027, 9:00 AM to 10:00 AM
+ * PST" (SPK-SCHED-008); the second date only when the work ends on another day.
+ */
+function spokenSpan({ start, end }: Times, timeZone: string): string {
+  const day = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' } as const;
+  const time = { hour: 'numeric', minute: '2-digit' } as const;
+  const write = (at: Date, parts: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { ...parts, timeZone }).format(at);
+  const sameDay = localDateOf(timeZone, start) === localDateOf(timeZone, end);
+  return `${write(start, { ...day, ...time })} to ${write(end, {
+    ...(sameDay ? {} : day),
+    ...time,
+    timeZoneName: 'short',
+  })}`;
+}
 
 /** The assignment's earlier notices, as they stand for a notice of kind `composing` (0705). */
 interface NoticeHistory {
@@ -93,6 +127,9 @@ export class AssignmentNotices {
     private readonly facilities: FacilityDirectory,
     @Inject(COMMUNICATIONS_POLICY) private readonly policy: CommunicationsPolicy,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly people: PeopleService,
+    private readonly merges: MergedPersons,
+    @Inject(STAFF_DIRECTORY_PORT) private readonly staff: StaffDirectoryPort,
   ) {}
 
   async onAssignmentChanged(
@@ -177,19 +214,13 @@ export class AssignmentNotices {
       await this.facilities.describe(event.organizationId, [row.facility_id], ctx.trx)
     ).get(row.facility_id);
     const timezone = facility?.timezone ?? 'UTC';
-    const when = (times: Times): string => {
-      const startDate = localDateOf(timezone, times.start);
-      const endDate = localDateOf(timezone, times.end);
-      return startDate === endDate
-        ? `${startDate} ${localTimeOf(timezone, times.start)}-${localTimeOf(timezone, times.end)}`
-        : `${startDate} ${localTimeOf(timezone, times.start)} to ${endDate} ${localTimeOf(timezone, times.end)}`;
-    };
+    const when = (times: Times): string => spokenSpan(times, timezone);
     const role = row.role.replaceAll('_', ' ');
     const place = facility ? ` at ${facility.name}` : '';
-    const what = `${role} (slot ${row.slot}) for ${row.target_title}${place}`;
+    const what = `${role} for ${row.target_title}${place}`;
     // The shape clients read for schedule notices (mobile `parseEventDetails`, staff `summaryOf`).
     const details = (times: Times, status: string) => ({
-      summary: `${when(times)} (${timezone}): ${what}, ${status}`,
+      summary: `${when(times)}: ${what}, ${status}`,
       title: row.target_title,
       status,
       scheduledStart: times.start.toISOString(),
@@ -212,12 +243,12 @@ export class AssignmentNotices {
     let detailsAfter: Record<string, unknown> | undefined;
     if (notice === 'offered') {
       title = `Assignment offered: ${role}`;
-      body = `You are offered the ${what}, ${when(current)} (${timezone}). Open your assignments to accept or decline it.`;
+      body = `You are asked to be ${what}, ${when(current)}. Open your assignments to accept or decline it.`;
     } else if (notice === 'rescheduled') {
       const unchanged = sameTimes(known, current);
       const suffix =
         row.status === 'offered'
-          ? ' Open your assignments to accept or decline it.'
+          ? ' Please accept or decline it under My assignments on the staff site.'
           : unchanged
             ? ' You remain assigned.'
             : ' You remain assigned at the new time.';
@@ -225,10 +256,10 @@ export class AssignmentNotices {
         // Moved and moved back before the move notice went out: that notice no longer applies,
         // and this one (superseding it) tells the assignee the time they know still stands.
         title = `Assignment time unchanged: ${role}`;
-        body = `Your ${row.status} ${what} stays at ${when(current)} (${timezone}).${suffix}`;
+        body = `The time of your assignment as ${what} is unchanged: ${when(current)}.${suffix}`;
       } else {
         title = `Assignment rescheduled: ${role}`;
-        body = `Your ${row.status} ${what} was rescheduled: now ${when(current)} (${timezone}), previously ${when(known)}.${suffix}`;
+        body = `Your assignment as ${what} has a new time: now ${when(current)}, previously ${when(known)}.${suffix}`;
       }
       detailsBefore = details(known, row.status);
       detailsAfter = details(current, row.status);
@@ -236,18 +267,18 @@ export class AssignmentNotices {
       title = `${notice === 'declined' ? 'Decline' : 'Withdrawal'} recorded: ${role}`;
       body =
         notice === 'declined'
-          ? `You declined the offered ${what}, ${when(known)} (${timezone}).${nowClause}`
-          : `You withdrew from the ${p.previousStatus} ${what}, ${when(known)} (${timezone}).${nowClause}`;
+          ? `You declined to be ${what}, ${when(known)}.${nowClause}`
+          : `You withdrew as ${what}, ${when(known)}.${nowClause}`;
       detailsBefore = details(known, p.previousStatus ?? 'offered');
       detailsAfter = details(current, row.status);
     } else if (p.previousStatus === 'offered') {
       title = `Assignment offer withdrawn: ${role}`;
-      body = `The offer of the ${what}, ${when(known)} (${timezone}), was withdrawn${because} You no longer need to answer it.${nowClause}`;
+      body = `The offer to be ${what}, ${when(known)}, was withdrawn${because} You no longer need to answer it.${nowClause}`;
       detailsBefore = details(known, 'offered');
       detailsAfter = details(current, 'withdrawn');
     } else {
       title = `Assignment withdrawn: ${role}`;
-      body = `Your accepted ${what}, ${when(known)} (${timezone}), was withdrawn${because}${nowClause}`;
+      body = `You are no longer ${what}, ${when(known)}${because}${nowClause}`;
       detailsBefore = details(known, 'accepted');
       detailsAfter = details(current, 'withdrawn');
     }
@@ -284,6 +315,93 @@ export class AssignmentNotices {
         created_at: this.clock.now(),
       })
       .execute();
+  }
+
+  /**
+   * SPK-STAFF-002, SPK-COMMS-002: the person who made an offer hears that it was declined, for
+   * which activity and when, with a link to the place so it can be offered to the next person (its
+   * page also shows the reason; the notice does not repeat it). When that person no longer signs in
+   * or no longer works at the facility, the managers who fill such places are told instead.
+   */
+  async onOfferDeclined(event: DomainEvent<AssignmentChanged>, ctx: HandlerContext): Promise<void> {
+    const p = event.payload;
+    if (p.status !== 'declined' || p.previousStatus !== 'offered') return;
+    const { organizationId } = event;
+    const row = await ctx.trx
+      .selectFrom('assignments')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', p.assignmentId)
+      .executeTakeFirst();
+    if (!row) return;
+    const offeredBy = await this.offerMaker(ctx.trx, row);
+    // Their own offer to themselves: they know.
+    if (offeredBy === (await this.merges.canonical(ctx.trx, organizationId, row.person_id))) return;
+    const others = await ctx.trx
+      .selectFrom('assignments')
+      .select('status')
+      .where('organization_id', '=', organizationId)
+      .where('target_type', '=', row.target_type)
+      .where('target_id', '=', row.target_id)
+      .where('role', '=', row.role)
+      .where('slot', '=', row.slot)
+      .where('status', 'in', ['offered', 'accepted', 'completed'])
+      .execute();
+    const place = others.some((o) => o.status !== 'offered')
+      ? 'Somebody else has the place already.'
+      : others.length > 0
+        ? 'Somebody else has not answered their offer for the place yet.'
+        : 'The place is open: offer it to somebody else.';
+    const facility = (
+      await this.facilities.describe(organizationId, [row.facility_id], ctx.trx)
+    ).get(row.facility_id);
+    const names = await this.people.displayNames(organizationId, [row.person_id], ctx.trx);
+    const who = names.get(row.person_id)?.displayName ?? 'The person you asked';
+    const role = row.role.replaceAll('_', ' ');
+    const where = facility ? ` at ${facility.name}` : '';
+    const when = spokenSpan(
+      { start: new Date(row.scheduled_start), end: new Date(row.scheduled_end) },
+      facility?.timezone ?? 'UTC',
+    );
+    await this.notifications.composeAndQueueIn(
+      ctx.trx,
+      systemPrincipal(organizationId, 'workforce.notices'),
+      {
+        kind: 'assignment_offer',
+        category: 'operational',
+        facilityId: row.facility_id,
+        subject: { type: 'declined_assignment', id: row.id },
+        audience: offeredBy
+          ? { personIds: [offeredBy] }
+          : { staffRoles: DECLINE_FALLBACK[row.target_type], facilityId: row.facility_id },
+        title: `Offer declined: ${role}`,
+        body: `${who} declined to be ${role} for ${row.target_title}${where}, ${when}. ${place}`.slice(
+          0,
+          4000,
+        ),
+        protected: false,
+        // The event's own key may name the assignee's confirmation (`onAssignmentChanged`).
+        sourceEventId: digestKey(event.id, ['offer-declined'], 1),
+        correlationId: event.correlationId,
+      },
+    );
+  }
+
+  /** Who made the offer, while they still sign in and still assign work at the facility. */
+  private async offerMaker(trx: Trx, row: AssignmentRow): Promise<string | null> {
+    const recorded = row.offered_by_person_id ?? row.created_by_person_id;
+    if (!recorded) return null;
+    const { organization_id: organizationId, facility_id: facilityId } = row;
+    const active = await this.people.personsWithActiveAccount(organizationId, [recorded], trx);
+    if (!active.has(recorded)) return null;
+    const same = await this.merges.resolving(trx, organizationId, recorded);
+    for (const role of WorkforceActions.triggerReplacement.staffRoles) {
+      const holders = await this.staff.staffWithRole(organizationId, role, facilityId, trx);
+      if (holders.some((h) => same.includes(h))) {
+        return this.merges.canonical(trx, organizationId, recorded);
+      }
+    }
+    return null;
   }
 
   /**

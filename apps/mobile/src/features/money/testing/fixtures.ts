@@ -371,6 +371,7 @@ export function paymentAttempt(overrides: Record<string, unknown> = {}) {
     provider: 'fake',
     providerReference: 'fake_ref_1',
     actionRequired: null,
+    waitingFor: null,
     failureReason: null,
     evidenceSource: 'sync_response',
     payerPersonId: IDS.self,
@@ -383,6 +384,26 @@ export function paymentAttempt(overrides: Record<string, unknown> = {}) {
     resolvedAt: T,
     createdAt: T,
     updatedAt: T,
+    ...overrides,
+  };
+}
+
+/** A saved payment method (SPK-PAY-017 Proposed): display facts only. */
+export function savedMethod(overrides: Record<string, unknown> = {}) {
+  return {
+    id: '0192f1a0-0000-7000-8000-00000000c4a1',
+    status: 'active',
+    brand: 'visa',
+    last4: '4242',
+    expMonth: 8,
+    expYear: 2028,
+    isDefault: true,
+    inUseByPlan: false,
+    failureReason: null,
+    actionRequired: null,
+    revision: 2,
+    createdAt: T,
+    removedAt: null,
     ...overrides,
   };
 }
@@ -442,7 +463,8 @@ export function makeup(overrides: Record<string, unknown> = {}) {
     originReference: null,
     eligibleOfferingIds: [IDS.offering],
     eligibleProgramIds: [],
-    reason: 'Rain closure',
+    // The API keeps the staff member's words from the family (§4.14).
+    reason: null,
     expiresAt: inDays(30),
     redemptionLimit: 2,
     redeemedCount: 1,

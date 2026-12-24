@@ -546,6 +546,40 @@ export const BasketLineSchema = z
   .openapi('BasketLine');
 export type BasketLine = z.infer<typeof BasketLineSchema>;
 
+// ---------------------------------------------------------------------------------------------
+// Reserve and pay at the front desk (SPK-REG-006, SPK-PAY-002, SPK-PAY-012)
+// ---------------------------------------------------------------------------------------------
+
+/** `waiting` until paid at the desk, released (by the family or staff) or past its deadline. */
+export const DeskReservationStatusSchema = z
+  .enum(['waiting', 'paid', 'released', 'expired'])
+  .openapi('DeskReservationStatus');
+export type DeskReservationStatus = z.infer<typeof DeskReservationStatusSchema>;
+
+/** The front desk a reservation is paid at, with its zone (SPK-SCHED-008). */
+export const DeskReservationFacilitySchema = z
+  .object({ id: z.uuid(), name: z.string(), timezone: z.string() })
+  .openapi('DeskReservationFacility');
+
+/**
+ * A held basket the family pays for at the front desk: the places stay held until `payBy`, then
+ * they are released. `code` is what the family says at the desk (six letters and digits, without
+ * the ones that are easily misread).
+ */
+export const DeskReservationSchema = z
+  .object({
+    id: z.uuid(),
+    basketId: z.uuid(),
+    code: z.string(),
+    status: DeskReservationStatusSchema,
+    reservedAt: Instant,
+    payBy: Instant,
+    facility: DeskReservationFacilitySchema,
+    closedAt: Instant.nullable(),
+  })
+  .openapi('DeskReservation');
+export type DeskReservation = z.infer<typeof DeskReservationSchema>;
+
 export const BasketSchema = z
   .object({
     id: z.uuid(),
@@ -571,6 +605,12 @@ export const BasketSchema = z
     lastOperationId: z.uuid().nullable(),
     lines: z.array(BasketLineSchema),
     holds: z.array(HoldSchema),
+    /**
+     * SPK-REG-006, SPK-PAY-012: the latest reservation to pay at the front desk; null when the
+     * basket was never reserved that way. While it is `waiting`, `holdExpiresAt` is its `payBy`.
+     * Always sent; optional only so clients built on the earlier contract keep compiling.
+     */
+    deskReservation: DeskReservationSchema.nullable().optional(),
     revision: Revision,
     createdAt: Instant,
     updatedAt: Instant,
@@ -629,6 +669,83 @@ export const ReleaseBasketBody = withCommandMeta({})
   .openapi('ReleaseBasketRequest');
 export type ReleaseBasketInput = z.infer<typeof ReleaseBasketBody>;
 
+/** Reserves a held basket to be paid at the front desk (SPK-REG-006, SPK-PAY-012). */
+export const ReserveBasketForDeskBody = withCommandMeta({}).openapi('ReserveBasketForDeskRequest');
+export type ReserveBasketForDeskInput = z.infer<typeof ReserveBasketForDeskBody>;
+
+/** Why a basket cannot be reserved for the front desk now. */
+export const DeskReservationRefusalSchema = z
+  .enum([
+    /** The facility does not take reservations without payment. */
+    'turned_off',
+    /** The basket is not held (hold it first), or its hold ran out. */
+    'not_held',
+    /** Nothing is owed: complete the basket instead. */
+    'nothing_due',
+    /** A line waits for staff approval, which comes before payment. */
+    'approval_pending',
+    /** A rental or party keeps its own time slot and deposit rules. */
+    'booking',
+    /** The account already has as many unpaid places reserved as allowed. */
+    'too_many_unpaid',
+    /** The basket is reserved already; `reservation` has its code. */
+    'already_reserved',
+  ])
+  .openapi('DeskReservationRefusal');
+export type DeskReservationRefusal = z.infer<typeof DeskReservationRefusalSchema>;
+
+/**
+ * What reserving this basket now would mean, read before the family decides. Nothing is written;
+ * the command decides again.
+ */
+export const DeskReservationOptionSchema = z
+  .object({
+    available: z.boolean(),
+    refusal: DeskReservationRefusalSchema.nullable(),
+    /** A plain sentence for the person, when it is refused. */
+    message: z.string().nullable(),
+    /** Until when the places would be kept. */
+    payBy: Instant.nullable(),
+    facility: DeskReservationFacilitySchema.nullable(),
+    reservation: DeskReservationSchema.nullable(),
+    /** Whether this installation can take a card payment online at all (§5.2). */
+    cardPaymentAvailable: z.boolean(),
+  })
+  .openapi('DeskReservationOption');
+export type DeskReservationOption = z.infer<typeof DeskReservationOptionSchema>;
+
+/** The desk's list: families waiting to pay, soonest deadline first (SPK-PAY-012). */
+export const ListDeskReservationsQuery = PageRequestSchema.extend({
+  facilityId: z.uuid().optional(),
+  /** Part of a family member's name, or the code (spaces and dashes are ignored). */
+  q: z.string().trim().min(1).max(80).optional(),
+});
+export type ListDeskReservationsQuery = z.infer<typeof ListDeskReservationsQuery>;
+
+export const DeskReservationListItemSchema = DeskReservationSchema.extend({
+  /** `checking_out` while a payment for it is being taken. */
+  basketStatus: BasketStatusSchema,
+  payer: z.object({ personId: z.uuid(), displayName: z.string() }).nullable(),
+  participants: z.array(
+    z.object({
+      personId: z.uuid(),
+      displayName: z.string(),
+      offeringId: z.uuid(),
+      offeringName: z.string(),
+    }),
+  ),
+  /** Sum of the line prices before taxes, fees, discounts and credit (minor units). */
+  subtotalMinor: z.number().int(),
+  currency: CurrencyCode.nullable(),
+}).openapi('DeskReservationListItem');
+export type DeskReservationListItem = z.infer<typeof DeskReservationListItemSchema>;
+
+export const DeskReservationPageSchema = pageSchema(DeskReservationListItemSchema).extend({
+  /** Everyone waiting at the facilities the reader covers, whatever the search. */
+  waitingCount: z.number().int(),
+});
+export type DeskReservationPage = z.infer<typeof DeskReservationPageSchema>;
+
 /** Completes a basket that owes nothing (every line priced at zero or unpriced). */
 export const CompleteBasketBody = withCommandMeta({}).openapi('CompleteBasketRequest');
 export type CompleteBasketInput = z.infer<typeof CompleteBasketBody>;
@@ -637,6 +754,21 @@ export type CompleteBasketInput = z.infer<typeof CompleteBasketBody>;
 // Enrollments (§4.4 Enrollment, SPK-REG-003/010)
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * What a cancellation's share was taken of (SPK-PAY-014, SPK-REG-010, SPK-REG-012): the place as
+ * charged and the add-ons bought with it (the policy share applies to both together); the uniform
+ * is named apart, never part of the share. Minor units in the consequence's currency. Lets staff
+ * and the family see the add-ons in what is given back and what is kept (tour issue 2-11).
+ */
+export const ConsequenceBasisSchema = z
+  .object({
+    placeMinor: z.number().int(),
+    addonsMinor: z.number().int(),
+    uniformMinor: z.number().int(),
+  })
+  .openapi('ConsequenceBasis');
+export type ConsequenceBasis = z.infer<typeof ConsequenceBasisSchema>;
+
 export const FinancialConsequenceSchema = z
   .object({
     kind: z.enum(['none', 'refund', 'credit', 'charge', 'review_required']),
@@ -644,6 +776,11 @@ export const FinancialConsequenceSchema = z
     currency: CurrencyCode.nullable(),
     explanation: z.string(),
     policyVersionId: z.uuid().nullable(),
+    /**
+     * A cancellation's basis, when finance worked one out from the lines charged; absent for a
+     * transfer, for a consequence recorded before it was stated, and when nothing was charged.
+     */
+    basis: ConsequenceBasisSchema.optional(),
   })
   .openapi('FinancialConsequence');
 export type FinancialConsequence = z.infer<typeof FinancialConsequenceSchema>;
@@ -905,6 +1042,9 @@ export const WaitlistOfferSchema = z
     acceptedSessionBookingId: z.uuid().nullable(),
     declinedAt: Instant.nullable(),
     expiredAt: Instant.nullable(),
+    /** PA-19 (SPK-REG-013): times staff gave the offer more time, and the minutes added in all. */
+    extensionCount: z.number().int(),
+    extendedMinutes: z.number().int(),
     revision: Revision,
   })
   .openapi('WaitlistOffer');
@@ -995,6 +1135,46 @@ export const OfferWaitlistEntryBody = withCommandMeta({})
   .extend({ reason: Reason })
   .openapi('OfferWaitlistEntryRequest');
 export type OfferWaitlistEntryInput = z.infer<typeof OfferWaitlistEntryBody>;
+
+/**
+ * PA-19 (SPK-REG-013, DEC-121): staff give an offer in flight more time. `hours` must be one of the
+ * steps the policy allows (`GET /v1/waitlist-settings`), within its total and count limits.
+ */
+export const ExtendWaitlistOfferBody = withCommandMeta({ hours: z.number().int().min(1).max(168) })
+  .extend({ reason: Reason.optional() })
+  .openapi('ExtendWaitlistOfferRequest');
+export type ExtendWaitlistOfferInput = z.infer<typeof ExtendWaitlistOfferBody>;
+
+/**
+ * PA-19 (SPK-REG-013, DEC-121): how the organization's waitlist offers behave. `autoOfferNext`
+ * is what applies now: true unless the rule is switched on and the named role turned it off.
+ */
+export const WaitlistSettingsSchema = z
+  .object({
+    autoOfferNext: z.boolean(),
+    /** The stored choice (true when none was ever made). It applies only while `rulesEnabled`. */
+    storedAutoOfferNext: z.boolean(),
+    /** Whether the `waitlist_offer_rules` capability is on for the organization. */
+    rulesEnabled: z.boolean(),
+    /** Whether the caller may change the setting (general manager, system administrator). */
+    canChange: z.boolean(),
+    /** How long a new offer lasts (policy, DEC-006). */
+    offerHours: z.number().int(),
+    extension: z.object({
+      stepsHours: z.array(z.number().int()),
+      maxExtensions: z.number().int(),
+      maxTotalHours: z.number().int(),
+    }),
+    changedAt: Instant.nullable(),
+    revision: z.number().int(),
+  })
+  .openapi('WaitlistSettings');
+export type WaitlistSettings = z.infer<typeof WaitlistSettingsSchema>;
+
+export const UpdateWaitlistSettingsBody = withCommandMeta({ autoOfferNext: z.boolean() })
+  .extend({ reason: Reason })
+  .openapi('UpdateWaitlistSettingsRequest');
+export type UpdateWaitlistSettingsInput = z.infer<typeof UpdateWaitlistSettingsBody>;
 
 export const ListWaitlistQuery = z.object({
   offeringId: z.uuid(),
@@ -1304,7 +1484,8 @@ export const MakeupEntitlementSchema = z
     originReference: z.string().nullable(),
     eligibleOfferingIds: z.array(z.uuid()),
     eligibleProgramIds: z.array(z.uuid()),
-    reason: z.string(),
+    /** The staff member's own words, for staff only (§4.14): null for the family. */
+    reason: z.string().nullable(),
     expiresAt: Instant,
     redemptionLimit: z.number().int(),
     redeemedCount: z.number().int(),
@@ -1523,8 +1704,25 @@ export const FamilyCalendarItemSchema = z
     offeringId: z.uuid(),
     sessionId: z.uuid().nullable(),
     title: z.string(),
+    /**
+     * Handoff M 1h (SPK-YOUTH-007): the space it happens in ("Field 2", "Indoor court 1"), the
+     * session's own place label else the offering's; null when neither names one.
+     */
+    place: z.string().nullable(),
+    /**
+     * The scheduling resource of that space, when the place names exactly one (the session's own
+     * place first, else the offering's), so a client can match the facility's wayfinding by id
+     * rather than by the label's wording. Null when no single space is named; absent from an
+     * older server. The label stays the fallback.
+     */
+    spaceResourceId: z.uuid().nullable().optional(),
     start: Instant,
     end: Instant,
+    /**
+     * The registration's or booking's own state (`pending`, `confirmed`), or `canceled` when the
+     * facility canceled this session (SPK-AT-009): it stays on the calendar from today on, marked
+     * as off, and counts in no overlap.
+     */
     status: z.string(),
     /** ENR-02 (SPK-SCHED-008): where it happens and the IANA zone its local times are shown in. */
     facilityId: z.uuid().nullable(),
@@ -1552,6 +1750,19 @@ export const FamilyCalendarSchema = z
   })
   .openapi('FamilyCalendar');
 export type FamilyCalendar = z.infer<typeof FamilyCalendarSchema>;
+
+/** Who hears about it when a session is canceled (SPK-AT-009, SPK-COMMS-004). Counts only. */
+export const SessionCancelPreviewSchema = z
+  .object({
+    /** Participants who attend the session, by registration or by booking it. */
+    participants: z.number().int(),
+    /** The people told in the app: adult participants, and who receives messages for the children. */
+    people: z.number().int(),
+    /** Of those, how many have no account yet: a message in the app does not reach them. */
+    withoutAccount: z.number().int(),
+  })
+  .openapi('SessionCancelPreview');
+export type SessionCancelPreview = z.infer<typeof SessionCancelPreviewSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // OpenAPI registration
@@ -1634,6 +1845,18 @@ function query(
   });
 }
 
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/offerings/{id}/sessions/{sessionId}/cancel-preview',
+  summary: 'How many people are told when this session is canceled (SPK-AT-009, SPK-COMMS-004)',
+  tags: [TAG],
+  request: { params: IdParams.extend({ sessionId: z.uuid() }) },
+  responses: {
+    200: ok('Counts only: no name or contact detail', SessionCancelPreviewSchema),
+    403: err('Access denied'),
+    404: err('Not found or not visible'),
+  },
+});
 command(
   'post',
   '/applications',
@@ -1719,6 +1942,26 @@ command(
   ReleaseBasketBody,
   BasketSchema,
   200,
+);
+query(
+  '/baskets/{id}/desk-reservation',
+  'Whether the basket can be reserved and paid at the front desk, and until when (SPK-REG-006)',
+  null,
+  DeskReservationOptionSchema,
+);
+command(
+  'post',
+  '/baskets/{id}/reserve-for-desk',
+  'Keep a held basket until a deadline, to be paid at the front desk (SPK-REG-006, SPK-PAY-012)',
+  ReserveBasketForDeskBody,
+  BasketSchema,
+  200,
+);
+query(
+  '/desk-reservations',
+  'Families waiting to pay at the front desk, by name or code (staff; SPK-PAY-012)',
+  ListDeskReservationsQuery,
+  DeskReservationPageSchema,
 );
 command(
   'post',
@@ -1840,6 +2083,28 @@ command(
   'Decline an offer and release its place',
   DeclineWaitlistOfferBody,
   WaitlistOfferSchema,
+  200,
+);
+command(
+  'post',
+  '/waitlist-offers/{id}/extend',
+  'Give a waitlist offer in flight more time; the family is told (PA-19, SPK-REG-013; behind the waitlist_offer_rules switch)',
+  ExtendWaitlistOfferBody,
+  WaitlistOfferSchema,
+  200,
+);
+query(
+  '/waitlist-settings',
+  'How waitlist offers behave for the organization: whether a freed place is offered to the next family by itself, the offer window and the extension limits (PA-19, SPK-REG-013)',
+  null,
+  WaitlistSettingsSchema,
+);
+command(
+  'post',
+  '/waitlist-settings',
+  'Turn offering the next family by itself on or off (general manager, system administrator; PA-19, SPK-REG-013; behind the waitlist_offer_rules switch)',
+  UpdateWaitlistSettingsBody,
+  WaitlistSettingsSchema,
   200,
 );
 

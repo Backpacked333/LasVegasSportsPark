@@ -92,9 +92,10 @@ and the staff screen tests named below.
 - **Per-check readiness** in the season readiness summary; the season home reads it once for the next
   24 hours (`compete-redesign.test.tsx`).
 - **Inline result decisions** in "Needs your call": accept a submitted report (publish), record the
-  suggested forfeit (submit then publish), nudge captains (`POST /v1/fixtures/{id}/result-reminders`)
-  (`compete-redesign.test.tsx`). Reminder delivery is **proposed**: communications does not yet subscribe
-  to `competition.result_reminder_requested`, so a reminder is recorded and not sent.
+  suggested forfeit (submit then publish), remind the referee and the captains
+  (`POST /v1/fixtures/{id}/result-reminders`) (`compete-redesign.test.tsx`). Communications delivers the
+  reminder (`communications.notify_result_reminder`): the accepted officials are asked to submit the
+  result, the captains to send the score to the league office.
 - **Match sheet player check-in** (`GET`/`POST /v1/fixtures/{id}/attendance`; attendance on the match
   sheet) (`AssignmentWorkspaceScreen.test.tsx`).
 - **Replacement candidates for an unassigned slot** (`GET /v1/assignment-requirements/{id}/candidates`)

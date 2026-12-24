@@ -15,6 +15,7 @@ import {
   post,
   provider,
   quoteFor,
+  savedCard,
   staff,
   worker,
   type Actor,
@@ -79,7 +80,9 @@ describe('SPK-AT-028: backup restored after external transactions (assembled app
     const quote = await quoteFor(t, parent, basketId, extra);
     return post(t, '/v1/registration-checkouts', parent.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: token },
+      payment: extra['paymentPlan']
+        ? await savedCard(t, parent)
+        : { method: 'provider', paymentMethodToken: token },
       ...(extra['paymentPlan'] ? { authorizeFutureInstallments: true } : {}),
     });
   };
@@ -338,6 +341,76 @@ describe('SPK-AT-028: backup restored after external transactions (assembled app
       expect(
         (await r.http.get(`/v1/cases/${opened.body.id as string}`).set(gm.header)).body.actions,
       ).toEqual([]);
+    } finally {
+      await r.close();
+    }
+  });
+
+  it('SPK-AT-028, SPK-PAY-010: each processor with payments here is settled by its own name; an empty total for "none" does not stand in for it', async () => {
+    const r = await createTestApp({
+      imports: DOMAIN_MODULES,
+      principalResolver: 'module',
+      clockStart: '2026-11-02T15:00:00Z',
+      env: { PAYMENT_PROVIDER: 'none' },
+    });
+    try {
+      const gm = await staff(r, ['general_manager']);
+      const operator = await staff(r, ['finance_operator']);
+      const record = async (processor: string, reportedMinor: number) => {
+        r.clock.advance(60_000);
+        const sent = await post(r, '/v1/settlement-reconciliations', operator.header, {
+          kind: 'processor_settlement',
+          provider: processor,
+          periodStart: '2026-11-01T00:00:00Z',
+          periodEnd: r.clock.now().toISOString(),
+          currency: 'USD',
+          reportedMinor,
+        });
+        expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+      };
+      const left = async () =>
+        (await r.http.get('/v1/recovery').set(gm.header)).body.blockers.map(
+          (b: { code: string; processor?: string }) => [b.code, b.processor],
+        );
+
+      // Without online payments and without any payment made earlier: "none", total 0.
+      expect(await r.app.get(RecoveryMode).enterAll('restore-settled')).toBe(1);
+      expect(await left()).toEqual([['processor_settlement_missing', undefined]]);
+      await record('none', 0);
+      expect(await left()).toEqual([]);
+
+      // Card payments were taken earlier through two processors; now they are switched off.
+      const payer = await adult(r);
+      for (const provider of ['first-cards', 'second-cards']) {
+        await createCapturedPaymentFixture(r, {
+          payerPersonId: payer.personId,
+          amountMinor: 6_000,
+          provider,
+        });
+      }
+      expect(await left()).toEqual([
+        ['processor_settlement_missing', 'first-cards'],
+        ['processor_settlement_missing', 'second-cards'],
+      ]);
+      await record('none', 0);
+      expect(await left()).toHaveLength(2);
+      await record('first-cards', 5_900);
+      expect(await left()).toEqual([
+        ['processor_settlement_discrepancy', 'first-cards'],
+        ['processor_settlement_missing', 'second-cards'],
+      ]);
+      const early = await post(r, '/v1/recovery/resume', gm.header, { reason: 'compared' });
+      expect(early.status, JSON.stringify(early.body)).toBe(409);
+      const expected = await r.db
+        .selectFrom('settlement_reconciliations')
+        .select('expected_minor')
+        .where('provider', '=', 'first-cards')
+        .executeTakeFirstOrThrow();
+      await record('first-cards', expected.expected_minor);
+      await record('second-cards', expected.expected_minor);
+      expect(await left()).toEqual([]);
+      const resumed = await post(r, '/v1/recovery/resume', gm.header, { reason: 'compared' });
+      expect(resumed.status, JSON.stringify(resumed.body)).toBe(200);
     } finally {
       await r.close();
     }

@@ -30,6 +30,7 @@ import { loadRuleSetRow, loadSeasonRow, type Reader } from '../competition.queri
 import { iso, organizationOf, ruleSetContentOf } from '../competition.shared';
 import {
   computeStandings,
+  gamesReplayedBy,
   type OfficialResultInput,
   type StandingsComputation,
 } from '../matches/standings.calculator';
@@ -52,8 +53,10 @@ interface ComputeScope {
 
 /**
  * Standings projections (SPK-RESULT-001 official results only, SPK-RESULT-003 versioned rule
- * set with explained tiebreaks). League-phase games only: playoff games are bracket progression. `recompute` runs inside the publishing transaction so the table
- * and the result commit together; `get` serves the latest projection and computes live from the
+ * set with explained tiebreaks). League-phase games only: playoff games are bracket progression. A
+ * game that was replayed counts until its replay has a result that counts, then only the replay
+ * (SPK-RESULT-005). `recompute` runs inside the publishing transaction so the table and the result
+ * commit together; `get` serves the latest projection and computes live from the
  * official results when none has been stored yet.
  */
 @Injectable()
@@ -302,6 +305,7 @@ export class StandingsService {
     scope: ComputeScope,
   ): Promise<string[]> {
     if (scope.entryIds && scope.entryIds.length < 2) return [];
+    const { playoffFixtureIds } = await this.replaysOf(db, organizationId, seasonId);
     let q = db
       .selectFrom('fixtures as f')
       .select('f.id')
@@ -309,16 +313,6 @@ export class StandingsService {
       .where('f.season_id', '=', seasonId)
       .where('f.away_entry_id', 'is not', null)
       .where('f.status', '<>', 'canceled')
-      .where(({ not, exists, selectFrom }) =>
-        not(
-          exists(
-            selectFrom('bracket_nodes as bn')
-              .select('bn.id')
-              .whereRef('bn.organization_id', '=', 'f.organization_id')
-              .whereRef('bn.fixture_id', '=', 'f.id'),
-          ),
-        ),
-      )
       .where(({ not, exists, selectFrom }) =>
         not(
           exists(
@@ -338,7 +332,39 @@ export class StandingsService {
       q = q.where('f.home_entry_id', 'in', ids).where('f.away_entry_id', 'in', ids);
     }
     const rows = await q.orderBy('f.id').execute();
-    return rows.map((r) => r.id);
+    return rows.map((r) => r.id).filter((id) => !playoffFixtureIds.has(id));
+  }
+
+  /**
+   * The season's replays (SPK-RESULT-005: replay to the game it replays) and its playoff games:
+   * those played in a bracket node and, when a playoff game was replayed, the games before it,
+   * whose node moved on to the replay. A playoff game never counts in the league table.
+   */
+  private async replaysOf(
+    db: Reader,
+    organizationId: string,
+    seasonId: string,
+  ): Promise<{ replayOf: Map<string, string>; playoffFixtureIds: Set<string> }> {
+    const replays = await db
+      .selectFrom('fixtures')
+      .select(['id', 'replay_of_fixture_id'])
+      .where('organization_id', '=', organizationId)
+      .where('season_id', '=', seasonId)
+      .where('replay_of_fixture_id', 'is not', null)
+      .execute();
+    const replayOf = new Map(replays.map((r) => [r.id, r.replay_of_fixture_id as string]));
+    const nodes = await db
+      .selectFrom('bracket_nodes')
+      .select('fixture_id')
+      .where('organization_id', '=', organizationId)
+      .where('season_id', '=', seasonId)
+      .where('fixture_id', 'is not', null)
+      .execute();
+    const playoff = nodes.map((n) => n.fixture_id as string);
+    return {
+      replayOf,
+      playoffFixtureIds: new Set(playoff.flatMap((id) => [id, ...gamesReplayedBy(id, replayOf)])),
+    };
   }
 
   private async compute(
@@ -375,18 +401,7 @@ export class StandingsService {
       ])
       .where('r.organization_id', '=', organizationId)
       .where('f.season_id', '=', seasonId)
-      .where('f.away_entry_id', 'is not', null)
-      // Playoff games (played in a bracket node) never count in the league table.
-      .where(({ not, exists, selectFrom }) =>
-        not(
-          exists(
-            selectFrom('bracket_nodes as bn')
-              .select('bn.id')
-              .whereRef('bn.organization_id', '=', 'f.organization_id')
-              .whereRef('bn.fixture_id', '=', 'f.id'),
-          ),
-        ),
-      );
+      .where('f.away_entry_id', 'is not', null);
     let resultQuery = base
       .where('r.status', '=', 'official')
       .orderBy('r.published_at')
@@ -411,6 +426,9 @@ export class StandingsService {
       resultRows = resultRows.filter((r) => r.fixture_id !== replace.fixtureId);
       if (candidate) resultRows.push(candidate);
     }
+    const { replayOf, playoffFixtureIds } = await this.replaysOf(db, organizationId, seasonId);
+    // Playoff games (played in a bracket node) never count in the league table.
+    resultRows = resultRows.filter((r) => !playoffFixtureIds.has(r.fixture_id));
     const results: OfficialResultInput[] = resultRows.map((r) => {
       const details = r.details as {
         cards?: ResultCard[];
@@ -458,7 +476,7 @@ export class StandingsService {
       .map((e) => ({ teamEntryId: e.id, teamName: e.name }));
 
     return {
-      computation: computeStandings(rules, entries, results, FAIR_PLAY_POINTS),
+      computation: computeStandings(rules, entries, results, FAIR_PLAY_POINTS, replayOf),
       ruleSetId: ruleSet.id,
       ruleSetVersion: ruleSet.version,
     };

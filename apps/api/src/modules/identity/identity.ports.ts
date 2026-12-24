@@ -1,4 +1,4 @@
-import type { GrantPermissionValue, PersonKind, PersonStatus } from '@sportspark/db';
+import type { GrantPermissionValue, PersonColour, PersonKind, PersonStatus } from '@sportspark/db';
 import type { StaffRole } from '@sportspark/contracts';
 import type { Trx } from '../../kernel';
 
@@ -29,6 +29,8 @@ export interface PersonDisplayName {
   familyName: string;
   displayName: string;
   kind: PersonKind;
+  /** The colour the family chose (SPK-IAM-008, Proposed; PA-21); null or absent when none. */
+  colour?: PersonColour | null;
 }
 
 export interface PersonDirectoryPort {
@@ -62,6 +64,40 @@ export interface PersonDirectoryPort {
     personIds: readonly string[],
     trx?: Trx,
   ): Promise<Map<string, string[]>>;
+}
+
+/**
+ * The surviving record of each of these people (SPK-IAM-007): the one a list names, so that somebody
+ * whose duplicate was merged is on it once, as the record that signs, pays and checks in. An id that
+ * identity does not know stays as it is.
+ */
+export async function survivingPersonIds(
+  people: Pick<PersonDirectoryPort, 'personIdsResolvingToMany'>,
+  organizationId: string,
+  personIds: readonly string[],
+  trx?: Trx,
+): Promise<(personId: string) => string> {
+  const resolving = await people.personIdsResolvingToMany(organizationId, personIds, trx);
+  return (personId) => resolving.get(personId)?.[0] ?? personId;
+}
+
+/**
+ * Every id the rows about each of these people may carry (SPK-IAM-007: a merge rewrites no row): the
+ * surviving record first, then the records merged into it. Whoever finds a person on a list by the
+ * surviving id reads and guards their facts by all of these. An id identity does not know stands
+ * alone.
+ */
+export async function personRecordIds(
+  people: Pick<PersonDirectoryPort, 'personIdsResolvingToMany'>,
+  organizationId: string,
+  personIds: readonly string[],
+  trx?: Trx,
+): Promise<(personId: string) => string[]> {
+  const resolving = await people.personIdsResolvingToMany(organizationId, personIds, trx);
+  return (personId) => {
+    const ids = resolving.get(personId) ?? [];
+    return ids.length > 0 ? ids : [personId];
+  };
 }
 
 /** The grant behind an authority answer (ID-09, IF-46). */

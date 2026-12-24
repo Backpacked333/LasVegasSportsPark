@@ -20,6 +20,7 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { pendingMessage } from '../../copy/pending';
+import { FacilityContact } from '../../features/support/FacilityContact';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { ListRow } from '../../ui/ListRow';
@@ -72,6 +73,7 @@ function RecoverSignedOut() {
         it was; nothing new is added.
       </Text>
       <View style={styles.actions}>
+        <FacilityContact />
         <Button label="Sign in" onPress={() => router.push('/sign-in')} />
       </View>
     </View>
@@ -133,6 +135,6 @@ function RestoredAccess() {
 
 const styles = StyleSheet.create({
   header: { paddingHorizontal: layout.gutter, paddingTop: spacing.xl, gap: spacing.xs },
-  actions: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  actions: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.lg },
   status: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
 });

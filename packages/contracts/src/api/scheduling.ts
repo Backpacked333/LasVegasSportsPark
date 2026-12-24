@@ -387,12 +387,16 @@ export const ConflictDetailSchema = z
       'incompatible_sport',
       'configuration_not_permitted',
       'intra_draft_overlap',
+      // SPK-SCHED-011 (proposed amendment PA-18): a live slot hold covers the range.
+      'slot_hold',
     ]),
     message: z.string(),
     resourceId: z.uuid().optional(),
     conflictUnitId: z.uuid().optional(),
     conflictingEventIds: z.array(z.uuid()).default([]),
     closureId: z.uuid().optional(),
+    /** The live slot holds in the way (`slot_hold`). */
+    slotHoldIds: z.array(z.uuid()).optional(),
     party: PartyCommitmentSchema.pick({ partyType: true, partyId: true }).optional(),
     changeSequences: z.array(z.number().int()).optional(),
     /**
@@ -857,6 +861,19 @@ export const ScheduleDraftSchema = z
   })
   .openapi('ScheduleDraft');
 export type ScheduleDraft = z.infer<typeof ScheduleDraftSchema>;
+
+/**
+ * SPK-SCHED-004: the limits the conflict check applies at a facility, for a screen that plans
+ * times before anything is checked.
+ */
+export const ScheduleLimitsSchema = z
+  .object({
+    facilityId: z.uuid(),
+    /** The least minutes between two games of one team; less is refused at publication. */
+    teamRestMinutes: z.number().int().nonnegative(),
+  })
+  .openapi('ScheduleLimits');
+export type ScheduleLimits = z.infer<typeof ScheduleLimitsSchema>;
 
 export const CreateScheduleDraftBody = withCommandMeta({
   facilityId: z.uuid(),
@@ -1367,6 +1384,12 @@ command(
   'Open a schedule draft (SPK-SCHED-005)',
   CreateScheduleDraftBody,
   ScheduleDraftSchema,
+);
+query(
+  '/facilities/{id}/schedule-limits',
+  'The limits the conflict check applies at a facility (SPK-SCHED-004)',
+  null,
+  ScheduleLimitsSchema,
 );
 query('/schedule-drafts', 'List drafts', ListScheduleDraftsQuery, z.array(ScheduleDraftSchema));
 query('/schedule-drafts/{id}', 'Read a draft', null, ScheduleDraftSchema);

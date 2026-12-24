@@ -4,7 +4,8 @@
  * joined to the season's fixtures (`GET /v1/seasons/{id}/fixtures`) for the two sides and the
  * date. A forfeit counts against the forfeiting side; otherwise the score decides (equal scores
  * are a draw, whatever a shootout decided, because the standings count a shootout under the rule
- * set and the form only shows the match result). Nothing is shown for a team when the reads do
+ * set and the form only shows the match result). A game that was replayed gives way to its replay as
+ * soon as that has an official result, as in the standings (SPK-RESULT-005). Nothing is shown for a team when the reads do
  * not answer, and `partial` says when a read was cut at its page limit.
  */
 import type { Schema } from '@sportspark/api-client';
@@ -47,8 +48,21 @@ export function deriveForm(
   fixtures: readonly SeasonFixture[],
 ): Map<string, FormOutcome[]> {
   const byFixture = new Map(fixtures.map((f) => [f.id, f]));
-  const played = revisions
-    .filter((r) => r.status === 'official')
+  const official = revisions.filter((r) => r.status === 'official');
+  // As the table does: a replay takes over once its own result counts, and one that was officially
+  // postponed or canceled has no score, so the first game still counts (SPK-RESULT-001).
+  const replaced = new Set<string>();
+  for (const revision of official) {
+    const game = byFixture.get(revision.fixtureId);
+    if (!game || !outcomeFor(game.homeEntryId, revision, game)) continue;
+    let first = game.replayOfFixtureId;
+    while (first && !replaced.has(first)) {
+      replaced.add(first);
+      first = byFixture.get(first)?.replayOfFixtureId;
+    }
+  }
+  const played = official
+    .filter((r) => !replaced.has(r.fixtureId))
     .map((r) => ({ r, f: byFixture.get(r.fixtureId) }))
     .filter((x): x is { r: Revision; f: SeasonFixture } => !!x.f && x.f.awayEntryId !== null)
     .sort((a, b) =>

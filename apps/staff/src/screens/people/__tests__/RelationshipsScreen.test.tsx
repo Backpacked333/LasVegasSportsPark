@@ -26,11 +26,15 @@ import {
   relationshipCreated,
   searchPage,
 } from './fixtures';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const PATH = `/people/${PERSON_ID}/relationships`;
 
 function baseRoutes(extra: Record<string, unknown> = {}) {
   return {
+    // No extra read unless a test names it (the default harness holds every menu read).
+    'GET /me/permissions': mePermissions({ actions: [] }),
     'GET /people/{id}': (req: { params: Record<string, string> }) =>
       fakeResponse(200, person(req.params['id'])),
     'GET /people/{id}/authority': { status: 200, body: authority() },
@@ -62,20 +66,20 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     expect(within(card).getByText('this person')).toBeInTheDocument();
     const grants = within(card).getByRole('list', { name: 'Permissions granted' });
     const view = within(grants).getByRole('listitem', { name: 'Permission view' });
-    expect(within(view).getByText('State: effective')).toBeInTheDocument();
+    expect(within(view).getByText('effective')).toBeInTheDocument();
     const pay = within(grants).getByRole('listitem', { name: 'Permission pay' });
-    expect(within(pay).getByText('State: suspended')).toBeInTheDocument();
+    expect(within(pay).getByText('suspended')).toBeInTheDocument();
     expect(
       within(pay).getByText('Under review: restricted by an access review'),
     ).toBeInTheDocument();
     const households = screen.getByRole('list', { name: 'Households of this person' });
-    expect(within(households).getByText('Rivera household · 3 member(s)')).toBeInTheDocument();
+    expect(within(households).getByText('Rivera household · 3 members')).toBeInTheDocument();
     expect(screen.getAllByText(/never gives anyone authority/).length).toBeGreaterThan(0);
     const pending = screen.getByRole('list', { name: 'Pending invitations' });
     expect(within(pending).getByText('Status: pending')).toBeInTheDocument();
     expect(within(pending).getByText('email: grandma@example.test')).toBeInTheDocument();
     expect(within(pending).getByText('view, collect')).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-004/)).toBeInTheDocument();
+    expectNothingUndecided();
   });
 
   it('says when the person has no relationships, households or pending invitations', async () => {
@@ -136,7 +140,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     await user.click(within(form).getByLabelText(/^collect:/));
     await user.click(within(form).getByRole('button', { name: 'Record relationship' }));
     expect(
-      await screen.findByText('Relationship recorded. State: active, 2 permission(s) granted.'),
+      await screen.findByText('Relationship recorded (active), 2 permissions granted.'),
     ).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/relationships');
     expect(post?.body).toEqual({
@@ -208,7 +212,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     });
     render(app.at(PATH));
     const grant = await screen.findByRole('listitem', { name: 'Permission view' });
-    expect(within(grant).getByText('State: revoked')).toBeInTheDocument();
+    expect(within(grant).getByText('revoked')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Revoke permission view' })).toBeNull();
   });
 
@@ -237,6 +241,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
   it('SPK-IAM-004: an invitation requires a permission, leaves the expiry to the API and shows its full record', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
+      config: { linkHost: 'links.example.org' },
       routes: {
         ...baseRoutes(),
         'POST /invitations': {
@@ -258,6 +263,8 @@ describe('SCR-S-21 RelationshipsScreen', () => {
             revision: 1,
             createdAt: '2026-10-24T12:00:00.000Z',
             token: 'one-time-token-0123456789',
+            emailDelivery: 'queued',
+            emailedTo: 'g***@example.test',
           },
         },
       },
@@ -278,7 +285,15 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     expect(within(record).getByText('Status: pending')).toBeInTheDocument();
     expect(within(record).getByText('email: grandma@example.test')).toBeInTheDocument();
     expect(within(record).getByText('None until accepted')).toBeInTheDocument();
-    expect(within(record).getByText('one-time-token-0123456789')).toBeInTheDocument();
+    // SCR-C-39: the whole link, which the customer app opens or takes pasted; not a bare code.
+    expect(
+      within(record).getByText(
+        'https://links.example.org/link/?to=invitation&id=0192f1a0-0000-7000-8000-000000000701#token=one-time-token-0123456789',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText('Also on its way to g***@example.test by email.'),
+    ).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/invitations');
     expect(post?.body).not.toHaveProperty('expiresInHours');
     expect(post?.body).toMatchObject({
@@ -414,7 +429,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     await user.type(await screen.findByLabelText('Reason to revoke view'), 'Requested');
     await user.click(screen.getByRole('button', { name: 'Revoke permission view' }));
     const grant = screen.getByRole('listitem', { name: 'Permission view' });
-    expect(await within(grant).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(grant, 'STALE_REVISION')).toBeInTheDocument();
     const before = authorityReads(app);
     await user.click(within(grant).getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(authorityReads(app)).toBe(before + 1));
@@ -440,7 +455,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
       'Sent to the wrong address',
     );
     await user.click(within(pending).getByRole('button', { name: 'Revoke invitation' }));
-    expect(await screen.findByText('Invitation revoked. State: revoked.')).toBeInTheDocument();
+    expect(await screen.findByText('Invitation revoked.')).toBeInTheDocument();
     const req = app.fake.requests.find((r) => r.route === '/invitations/{id}/revoke');
     expect(req?.params).toEqual({ id: INVITATION_ID });
     expect(req?.body).toEqual({ expectedRevision: 1, reason: 'Sent to the wrong address' });

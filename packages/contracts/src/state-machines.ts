@@ -206,6 +206,36 @@ export const RefundMachine = defineStateMachine<RefundState, RefundEvent>({
   },
 });
 
+// Payment dispute (chargeback): the customer's bank questions a card payment (SPK-PAY-008/010/011).
+// An inquiry only asks; from `needs_response` on, the bank holds the money. A decided dispute can
+// be appealed, which decides it again.
+export type PaymentDisputeState =
+  'inquiry' | 'needs_response' | 'under_review' | 'appealed' | 'won' | 'lost' | 'closed';
+export type PaymentDisputeEvent =
+  'demand_response' | 'review' | 'appeal' | 'win' | 'lose' | 'close';
+export const PaymentDisputeMachine = defineStateMachine<PaymentDisputeState, PaymentDisputeEvent>({
+  name: 'PaymentDispute',
+  // The earliest a dispute can be; most are first heard of as `needs_response` or later.
+  initial: 'inquiry',
+  states: ['inquiry', 'needs_response', 'under_review', 'appealed', 'won', 'lost', 'closed'],
+  terminal: ['closed'],
+  transitions: {
+    inquiry: {
+      demand_response: 'needs_response',
+      review: 'under_review',
+      win: 'won',
+      lose: 'lost',
+      close: 'closed',
+    },
+    needs_response: { review: 'under_review', win: 'won', lose: 'lost', close: 'closed' },
+    under_review: { win: 'won', lose: 'lost', close: 'closed' },
+    won: { appeal: 'appealed' },
+    lost: { appeal: 'appealed' },
+    appealed: { win: 'won', lose: 'lost' },
+    closed: {},
+  },
+});
+
 // Checkout: prepared, awaiting payment, finalizing, completed, recovery required, compensated, aborted
 export type CheckoutState =
   | 'prepared'
@@ -388,6 +418,7 @@ export const ALL_STATE_MACHINES = [
   SessionBookingMachine,
   PaymentAttemptMachine,
   RefundMachine,
+  PaymentDisputeMachine,
   CheckoutMachine,
   ResultMachine,
   AssignmentMachine,

@@ -38,6 +38,8 @@ describe('SPK-AT-016: unauthorized adult attempts youth pickup (assembled applic
       imports: DOMAIN_MODULES,
       principalResolver: 'module',
       clockStart: CLOCK_START,
+      // The organization checks who collects a child (DEC-075; off until it turns the switch on).
+      capabilities: ['supervised_pickup'],
     });
     desk = await staffMember(t, ['front_desk']);
     p = await program(t, await staffMember(t, ['program_manager']));

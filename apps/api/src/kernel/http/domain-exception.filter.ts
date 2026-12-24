@@ -41,6 +41,31 @@ function mapHttpStatus(status: number): ErrorCode {
 export const UNEXPECTED_ERROR_MESSAGE = 'An unexpected error occurred.';
 
 /**
+ * §5.8, SPK-UX-006: the answer while the database cannot be reached. Every screen fails at once
+ * then, so the people at the desk must be able to tell it from a fault of one page. The code stays
+ * INTERNAL_ERROR: a command that lost its connection may have been saved (`mayHaveTakenEffect`).
+ */
+export const SERVICE_DOWN_MESSAGE =
+  'The service has a problem right now. What was already saved is safe. Try again in a minute.';
+
+/** The database, or the way to it, failed; PostgreSQL's own codes, the network's, the pool's. */
+function databaseIsAway(exception: unknown): boolean {
+  if (typeof exception !== 'object' || exception === null) return false;
+  const { code, message } = exception as { code?: unknown; message?: unknown };
+  return (
+    (typeof code === 'string' &&
+      /^(08\d{3}|08P01|57P0[123]|53300|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE)$/.test(
+        code,
+      )) ||
+    (typeof message === 'string' &&
+      // The third: a command had begun, and its next statement finds the connection gone.
+      /^(Connection terminated|timeout exceeded when trying to connect|Client (has encountered a connection error|was closed) and is not queryable)/.test(
+        message,
+      ))
+  );
+}
+
+/**
  * The client-side fault the HTTP body parser raised before any route ran, or null
  * (R3-SECURITY-02, R3-SECURITY-03, §4.10). Body-parser errors are `http-errors` with a 4xx
  * `status`, `expose: true` and a `type` (`entity.too.large`, `charset.unsupported`,
@@ -146,11 +171,18 @@ export function toErrorResponse(
     status: 500,
     body: {
       code: 'INTERNAL_ERROR',
-      message: UNEXPECTED_ERROR_MESSAGE,
+      message: databaseIsAway(exception) ? SERVICE_DOWN_MESSAGE : UNEXPECTED_ERROR_MESSAGE,
       correlationId,
       nextAction: 'retry_or_contact_support',
     },
   };
+}
+
+/** §4.10, §4.14: every RATE_LIMITED answer says when to try again, whoever raised it. */
+function retryAfterOf(body: ErrorResponseBody): string | null {
+  if (body.code !== 'RATE_LIMITED') return null;
+  const seconds = (body.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+  return typeof seconds === 'number' ? String(seconds) : null;
 }
 
 /** The operation reference an INTERNAL_ERROR may carry (`details.operationId`), or null. */
@@ -208,6 +240,8 @@ export class DomainExceptionFilter implements ExceptionFilter {
       this.logger.error(`[${correlationId}] unhandled: ${err.message}`, err.stack);
     }
 
+    const retryAfter = retryAfterOf(body);
+    if (retryAfter !== null) response.setHeader('Retry-After', retryAfter);
     response.status(status).json(body);
   }
 }

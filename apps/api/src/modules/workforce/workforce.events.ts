@@ -19,7 +19,7 @@ export const WorkforceEvents = {
    * Every assignment transition and retime. This module's own handler
    * `workforce.assignment_offer_notice` tells the assignee of offers, of moves of an offered or
    * accepted assignment and of withdrawals of offered or accepted work (WRK-04,
-   * SPK-COMMS-002/005).
+   * SPK-COMMS-002/005); `workforce.assignment_declined_notice` tells who made a declined offer.
    */
   assignmentChanged: defineEvent(
     'workforce.assignment_changed',

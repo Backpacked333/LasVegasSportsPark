@@ -54,6 +54,7 @@ Every table carries `organization_id`; references use composite `(organization_i
 | GET             | `/events`, `/events/{id}`, `/reservations`    | `read_schedule`; `read_event` allows a committed participant or a guardian with `view`     |
 | POST/GET        | `/event-series`, `/event-series/{id}`         | `scheduling.manage_events`                                                                 |
 | POST            | `/event-series/{id}/edits`                    | one / this and future / entire series, `preview: true` returns exactly which events change |
+| GET             | `/facilities/{id}/schedule-limits`            | `scheduling.read_schedule`; the least rest between a team's games (SPK-SCHED-004)          |
 | POST/GET/PATCH  | `/schedule-drafts[/{id}]`                     | `scheduling.manage_drafts`                                                                 |
 | POST            | `/schedule-drafts/{id}/validate`, `/discard`  | `scheduling.manage_drafts`                                                                 |
 | POST            | `/schedule-drafts/{id}/publish`               | `scheduling.publish_schedule`                                                              |
@@ -90,6 +91,9 @@ details }] }` and writes nothing. A concurrent winner fails a reservation (exclu
   - §5.6 (K-11, IF-42): `createEvent`, `createEventSeries`, `moveEvent`, `cancelEvent` and
     `cancelEventSeries` assert `RECORD_AUTHORITY_PORT 'future_schedule'` for the facility inside
     the unit (ACCESS_DENIED `LEGACY_AUTHORITY`); `importEvent` never does.
+  - `createEvents` (SPK-CAT-002, SPK-SCHED-001): up to 60 published events at the caller's own dates
+    in the same spaces, all or nothing; every conflicting date is named and nothing is written
+    (`__tests__/event-scheduling-port.spec.ts`).
   - `importEvent` (SCH-04, IF-40): see "Import" below.
 - `AVAILABILITY_PORT` → `findAvailableSlots(resource, interval, duration, buffers)`.
 - `CLOSURE_PORT` → `previewImpact`, `createClosure`, `applyClosure`, `liftClosure`,
@@ -123,6 +127,12 @@ Test fixtures for downstream modules: `testing/scheduling-fixtures.ts` (`seedPit
   instants, zone, facility, resources, status), owning record, parties, publication or closure id,
   and the event's `revision` after the change, so consumers order changes exactly (the outbox does
   not order events per aggregate, §4.12).
+- `scheduling.events_changed_together` — when one decision changes several events (a published draft
+  with more than one change, a series made, edited or canceled, a closure applied with
+  `cancel_affected`): the group id, the publication if it
+  was one, and every change with its old and new details. Each change is still its own
+  `scheduling.event_changed`, which then carries the `groupId`; communications tells people once
+  about the group (SPK-COMMS-002).
 - `scheduling.schedule_published` — publication group with event ids, changes and remaining obligations.
 - `scheduling.closure_applied` / `scheduling.closure_lifted`.
 - `scheduling.closure_withdrawn` (IF-12) — closureId, facilityId, resourceId, interval, source,
@@ -239,7 +249,10 @@ Draft events and drafts themselves never produce customer notices (SPK-SCHED-005
   Occurrence indexes are stable, and occurrences that already ended are never changed by an edit.
 - Closure application either cancels affected published events (notices carry the closure id) or
   leaves them for staff resolution as an operational exception in the `scheduler` queue
-  (`scheduling.closure_resolution_required`, dedupe `closure:<id>`). A lift (the HTTP route, or the
+  (`scheduling.closure_resolution_required`, dedupe `closure:<id>`). Once none of the events the
+  exception names still holds the closed area, because each was canceled or moved, it is resolved
+  with `{ outcome: 'events_settled', closureId }` (handler `scheduling.settle_closure_work` on the
+  module's own `scheduling.event_changed`). A lift (the HTTP route, or the
   facilities release through `CLOSURE_PORT`, SPK-AT-021) reopens the area from the lift onward
   only, so in the lift's transaction it settles that exception, if still open or acknowledged, by
   what the closure actually blocked. An event it left for resolution is _displaced_ when it still
@@ -384,6 +397,17 @@ Verified by `__tests__/timeline-commands.spec.ts`.
   services are never imported. **Not composed here:** fixture readiness, which is
   `ReadinessService` (competition depends on scheduling); the staff UI reads
   `GET /v1/fixtures/{id}/readiness` with the returned fixture id.
+- **Planning reads** (`SchedulePlanningService`, `scheduling.read_schedule`): `limits` gives the
+  least rest between a team's games the conflict check applies at the facility (its own setting,
+  else the default of 60 minutes); `draftedIntervals` gives the times the open drafts want on the
+  conflict units of a set of spaces, turnover included. A draft still holds nothing; the fixture
+  generator plans around both (SPK-SCHED-004, SPK-SCHED-005; **Verified**,
+  `__tests__/schedule-planning.spec.ts`).
+- **Occupied time** (`SpaceOccupancyService.occupiedIntervals`, `scheduling.read_schedule`): what
+  the calendar holds on a set of spaces in a window, by conflict unit: active reservations with
+  their turnover and owning record, live slot holds, active closures. For a module that plans many
+  games at once (the fixture generator); publication still detects every conflict. **Verified**
+  (`__tests__/space-occupancy.spec.ts`).
 - **Window counts** (`ScheduleInsightsService.windowSummary`, `scheduling.read_schedule`):
   activities by status, kind and sport and active/pending closures overlapping a window; used by
   facilities' `GET /v1/facilities/{id}/day-summary`.
@@ -494,3 +518,67 @@ shown for private bookings; the number of lobby screens and what they show. A cl
 catalog registers the contributor `catalog.public_sessions`, which answers the offering's name for
 a session of an offering that is in the public catalog (**Verified**:
 `catalog/__tests__/public-session-titles.spec.ts`).
+
+## Slot holds (SPK-SCHED-011, proposed amendment PA-18): proposed, behind `slot_holds`
+
+**Proposed.** Not part of the master specification until accepted
+(`docs/package-a/proposed-specification-amendments.md` PA-18, DEC-120). Built ahead of the decision
+and off until a system administrator turns the capability `slot_holds` on. What the code does is
+**Verified** by `__tests__/slot-holds.spec.ts` (10 tests; PGlite and `TEST_DATABASE_URL`).
+`services/slot-holds.service.ts`, `controllers/slot-holds.controller.ts`; contracts in
+`packages/contracts/src/api/scheduling-slot-holds.ts`; migration `0310_scheduling_slot_holds.sql`.
+
+A hold is a staff member's short claim on one space and time range while a booking is taken
+(staff S 2b "Hold", S 5a, drawn on S 1b).
+
+- **Table `slot_holds`**: space, range (`held`), purpose (1 to 120 characters, the staff member's
+  words), who placed it, `expires_at`, `extensions`, status `active`, `released`, `expired` or
+  `consumed`, and the record that consumed it. Editable, so it carries `revision`.
+- **The guarantee is the reservations' own.** A hold takes one `reservation_units` row per conflict
+  unit of its space, under the exclusion constraint of migration 0300
+  (`reservation_units_no_overlap`). A held pitch therefore blocks its halves, a booking or event is
+  refused while somebody else's hold is live, and two staff holding the same slot at once are
+  decided by the database. A unit row belongs to exactly one owner, an event's reservation or a
+  hold (`reservation_units_one_owner`).
+- **Expiry is the server's.** `expires_at` comes from the injected clock and the policy. A hold
+  whose time has passed holds nothing from that instant: reads ignore it, and the next writer on
+  its units releases its rows before inserting (`EventWriter.reserve`; the constraint cannot see
+  the clock). The periodic job `scheduling.expire_slot_holds` (every 60 seconds) records the
+  expiry and frees the rows; nothing waits for it.
+- **Endpoints.** `POST /v1/slot-holds` (place), `POST /v1/slot-holds/{id}/extend` ("Keep
+  holding": a new expiry from now, with the expected revision), `POST /v1/slot-holds/{id}/release`,
+  `GET /v1/slot-holds?facilityId=&start=&end=` (the live holds of a window of at most 31 days).
+  The three commands are idempotent and classified `future_schedule` for record authority.
+- **Who.** `scheduling.hold_slot` (front desk, program manager, scheduler, general manager, system
+  administrator) places a hold and keeps or releases its own; `scheduling.manage_slot_holds`
+  releases a colleague's; the list is read with `scheduling.read_schedule`. A hold needs a named
+  staff member (`HOLDER_REQUIRED`). The read says whether the hold is the reader's (`mine`) and
+  the holder's person id, not a name.
+- **A booking consumes its hold.** `SlotHoldsService.consume(trx, principal, id, consumer)` is
+  called by enrollment inside the booking's own unit of work when `POST /v1/bookings` names
+  `slotHoldId`: the hold's rows are released and the booking's events take the units in the same
+  transaction; if the booking fails, the unit rolls back and the hold stands. Only the holder
+  consumes, only for the held space (`HOLD_SPACE_MISMATCH`), only for a time inside the held
+  range (`HOLD_RANGE_MISMATCH`), only while it is live (`HOLD_EXPIRED`). The consumer must reserve
+  the space in the same unit: enrollment refuses `slotHoldId` for a booking request, which
+  reserves nothing.
+- **A hold whose time has passed** cannot be kept: `extend` answers RESOURCE_CONFLICT
+  `HOLD_EXPIRED` ("This hold has expired.") and writes nothing; the expiry is recorded by the next
+  writer on its units or by the job, as for a booking made from a lapsed hold. A hold whose expiry
+  the job has already recorded gets the same answer.
+- **Policy** (`scheduling.policy.ts` `slotHold`, engineering placeholders, every value open under
+  DEC-120; a facility overrides any of them in `facilities.settings.scheduling.slotHold`): 15
+  minutes, kept once for 15 more, a client warning 120 seconds before the end, a range of at most
+  8 hours, 3 live holds per staff member. Refusals: `HOLD_RANGE_TOO_LONG`, `HOLD_IN_THE_PAST`,
+  `HOLD_LIMIT_REACHED`, `HOLD_EXTENSION_LIMIT`, `NOT_THE_HOLDER`, and `RESOURCE_CONFLICT` naming
+  what is in the way.
+- **Switch off.** Placing a hold is refused (ACCESS_DENIED `CAPABILITY_DISABLED`). A hold placed
+  earlier still reads, still blocks, and can be kept, released, consumed and expired: turning the
+  switch off never frees a slot somebody was promised.
+- **Event.** `scheduling.slot_hold_ended` (outcome `released`, `expired` or `consumed`, with the
+  consuming record), dispatched with no handler yet. Placing, keeping, releasing and consuming are
+  each audited (`scheduling.slot_hold_placed`, `_extended`, `_released`, `_consumed`).
+
+Not built (**Proposed** follow-ups): a hold is not extended to the conflict units a space gains
+after it was placed; the arrangement checks of sibling subdivisions do not consider holds; there
+is no command to change a facility's hold settings, they are set with the facility's settings.

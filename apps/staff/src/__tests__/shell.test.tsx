@@ -3,7 +3,7 @@
  * the operating home, the coach and referee workspace (SPK-UX-007), keyboard access (SPK-UX-009),
  * session handling (§4.13) and the facility switcher limited to the API's facility scope.
  */
-import { apiErrorBody, fakePermissions, fakeResponse } from '@sportspark/api-client/testing';
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { act } from 'react';
@@ -18,6 +18,8 @@ import {
   staffMe,
   todayFeed,
 } from '../testing/test-app';
+
+const FACILITY_C = '0192f1a0-0000-7000-8000-00000000fa03';
 
 const SPEC_ORDER = [
   'Today',
@@ -36,8 +38,27 @@ const SPEC_ORDER = [
   'Administration',
 ];
 
-/** The sidebar shows the same fourteen areas grouped by job: Operate, Compete, Grow, Business. */
+/**
+ * The sidebar shows the same fourteen areas grouped by job: Operate, Compete, Grow, Business, by
+ * their shorter rail names (redesign handoff S 1a); each link's name stays the area title.
+ */
 const SIDEBAR_ORDER = [
+  'Today',
+  'Schedule',
+  'Arrival',
+  'Facilities',
+  'Leagues',
+  'Teams',
+  'Staff & officials',
+  'Programs',
+  'People',
+  'Registrations',
+  'Finance',
+  'Communications',
+  'Reports',
+  'Administration',
+];
+const SIDEBAR_TITLES = [
   'Today',
   'Schedule',
   'Arrival and attendance',
@@ -64,8 +85,13 @@ describe('staff shell (SCR-S-01, SPK-UX-005)', () => {
       .getAllByRole('link')
       .map((a) => a.textContent);
     expect(STAFF_AREAS.map((a) => a.title)).toEqual(SPEC_ORDER);
-    expect([...SIDEBAR_ORDER].sort()).toEqual([...SPEC_ORDER].sort());
+    expect([...SIDEBAR_TITLES].sort()).toEqual([...SPEC_ORDER].sort());
     expect(links).toEqual([...SIDEBAR_ORDER, 'My assignments']);
+    // WCAG 2.5.3: the visible rail name is part of the link's accessible name (the area title).
+    const names = within(nav)
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('aria-label') ?? a.textContent);
+    expect(names).toEqual([...SIDEBAR_TITLES, 'My assignments']);
     for (const group of ['Operate', 'Compete', 'Grow', 'Business']) {
       expect(within(nav).getByRole('list', { name: group })).toBeInTheDocument();
     }
@@ -79,6 +105,22 @@ describe('staff shell (SCR-S-01, SPK-UX-005)', () => {
       'aria-current',
       'page',
     );
+  });
+
+  it('tour issue 17 (redesign handoff S 5b, S 4e): the rail opens Staff on Team week and Reports on This week, and keeps each area current on its other tabs', async () => {
+    const app = createTestApp();
+    render(app.at('/staff'));
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const staff = await within(nav).findByRole('link', { name: 'Staff and officials' });
+    expect(staff).toHaveAttribute('href', '/staff/week');
+    // On the Assignments tab (/staff) the Staff area is still the current one.
+    expect(staff).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Reports' })).toHaveAttribute(
+      'href',
+      '/reports/week',
+    );
+    expect(within(nav).getByRole('link', { name: 'Finance' })).toHaveAttribute('href', '/finance');
+    expect(within(nav).getByRole('link', { name: 'Reports' })).not.toHaveAttribute('aria-current');
   });
 
   it('every area opens with its inventory screen ids, reachable by keyboard', async () => {
@@ -157,7 +199,8 @@ describe('staff shell (SCR-S-01, SPK-UX-005)', () => {
   });
 
   it('closes on desktop resize and focuses the visible sidebar (SPK-UX-009)', async () => {
-    const query = '(max-width: 900px)';
+    // Redesign handoff: the drawer is the phone's (under 600 px); tablets get the icon rail.
+    const query = '(max-width: 600px)';
     let changeListener: ((event: MediaQueryListEvent) => void) | undefined;
     const mediaQueryList = {
       matches: true,
@@ -166,10 +209,14 @@ describe('staff shell (SCR-S-01, SPK-UX-005)', () => {
       },
       removeEventListener: vi.fn(),
     } as unknown as MediaQueryList;
-    const matchMedia = vi.fn((mediaQuery: string) => {
-      expect(mediaQuery).toBe(query);
-      return mediaQueryList;
-    });
+    const other = {
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList;
+    const matchMedia = vi.fn((mediaQuery: string) =>
+      mediaQuery === query ? mediaQueryList : other,
+    );
     vi.stubGlobal('matchMedia', matchMedia);
 
     try {
@@ -255,14 +302,19 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
 
   it('lists only the areas the API marks visible, in specification order, then the workspace', async () => {
     const app = createTestApp({
-      routes: { 'GET /me/permissions': mePermissions({ areas: ['finance', 'today', 'arrival'] }) },
+      routes: {
+        'GET /me/permissions': mePermissions({
+          areas: ['finance', 'today', 'arrival'],
+          actions: ['support.read_today', 'entry.read_attendance', 'finance.reconcile'],
+        }),
+      },
     });
     render(app.at('/today'));
     const nav = await mainLinks();
     await nav.findByRole('link', { name: 'Today' });
     expect(nav.getAllByRole('link').map((a) => a.textContent)).toEqual([
       'Today',
-      'Arrival and attendance',
+      'Arrival',
       'Finance',
       'My assignments',
     ]);
@@ -313,7 +365,7 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
       routes: {
         'GET /me/permissions': mePermissions({
           staffRoles: ['system_administrator'],
-          actions: ['support.manage_queues'],
+          actions: ['support.manage_queues', 'core.view_audit', 'core.view_integrations'],
           areas: ['today', 'admin'],
         }),
       },
@@ -325,6 +377,10 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
       name: 'Administration screens',
     });
     expect(within(adminScreens).queryByRole('link', { name: 'Support cases' })).toBeNull();
+    // Walkthrough issue 8: nor the access hardware it may not read (entry.read_access_devices).
+    expect(
+      within(adminScreens).queryByRole('link', { name: 'Access hardware (conditional)' }),
+    ).toBeNull();
   });
 
   it('SPK-UX-005: attention counts show as pills beside the areas; link names stay the area titles', async () => {
@@ -399,13 +455,13 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
           calls += 1;
           return calls === 1
             ? fakeResponse(500, apiErrorBody('INTERNAL_ERROR', { correlationId: 'corr-nav' }))
-            : fakeResponse(200, fakePermissions());
+            : fakeResponse(200, mePermissions().body);
         },
       },
     });
     render(app.at('/workspace'));
     expect(await screen.findByTestId('nav-error')).toHaveTextContent(
-      'Your areas could not be loaded. Error code: INTERNAL_ERROR. Reference: corr-nav.',
+      'Your areas could not be loaded. Reference for support: CORRNAV.',
     );
     await user.click(screen.getByRole('button', { name: 'Load areas again' }));
     expect(await screen.findByRole('link', { name: 'Today' })).toBeInTheDocument();
@@ -420,7 +476,9 @@ describe('navigation from GET /v1/me/permissions (SPK-UX-005, K-05)', () => {
   });
 
   it('says when no area is available to the account', async () => {
-    const app = createTestApp({ routes: { 'GET /me/permissions': mePermissions({ areas: [] }) } });
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ areas: [], actions: [] }) },
+    });
     render(app.at('/workspace'));
     expect(await screen.findByTestId('nav-none')).toHaveTextContent(
       'No dashboard areas are available to your account.',
@@ -458,8 +516,8 @@ describe('facility switcher (scope from GET /v1/me)', () => {
     const app = createTestApp({
       routes: {
         'GET /me': staffMe([]),
-        'GET /facilities': facilityDirectoryOf([FACILITY_A, FACILITY_B], {
-          outOfScope: [FACILITY_B],
+        'GET /facilities': facilityDirectoryOf([FACILITY_A, FACILITY_B, FACILITY_C], {
+          outOfScope: [FACILITY_C],
         }),
       },
     });
@@ -471,7 +529,7 @@ describe('facility switcher (scope from GET /v1/me)', () => {
         within(select)
           .getAllByRole('option')
           .map((o) => o.textContent),
-      ).toEqual(['All facilities', 'North Park 1']),
+      ).toEqual(['All facilities', 'North Park 1', 'North Park 2']),
     );
     expect(app.fake.requests.filter((r) => r.route === '/facilities')).toHaveLength(1);
     expect(app.fake.requests.some((r) => r.route === '/today')).toBe(false);
@@ -490,25 +548,33 @@ describe('facility switcher (scope from GET /v1/me)', () => {
         within(select)
           .getAllByRole('option')
           .map((o) => o.textContent),
-      ).toEqual([
-        'All my facilities',
-        `Facility ${FACILITY_A.slice(0, 8)}`,
-        `Facility ${FACILITY_B.slice(0, 8)}`,
-      ]),
+      ).toEqual(['All my facilities', 'Facility 1', 'Facility 2']),
     );
     expect(app.fake.requests.some((r) => r.route === '/today')).toBe(false);
   });
 
-  it('shows a single facility as text and no switcher for a non-staff principal', async () => {
-    const single = createTestApp({ routes: { 'GET /me': staffMe([FACILITY_A]) } });
+  it('hides the switcher for a single facility (redesign shell row 3); a non-staff principal gets no shell at all (SPK-IAM-004)', async () => {
+    const single = createTestApp({
+      routes: {
+        'GET /me': staffMe([FACILITY_A]),
+        'GET /facilities': facilityDirectoryOf([FACILITY_A]),
+        'GET /today': todayFeed([], [FACILITY_A]),
+      },
+    });
     const { unmount } = render(single.at('/today'));
-    expect(await screen.findByText('Facility: North Park 1')).toBeInTheDocument();
+    // The page names the facility; the header offers no choice.
+    expect(await screen.findByText(/North Park 1/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(single.fake.requests.some((r) => r.route === '/facilities')).toBe(true),
+    );
+    expect(screen.queryByRole('combobox', { name: 'Facility' })).toBeNull();
     unmount();
 
     const customer = createTestApp({ routes: { 'GET /me': staffMe([], 'customer') } });
     render(customer.at('/workspace'));
-    await screen.findByRole('heading', { name: 'My assignments' });
+    await screen.findByRole('heading', { name: 'No staff access yet' });
     expect(screen.queryByRole('combobox', { name: 'Facility' })).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 });
 
@@ -583,7 +649,7 @@ describe('connectivity banner (SPK-UX-008 offline, SCR-W-10)', () => {
     let now = new Date('2026-10-24T12:00:00.000Z');
     const app = createTestApp({ now: () => now });
     render(app.at('/today'));
-    expect(await screen.findByText('No open issues')).toBeInTheDocument();
+    expect(await screen.findByText(/Nothing needs action right now/)).toBeInTheDocument();
     now = new Date('2026-10-24T12:45:00.000Z');
     act(() => app.connectivity.set(false));
     const banner = await screen.findByTestId('connectivity-banner');
@@ -592,5 +658,21 @@ describe('connectivity banner (SPK-UX-008 offline, SCR-W-10)', () => {
       within(banner).getByText(/Showing information from 45 minutes ago\./),
     ).toBeInTheDocument();
     expect(within(banner).getByText(/assignment acceptance/)).toBeInTheDocument();
+  });
+
+  it('§4.15: offline, it says to leave the tab open, and the browser asks before the page is closed', async () => {
+    const app = createTestApp();
+    render(app.at('/today'));
+    await screen.findByText(/Nothing needs action right now/);
+    const leave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    // `false`: the page asked the browser to confirm first.
+    expect(leave()).toBe(true);
+    act(() => app.connectivity.set(false));
+    expect(await screen.findByTestId('connectivity-banner')).toHaveTextContent(
+      'Do not refresh or close this tab while offline.',
+    );
+    expect(leave()).toBe(false);
+    act(() => app.connectivity.set(true));
+    await waitFor(() => expect(leave()).toBe(true));
   });
 });

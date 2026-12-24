@@ -46,6 +46,7 @@ import {
   assertExpectedRevision,
   currentTransaction,
   snapshotActor,
+  unknownRecord,
   type Clock,
   type Trx,
   afterKeyset,
@@ -63,11 +64,13 @@ import {
   IncidentMachine,
   SuspensionMachine,
 } from '../competition-matches.state-machines';
-import type { Reader } from '../competition.queries';
+import { fixtureFacilityIdOf, type Reader } from '../competition.queries';
 import { organizationOf, staffAuthority } from '../competition.shared';
 import {
   CARD_REMOVED_OVERTURN_REASON,
   DISCIPLINE_MANAGER_ROLES,
+  INJURY_FAMILY_CONTACT,
+  INJURY_REPORTED,
   SUSPENSION_CARD_REMOVED,
 } from '../competition-matches.policy';
 import type {
@@ -269,6 +272,7 @@ export class DisciplineService implements SuspensionCheckPort {
           previousStatus: row.status,
           matchesServed,
           servedFixtureId: input.fixtureId,
+          ...suspensionTerms(row),
         },
         correlationId: input.correlationId,
         operationId: input.operationId,
@@ -751,30 +755,54 @@ export class DisciplineService implements SuspensionCheckPort {
     correlationId: string | null,
   ): Promise<Incident> {
     const organizationId = organizationOf(principal);
+    await this.authorization.require(principal, MatchActions.reportIncident, {
+      type: 'incident',
+      organizationId,
+    });
+    // S 4d: a program session names its facility (workforce over catalog, read outside the
+    // transaction like every activity resolution); an unknown session is refused before anything
+    // is written.
+    const session =
+      input.sessionId !== undefined && input.offeringId !== undefined
+        ? await this.assignments.sessionCoverage(
+            organizationId,
+            input.offeringId,
+            input.sessionId,
+            principal.personId,
+          )
+        : null;
+    if (input.sessionId !== undefined && !session) {
+      throw errors.notFound('session', input.sessionId);
+    }
     return this.uow.run(async ({ trx }) => {
-      await this.authorization.require(principal, MatchActions.reportIncident, {
-        type: 'incident',
-        organizationId,
-      });
       // SPK-STAFF-005: an official reports incidents of a fixture they hold an accepted
-      // assignment for (proposed assignments do not count); league management reports any.
+      // assignment for (proposed assignments do not count); a coach reports an injury or an
+      // operational incident of a session they hold an accepted coach assignment for (S 4d);
+      // league management reports any.
       if (
         principal.kind === 'staff' &&
         !principal.staffRoles.some((r) => DISCIPLINE_MANAGER_ROLES.includes(r))
       ) {
-        const assigned =
+        const officialOfFixture =
           input.fixtureId !== undefined &&
           principal.personId !== null &&
+          principal.staffRoles.includes('official') &&
           (await this.assignments.isAcceptedOfficial(
             organizationId,
             input.fixtureId,
             principal.personId,
             trx,
           ));
-        if (!assigned) {
+        const coachOfSession =
+          session !== null && session.acceptedCoach && principal.staffRoles.includes('coach');
+        if (!officialOfFixture && !coachOfSession) {
           throw errors.accessDenied(
-            'An official reports incidents only for a fixture they are assigned to and have accepted.',
-            { action: MatchActions.reportIncident.id, fixtureId: input.fixtureId ?? null },
+            'Officials report incidents only for a fixture they are assigned to and have accepted; coaches only for a session they coach.',
+            {
+              action: MatchActions.reportIncident.id,
+              fixtureId: input.fixtureId ?? null,
+              sessionId: input.sessionId ?? null,
+            },
           );
         }
       }
@@ -804,6 +832,8 @@ export class DisciplineService implements SuspensionCheckPort {
         fixtureId: input.fixtureId ?? null,
         seasonId,
         competitionId,
+        sessionId: input.sessionId ?? null,
+        facilityId: session?.facilityId ?? null,
         subjectPersonId: input.subjectPersonId ?? null,
         teamEntryId: input.teamEntryId ?? null,
         resultRevisionId: null,
@@ -831,6 +861,9 @@ export class DisciplineService implements SuspensionCheckPort {
       fixtureId: string | null;
       seasonId: string | null;
       competitionId: string | null;
+      /** S 4d: the program session and its facility (session incidents only). */
+      sessionId?: string | null;
+      facilityId?: string | null;
       subjectPersonId: string | null;
       teamEntryId: string | null;
       resultRevisionId: string | null;
@@ -853,6 +886,8 @@ export class DisciplineService implements SuspensionCheckPort {
         fixture_id: input.fixtureId,
         season_id: input.seasonId,
         competition_id: input.competitionId,
+        offering_session_id: input.sessionId ?? null,
+        facility_id: input.facilityId ?? null,
         subject_person_id: input.subjectPersonId,
         team_entry_id: input.teamEntryId,
         result_revision_id: input.resultRevisionId,
@@ -870,7 +905,19 @@ export class DisciplineService implements SuspensionCheckPort {
         closure_note: null,
       })
       .returningAll()
-      .executeTakeFirstOrThrow();
+      .executeTakeFirstOrThrow()
+      .catch(
+        unknownRecord({
+          incidents_organization_id_season_id_fkey: () =>
+            errors.notFound('season', input.seasonId ?? undefined),
+          incidents_organization_id_competition_id_fkey: () =>
+            errors.notFound('competition', input.competitionId ?? undefined),
+          incidents_organization_id_team_entry_id_fkey: () =>
+            errors.notFound('team_entry', input.teamEntryId ?? undefined),
+          incidents_organization_id_subject_person_id_fkey: () =>
+            errors.protectedNotFound('person'),
+        }),
+      );
     // The audit carries identifiers and the safe summary only, never the narrative (§4.14).
     await this.audit.record(trx, {
       organizationId: input.organizationId,
@@ -885,8 +932,60 @@ export class DisciplineService implements SuspensionCheckPort {
         severity: input.severity,
         fixtureId: input.fixtureId,
         resultRevisionId: input.resultRevisionId,
+        sessionId: input.sessionId ?? null,
       },
     });
+    // S 4d (SPK-UX-006): an injury is an issue on the manager's Today until it is reviewed; the
+    // exception names the incident (its restricted narrative is never copied, SPK-DISC-004).
+    if (input.kind === 'injury') {
+      await this.exceptions.raise(trx, {
+        organizationId: input.organizationId,
+        facilityId: input.facilityId ?? null,
+        category: INJURY_REPORTED.category,
+        severity: input.severity === 'critical' || input.severity === 'high' ? 'high' : 'warning',
+        title: `Injury reported: ${input.summary}`,
+        affectedType: 'incident',
+        affectedId: input.id,
+        ownerQueue: input.sessionId ? 'program_manager' : INJURY_REPORTED.ownerQueue,
+        dedupeKey: `injury_reported:${input.id}`,
+        details: {
+          incidentId: input.id,
+          fixtureId: input.fixtureId,
+          sessionId: input.sessionId ?? null,
+          subjectPersonId: input.subjectPersonId,
+          severity: input.severity,
+        },
+      });
+      // Only a child has a family to phone: an adult answers for themselves and has no such list.
+      const hurt = input.subjectPersonId
+        ? await this.directory.findPerson(input.organizationId, input.subjectPersonId, trx)
+        : null;
+      if (hurt?.kind === 'child') {
+        await this.exceptions.raise(trx, {
+          organizationId: input.organizationId,
+          facilityId:
+            input.facilityId ??
+            (input.fixtureId
+              ? await fixtureFacilityIdOf(trx, input.organizationId, input.fixtureId)
+              : null),
+          category: INJURY_FAMILY_CONTACT.category,
+          severity: input.severity === 'low' || input.severity === 'medium' ? 'warning' : 'high',
+          title:
+            input.severity === 'low'
+              ? `Tell the family about an injury: ${input.summary}`
+              : `Phone the family about an injury: ${input.summary}`,
+          affectedType: 'incident',
+          affectedId: input.id,
+          ownerQueue: INJURY_FAMILY_CONTACT.ownerQueue,
+          dedupeKey: `incident_family_contact:${input.id}`,
+          details: {
+            incidentId: input.id,
+            severity: input.severity,
+            nextAction: input.severity === 'low' ? 'tell_the_family' : 'phone_the_family',
+          },
+        });
+      }
+    }
     await this.outbox.enqueue(trx, MatchEvents.incidentReported, {
       organizationId: input.organizationId,
       aggregateType: 'incident',
@@ -897,6 +996,9 @@ export class DisciplineService implements SuspensionCheckPort {
         severity: input.severity,
         fixtureId: input.fixtureId,
         subjectPersonId: input.subjectPersonId,
+        sessionId: input.sessionId ?? null,
+        facilityId: input.facilityId ?? null,
+        occurredAt: input.occurredAt.toISOString(),
       },
       correlationId: input.correlationId,
     });
@@ -995,6 +1097,7 @@ export class DisciplineService implements SuspensionCheckPort {
       .orderBy('occurred_at', 'desc')
       .orderBy('id');
     if (query.fixtureId) q = q.where('fixture_id', '=', query.fixtureId);
+    if (query.sessionId) q = q.where('offering_session_id', '=', query.sessionId);
     if (query.seasonId) q = q.where('season_id', '=', query.seasonId);
     if (query.subjectPersonId) q = q.where('subject_person_id', '=', query.subjectPersonId);
     if (query.status) q = q.where('status', '=', query.status);
@@ -1046,7 +1149,15 @@ export class DisciplineService implements SuspensionCheckPort {
           overturn_reason: null,
         })
         .returningAll()
-        .executeTakeFirstOrThrow();
+        .executeTakeFirstOrThrow()
+        .catch(
+          unknownRecord({
+            disciplinary_decisions_organization_id_subject_person_id_fkey: () =>
+              errors.protectedNotFound('person'),
+            disciplinary_decisions_organization_id_rule_set_id_fkey: () =>
+              errors.notFound('rule_set', input.ruleSetId),
+          }),
+        );
       let suspensionId: string | null = null;
       if (input.suspension) {
         const suspension = await this.insertSuspension(trx, principal, {
@@ -1295,7 +1406,13 @@ export class DisciplineService implements SuspensionCheckPort {
         created_by: json(snapshotActor(principal)),
       })
       .returningAll()
-      .executeTakeFirstOrThrow();
+      .executeTakeFirstOrThrow()
+      .catch(
+        unknownRecord({
+          suspensions_organization_id_subject_person_id_fkey: () =>
+            errors.protectedNotFound('person'),
+        }),
+      );
     await this.audit.record(trx, {
       organizationId: input.organizationId,
       actor: principal,
@@ -1389,6 +1506,7 @@ export class DisciplineService implements SuspensionCheckPort {
           previousStatus: row.status,
           matchesServed: row.matches_served,
           servedFixtureId: null,
+          ...suspensionTerms(row),
         },
         correlationId,
       });
@@ -1442,6 +1560,7 @@ export class DisciplineService implements SuspensionCheckPort {
         previousStatus: row.status,
         matchesServed: row.matches_served,
         servedFixtureId: null,
+        ...suspensionTerms(row),
       },
       correlationId,
     });
@@ -1938,5 +2057,30 @@ function toActiveSuspension(row: SuspensionRow): ActiveSuspension {
     reason: row.basis,
     scope: row.scope === 'all' ? 'organization' : 'competition',
     until: row.effective_to ? new Date(row.effective_to).toISOString() : null,
+    matchesLeft: row.match_count === null ? null : row.match_count - row.matches_served,
+    servesFrom: servesFrom(row),
+  };
+}
+
+/** The kickoff from which `serveFixture` counts a game: after the approval and the first day. */
+function servesFrom(row: SuspensionRow): string | null {
+  const starts = [row.approved_at, row.effective_from].flatMap((at) =>
+    at === null ? [] : [new Date(at).getTime()],
+  );
+  return starts.length > 0 ? new Date(Math.max(...starts)).toISOString() : null;
+}
+
+/** What a suspension covers, for the notice about it (`SuspensionChanged`); never its basis. */
+function suspensionTerms(
+  row: Pick<
+    SuspensionRow,
+    'scope' | 'competition_ids' | 'match_count' | 'effective_from' | 'effective_to'
+  >,
+) {
+  return {
+    matchCount: row.match_count,
+    effectiveFrom: row.effective_from ? new Date(row.effective_from).toISOString() : null,
+    effectiveTo: row.effective_to ? new Date(row.effective_to).toISOString() : null,
+    competitionIds: row.scope === 'all' ? null : row.competition_ids,
   };
 }

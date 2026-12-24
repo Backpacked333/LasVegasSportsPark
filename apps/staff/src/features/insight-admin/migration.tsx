@@ -14,14 +14,13 @@ import { useState, type FormEvent } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
-import { StatusBadge } from '../../ui/StatusBadge';
-import { CommandError, CommandSuccess, PendingNote } from './feedback';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
+import { CommandError, CommandSuccess } from './feedback';
 import { ActionGate } from './permission';
 import { CheckboxGroup, RadioGroup, SelectField, TextField } from './fields';
-import { formatInstant, formatMinor, formatScalar, shortId } from './format';
+import { formatInstant, formatMinor, formatScalar } from './format';
 import {
   APPROVAL_BADGES,
-  DECISIONS,
   ENTITY_TYPE_LABELS,
   EXCEPTION_KIND_LABELS,
   EXCEPTION_STATUS_BADGES,
@@ -31,6 +30,7 @@ import {
   RECONCILIATION_LEVEL_LABELS,
   roleLabel,
 } from './labels';
+import { actorWords, codeLabel, withoutCodes } from '../../ui/codes';
 
 type ImportException = Schema<'ImportException'>;
 type Report = Schema<'MigrationReconciliationReport'>;
@@ -44,8 +44,9 @@ export function ReasonList({ reasons }: { reasons: readonly Schema<'ImportReason
   return (
     <ul className="caption" aria-label="Reasons">
       {reasons.map((reason, index) => (
-        <li key={`${reason.code}-${index}`}>
-          {reason.code}: {reason.message}
+        // The reason code is for support, not words (walkthrough wording): it stays on the element.
+        <li key={`${reason.code}-${index}`} data-code={reason.code}>
+          {withoutCodes(reason.message)}
         </li>
       ))}
     </ul>
@@ -125,7 +126,7 @@ function DecideException({ exception }: { exception: ImportException }) {
     <form
       className="ia-form"
       onSubmit={submit}
-      aria-label={`Decide exception ${shortId(exception.id)}`}
+      aria-label={`Decide exception: ${EXCEPTION_KIND_LABELS[exception.kind]} ${exception.externalId}`}
       noValidate
     >
       <RadioGroup
@@ -213,8 +214,8 @@ export function ExceptionCard({ exception }: { exception: ImportException }) {
         </span>
         <StatusBadge tone={badge.tone} label={badge.label} />
         <span className="caption">
-          Review owner: {roleLabel(exception.reviewOwnerRole)} · {exception.phase} phase · raised{' '}
-          {formatInstant(exception.createdAt)} · batch {shortId(exception.batchId)}
+          Review owner: {roleLabel(exception.reviewOwnerRole)} · {plainWords(exception.phase)} phase
+          · raised {formatInstant(exception.createdAt)}
         </span>
         {exception.stagedAmountMinor !== null ? (
           <span className="caption">
@@ -231,7 +232,7 @@ export function ExceptionCard({ exception }: { exception: ImportException }) {
           <span className="caption">
             Decision: {exception.decision}
             {exception.decisionReason ? ` (${exception.decisionReason})` : ''}
-            {exception.decidedBy ? ` by ${exception.decidedBy.actorLabel}` : ''}
+            {exception.decidedBy ? ` by ${actorWords(exception.decidedBy.actorLabel)}` : ''}
             {exception.decidedAt ? `, ${formatInstant(exception.decidedAt)}` : ''}
           </span>
         ) : null}
@@ -360,7 +361,7 @@ function ApproveArea({ report }: { report: Report }) {
 function discrepancyDifference(d: Schema<'MigrationDiscrepancy'>): string {
   if (d.differenceMinor !== null) return formatMinor(d.differenceMinor, d.currency);
   if (d.countDifference !== null) return formatScalar(d.countDifference);
-  return 'none';
+  return 'None';
 }
 
 export function ReconciliationReportView({ report }: { report: Report }) {
@@ -369,24 +370,23 @@ export function ReconciliationReportView({ report }: { report: Report }) {
   return (
     <article className="ia-report" aria-labelledby={`reconciliation-${report.id}`}>
       <h3 id={`reconciliation-${report.id}`}>
-        Reconciliation report {shortId(report.id)} for batch {shortId(report.batchId)}
+        Reconciliation report of {formatInstant(report.generatedAt)}
       </h3>
       <p>
         <StatusBadge tone={status.tone} label={status.label} />{' '}
         <StatusBadge tone={approval.tone} label={`sign-off ${approval.label}`} />{' '}
         <span className="caption">
-          Generated {formatInstant(report.generatedAt)} by {report.generatedBy.actorLabel} ·{' '}
-          {report.discrepancyCount} discrepanc{report.discrepancyCount === 1 ? 'y' : 'ies'}
+          Generated {formatInstant(report.generatedAt)} by{' '}
+          {actorWords(report.generatedBy.actorLabel)} · {report.discrepancyCount} discrepanc
+          {report.discrepancyCount === 1 ? 'y' : 'ies'}
         </span>
       </p>
       {report.supersededByReportId ? (
-        <p className="caption">
-          Superseded by report {shortId(report.supersededByReportId)}; this one is kept as evidence.
-        </p>
+        <p className="caption">Superseded by a later report; this one is kept as evidence.</p>
       ) : null}
       <div className="ia-table-wrap" role="region" aria-label="Reconciliation levels" tabIndex={0}>
         <table className="ia-table">
-          <caption>Four reconciliation levels (§5.5)</caption>
+          <caption>Four reconciliation levels</caption>
           <thead>
             <tr>
               <th scope="col">Level</th>
@@ -421,8 +421,8 @@ export function ReconciliationReportView({ report }: { report: Report }) {
                 <th scope="col">Level</th>
                 <th scope="col">Area</th>
                 <th scope="col">Records</th>
-                <th scope="col">Code</th>
-                <th scope="col">External id</th>
+                <th scope="col">What differs</th>
+                <th scope="col">Reference in the previous system</th>
                 <th scope="col">Expected</th>
                 <th scope="col">Actual</th>
                 <th scope="col">Difference</th>
@@ -434,8 +434,8 @@ export function ReconciliationReportView({ report }: { report: Report }) {
                   <td>{RECONCILIATION_LEVEL_LABELS[d.level]}</td>
                   <td>{RECONCILIATION_AREA_LABELS[d.area]}</td>
                   <td>{ENTITY_TYPE_LABELS[d.entityType]}</td>
-                  <td>{d.code}</td>
-                  <td>{d.externalId ?? 'none'}</td>
+                  <td data-code={d.code}>{codeLabel(d.code.toLowerCase())}</td>
+                  <td>{d.externalId ?? 'Not recorded'}</td>
                   <td>{formatScalar(d.expected)}</td>
                   <td>{formatScalar(d.actual)}</td>
                   <td>{discrepancyDifference(d)}</td>
@@ -447,23 +447,20 @@ export function ReconciliationReportView({ report }: { report: Report }) {
       ) : null}
       <section className="ia-section" aria-label="Area sign-offs">
         <h4>Area sign-offs</h4>
-        <PendingNote
-          decisions={DECISIONS.reconciliationSignOff.ids}
-          owner={DECISIONS.reconciliationSignOff.owner}
-        >
-          Who signs off each area at cutover is proposed (finance approves opening balances, program
-          and league owners approve participation, operations approves the schedule).
-        </PendingNote>
+        <p className="caption">
+          Finance signs off opening balances, program and league managers sign off participation,
+          and operations signs off the schedule.
+        </p>
         <p className="caption">
           Required:{' '}
-          {report.requiredAreas.map((a) => RECONCILIATION_AREA_LABELS[a]).join(', ') || 'none'}
+          {report.requiredAreas.map((a) => RECONCILIATION_AREA_LABELS[a]).join(', ') || 'None'}
         </p>
         {report.approvals.length > 0 ? (
           <ul aria-label="Recorded sign-offs">
             {report.approvals.map((a) => (
               <li key={a.area}>
-                {RECONCILIATION_AREA_LABELS[a.area]}: {a.decision} by {roleLabel(a.approverRole)},{' '}
-                {formatInstant(a.decidedAt)}
+                {RECONCILIATION_AREA_LABELS[a.area]}: {codeLabel(a.decision).toLowerCase()} by{' '}
+                {roleLabel(a.approverRole)}, {formatInstant(a.decidedAt)}
                 {a.acknowledgedDiscrepancies > 0
                   ? ` (${a.acknowledgedDiscrepancies} discrepancies acknowledged)`
                   : ''}

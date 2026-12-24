@@ -69,7 +69,9 @@ PostgreSQL (`TEST_DATABASE_URL`). Statements below are verified unless marked pr
   `SUSPENSION_CHECK_IMPL` elsewhere takes precedence.
 - Outbox handler `competition.sync_fixture_schedule` on `scheduling.event_changed`: keeps a
   fixture's copied instants in step when scheduling moves the event, and marks it `postponed` when
-  scheduling cancels the event directly. A postponement by a cancellation outside a draft (a
+  scheduling cancels the event directly. `postpone` and `cancel` take an optional `familyReason`:
+  teams and families then read its short sentence, and `reason` stays in the audit record (§4.14);
+  without it they read `reason`. A postponement by a cancellation outside a draft (a
   closure, a direct cancel) opens (or keeps) the season's `competition.incomplete_season`
   exception with owner and deadline; a draft's cancellation was already counted by its
   publication and is only reconciled. A sync that places an unplaced fixture's game and leaves the
@@ -98,7 +100,7 @@ PostgreSQL (`TEST_DATABASE_URL`). Statements below are verified unless marked pr
 | `team_invitations`       | Inviter, recipient (person **or** contact, check-constrained), message, token hash, expiry, acceptance, revocation, placeholder roster row; one pending per recipient per entry                                                                                                                                                                                                                                                                                                                                                  |
 | `join_requests`          | Person, requester, decision facts, placeholder roster row; one pending per person per entry                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `fixtures`               | season, division, round, `home_entry_id`, `away_entry_id` (null = bye, check home ≠ away), `scheduling_event_id` (composite FK to scheduling `events`, unique), copied `scheduled_start/end`, status `unscheduled/scheduled/played/forfeit/canceled/abandoned/postponed` (`scheduled` requires an event), revision                                                                                                                                                                                                               |
-| `availability_responses` | RSVP `available/unavailable/tentative/no_response` per `(fixture, person)` with the side, response instant and recorder; RSVP is neither attendance nor eligibility (SPK-CAP-003)                                                                                                                                                                                                                                                                                                                                                |
+| `availability_responses` | RSVP `available/unavailable/tentative/no_response` per `(fixture, person)` with the side, response instant and recorder; RSVP is neither attendance nor eligibility (SPK-CAP-003); the time it was about (`answered_for_start`, migration 0476)                                                                                                                                                                                                                                                                                  |
 
 Invariants enforced by the database (tests in `__tests__/competition-schema.spec.ts`): composite
 `(organization_id, …)` foreign keys everywhere; one live entry per team per season (partial unique,
@@ -139,26 +141,28 @@ become superseded. Publication authority itself is enforced by the publish actio
 
 ## Endpoints (`/v1`, contracts in `packages/contracts/src/api/competition.ts`)
 
-| Method         | Path                                                             | Who (action)                                                                                                                                                                                                                                |
-| -------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST/GET/PATCH | `/competitions[/{id}]`                                           | league_manager, general_manager, system_administrator manage (`competition.manage_competitions`); every staff role and customers read                                                                                                       |
-| POST/GET       | `/rule-sets[/{id}]`                                              | manage: posting an existing name creates the next version (never an edit); `latestOnly=true` lists current versions                                                                                                                         |
-| POST/GET/PATCH | `/seasons[/{id}]`                                                | manage; PATCH moves status through the machine with `expectedRevision`; the rule set changes only while `draft`                                                                                                                             |
-| GET            | `/seasons/{id}/fixtures`                                         | staff and customers (`competition.read_competitions`); paginated, filters division/entry/status/window                                                                                                                                      |
-| POST/GET/PATCH | `/divisions[/{id}]`                                              | manage; capacity cannot drop below placed entries                                                                                                                                                                                           |
-| GET/PATCH      | `/teams/{id}`                                                    | staff, role holders and roster players read; captain of a live entry or league administration edit (`competition.manage_team`)                                                                                                              |
-| POST           | `/team-entries`                                                  | captain (season `open`, inside the registration window) creates a new team's entry or renews with `renewFromEntryId` (prior entry's captain); staff holding the action enter a `teamId` and name the captain; only approvers place an entry |
-| GET            | `/team-entries?seasonId`                                         | staff (`competition.list_team_entries`): what is missing and who resolves it (SPK-COMP-004)                                                                                                                                                 |
-| GET            | `/team-entries/{id}`                                             | captain workspace (SPK-CAP-001): staff in scope, role holders, roster players, guardians with `view`; others NOT_FOUND                                                                                                                      |
-| POST           | `/team-entries/{id}/approve`, `/reject`                          | league administration (`competition.approve_team_entry`); approve may place in a division                                                                                                                                                   |
-| POST           | `/team-entries/{id}/withdraw`                                    | captain (team role) or league administration                                                                                                                                                                                                |
-| GET/POST       | `/team-entries/{id}/roster`                                      | GET: effective roster at `at` (history for captains/staff); POST: add/remove with effective dates (`competition.manage_roster`)                                                                                                             |
-| GET            | `/team-entries/{id}/eligibility?personId`                        | captain/co-captain or staff: explainable evaluation (SPK-CAP-004)                                                                                                                                                                           |
-| POST           | `/team-entries/{id}/invitations`                                 | captain or staff (`competition.invite_player`, §4.8); token returned once; eligibility preview as codes only (SPK-CAP-002)                                                                                                                  |
-| POST           | `/team-invitations/{id}/accept`, `/revoke`                       | accept: invited person or a guardian holding `register` (token required; `invitations` rate limit per address, Verified in `invitations-roles.spec.ts`); revoke: captain or staff                                                           |
-| POST           | `/team-entries/{id}/join-requests`, `/join-requests/{id}/decide` | request: the player or a guardian with `register`; decide: captain or league administration                                                                                                                                                 |
-| POST/GET/PATCH | `/fixtures[/{id}]`                                               | league administration (`competition.manage_fixtures`); PATCH actions schedule/reschedule/postpone/unschedule/cancel/edit; GET: staff, roster players, guardians with `view`                                                                 |
-| POST           | `/fixtures/{id}/availability`                                    | the player, a guardian with `register`, or front desk/league manager/support (`competition.respond_availability`, §4.8)                                                                                                                     |
+| Method         | Path                                                             | Who (action)                                                                                                                                                                                                                                                |
+| -------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST/GET/PATCH | `/competitions[/{id}]`                                           | league_manager, general_manager, system_administrator manage (`competition.manage_competitions`); every staff role and customers read                                                                                                                       |
+| POST/GET       | `/rule-sets[/{id}]`                                              | manage: posting an existing name creates the next version (never an edit); `latestOnly=true` lists current versions                                                                                                                                         |
+| GET            | `/rule-sets/starting-values?format`                              | manage: the values a new rule set of the format starts from (`proposedRuleSetContent`); nothing is stored                                                                                                                                                   |
+| POST/GET/PATCH | `/seasons[/{id}]`                                                | manage; PATCH moves status through the machine with `expectedRevision`; the rule set changes only while `draft`                                                                                                                                             |
+| GET            | `/seasons/{id}/fixtures`                                         | staff and customers (`competition.read_competitions`); paginated, filters division/entry/status/window; `needsDate` lists unscheduled and postponed games                                                                                                   |
+| POST/GET/PATCH | `/divisions[/{id}]`                                              | manage; capacity cannot drop below placed entries                                                                                                                                                                                                           |
+| GET/PATCH      | `/teams/{id}`                                                    | staff, role holders and roster players read; captain of a live entry or league administration edit (`competition.manage_team`)                                                                                                                              |
+| POST           | `/team-entries`                                                  | captain (season `open`, inside the registration window) creates a new team's entry or renews with `renewFromEntryId` (prior entry's captain); staff holding the action enter a `teamId` and name the captain; only approvers place an entry                 |
+| GET            | `/team-entries?seasonId`                                         | staff (`competition.list_team_entries`): what is missing and who resolves it (SPK-COMP-004)                                                                                                                                                                 |
+| GET            | `/team-entries/{id}`                                             | captain workspace (SPK-CAP-001): staff in scope, role holders, roster players, guardians with `view`; others NOT_FOUND                                                                                                                                      |
+| POST           | `/team-entries/{id}/approve`, `/reject`                          | league administration (`competition.approve_team_entry`); approve may place in a division                                                                                                                                                                   |
+| POST           | `/team-entries/{id}/division`                                    | league administration (`competition.approve_team_entry`): places an approved entry in a division, or moves it with a `reason`; refused while the entry is in a pool or has a game of its division that is not canceled (`ENTRY_IN_POOL`, `ENTRY_HAS_GAMES`) |
+| POST           | `/team-entries/{id}/withdraw`                                    | captain (team role) or league administration                                                                                                                                                                                                                |
+| GET/POST       | `/team-entries/{id}/roster`                                      | GET: effective roster at `at` (history for captains/staff); POST: add/remove with effective dates (`competition.manage_roster`)                                                                                                                             |
+| GET            | `/team-entries/{id}/eligibility?personId`                        | captain/co-captain or staff: explainable evaluation (SPK-CAP-004)                                                                                                                                                                                           |
+| POST           | `/team-entries/{id}/invitations`                                 | captain or staff (`competition.invite_player`, §4.8); token returned once; eligibility preview as codes only (SPK-CAP-002)                                                                                                                                  |
+| POST           | `/team-invitations/{id}/accept`, `/revoke`                       | accept: invited person or a guardian holding `register` (token required; `invitations` rate limit per address, Verified in `invitations-roles.spec.ts`); revoke: captain or staff                                                                           |
+| POST           | `/team-entries/{id}/join-requests`, `/join-requests/{id}/decide` | request: the player or a guardian with `register`; decide: captain or league administration                                                                                                                                                                 |
+| POST/GET/PATCH | `/fixtures[/{id}]`                                               | league administration (`competition.manage_fixtures`); PATCH actions schedule/reschedule/postpone/unschedule/cancel/edit; GET: staff, roster players, guardians with `view`                                                                                 |
+| POST           | `/fixtures/{id}/availability`                                    | the player, a guardian with `register`, or front desk/league manager/support (`competition.respond_availability`, §4.8)                                                                                                                                     |
 
 Part 2 (contracts in `packages/contracts/src/api/competition-matches.ts`):
 
@@ -168,11 +172,11 @@ Part 2 (contracts in `packages/contracts/src/api/competition-matches.ts`):
 | GET      | `/fixtures/{id}/results`, `/results/{id}`                         | staff see every revision; roster players and guardians with `view` see official and superseded ones only, in the customer view (no incident or dispute ids, notes, return reason or staff identifiers); others NOT_FOUND                                                                                                                                                             |
 | POST     | `/results/{id}/return`, `/results/{id}/submit`                    | return: league administration (`competition.review_result`, submitted → draft with reason); resubmit: the submitter roles (draft → submitted)                                                                                                                                                                                                                                        |
 | POST     | `/results/{id}/publish`                                           | `competition.publish_result`: `league_manager` plus the rule set's `resultApproval.approveRoles` (§4.7 invariant 8, DEC-065); recalculates standings, moves the fixture, serves and proposes suspensions, progresses the bracket; see corrections below                                                                                                                              |
-| GET      | `/seasons/{id}/standings?divisionId`                              | staff and customers: the latest projection (official league-phase results only), or a live computation when none is stored                                                                                                                                                                                                                                                           |
+| GET      | `/seasons/{id}/standings?divisionId`                              | staff and customers: the latest projection (official league-phase results only; a replayed game counts once), or a live computation when none is stored                                                                                                                                                                                                                              |
 | POST/GET | `/seasons/{id}/bracket-nodes`, POST `/bracket-nodes/{id}/publish` | manage: league administration; read: staff see all nodes, customers published ones                                                                                                                                                                                                                                                                                                   |
 | POST     | `/divisions/{id}/fixture-specifications`                          | league administration (`competition.manage_fixture_specifications`); 400 for a specification error (dates outside the season, games per team ≠ (teams − 1) × frequency, a team preference without its approved entry or times, an unapproved convenience preference)                                                                                                                 |
 | GET      | `/fixture-specifications/{id}`, `/solver-runs/{id}`               | league administration                                                                                                                                                                                                                                                                                                                                                                |
-| POST     | `/fixture-specifications/{id}/generate`                           | league administration (`competition.generate_fixtures`): records a solver run; unless `dryRun`, creates the fixtures (obligations, byes included) and opens the scheduled games as a scheduling draft (SPK-FIX-005); fixtures, run, draft and `operation` commit in one transaction                                                                                                  |
+| POST     | `/fixture-specifications/{id}/generate`                           | league administration (`competition.generate_fixtures`): records a solver run; unless `dryRun`, creates the fixtures (obligations, byes included) and opens the scheduled games as a scheduling draft (SPK-FIX-005); `replaceUnpublished` lets it replace generated games that were never published; fixtures, run, draft and `operation` commit in one transaction                  |
 | GET      | `/fixtures/{id}/readiness`                                        | whoever may read the fixture (`competition.read_readiness`)                                                                                                                                                                                                                                                                                                                          |
 | POST/GET | `/fixtures/{id}/disputes`, `/disputes/{id}`                       | submit: the captain of a competing entry (team role) or league administration, inside the protest window; read: league administration, support, the submitting captain                                                                                                                                                                                                               |
 | POST     | `/disputes/{id}/decide`                                           | league administration: review, decide (decision, publication consequence, reason) or withdraw (reason required, as on the submitter's `/withdraw`; §4.9)                                                                                                                                                                                                                             |
@@ -202,13 +206,17 @@ state and never relink a canceled event (§4.12, §4.6; **Verified**,
   (R2-JOURNEYS-05, **Verified** in `__tests__/team-entry-finance.spec.ts`; finance does not call
   it yet).
 - `ROSTER_PORT` → `effectiveRoster(organizationId, teamEntryId, at)` (SPK-COMP-005: the roster as
-  it was at an instant) and `addRegisteredMember(trx, …)` (SPK-AT-002: enrollment's confirmation of
+  it was at an instant), `playersOfGame(organizationId, fixtureId, at)` (SPK-ENTRY-001: both teams'
+  players and whether each may play, never why, for the desk's lists; **Verified**
+  `../entry/__tests__/game-arrivals.spec.ts`) and `addRegisteredMember(trx, …)` (SPK-AT-002: enrollment's confirmation of
   a paid `join_team` registration adds the active membership, source `registration` from migration
   `0453`, in the caller's transaction after re-evaluating eligibility; idempotent; **Verified**
   `apps/api/src/__tests__/journeys/spk-at-002.spec.ts`).
 - Closure impact contributor `competition.rostered_players` (SPK-SCHED-009, SPK-AT-009): rostered
   players of committed teams, effective at the event start, are the preview's customers.
-- `FIXTURE_PORT` → `findFixture`, `listSeasonFixtures`, `fixturesOfEntry`, `recordOutcome`
+- `FIXTURE_PORT` → `findFixture`, `listSeasonFixtures`, `fixturesOfEntry`, `officialsRequired`
+  (the schedule plan's officials per game, also for a game added by hand or a replay; workforce
+  declares the requirement), `recordOutcome`
   (results in part 2 move a fixture to played/forfeit/abandoned inside the caller's transaction).
 - `ELIGIBILITY_PORT` → `evaluatePlayer(organizationId, teamEntryId, personId, at, options)`
   (within the module, `EligibilityService.evaluateRoster` answers the same for a whole roster,
@@ -263,7 +271,7 @@ state and never relink a canceled event (§4.12, §4.6; **Verified**,
 `competition.competition_created/updated`, `competition.rule_set_created`,
 `competition.season_created/updated`, `competition.division_created/updated`,
 `competition.team_created/updated`, `competition.team_entry_created` (no module consumes it
-today; nothing is charged here, SPK-CAP-005), `competition.team_entry_status_changed`,
+today; nothing is charged here, SPK-CAP-005), `competition.team_entry_status_changed`, `competition.team_entry_placed`,
 `competition.team_role_changed`, `competition.roster_changed` (one per row opened or closed),
 `competition.team_invitation_created/resolved` (communications delivers; recipients are resolved by
 id or contact, never carried in the payload), `competition.join_request_created/decided`,
@@ -360,6 +368,11 @@ identifiers only.
   nobody acts on them yet — the correction is published and revises the progression: the node's
   winner and each fed slot that still holds the previous entry take the new outcome, audited as
   `progress_revised` with the previous and next outcome.
+- **Forfeit score** (`matches/forfeit-score.ts`, SPK-RESULT-002): a forfeit is recorded with the
+  rule set's score against the side that forfeited (submission, resubmission and correction), so the
+  sender may leave the score out; another score is refused (`VALIDATION_FAILED`,
+  `FORFEIT_SCORE_MISMATCH`, with the expected score). Standings and the suggested forfeit use the
+  same function; `GET /fixtures/{id}` says it as `forfeitScore`. `league-operations.spec.ts`.
 - **Standings** (`matches/standings.calculator.ts`): points, forfeit scores and points from the
   season's rule-set version; cancellations, postponements, disputes and abandonments below the
   rule set's minimum do not count; tiebreakers in rule-set order, each step explained
@@ -387,6 +400,25 @@ identifiers only.
   (R4-REPLAY-IDEMPOTENCY-01, §4.12; **Verified**, `__tests__/fixture-generation.spec.ts`). The
   completeness validator reports missing, duplicate and excess games, unscheduled games, opponent
   frequency, invalid byes and playoff requirements with remaining obligations (SPK-FIX-002).
+  A division that already has live games is refused (`RESOURCE_CONFLICT`, details code
+  `DIVISION_HAS_FIXTURES` with `replaceable`, `unpublishedCount`, `scheduledCount`). When all of
+  them came from earlier runs, never had a time (`fixtures.first_scheduled_start`, migration 0468,
+  kept by a trigger) and are in no published draft, a run with `replaceUnpublished` that found a
+  schedule discards their open draft and cancels them in its own transaction, so the division keeps
+  one live set; a run that finds nothing replaces nothing. A canceled game that never had a time is
+  left out of the season list (unless canceled games are asked for) and of the public page. Start
+  times the calendar already holds are no candidates: before the transaction the run reads
+  scheduling's `SpaceOccupancyService` (events of any kind with their turnover, live slot holds,
+  active closures, by conflict unit; the division's own games left out) and reports the number as
+  `explanation.occupiedStartTimes`. A booking made after that read is caught by the draft's own
+  conflict check. The open schedule drafts of other divisions are planned around too
+  (`SchedulePlanningService.draftedIntervals`), because whichever of two overlapping drafts is
+  published second is refused: `explanation.plannedElsewhere` names each division, its draft and
+  the start times left out for it, and a run without room says whose draft is in the way. The rest
+  between a team's games is the larger of the specification's and the least the schedule accepts at
+  the facility (`explanation.teamRest`), so a plan with less rest no longer makes a draft that
+  publication refuses. Opening hours are not read: the allowed start times are the manager's
+  (**Verified**, `__tests__/fixture-regeneration.spec.ts`, also on PostgreSQL).
   SPK-AT-010 is verified with five teams in a double round robin: 20 games, 10 bye records (two
   per team, one per cycle), complete.
 - **Readiness** (`services/readiness.service.ts`, SPK-READY-001..004): derived on every read from
@@ -410,9 +442,28 @@ identifiers only.
   of an earlier fixture never proposes a crossing again), once per person, fixture and rule;
   overturning a decision ends the suspensions it created; appeals mark the appealed suspension (or
   the decision's suspensions) pending, granted or denied.
+- **A suspended player around the game** (SPK-AT-013, SPK-CAP-003; `suspended-player.spec.ts`): the
+  match sheet of league staff and the accepted official says who may not play (`mayPlay`), never
+  why. The player, or their guardian, can still answer for a game; the answer carries
+  `warning: 'suspended'`, `FixtureResponse.suspended` marks it for whoever may give it, and it
+  counts as not available in every count and on the coach's team sheet
+  (`EligibilityService.suspendedFrom`). A suspension of N games covers the entry's next N games
+  that kick off once it is in force; a game played before it was approved serves none of it. `competition.suspension_changed` carries the terms (games, period,
+  competitions), never the basis, for communications' notice to the player and the captains.
 - **Disputes** (SPK-RESULT-005): the window is the rule set's `protestDeadlineHours` from the
   official publication (else the scheduled end); a dispute never changes a result by itself — a
-  `correction_required` consequence is carried out by a correction revision citing the dispute.
+  `correction_required` consequence is carried out by a correction revision citing the dispute. An
+  open dispute is an item of the league manager's queue (`competition.dispute_open`) until it is
+  decided or withdrawn; `replay_ordered` leaves an item (`competition.replay_to_schedule`) that
+  closes when the replay is added.
+- **Replays** (SPK-RESULT-001, SPK-RESULT-005; `__tests__/replays.spec.ts`): a new game names the
+  played or forfeited game it replays (`replayOfFixtureId`; same season, division and teams, one
+  live replay per game, never re-linked: migration `0491`). The standings count exactly one game of
+  the chain: the first game until its replay has an official result that counts, the replay from
+  then on; both results and their history stay. A replay that is called off leaves the first result.
+  A replayed playoff game hands its bracket node to the replay and forgets the first outcome,
+  unless the next round already acts on it (`BRACKET_WENT_ON`: correct the result instead); a called
+  off replay hands it back. An abandoned game needs no second game: it is given a new date.
 
 ## Stage 3 (CMP-01 … CMP-15)
 
@@ -448,7 +499,7 @@ built, waiting on a decision or another module.
 | GET      | `/fixtures/{id}`                                                                                                                                                           | gains `venue`, `rosterStatus`, `responses` (viewer and people they hold `register` over); `myResponse` deprecated                                                                                                                                             | `team-workspace.spec.ts` (CMP-04)                     |
 | POST     | `/fixtures/{id}/availability`                                                                                                                                              | enforces `expectedRevision` (STALE_REVISION); refused from kickoff (`INVALID_TRANSITION AVAILABILITY_CLOSED`)                                                                                                                                                 | `team-workspace.spec.ts` (CMP-04)                     |
 | GET      | `/disputes`, `/appeals`, `/disciplinary-decisions`, `/divisions/{id}/fixture-specifications`, `/fixture-specifications/{id}/solver-runs`, `/seasons/{id}/result-revisions` | staff holding the single read's action; keyset `created_at desc, id desc`                                                                                                                                                                                     | `league-operations.spec.ts` (CMP-05)                  |
-| GET      | `/fixtures/{id}/match-sheet`                                                                                                                                               | league staff; an official only with an accepted assignment (`ASSIGNMENT_CHECK_PORT`); a captain of either side sees names and numbers only; else protected NOT_FOUND                                                                                          | `team-workspace.spec.ts` (CMP-06)                     |
+| GET      | `/fixtures/{id}/match-sheet`                                                                                                                                               | league staff; an official only with an accepted assignment (`ASSIGNMENT_CHECK_PORT`): who may not play (`mayPlay`, the readiness evaluation), never why; a captain of either side sees names and numbers only; else protected NOT_FOUND                       | `team-workspace.spec.ts` (CMP-06)                     |
 | POST     | `/bracket-nodes/{id}/seed-from-standings`                                                                                                                                  | league administration (`competition.manage_brackets`), `@RecordAuthority('season')`; only final standings (`STANDINGS_NOT_FINAL`), an unresolved tie names the tied entries (`UNRESOLVED_TIE`); division or pool sources                                      | `brackets-pools.spec.ts` (CMP-10, CMP-15)             |
 | POST     | `/fixtures/{id}/results`                                                                                                                                                   | `shootoutWinnerEntryId` for a drawn bracket game under rule set `tiebreak.playoff: shootout` (else `SHOOTOUT_NOT_ALLOWED`); a played result before kickoff is `INVALID_TRANSITION FIXTURE_NOT_STARTED` (forfeit, canceled and postponed are recorded)         | `brackets-pools.spec.ts`, `league-operations.spec.ts` |
 | POST     | `/disputes/{id}/withdraw`                                                                                                                                                  | the submitter or a captain of the submitting entry (`competition.withdraw_dispute`), `@RecordAuthority('result')`                                                                                                                                             | `league-operations.spec.ts` (CMP-12)                  |
@@ -504,7 +555,9 @@ built, waiting on a decision or another module.
 - **CMP-15** Compressed play: `maxGamesPerTeamPerDay` and `officialsPerGame` are optional on
   specifications (existing ones unchanged); when set the generator keeps each team within the
   daily cap and the minimum rest and reports per facility-local day the games, peak concurrent
-  games and the official assignments they need (`explanation.dailyDemand`). Official turnaround and
+  games and the official assignments they need (`explanation.dailyDemand`). Once a game is
+  scheduled, workforce asks for that many referees (`workforce.declare_fixture_officials`).
+  Official turnaround and
   daily limits apply at assignment in workforce (WRK-06).
 
 ### Behind a capability switch
@@ -520,7 +573,7 @@ built, waiting on a decision or another module.
 ## Policy defaults (proposed, pending operator decisions §6.6)
 
 - Rule-set defaults per format (`proposedRuleSetContent`): DEC-002 / POL-026 / POL-032. They are
-  configuration a league manager starts from; evaluation always reads the season's rule-set version.
+  configuration a league manager starts from (`GET /rule-sets/starting-values`); evaluation always reads the season's rule-set version.
 - A co-captain does not satisfy captain checks (`coCaptainMayActAsCaptain: false`).
 - A team captain must be an adult (pending the guardian/child-account policy).
 - Only league staff (league manager, general manager, system administrator) may date a roster
@@ -528,7 +581,14 @@ built, waiting on a decision or another module.
   roster is not specified).
 - Invitation lifetime 7 days (`TEAM_INVITATION_DEFAULT_HOURS`); the raw token is returned once to
   the inviter because no messaging provider is selected (§5.2).
-- The `tentative` RSVP state is accepted (DEC-064 pending).
+- **An answer is about one time** (SPK-CAP-003, SPK-SCHED-010, migration 0476): it is kept when the
+  game moves, but counts as `no_response` everywhere (fixture detail, workspace counts, team sheet,
+  who a request reaches) while the game starts at another time than the answer was given for, or
+  has no date; `outdated` says so. Another field alone, or the old time again, leaves it current;
+  answers from before the migration stay current. One helper decides (`isOutdatedAnswer` in
+  `competition.shared.ts`); `__tests__/game-answers.spec.ts`.
+- The `tentative` RSVP state is accepted only while the organization's switch `tentative_rsvp` is
+  on (PA-14; DEC-064 pending). See "Game answers behind capability switches" at the end.
 - Result publication authority: `league_manager` plus the rule set's `approveRoles`; review of a
   correction against published history: league manager or general manager (DEC-065).
 - Discipline managers: league manager and general manager; rule-set card suspensions are scoped
@@ -728,6 +788,12 @@ built, waiting on a decision or another module.
   resolves it); canceling the game of a played, forfeit, abandoned or canceled fixture creates no
   obligation; and a draft that cancels a fixture's game and creates its replacement publishes and
   converges in either delivery order (`__tests__/fixture-obligations.spec.ts`).
+- **A canceled game keeps its time** (family walkthrough issues 37 and 40, SPK-COMMS-005): the
+  league manager's `cancel` keeps the fixture's `scheduledStart`/`scheduledEnd` (the game's event
+  is still canceled and `schedulingEventId` cleared; a postponed fixture still has no time), and
+  the team workspace's `upcomingFixtures` lists a canceled game still to come with its status, so
+  families see which game was called off instead of it vanishing; `GET /me/fixtures` lists it in
+  its day (`__tests__/fixtures.spec.ts` "family walkthrough issues 37 and 40").
 - **Result views for customers** (R3-TRACE-B-03, SPK-DISC-001/004, SPK-CAP-002, §4.10): roster
   players and guardians read official and superseded revisions through `customerResultView`
   (`competition-matches.shared.ts`): scores, classification, cards, abandonment and the correction
@@ -773,7 +839,11 @@ Verified in `__tests__/placement-field.spec.ts` and `__tests__/team-workspace.sp
   and reminder counts. The suggestion decides nothing; the forfeit goes through the ordinary
   submission and publication.
 - `POST /v1/fixtures/{id}/result-reminders` (`competition.remind_result`): an append-only reminder
-  to both sides' captains and co-captains, with `competition.result_reminder_requested`.
+  with `competition.result_reminder_requested`, in two groups: the accepted officials
+  (`AssignmentCheckPort.acceptedOfficials`), who submit the result, and both sides' captains and
+  co-captains, who cannot and are asked to send the score to the league office. The response counts
+  both (`recipientCount`, `officialCount`), and `GET /v1/seasons/{id}/results-awaiting` says how
+  many officials accepted each game (`acceptedOfficials`).
 
 **Pending:** communications does not subscribe to `competition.result_reminder_requested` yet, so a
 reminder is recorded and nothing is delivered (communications imports competition, so competition
@@ -881,6 +951,28 @@ orders of a team that waits, is not placed, or is withdrawn from the list (refun
 nothing is refunded automatically. The uniform list of a team that is not placed still offers
 "Hand over" (QA M-5, not changed here).
 
+## The games of a team that left (SPK-UX-006, SPK-COMP-004, SPK-SCHED-009)
+
+**Verified** (implementation, by `__tests__/withdrawn-team-games.spec.ts`;
+`services/withdrawn-team-games.service.ts`):
+
+- When a team is withdrawn, or not accepted, while games of it are still ahead, the league
+  manager's queue gets one `competition.withdrawn_team_games` exception: the team, the league, how
+  many games were ahead when it left and the first one, and that they stay until somebody decides
+  about each. One per team entry, ever: a repeated delivery adds nothing, not even after somebody
+  closed the item. Its action on Today opens the team's games in the season's fixture list.
+- A game is ahead while it is scheduled and not over, or has no date (postponed or not yet
+  scheduled) in a season that is not completed or archived. A bye is no game.
+- The item ends by itself when no game of the team is ahead: the last one was canceled, decided
+  (a forfeit), given to another team (`competition.fixture_changed`), is over without a result
+  (`competition.withdrawn_team_games_over_due`, a timer set to the end of the last dated game and
+  set again when that game moves), or its season ended (`competition.season_updated`). A withdrawn
+  entry cannot be reinstated, so there is no such end.
+- No game is changed by any of this.
+
+**Pending decision**: what the league does with such games as a rule (cancel, forfeit, another
+team). Until then a person decides about each game.
+
 ## Public competition views (SPK-SCHED-010, proposed amendment PA-06) — 2026-11-14
 
 **Proposed** requirement, behind the capability `public_schedule` (DEC-016, DEC-100); ADR-005.
@@ -894,7 +986,7 @@ nothing is refunded automatically. The uniform list of a team that is not placed
   refused while the capability is off and unless every division is known to be an adult division,
   see the rule below), `POST /competitions/{id}/unpublish` (never gated).
 - **The under-18 rule fails closed** (`public/publication-rule.ts`; security review M-2,
-  2026-11-14). A competition is public only when every division of its seasons is positively
+  2026-11-14). A competition is made public only when every division of its seasons is positively
   known to be an adult division. The only fact that says so is structured: the division's age
   band with a minimum age of 18 or more (`criteria.ageBand.minAge`; the criteria carry no
   birth-year bound and no other adult marker). A division with no age band, a band open at the
@@ -907,16 +999,19 @@ nothing is refunded automatically. The uniform list of a team that is not placed
   "U19" count, "U21" and "U23" do not). The refusal is `VALIDATION_FAILED`
   `COMPETITION_NOT_KNOWN_ADULT` with `details.blockers`, each with a message that says what to
   set; `GET /competitions/{id}/publication` lists the same blockers.
-- The rule is judged again on every public read: a public competition whose divisions later
-  change to youth or unknown, or whose names change, answers the standard "not available" on the
-  directory, the competition view, every season view and the facility schedule's game titles
-  until staff resolve it. A season that has no division is not shown (its view answers "not
-  available" and it is left out of the competition view) while the rest of the competition is.
+- The rule is judged again on every public read, season by season (`shownSeasonIds`): a season
+  whose divisions later change to youth or unknown, or whose names change, is hidden in full on
+  the competition view, its own view and the facility schedule's game titles until staff resolve
+  it, and the other seasons stay, so preparing the next season never takes the running one
+  offline. A reason about the competition itself (its name), or no season left to show, hides the
+  competition everywhere, the directory included. A season that has no division is not shown.
+  `GET /competitions/{id}/publication` says per season whether it is `shown`, and each blocker
+  carries the ids of the season and division to correct.
 - Migration `0471_competition_public_adult_divisions.sql`: the database refuses to make a
   competition public while it has no division, or a division that does not state a numeric
   minimum age of 18 or more (the structured part of the rule; the wording checks stay in the
   service). A division changed after publication is not refused there: the read re-check hides
-  the competition instead, so staff can still record the division.
+  its season instead, so staff can still record the division.
 - Public reads (`public/public-competition.controller.ts`, no sign-in, rate limit `public_views`,
   `Cache-Control: public, max-age=30` on success, `computedAt` in the body):
   `GET /public/{organization}/directory`, `/competitions/{code}`, `/seasons/{code}` (fixtures,
@@ -947,3 +1042,88 @@ private.
 tournament views. The fixture venue shown publicly is the copied venue (`fixtures.venue`), which
 follows the scheduling event through the outbox, so a field change appears after the next
 dispatch.
+
+## Session incidents: a coach reports an injury (staff S 4d, migration 0472) — verified 2026-11-21
+
+- An incident may name a program session (`offeringId` + `sessionId`): `incidents` gains
+  `offering_session_id` and `facility_id` (composite references to `offering_sessions` and
+  `facilities`; a check keeps a session incident an injury or an operational incident, with its
+  facility and no fixture). The session's facility, and whether the reporter holds an accepted
+  coach assignment for it, come from the workforce port `AssignmentCheckPort.sessionCoverage`
+  (read outside the transaction). Coaches report injuries and operational incidents of their own
+  session (`competition.report_incident` now lists `coach`); officials keep the fixture rule.
+- Every injury raises a `competition.injury_incident` operational exception (Today group
+  `incident`; the program managers' queue for a session, league management otherwise) titled with
+  the safe summary; the narrative is never copied (SPK-DISC-004).
+- `competition.incident_reported` carries `sessionId` and `facilityId` (optional for older events);
+  communications composes the guardians' `injury_report` notice from it.
+  `__tests__/session-incidents.spec.ts`.
+
+## Phoning the family after an injury (SPK-DISC-001, SPK-COMMS-004, §4.14; migration 0486) — verified
+
+A message in an app is not proof that a family knows. Every injury of a child raises a second item,
+`competition.incident_family_contact`, for the front desk ("Phone the family"), next to the manager's
+review. An adult's injury raises only the review: there is no family of theirs on file to phone.
+
+- `POST /v1/incidents/{id}/family-contact` records one call: who was phoned and whether they
+  answered (`incident_family_contacts`, append-only). Only an answered call closes the item. The
+  reporter of the injury may record it, and the desk.
+- `GET /v1/injury-notices[/{id}]` is the desk's limited view: who, when, how serious, the safe
+  summary and the calls; never the narrative or evidence. The list holds children's injuries of 7
+  days (at most 31).
+- `GET /v1/incidents/{id}/family-notice` is communications': how far the message got, by channel.
+- No audit record, event or operational item carries the name that was phoned.
+  `__tests__/injury-family-contact.spec.ts`.
+
+## Lineups and game logs (migration 0475, staff redesign Phase 8 "Coach · Lineup", "Live game day") — verified
+
+- **Tables:** `fixture_lineups` (one per fixture side; formation such as `2-3-1`; shared facts
+  with the shared revision, so a later save reads "changed since shared"), `fixture_lineup_slots`
+  (slot 1 is the goalkeeper; a player holds one place: `fixture_lineup_slots_one_place`),
+  `fixture_game_logs` (one per side: the side's score, a timeline of goal / opponent_goal /
+  substitution / half_time with identifiers only, a revision for corrections) and
+  `fixture_player_minutes` (minutes 0 to 150 per player of the game log's side). Triggers keep the
+  side one of the fixture's sides and the minutes on the game log's side.
+- **Endpoints** (`packages/contracts/src/api/competition-lineups.ts`, `LineupsService`):
+  `GET /v1/fixtures/{id}/lineup?teamEntryId=` (the team sheet: players at kickoff with their own
+  availability answer and minutes in the side's earlier game logs, the team average, the lineup,
+  the game log, the official result once published and the viewer's `availableActions`);
+  `POST /v1/fixtures/{id}/lineup` (save, `expectedRevision` once saved; places within the
+  formation, players on the roster at kickoff); `POST /v1/fixtures/{id}/lineup/share` (records
+  the share, enqueues `competition.lineup_shared`); `POST /v1/fixtures/{id}/game-log` (after
+  kickoff, while the fixture is scheduled or played); `GET /v1/fixtures/{id}/game-logs` (the sides'
+  scores for the official's match check).
+- **Authority:** the side's captain (a youth team's coach holds the captain role) or league staff
+  (`competition.read_team_sheet`, `manage_lineup`, `record_game_log`); `competition.read_game_logs`
+  also for an official with an accepted assignment (ASSIGNMENT_CHECK_PORT through
+  `FixtureAttendanceService.sidesFor`). Anyone else: protected NOT_FOUND.
+- The game log is never the result (SPK-RESULT-001/002): no result revision is written; the
+  official's report is checked against it on the referee's screen, and publication stays with the
+  league.
+- **Pending decision 8 (messaging):** nothing delivers `competition.lineup_shared` to families
+  yet; the share is recorded. **Verified:** `__tests__/lineups.spec.ts`.
+
+## Game answers behind capability switches (proposed amendments PA-14 and PA-15) — 2026-12-12
+
+Two rules the game-day redesign draws (parent app M 1b, M 1i; staff coach week and lineup). Both
+are **Proposed** and off by default (core migration `0022_core_game_answer_capabilities.sql` adds
+the two capability ids; ADR-002). No table of this module changed.
+
+- **`tentative_rsvp`** (SPK-CAP-003 "Tentative, if enabled"; **Pending decision** DEC-064).
+  `POST /v1/fixtures/{id}/availability` calls `CapabilityService.require` only for a _new_
+  tentative answer: off, it is refused with ACCESS_DENIED and `details.code: CAPABILITY_DISABLED`,
+  and nothing is recorded. An answer that is already tentative may be saved again and changed to
+  either other answer, and every read keeps counting and showing it. Who may answer is unchanged
+  (DEC-090). An organization that relied on "maybe" before migration 0022 turns the switch on to
+  keep offering it.
+- **`enough_to_play`** (new SPK-CAP-006; **Pending decision** DEC-112). `FixtureDetail.playersNeeded`
+  (`GET /v1/fixtures/{id}`, `GET /v1/me/fixtures`) and `TeamSheet.playersNeeded`
+  (`GET /v1/fixtures/{id}/lineup`) carry the season rule set's `forfeit.minimumPlayersToStart`
+  while the switch is on, and null while it is off (`FixturesService.playersNeeded`). Advice only:
+  no command reads it, readiness and forfeits are untouched. The number is edited where rule sets
+  are (a new immutable version by the league manager); no number is stored per fixture, which is
+  an open value of DEC-112.
+
+**Verified:** `__tests__/game-answers.spec.ts` (4 tests). The existing suites that record a
+tentative answer (`fixtures.spec.ts`, `team-workspace.spec.ts`, the journey
+`spk-cap-001-availability-request.spec.ts`) turn the switch on first.

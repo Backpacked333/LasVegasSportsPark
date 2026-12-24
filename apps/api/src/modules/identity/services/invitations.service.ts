@@ -6,6 +6,7 @@ import {
   newId,
   z,
   type AccessGrant,
+  type CodeEmail,
   type CreateInvitationInput,
   type DeclineInvitationInput,
   type Invitation,
@@ -29,17 +30,19 @@ import {
   AuditWriter,
   AuthorizationService,
   CLOCK,
+  type Clock,
   DATABASE,
+  KeysetInstant,
+  MODULE_SETTINGS,
   Outbox,
+  type Trx,
   UnitOfWork,
+  type VerifiedIdentity,
+  afterKeyset,
   assertExpectedRevision,
   ensureUpdated,
-  snapshotActor,
-  type Clock,
-  type Trx,
-  afterKeyset,
   exactInstantOf,
-  KeysetInstant,
+  snapshotActor,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
@@ -50,6 +53,7 @@ import {
   hashToken,
   hoursFromNow,
   iso,
+  lockPersonsForShare,
   newToken,
   normalizeContactValue,
   personColumns,
@@ -59,6 +63,10 @@ import {
   toRelationship,
   type PersonRow,
 } from '../identity.shared';
+import { IdentitySettings, type IdentitySettingsValue } from '../identity.settings';
+import { appInvitationLink, personInvitationText, validFor } from './code-mail-drafts';
+import { CodeMailsService, NO_CODE_EMAIL } from './code-mails.service';
+import { PeopleService } from './people.service';
 import { buildPrincipal } from './principal-resolver.service';
 import { RelationshipAuthority } from './relationship-authority.service';
 import { RelationshipsService } from './relationships.service';
@@ -112,13 +120,17 @@ export class InvitationsService {
     private readonly outbox: Outbox,
     private readonly relationships: RelationshipsService,
     private readonly authority: RelationshipAuthority,
+    private readonly people: PeopleService,
+    private readonly codeMails: CodeMailsService,
+    @Inject(MODULE_SETTINGS(IdentitySettings.module))
+    private readonly settings: IdentitySettingsValue,
   ) {}
 
   async create(
     principal: Principal,
     input: CreateInvitationInput,
     correlationId: string | null,
-  ): Promise<Invitation & { token: string }> {
+  ): Promise<Invitation & CodeEmail & { token: string }> {
     const organizationId = principal.organizationId;
     if (!organizationId) throw errors.authenticationRequired();
     // The branch follows the authority actually used, not principal.kind (SPK-IAM acceptance
@@ -130,6 +142,16 @@ export class InvitationsService {
       organizationId,
     );
     return runInTransaction(this.uow, async ({ trx }) => {
+      // §4.9: a merge or a deletion of one of these records that is running finishes first.
+      await lockPersonsForShare(
+        trx,
+        organizationId,
+        [
+          principal.personId,
+          input.scope.type === 'person' ? input.scope.personId : null,
+          input.recipientPersonId,
+        ].filter((id): id is string => !!id),
+      );
       let subjects: string[];
       if (viaStaffRole) {
         subjects = await this.scopeSubjects(trx, organizationId, input.scope);
@@ -258,15 +280,79 @@ export class InvitationsService {
       });
       const row = await this.load(trx, organizationId, id);
       if (!row) throw errors.internal('Invitation was not persisted.');
-      return { ...toInvitation(row), token };
+      return {
+        ...toInvitation(row),
+        ...(await this.emailOnIssue(trx, principal, row, correlationId)),
+        token,
+      };
     });
   }
 
+  /**
+   * SPK-IAM-004, §4.14: an invitation written to an email address is also emailed there. Accepting
+   * still needs that address proved by the person's sign-in; one to a known person or a phone
+   * number is not emailed.
+   */
+  private async emailOnIssue(
+    trx: Trx,
+    principal: Principal,
+    row: InvitationRow,
+    correlationId: string | null,
+  ): Promise<CodeEmail> {
+    if (row.recipient_contact_kind !== 'email' || !row.recipient_contact_value) {
+      return NO_CODE_EMAIL;
+    }
+    const names = await this.codeMails.namesFor(trx, row.organization_id, row.invited_by_person_id);
+    const expiresAt = new Date(row.expires_at);
+    return this.codeMails.queue(
+      trx,
+      principal,
+      {
+        organizationId: row.organization_id,
+        purpose: 'person_invitation',
+        referenceId: row.id,
+        recipientEmail: row.recipient_contact_value,
+        ...personInvitationText({
+          ...names,
+          recipientEmail: row.recipient_contact_value,
+          validFor: validFor(this.clock.now(), expiresAt),
+        }),
+        linkTemplate: appInvitationLink(row.id, this.settings.APP_LINK_HOST),
+        expiresAt,
+      },
+      correlationId,
+    );
+  }
+
+  /** Whether `token` is this invitation's: the one handed over, or the one emailed. */
+  private async opensWith(
+    trx: Trx,
+    invitation: Selectable<InvitationsTable>,
+    token: string,
+  ): Promise<boolean> {
+    if (invitation.token_hash === hashToken(token)) return true;
+    return this.codeMails.matches(
+      trx,
+      invitation.organization_id,
+      'person_invitation',
+      invitation.id,
+      token,
+    );
+  }
+
+  /**
+   * Without a token only the recipient may answer (`mayAnswer`), from their own list.
+   *
+   * `identity` is what the caller's own sign-in proved: its verified address is recorded on the
+   * person first (`PeopleService.adoptSignInContactsIn`), so an invitation sent to the address the
+   * person signs in with needs no other step.
+   */
   async accept(
     principal: Principal,
     id: string,
-    token: string,
+    token: string | undefined,
     correlationId: string | null,
+    identity: VerifiedIdentity | null = null,
   ): Promise<InvitationAccepted> {
     const organizationId = principal.organizationId;
     if (!organizationId) throw errors.authenticationRequired();
@@ -275,7 +361,7 @@ export class InvitationsService {
       // one's outcome (an invitation is accepted once, by one person).
       const invitation = await this.load(trx, organizationId, id, { lock: true });
       // Token mismatch and cross-organization ids look identical: not found (§4.10).
-      if (!invitation || invitation.token_hash !== hashToken(token)) {
+      if (!invitation || !(await this.mayAnswer(trx, principal, invitation, token))) {
         throw errors.protectedNotFound('invitation');
       }
       if (!principal.personId) {
@@ -290,6 +376,13 @@ export class InvitationsService {
           protected: true,
         });
       } else {
+        await this.people.adoptSignInContactsIn(
+          trx,
+          principal,
+          identity,
+          principal.personId,
+          correlationId,
+        );
         await this.assertVerifiedContact(
           trx,
           organizationId,
@@ -360,6 +453,9 @@ export class InvitationsService {
           kind: invitation.relationship_kind,
           permissions: authorized,
           source: 'invitation',
+          // One moment for the whole acceptance: read again it is later than `now`, and the answer
+          // would call the permissions it just gave not effective yet.
+          effectiveFrom: now,
           correlationId,
         });
         relationships.push(toRelationship(result.relationship));
@@ -384,6 +480,7 @@ export class InvitationsService {
       ensureUpdated(accepted.numUpdatedRows, () =>
         errors.staleRevision(invitation.revision, invitation.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'person_invitation', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -465,6 +562,7 @@ export class InvitationsService {
       ensureUpdated(revoked.numUpdatedRows, () =>
         errors.staleRevision(invitation.revision, invitation.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'person_invitation', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -490,8 +588,8 @@ export class InvitationsService {
 
   /**
    * POST /v1/invitations/{id}/decline (ID-03, SPK-IAM-004): the recipient declines with the same
-   * proof acceptance needs (the token, and being the recipient person or holding the verified
-   * contact point it was sent to). The row is locked against a concurrent accept or revoke; an
+   * proof acceptance needs (being the recipient person or holding the verified contact point it was
+   * sent to, and the right token when one is sent). The row is locked against a concurrent accept or revoke; an
    * invitation past its expiry is recorded as expired first and the decline answers
    * INVALID_TRANSITION. A declined invitation can never be accepted (InvitationMachine).
    */
@@ -505,7 +603,7 @@ export class InvitationsService {
     if (!organizationId) throw errors.authenticationRequired();
     const outcome = await runInTransaction(this.uow, async ({ trx }) => {
       const invitation = await this.load(trx, organizationId, id, { lock: true });
-      if (!invitation || invitation.token_hash !== hashToken(input.token)) {
+      if (!invitation || !(await this.mayAnswer(trx, principal, invitation, input.token))) {
         throw errors.protectedNotFound('invitation');
       }
       const me = principal.personId;
@@ -563,6 +661,7 @@ export class InvitationsService {
       ensureUpdated(declined.numUpdatedRows, () =>
         errors.staleRevision(invitation.revision, invitation.revision + 1),
       );
+      await this.codeMails.withdraw(trx, organizationId, 'person_invitation', id);
       await this.audit.record(trx, {
         organizationId,
         actor: principal,
@@ -645,19 +744,9 @@ export class InvitationsService {
       .where('id', '=', id)
       .executeTakeFirst();
     if (!row || !me) throw errors.protectedNotFound('invitation');
-    let related = row.recipient_person_id === me || row.invited_by_person_id === me;
-    if (
-      !related &&
-      row.recipient_person_id === null &&
-      row.recipient_contact_kind &&
-      row.recipient_contact_value
-    ) {
-      const contacts = await this.verifiedContacts(this.db, organizationId, me);
-      related = contacts.some(
-        (c) => c.kind === row.recipient_contact_kind && c.value === row.recipient_contact_value,
-      );
+    if (row.invited_by_person_id !== me && !(await this.isRecipient(this.db, row, me))) {
+      throw errors.protectedNotFound('invitation');
     }
-    if (!related) throw errors.protectedNotFound('invitation');
     await this.authorization.require(principal, IdentityActions.acceptInvitation, {
       type: 'invitation',
       id,
@@ -828,6 +917,44 @@ export class InvitationsService {
         .map((s) => ({ personId: s.person_id, displayName: names.get(s.person_id) ?? '' })),
       effectiveStatus: effectiveInvitationStatus(row, now),
     }));
+  }
+
+  /**
+   * Whether the invitation is addressed to this person: it names them, or it names nobody and was
+   * sent to a contact point they verified (the rule of `GET /v1/me/invitations`).
+   */
+  private async isRecipient(
+    db: Db | Trx,
+    invitation: Selectable<InvitationsTable>,
+    personId: string,
+  ): Promise<boolean> {
+    if (invitation.recipient_person_id !== null) {
+      return invitation.recipient_person_id === personId;
+    }
+    const contacts = await this.verifiedContacts(db, invitation.organization_id, personId);
+    return contacts.some(
+      (c) =>
+        c.kind === invitation.recipient_contact_kind &&
+        c.value === invitation.recipient_contact_value,
+    );
+  }
+
+  /**
+   * SPK-IAM-004, SPK-CAP-001: what an answer needs before anything is revealed (§4.10). A token
+   * must be the one issued. Without one, the caller must be the recipient, whose signed-in account
+   * proves what the link proves: the invitation is already in their own list, and a lost or never
+   * delivered link must not keep them from answering it.
+   */
+  private async mayAnswer(
+    trx: Trx,
+    principal: Principal,
+    invitation: Selectable<InvitationsTable>,
+    token: string | undefined,
+  ): Promise<boolean> {
+    if (token !== undefined) return this.opensWith(trx, invitation, token);
+    return (
+      principal.personId !== null && (await this.isRecipient(trx, invitation, principal.personId))
+    );
   }
 
   private async verifiedContacts(

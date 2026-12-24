@@ -7,6 +7,8 @@
  * - "Payment processing" while the provider or the finalizer is still working (re-read every few
  *   seconds and on return to the app);
  * - "Payment outcome being confirmed. Do not pay again." for an unknown outcome;
+ * - a payment that waits for its payer (the card page or their bank) with that step
+ *   (`features/money/cards/CardStep.tsx`); right after "Pay" the card page opens by itself;
  * - "Payment failed" with a new payment method only when the API's `nextAction` is
  *   `retry_payment`;
  * - per line "Confirmed in <offering>" or "Confirmed in <offering>. Awaiting placement." only when
@@ -28,13 +30,13 @@
  * known status is shown with its age. The checkout's status and the payment's are announced to
  * screen readers when they appear and whenever a re-read changes them (`ui/announce`, SPK-UX-009).
  */
+import { failureWords } from '../../features/money/status';
+import { SupportDetails } from '../../ui/SupportDetails';
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { illustrations } from '../../artwork/manifest';
-import { pendingMessage } from '../../copy/pending';
 import {
   mayHaveTakenEffect,
   refusedAfterNoAnswer,
@@ -43,6 +45,10 @@ import {
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../ui/CommandError';
+import { openPageOf } from '../../features/money/cards/card-entry';
+import { CardStep } from '../../features/money/cards/CardStep';
+import { MethodPicker, useMethodChoice } from '../../features/money/cards/MethodPicker';
+import { NoCardHere } from '../../features/money/surfaces';
 import { DevPaymentMethodPicker } from '../../features/registration/dev';
 import { formatInstant, formatMoney } from '../../features/registration/format';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
@@ -61,18 +67,29 @@ import {
 import { useApp, useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { LiveRegion, sentences } from '../../ui/announce';
-import { Artwork } from '../../ui/Artwork';
 import { Button } from '../../ui/Button';
 import { FieldValue } from '../../ui/Field';
 import { useHaptics } from '../../ui/PressableScale';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { RefusedBeforeRunning } from '../../ui/RefusedBeforeRunning';
 import { Screen } from '../../ui/Screen';
-import { StateView } from '../../ui/StateView';
 import { Section } from '../../ui/Section';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import { layout, makeStyles, spacing } from '../../ui/theme';
+import { DoneView } from './register/DoneView';
+
+/**
+ * The reads a completed registration changes: its sessions, its record, the person's lists, and
+ * which waivers the person needs now (SPK-REG-011).
+ */
+export const REGISTRATION_EFFECT_PATHS = [
+  '/me/family-calendar',
+  '/me/fixtures',
+  '/enrollments',
+  '/me/offering-suggestions',
+  '/people/{id}/waivers',
+] as const;
 
 type Checkout = Schema<'Checkout'>;
 
@@ -93,16 +110,34 @@ function RetryPayment({
 }) {
   const styles = useStyles();
   const { reachable } = useConnectivity();
+  const choice = useMethodChoice();
+  const { offer, canPay, savedOn } = choice.pay;
+  // The development stand-in's scenarios are picked one by one; nothing is chosen beforehand.
+  const Scenarios = offer.kind === 'test' && !savedOn ? DevPaymentMethodPicker : null;
   const [token, setToken] = useState<string | null>(null);
+  const chosen: Schema<'RetryCheckoutPaymentRequest'> | null = Scenarios
+    ? token
+      ? { paymentMethodToken: token }
+      : null
+    : canPay
+      ? (choice.method?.body ?? null)
+      : null;
+  /** What was sent: "Check again" repeats exactly that under the same key. */
+  const [sent, setSent] = useState<Schema<'RetryCheckoutPaymentRequest'> | null>(null);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const retry = useApiCommand('post', '/registration-checkouts/{id}/payments', {
     invalidate: [['api', '/registration-checkouts/{id}']],
   });
-  const submit = async () => {
-    if (!token) return;
+  const submit = async (body: Schema<'RetryCheckoutPaymentRequest'> | null) => {
+    if (!body) return;
     setFailure(null);
+    setSent(body);
     try {
-      await retry.submit({ path: { id: checkout.id }, body: { paymentMethodToken: token } });
+      const answered = (await retry.submit({
+        path: { id: checkout.id },
+        body,
+      })) as Checkout;
+      if (answered.payment) openPageOf(answered.payment);
     } catch (error) {
       const apiError = error as ApiError;
       // No definite answer (`mayHaveTakenEffect`, any 5xx included), or an earlier attempt under
@@ -123,7 +158,7 @@ function RetryPayment({
           <Button
             label="Check again"
             variant="secondary"
-            onPress={() => void submit()}
+            onPress={() => void submit(sent)}
             disabled={reachable === false}
             busy={retry.isProcessing}
             accessibilityHint="Asks about the same payment again; it is never charged twice"
@@ -136,29 +171,31 @@ function RetryPayment({
       </View>
     );
   }
-  if (!DevPaymentMethodPicker) {
+  if (!canPay) {
     return (
-      <StateView
-        variant="pending-decision"
-        subject="Paying again in the app"
-        message={pendingMessage('DEC-019')}
-        decisions={['DEC-019']}
-        owner="Technical lead/account owners"
-      />
+      <View style={styles.method}>
+        <NoCardHere offer={offer} />
+      </View>
     );
   }
   return (
     <View>
-      <DevPaymentMethodPicker value={token} onChange={setToken} />
+      {Scenarios ? (
+        <Scenarios value={token} onChange={setToken} />
+      ) : (
+        <View style={styles.method}>
+          <MethodPicker choice={choice} disabled={retry.isProcessing} />
+        </View>
+      )}
       <View style={styles.actions}>
         <Button
           label="Try this payment method"
-          onPress={() => void submit()}
-          disabled={!token || reachable === false}
+          onPress={() => void submit(chosen)}
+          disabled={!chosen || reachable === false}
           busy={retry.isProcessing}
         />
       </View>
-      <CommandError wording="registration" error={failure} onRetry={() => void submit()} />
+      <CommandError wording="registration" error={failure} onRetry={() => void submit(sent)} />
     </View>
   );
 }
@@ -228,6 +265,14 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
     if (!terminal && checkout.status !== 'recovery_required') return;
     void queryClient.invalidateQueries({ queryKey: MY_CHECKOUTS_KEY });
     void queryClient.invalidateQueries({ queryKey: MY_BASKETS_KEY });
+    // The new registration's sessions are in the family calendar now: every window Calendar and
+    // Home have read is read again, never kept from before it (family walkthrough issue 34: a
+    // later week read earlier stayed empty after the registration).
+    if (checkout.status === 'completed') {
+      for (const path of REGISTRATION_EFFECT_PATHS) {
+        void queryClient.invalidateQueries({ queryKey: ['api', path] });
+      }
+    }
   }, [terminal, checkout.status, queryClient]);
 
   const status = checkoutStatus(checkout);
@@ -240,44 +285,43 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
   const paymentExplanation =
     payment?.status === 'unknown'
       ? 'Do not pay again. The payment provider has not confirmed this payment yet; it is being checked. You will not be charged twice.'
-      : payment?.status === 'failed' && payment.failureReason && !retryUnknown
-        ? payment.failureReason
+      : payment?.status === 'failed' && !retryUnknown
+        ? failureWords(payment.failureReason)
         : null;
+  // While the payment failed, the registration request waits for a payment, it is not
+  // "Processing" beside "Payment failed" (family walkthrough issue 15).
+  const requestBadge = operation.data
+    ? payment?.status === 'failed' &&
+      (operation.data.status === 'pending' || operation.data.status === 'running')
+      ? { tone: 'warning' as const, label: 'Waiting for a payment' }
+      : operationLabel(operation.data)
+    : null;
+  // 1g: once the API reports the checkout completed, Done says what happens next.
+  if (completed) {
+    return (
+      <DoneView
+        checkout={checkout}
+        basket={basket.data}
+        names={names}
+        enrollments={enrollments}
+        placements={placements}
+      />
+    );
+  }
   return (
     <View>
-      {completed ? (
-        <View style={styles.success}>
-          <Artwork
-            source={illustrations.success}
-            aspectRatio={1}
-            contentFit="contain"
-            style={styles.art}
-            testID="outcome-success-art"
-          />
-          {/* ADR-008: the picture has a headline under it that says what happened. */}
-          <Text variant="title1" heading style={styles.centered}>
-            You&apos;re registered
-          </Text>
-          <Text variant="body" tone="muted" style={styles.centered}>
-            You&apos;ll find it in Calendar and under You.
-          </Text>
-        </View>
-      ) : null}
       <Section title="Registration and payment">
         {/* SPK-UX-009, NA-A01: every change of the checkout's status (re-read while it runs) is
             announced, and so is the payment's below. */}
         <LiveRegion announcement={status.label}>
           <StatusBadge {...status} testID="outcome-status" />
         </LiveRegion>
-        {operation.data ? (
-          <View
-            accessible
-            accessibilityLabel={`Request status: ${operationLabel(operation.data).label}`}
-          >
+        {requestBadge ? (
+          <View accessible accessibilityLabel={`Request status: ${requestBadge.label}`}>
             <Text variant="caption" tone="muted">
               Request status
             </Text>
-            <StatusBadge {...operationLabel(operation.data)} />
+            <StatusBadge {...requestBadge} />
           </View>
         ) : null}
       </Section>
@@ -292,22 +336,13 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
               value={formatMoney(payment.amountMinor, payment.currency)}
             />
             {paymentExplanation ? <Text variant="body">{paymentExplanation}</Text> : null}
+            {payment.status === 'failed' && payment.failureReason ? (
+              <SupportDetails errorCode={payment.failureReason} reference={payment.id} />
+            ) : null}
           </LiveRegion>
           {payment.status === 'action_required' ? (
-            DevPaymentMethodPicker ? (
-              <Text variant="body">
-                The development payment provider finishes this step by itself; this screen updates
-                when it does.
-              </Text>
-            ) : (
-              <StateView
-                variant="pending-decision"
-                subject="Completing the payment provider's step in the app"
-                message={pendingMessage('DEC-019')}
-                decisions={['DEC-019']}
-                owner="Technical lead/account owners"
-              />
-            )
+            // The step reads the checkout again itself, with everything a payment changes.
+            <CardStep payment={payment} onChanged={() => undefined} />
           ) : null}
         </Section>
       ) : checkout.paymentKind === 'none' ? (
@@ -424,15 +459,6 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
       </Section>
 
       <View style={styles.actions}>
-        {completed ? (
-          <Button
-            label="See it in Calendar"
-            onPress={() => router.push('/schedule')}
-            icon="calendar_today"
-            size="lg"
-            block
-          />
-        ) : null}
         {terminal ? (
           <Button
             label="Explore more activities"
@@ -449,6 +475,7 @@ function OutcomeContent({ checkout }: { checkout: Checkout }) {
  * A line's words before the checkout completed, consistent with the badges above it (SPK-UX-004,
  * SPK-UX-010, journeys.md section 3).
  */
+
 export function outcomeLineStatus(
   checkout: Pick<Checkout, 'status' | 'payment'>,
   retryUnknown = false,
@@ -486,6 +513,8 @@ export function CheckoutOutcomeScreen({ checkoutId }: { checkoutId: string }) {
           query={checkout}
           label="your registration"
           empty={{ title: 'Not available', description: '' }}
+          // A confirmation page (M 1g), not a list that goes stale: no "Updated just now".
+          hideUpdated
           unavailableOffline={['Paying again']}
         >
           {(c) => <OutcomeContent checkout={c} />}
@@ -513,14 +542,6 @@ const useStyles = makeStyles(({ colors }) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  success: { alignItems: 'center', gap: spacing.xs, paddingHorizontal: layout.gutter },
-  centered: { textAlign: 'center' },
-  art: {
-    alignSelf: 'center',
-    width: '50%',
-    maxWidth: 200,
-    marginTop: spacing.lg,
-    backgroundColor: 'transparent',
-  },
+  method: { paddingHorizontal: layout.gutter, paddingTop: spacing.sm },
   actions: { gap: spacing.sm, paddingHorizontal: layout.gutter, paddingVertical: spacing.lg },
 }));

@@ -1,9 +1,13 @@
 import type { StaffRole } from '@sportspark/contracts';
 import { defineActions } from '../../kernel';
 
-/** Staff roles that handle customer records at the desk or in program/league administration. */
+/**
+ * Staff roles that handle customer records at the desk or in program/league administration. The
+ * general manager covers the desk, so they add people and give claim codes too.
+ */
 const RECORD_STAFF: readonly StaffRole[] = [
   'front_desk',
+  'general_manager',
   'program_manager',
   'league_manager',
   'system_administrator',
@@ -55,6 +59,11 @@ export const CARE_NOTE_STAFF: readonly StaffRole[] = [
   'program_manager',
   'general_manager',
 ];
+/**
+ * Who also reads them, only for the people of an activity assigned to them (the coach's attendance
+ * list, `entry.read_assigned_attendance`): the family is told so (`visibleToRoles`).
+ */
+export const CARE_NOTE_ASSIGNED_STAFF: readonly StaffRole[] = ['coach', 'official'];
 const REVIEW_DECIDERS: readonly StaffRole[] = [
   'general_manager',
   'system_administrator',
@@ -78,6 +87,19 @@ export const IdentityActions = defineActions({
     staffRoles: [],
     allowSelf: true,
     requirements: ['SPK-IAM-001'],
+  },
+  registerAccount: {
+    id: 'identity.register_account',
+    description:
+      'A person the identity provider verified registers their own login account (no person, no access)',
+    staffRoles: [],
+    requirements: ['SPK-IAM-001', 'SPK-IAM-002'],
+  },
+  createOwnPerson: {
+    id: 'identity.create_own_person',
+    description: 'The holder of an account with no person creates their own adult record',
+    staffRoles: [],
+    requirements: ['SPK-IAM-001', 'SPK-IAM-002', 'SPK-IAM-007'],
   },
   readPerson: {
     id: 'identity.read_person',
@@ -238,6 +260,14 @@ export const IdentityActions = defineActions({
     staffRoles: REVIEW_DECIDERS,
     requirements: ['SPK-IAM-005'],
   },
+  placePickupHold: {
+    id: 'identity.place_pickup_hold',
+    description:
+      'Stop named adults from collecting a child under review for at most a day, until a manager decides',
+    staffRoles: ['front_desk', 'program_manager', ...REVIEW_DECIDERS],
+    capability: 'supervised_pickup',
+    requirements: ['SPK-IAM-005', 'SPK-ENTRY-007'],
+  },
   decideAccessReview: {
     id: 'identity.decide_access_review',
     description: 'Record restrictions, escalation or decisions on an access review',
@@ -349,6 +379,26 @@ export const IdentityActions = defineActions({
     subjectPermission: 'complete_forms',
     requirements: ['§1.7', '§4.14', 'SPK-DISC-005', 'SPK-IAM-003'],
   },
+  /**
+   * Emergency contacts (migration 0146, §4.14): the family's own list of who to phone. The desk and
+   * managers read and correct it; a guardian who may register the child keeps it. An assigned coach
+   * reads it only through entry's activity-day read (`entry.read_participant_contacts`).
+   */
+  readEmergencyContacts: {
+    id: 'identity.read_emergency_contacts',
+    description: "Read a child's emergency contacts (protected; every staff read is audited)",
+    staffRoles: CARE_NOTE_STAFF,
+    subjectPermission: 'register',
+    requirements: ['SPK-IAM-001', '§4.14'],
+  },
+  manageEmergencyContacts: {
+    id: 'identity.manage_emergency_contacts',
+    description:
+      "Replace a child's emergency contacts (desk staff, or a guardian holding register)",
+    staffRoles: CARE_NOTE_STAFF,
+    subjectPermission: 'register',
+    requirements: ['SPK-IAM-001', 'SPK-IAM-003', '§4.14'],
+  },
   recordStaffAccessReview: {
     id: 'identity.record_staff_access_review',
     description: "Record a review of another staff member's roles and the next review date",
@@ -379,6 +429,39 @@ export const IdentityActions = defineActions({
     staffRoles: [],
     allowSelf: true,
     requirements: ['§2.1', 'SPK-IAM-004'],
+  },
+  /** §4.14, SPK-IAM-001: an account accepts the documents in force, for itself only. */
+  acceptAgreements: {
+    id: 'identity.accept_agreements',
+    description: "Accept the privacy notice and terms, or make a parent's statement about a child",
+    staffRoles: [],
+    allowSelf: true,
+    requirements: ['SPK-IAM-001', '§4.14'],
+  },
+  askPrivacyRequest: {
+    id: 'identity.ask_privacy_request',
+    description: "Ask for one's own data, or one's child's, to be deleted or copied",
+    staffRoles: [],
+    allowSelf: true,
+    requirements: ['§4.14'],
+  },
+  recordPrivacyRequest: {
+    id: 'identity.record_privacy_request',
+    description: 'Record a request to delete or copy data that somebody made to staff',
+    staffRoles: ['front_desk', 'support_operator', 'general_manager', 'system_administrator'],
+    requirements: ['§4.14'],
+  },
+  handlePrivacyRequest: {
+    id: 'identity.handle_privacy_request',
+    description: 'Read, take on, answer or decline a request to delete or copy data',
+    staffRoles: ['general_manager', 'system_administrator'],
+    requirements: ['§4.14'],
+  },
+  erasePerson: {
+    id: 'identity.erase_person',
+    description: 'Carry out a reviewed deletion of a person and the records only they look after',
+    staffRoles: ['system_administrator'],
+    requirements: ['§4.7', '§4.14'],
   },
   /** System-only (ID-07): the background sweep records an invitation's expiry. */
   expireInvitation: {

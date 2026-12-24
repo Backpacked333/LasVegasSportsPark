@@ -35,6 +35,7 @@ import { formatDateRange } from '../../features/money/format';
 import { useNameOf } from '../../features/money/people';
 import { combineQueries } from '../../features/money/queries';
 import { moneyRoutes, param } from '../../features/money/routes';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import {
   consequenceSummary,
   enrollmentStatus,
@@ -125,10 +126,7 @@ function CancelForm({
   const offline = reachable === false;
   const nameOf = useNameOf();
   const cancel = useApiCommand('post', '/enrollments/{id}/cancel', {
-    invalidate: [
-      ['api', '/enrollments'],
-      ['api', '/enrollments/{id}'],
-    ],
+    invalidate: [['api', '/enrollments'], ['api', '/enrollments/{id}'], PERSON_WAIVERS_KEY],
   });
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);

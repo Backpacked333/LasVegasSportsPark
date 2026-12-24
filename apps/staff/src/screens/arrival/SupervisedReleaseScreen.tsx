@@ -10,11 +10,12 @@
  * The desk may arrive with `?session=<id>` (an opaque session id) to start from that session.
  *
  * Either way the API verifies current pickup authority online when the release is recorded.
- * Whether supervised release applies to a program is DEC-075 (pending): the API treats every child
- * participant of a session as released through this flow.
+ * Offered only while the organization's `supervised_pickup` switch is on (DEC-075, off by default):
+ * the API then treats every child participant of a session as released through this flow.
  */
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { LoadingFacilities } from '../../features/operations/LoadingFacilities';
 import { ARRIVAL_TABS, AreaTabs } from '../../features/operations/AreaTabs';
 import { useOperatingFacility } from '../../features/operations/context';
 import { ChooseFacility } from '../../features/operations/feedback';
@@ -51,7 +52,7 @@ export function SupervisedReleaseScreen() {
       <OfflineQueueStatus />
       {!facility.facilityId ? (
         facility.loading ? (
-          <StateView variant="loading" label="your facilities" />
+          <LoadingFacilities />
         ) : (
           <ChooseFacility purpose="release children to an authorised adult" />
         )

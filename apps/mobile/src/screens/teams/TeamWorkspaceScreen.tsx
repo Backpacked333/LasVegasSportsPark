@@ -55,7 +55,9 @@ import { idParam, teamRoutes } from '../../features/teams/routes';
 import {
   availabilitySummaryText,
   fixtureStatus,
+  hasTable,
   isCurrentPlayer,
+  needsDivision,
   rosterMemberStatus,
   rsvpStatus,
   teamEntryStatus,
@@ -135,7 +137,11 @@ function StandingTile({ workspace }: { workspace: Workspace }) {
   const row = data?.rows.find((r) => r.teamEntryId === workspace.entry.id);
   let value: string;
   let sublabel: string;
-  if (data === undefined) {
+  if (!hasTable(workspace.entry)) {
+    [value, sublabel] = ['Not yet', 'Once the league approves the team.'];
+  } else if (needsDivision(standings.error)) {
+    [value, sublabel] = ['Not yet', 'Once the league places the team in a division.'];
+  } else if (data === undefined) {
     [value, sublabel] = standings.error
       ? ['Not shown', 'The standing could not be loaded.']
       : ['…', 'Loading the standing'];
@@ -232,7 +238,7 @@ export function WorkspaceContent({ workspace, viewer }: { workspace: Workspace; 
       <Section title="Games" testID="workspace-games">
         {games.length === 0 ? (
           <Text variant="body">
-            No games yet. They appear here once the league publishes the schedule.
+            No games ahead. A new game appears here once the league publishes it.
           </Text>
         ) : (
           <View accessibilityRole="list">

@@ -5,6 +5,7 @@
  * their values when a command fails, so staff never retype after a validation or stale answer.
  */
 import { useId, type ReactNode } from 'react';
+import { plainWords } from '../../ui/StatusBadge';
 
 interface BaseProps {
   label: string;
@@ -76,7 +77,7 @@ export function TextField({
 }: BaseProps & {
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'date' | 'datetime-local' | 'number';
+  type?: 'text' | 'date' | 'time' | 'datetime-local' | 'number';
   inputMode?: 'numeric' | 'decimal' | 'text';
   /**
    * Enter runs this instead of submitting an enclosing form (for a search field inside a command
@@ -174,7 +175,7 @@ export function SelectField({
         {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {plainWords(option.label)}
           </option>
         ))}
       </select>

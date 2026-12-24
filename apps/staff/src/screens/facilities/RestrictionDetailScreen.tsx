@@ -20,7 +20,9 @@
  *   applies.
  * - Recovery required: affected events of the closure that are still unresolved link to SCR-S-06.
  */
+import { eventCount } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../ui/codes';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -30,7 +32,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { plainWords, StatusBadge } from '../../ui/StatusBadge';
 import { CommandError } from '../../features/schedule-facilities/CommandError';
 import { inspectionRequired } from '../../features/schedule-facilities/error-details';
 import { ActionGate } from '../../features/schedule-facilities/permission';
@@ -99,8 +101,8 @@ function InspectionGate({
     <section aria-labelledby="gate-title">
       <h4 id="gate-title">Inspection before release</h4>
       <p>
-        Task: <Link to={`/facilities/maintenance/tasks/${t.id}`}>{t.issue}</Link> (status {t.status}
-        )
+        Task: <Link to={`/facilities/maintenance/tasks/${t.id}`}>{t.issue}</Link> (status{' '}
+        {plainWords(t.status)})
       </p>
       {t.requiresInspection ? (
         latest?.outcome === 'passed' ? (
@@ -217,7 +219,7 @@ function ClosureFollowUp({ closureId }: { closureId: string }) {
         </div>
       ) : (
         <p>
-          {closure.data.impact?.affectedEvents.length ?? 0} event(s) were affected; none await
+          {eventCount(closure.data.impact?.affectedEvents.length ?? 0)} were affected; none await
           resolution. <Link to={`/schedule/closures/${closureId}`}>Closure impact</Link>
         </p>
       )}
@@ -470,7 +472,7 @@ function Actions({
         </p>
         <ReleaseChecklist restriction={restriction} facility={facility} />
         <p className="caption">
-          The checklist is read from the task, its inspection and the closure; the API makes the
+          The checklist is read from the task, its inspection and the closure; the system makes the
           final check when you release.
         </p>
         <ChecklistItemsEditor restriction={restriction} facility={facility} />
@@ -568,20 +570,20 @@ function RestrictionView({
         <dt>Approved</dt>
         <dd>
           {restriction.approvedAt
-            ? `${formatInstant(restriction.approvedAt, tz)} by ${restriction.approvedBy?.actorLabel || 'staff'}`
+            ? `${formatInstant(restriction.approvedAt, tz)} by ${actorPhrase(restriction.approvedBy?.actorLabel)}`
             : 'Not yet'}
         </dd>
         <dt>Released</dt>
         <dd>
           {restriction.releasedAt
-            ? `${formatInstant(restriction.releasedAt, tz)} by ${restriction.releasedBy?.actorLabel || 'staff'}: ${restriction.releaseReason ?? ''}`
+            ? `${formatInstant(restriction.releasedAt, tz)} by ${actorPhrase(restriction.releasedBy?.actorLabel)}: ${restriction.releaseReason ?? ''}`
             : 'Not yet'}
         </dd>
         {restriction.withdrawnAt ? (
           <>
             <dt>Withdrawn</dt>
             <dd>
-              {`${formatInstant(restriction.withdrawnAt, tz)} by ${restriction.withdrawnBy?.actorLabel || 'staff'}: ${restriction.withdrawalReason ?? ''}`}
+              {`${formatInstant(restriction.withdrawnAt, tz)} by ${actorPhrase(restriction.withdrawnBy?.actorLabel)}: ${restriction.withdrawalReason ?? ''}`}
             </dd>
           </>
         ) : null}

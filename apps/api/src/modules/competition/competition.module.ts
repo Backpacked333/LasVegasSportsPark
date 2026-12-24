@@ -9,6 +9,7 @@ import {
   moduleSettings,
   runWithTransaction,
   type Trx,
+  personalData,
 } from '../../kernel';
 import { IdentityEvents, IdentityModule } from '../identity';
 import {
@@ -43,8 +44,10 @@ import {
 import { BracketsController } from './controllers/brackets.controller';
 import { CompetitionOperationsController } from './controllers/competition-operations.controller';
 import { CompetitionFieldController } from './controllers/competition-field.controller';
+import { LineupsController } from './controllers/lineups.controller';
 import { CompetitionsController } from './controllers/competitions.controller';
 import { DisciplineController } from './controllers/discipline.controller';
+import { InjuryNoticesController } from './controllers/injury-notices.controller';
 import { DisputesController } from './controllers/disputes.controller';
 import { FixtureGenerationController } from './controllers/fixture-generation.controller';
 import { FixturesController } from './controllers/fixtures.controller';
@@ -80,10 +83,12 @@ import { BracketsService } from './services/brackets.service';
 import { CompetitionImportService } from './services/competition-import.service';
 import { CompetitionsService } from './services/competitions.service';
 import { DisciplineService } from './services/discipline.service';
+import { InjuryNoticesService } from './services/injury-notices.service';
 import { DisputesService } from './services/disputes.service';
 import { EligibilityService } from './services/eligibility.service';
 import { FixtureGenerationService } from './services/fixture-generation.service';
 import { FixtureAttendanceService } from './services/fixture-attendance.service';
+import { LineupsService } from './services/lineups.service';
 import { FixtureObligationsService } from './services/fixture-obligations.service';
 import { FixturesService } from './services/fixtures.service';
 import { MatchSheetService } from './services/match-sheet.service';
@@ -104,6 +109,8 @@ import {
   TeamWaitlistService,
 } from './services/team-waitlist.service';
 import { TeamsService } from './services/teams.service';
+import { WithdrawnTeamGames } from './services/withdrawn-team-games.service';
+import { competitionPersonalData } from './personal-data';
 
 /**
  * SUSPENSION_CHECK_PORT: an external SUSPENSION_CHECK_IMPL when one is registered, else the
@@ -144,6 +151,7 @@ function suspensionAuthority(moduleRef: ModuleRef): SuspensionCheckPort {
 const providers: Provider[] = [
   // K-15: COMPETITION_* settings (competition.settings.ts).
   moduleSettings(CompetitionSettings.module),
+  personalData(competitionPersonalData),
   TeamAuthority,
   // Kernel registration: the authorization step "team role" reads effective team_roles rows.
   { provide: TEAM_AUTHORITY_IMPL, useExisting: TeamAuthority },
@@ -225,6 +233,7 @@ const providers: Provider[] = [
   StandingsService,
   BracketsService,
   DisciplineService,
+  InjuryNoticesService,
   ResultsService,
   DisputesService,
   FixtureGenerationService,
@@ -237,8 +246,10 @@ const providers: Provider[] = [
   CompetitionImportService,
   PlayerProfilesService,
   FixtureAttendanceService,
+  LineupsService,
   ResultsAwaitingService,
   TeamWaitlistService,
+  WithdrawnTeamGames,
   PublicCompetitionService,
   // Scheduling publication step 4 (SPK-SCHED-006, SPK-FIX-002) resolves this lazily by token.
   { provide: FIXTURE_OBLIGATION_IMPL, useExisting: FixtureObligationsService },
@@ -278,9 +289,11 @@ const providers: Provider[] = [
     ReadinessController,
     DisputesController,
     DisciplineController,
+    InjuryNoticesController,
     TeamWorkspaceController,
     CompetitionOperationsController,
     CompetitionFieldController,
+    LineupsController,
   ],
   exports: [
     CompetitionsService,
@@ -293,6 +306,7 @@ const providers: Provider[] = [
     StandingsService,
     BracketsService,
     DisciplineService,
+    InjuryNoticesService,
     ResultsService,
     DisputesService,
     FixtureGenerationService,
@@ -334,6 +348,7 @@ export class CompetitionModule implements OnModuleInit {
     private readonly waitlist: TeamWaitlistService,
     private readonly publicTitles: PublicScheduleTitles,
     private readonly publicCompetitions: PublicCompetitionService,
+    private readonly withdrawnTeamGames: WithdrawnTeamGames,
   ) {}
 
   onModuleInit(): void {
@@ -399,6 +414,32 @@ export class CompetitionModule implements OnModuleInit {
             event.correlationId,
           );
         }),
+      { failureOwner: 'league_manager' },
+    );
+    // SPK-UX-006, SPK-COMP-004: a team that leaves the season with games ahead is asked about once;
+    // the item ends when no game of the team is ahead.
+    this.registry.on<EventPayload<typeof CompetitionEvents.teamEntryStatusChanged>>(
+      CompetitionEvents.teamEntryStatusChanged.type,
+      'competition.flag_withdrawn_team_games',
+      (event, ctx) => this.withdrawnTeamGames.teamLeft(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof CompetitionEvents.fixtureChanged>>(
+      CompetitionEvents.fixtureChanged.type,
+      'competition.settle_withdrawn_team_games',
+      (event, ctx) => this.withdrawnTeamGames.gameChanged(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof CompetitionEvents.seasonUpdated>>(
+      CompetitionEvents.seasonUpdated.type,
+      'competition.settle_withdrawn_team_games_season',
+      (event, ctx) => this.withdrawnTeamGames.seasonChanged(ctx.trx, event),
+      { failureOwner: 'league_manager' },
+    );
+    this.registry.on<EventPayload<typeof CompetitionEvents.withdrawnTeamGamesOverDue>>(
+      CompetitionEvents.withdrawnTeamGamesOverDue.type,
+      'competition.settle_withdrawn_team_games_over',
+      (event, ctx) => this.withdrawnTeamGames.gamesOver(ctx.trx, event),
       { failureOwner: 'league_manager' },
     );
     // The scheduling module owns time and space; a fixture keeps a copy of its event's instants and

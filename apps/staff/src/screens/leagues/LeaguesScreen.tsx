@@ -22,6 +22,7 @@ import {
   SPORT_FORMAT,
 } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
+import { useMayManageCompetitions } from '../../features/competition/permissions';
 import { CompeteHeader, localDay, seasonProgress } from '../../features/competition/page';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
@@ -94,7 +95,6 @@ function CreateCompetitionForm() {
         onChange={setKind}
         options={KIND_OPTIONS}
         error={errors.kind}
-        hint="Tournament use by the complex is pending DEC-078 (Product owner)."
       />
       <SelectField
         label="Soccer format"
@@ -103,7 +103,7 @@ function CreateCompetitionForm() {
         onChange={setFormat}
         options={FORMAT_OPTIONS}
         error={errors.format}
-        hint="Each format has its own rule set; no universal indoor rule set is assumed (SPK-COMP-002)."
+        hint="Each format has its own rule set; no universal indoor rule set is assumed."
       />
       <TextAreaField label="Description" value={description} onChange={setDescription} />
       <div className="actions">
@@ -186,6 +186,7 @@ function CompetitionCard({
 export function LeaguesScreen() {
   const [status, setStatus] = useState('');
   const [creating, setCreating] = useState(false);
+  const manages = useMayManageCompetitions();
   const now = useNow(60_000);
   const competitions = useApiQuery({
     path: '/competitions',
@@ -207,13 +208,15 @@ export function LeaguesScreen() {
         titleId="leagues-title"
         intro="Every league and tournament with the season it is in. Open one to run its seasons, divisions, fixtures, results and standings."
         actions={
-          <Button
-            variant={creating ? 'secondary' : 'primary'}
-            aria-expanded={creating}
-            onClick={() => setCreating((open) => !open)}
-          >
-            {creating ? 'Close the new competition form' : 'New competition'}
-          </Button>
+          manages ? (
+            <Button
+              variant={creating ? 'secondary' : 'primary'}
+              aria-expanded={creating}
+              onClick={() => setCreating((open) => !open)}
+            >
+              {creating ? 'Close the new competition form' : 'New competition'}
+            </Button>
+          ) : null
         }
       />
       <LeaguesNav />
@@ -240,8 +243,9 @@ export function LeaguesScreen() {
             isEmpty={(data) => data.length === 0}
             empty={{
               title: 'No competitions',
-              description:
-                'Leagues and tournaments appear here once created. Use "New competition" to create the first one.',
+              description: manages
+                ? 'Leagues and tournaments appear here once created. Use "New competition" to create the first one.'
+                : 'Leagues and tournaments appear here once a league manager creates one.',
             }}
             unavailableOffline={['creating or changing competitions']}
           >
@@ -261,12 +265,17 @@ export function LeaguesScreen() {
           </QueryBoundary>
         </div>
         <aside className="season-side" aria-label="League decisions">
-          <NeedsYourCall />
+          {/* Walkthrough issue 3: the seasons in play's submitted results wait here too. */}
+          <NeedsYourCall
+            seasonIds={(seasons.data ?? [])
+              .filter((season) => season.status === 'active' || season.status === 'open')
+              .map((season) => season.id)}
+          />
           <section className="card" aria-labelledby="rules-title">
             <h3 id="rules-title">Rule sets</h3>
             <p className="caption">
               Each soccer format has its own versioned rule set; a season keeps the version it was
-              created with (SPK-COMP-002, SPK-RESULT-003).
+              created with.
             </p>
             <Link className="button button-secondary button-sm" to="/leagues/rule-sets">
               Open rule sets

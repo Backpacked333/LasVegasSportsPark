@@ -10,7 +10,8 @@
  *   creation period; `recovery_required` (money received, fulfillment incomplete) is listed with
  *   its owner queue and opens the order (`/finance/orders/:orderId`).
  *
- * Read-only: nothing here changes money. Team liability models and balance consequences are
+ * Charging (`POST /v1/obligations`, SPK-PAY-004) starts here for a customer, and from the team's
+ * entry for a team fee; it is offered to the roles that may charge. Team liability models and balance consequences are
  * pending DEC-008/DEC-073; the figures shown are the API's. Money records carry no facility, so
  * the period is entered and shown in UTC and the labels say so.
  */
@@ -18,23 +19,20 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
+import { ChargeForm, useMayCharge } from '../../features/registration-finance/ChargeForm';
 import { SelectField, TextField } from '../../features/registration-finance/fields';
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
-import {
-  dateToInstant,
-  formatInstant,
-  formatMoney,
-} from '../../features/registration-finance/format';
+import { dateToInstant, formatMoney } from '../../features/registration-finance/format';
 import {
   OBLIGATION_MODE,
   OBLIGATION_STATUS,
   ORDER_FULFILLMENT_STATUS,
   ORDER_PAYMENT_STATUS,
+  orderPaymentLabel,
 } from '../../features/registration-finance/labels';
 import { LiveAttemptNotice } from '../../features/registration-finance/LiveAttempt';
 import { PersonName, TeamEntryName } from '../../features/registration-finance/names';
 import { ObligationFigures } from '../../features/registration-finance/ObligationFigures';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
@@ -42,6 +40,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
 type ObligationStatus = Schema<'ObligationStatus'>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -55,7 +54,59 @@ export function Debtor({ obligation }: { obligation: Schema<'Obligation'> }) {
 
 type Order = Schema<'Order'>;
 
+/** A charge for one customer (a price difference, a fee agreed with them), outside any order. */
+function AddCharge() {
+  const mayCharge = useMayCharge();
+  const [open, setOpen] = useState(false);
+  const [personId, setPersonId] = useState('');
+  if (!mayCharge) return null;
+  if (!open) {
+    return (
+      <div className="rf-actions">
+        <Button variant="secondary" onClick={() => setOpen(true)}>
+          Add a charge
+        </Button>
+      </div>
+    );
+  }
+  const chosen = UUID.test(personId.trim());
+  return (
+    <section className="rf-panel" aria-labelledby="add-charge-title">
+      <h3 id="add-charge-title">Add a charge</h3>
+      <p className="caption">
+        For a customer. A team fee is charged from the team&apos;s entry, under Teams.
+      </p>
+      <PersonReferenceField
+        label="Who is charged"
+        person="Customer to charge"
+        required
+        value={personId}
+        onChange={setPersonId}
+      />
+      {chosen ? (
+        <ChargeForm
+          key={personId.trim()}
+          debtor={{ kind: 'person', personId: personId.trim() }}
+          source={{ kind: 'manual' }}
+        />
+      ) : null}
+      <div className="rf-actions">
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setOpen(false);
+            setPersonId('');
+          }}
+        >
+          Close
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 function ObligationList() {
+  const instant = useInstant();
   const [status, setStatus] = useState<ObligationStatus | ''>('open');
   const [debtor, setDebtor] = useState('');
   const [team, setTeam] = useState('');
@@ -98,10 +149,7 @@ function ObligationList() {
           hint="A team entry reference narrows to one team."
         />
       </div>
-      <p className="caption">
-        Team liability and balance consequences are pending {PENDING.teamLiability.ids.join(', ')}{' '}
-        (owner: {PENDING.teamLiability.owner}).
-      </p>
+      <AddCharge />
       <QueryBoundary
         query={obligations}
         label="obligations"
@@ -118,7 +166,7 @@ function ObligationList() {
                   </Link>
                   <span className="caption">
                     <Debtor obligation={obligation} /> · {OBLIGATION_MODE[obligation.mode]} · due{' '}
-                    {formatInstant(obligation.dueAt)}
+                    {instant(obligation.dueAt)}
                   </span>
                   <ObligationFigures
                     totals={obligation.totals}
@@ -138,15 +186,16 @@ function ObligationList() {
 }
 
 function OrderRow({ order }: { order: Order }) {
+  const instant = useInstant();
   return (
     <li>
       <div className="row-text">
         <Link className="row-title" to={`/finance/orders/${order.id}`}>
-          Order {order.id.slice(0, 8)}: {formatMoney(order.totalMinor, order.currency)}
+          Order of {formatMoney(order.totalMinor, order.currency)}
         </Link>
         <span className="caption">
           Payer <PersonName id={order.payerPersonId} fallback="Payer" /> · {order.lines.length}{' '}
-          line(s) · created {formatInstant(order.createdAt, 'UTC')}
+          line(s) · created {instant(order.createdAt)}
         </span>
         {order.fulfillmentStatus === 'recovery_required' ? (
           <span>
@@ -156,7 +205,7 @@ function OrderRow({ order }: { order: Order }) {
         ) : null}
       </div>
       <span>
-        <StatusBadge {...ORDER_PAYMENT_STATUS[order.paymentStatus]} />{' '}
+        <StatusBadge {...orderPaymentLabel(order)} />{' '}
         <StatusBadge {...ORDER_FULFILLMENT_STATUS[order.fulfillmentStatus]} />
       </span>
     </li>

@@ -21,6 +21,14 @@ const CATALOG_READERS: readonly StaffRole[] = [
   'support_operator',
   'coach',
 ];
+/**
+ * Roles that read a person's waiver history (§4.14 least privilege): the ones that register, admit
+ * or answer for people. A coach sees which forms their own session's children miss through the
+ * assignment-scoped `GET /v1/attendance/care-flags`; field crew need none of it.
+ */
+const PERSON_WAIVER_READERS: readonly StaffRole[] = CATALOG_READERS.filter(
+  (role) => role !== 'coach' && role !== 'facilities_operator',
+);
 /** Prices, taxes, discounts and rounding belong to finance (§6.6 "Prices, taxes, discounts, rounding"). */
 const FINANCE: readonly StaffRole[] = [
   'finance_operator',
@@ -32,6 +40,17 @@ const POLICY_AUTHORS: readonly StaffRole[] = [
   'program_manager',
   'league_manager',
   'finance_operator',
+  'general_manager',
+  'system_administrator',
+];
+/**
+ * Roles that approve and retire every policy kind besides the kind's own manager (§4.4, §6.6). A
+ * pilot has few people, so the general manager and the system administrator may approve any
+ * policy; each approval records who gave it (`approvals`, the audit trail). Proposed: an owner who
+ * wants participation rules approved by program and league managers only, and money rules by
+ * finance only, empties this list.
+ */
+export const EVERY_POLICY_APPROVERS: readonly StaffRole[] = [
   'general_manager',
   'system_administrator',
 ];
@@ -114,14 +133,14 @@ export const CatalogActions = defineActions({
     id: 'catalog.approve_participation_policy',
     description:
       'Approve or retire eligibility, waitlist, hold, approval, form and waiver policies',
-    staffRoles: ['program_manager', 'league_manager'],
+    staffRoles: ['program_manager', 'league_manager', ...EVERY_POLICY_APPROVERS],
     requirements: ['SPK-REG-002', '§4.4', '§6.6'],
   },
   approveFinancialPolicy: {
     id: 'catalog.approve_financial_policy',
     description:
       'Approve or retire cancellation, refund, discount, overpayment, installment, booking terms and tax or fee policies',
-    staffRoles: ['finance_operator'],
+    staffRoles: ['finance_operator', ...EVERY_POLICY_APPROVERS],
     requirements: ['SPK-PAY-003', 'SPK-COND-003', '§4.4', '§6.6'],
   },
   recordAcknowledgment: {
@@ -163,7 +182,7 @@ export const CatalogActions = defineActions({
     id: 'catalog.read_person_waivers',
     description:
       "Read a person's waivers: current, lapsed or missing, with the acceptance history (staff, the person, or a guardian holding complete_forms)",
-    staffRoles: CATALOG_READERS,
+    staffRoles: PERSON_WAIVER_READERS,
     allowSelf: true,
     subjectPermission: 'complete_forms',
     requirements: ['SPK-REG-011', 'SPK-IAM-003', '§4.14'],

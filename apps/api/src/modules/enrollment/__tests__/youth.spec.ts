@@ -546,6 +546,56 @@ describe('pickup, makeups, trials and the family calendar (SPK-PLACE-004, SPK-YO
       expect(manual.status, JSON.stringify(manual.body)).toBe(201);
     });
 
+    it('SPK-YOUTH-004: one missed session is made up once, also when two people give it at the same moment, and can be given again after it was revoked', async () => {
+      const mine = await child(t, [parent]);
+      const origin = await offering(t);
+      const lost = await session(origin, '2026-11-14T23:00:00Z');
+      await createEnrollmentFixture(t, {
+        offeringId: origin.offeringId,
+        participantPersonId: mine,
+        status: 'confirmed',
+      });
+      const give = () => issue({ participantPersonId: mine, originatingSessionId: lost });
+      const answers = await Promise.all([give(), give()]);
+      expect(answers.map((r) => r.status).sort()).toEqual([201, 409]);
+      const first = answers.find((r) => r.status === 201)!.body as { id: string; revision: number };
+      expect(answers.find((r) => r.status === 409)!.body).toMatchObject({
+        code: 'DUPLICATE_ENTITLEMENT',
+        details: { code: 'makeup_already_given', makeupEntitlementId: first.id },
+      });
+
+      // the family hears of it once, without the staff member's reason
+      await drain(t);
+      const inbox = await t.http.get('/v1/me/inbox').set(parent.header);
+      const told = (
+        inbox.body.items as Array<{ title: string; body: string; subject: { id: string } }>
+      ).filter((n) => n.subject?.id === first.id);
+      expect(told).toHaveLength(1);
+      expect(told[0]!.title).toBe('You have a makeup session');
+      expect(told[0]!.body).toContain('It replaces the');
+      expect(told[0]!.body).not.toContain('frost');
+
+      // nor reads it on the makeup itself; staff do (§4.14, the staff screen says so)
+      const one = `/v1/makeup-entitlements/${first.id}`;
+      const every = `/v1/makeup-entitlements?participantPersonId=${mine}`;
+      for (const path of [one, every]) {
+        const family = await t.http.get(path).set(parent.header);
+        expect(family.status, JSON.stringify(family.body)).toBe(200);
+        expect(JSON.stringify(family.body)).not.toContain('frost');
+        const desk = await t.http.get(path).set(frontDesk.header);
+        expect(JSON.stringify(desk.body)).toContain('Pitch closed for frost');
+      }
+
+      const revoked = await post(
+        t,
+        `/v1/makeup-entitlements/${first.id}/revoke`,
+        frontDesk.header,
+        { reason: 'Given by mistake', expectedRevision: first.revision },
+      );
+      expect(revoked.status, JSON.stringify(revoked.body)).toBe(200);
+      expect((await give()).status).toBe(201);
+    });
+
     it('two concurrent redemptions of a single-use makeup yield exactly one booking', async () => {
       expect(
         (await post(t, '/v1/makeup-entitlements', parent.header, { participantPersonId: kid }))
@@ -761,8 +811,111 @@ describe('pickup, makeups, trials and the family calendar (SPK-PLACE-004, SPK-YO
       ).toEqual({ held: 0, committed: 0 });
     });
 
+    it('SPK-YOUTH-004, SPK-REG-008, §4.7: a makeup is never spent on a session the child is registered for, nor on a class that is full', async () => {
+      const seats = (limit: number, own?: number) => [
+        { unit: 'seats' as const, limit },
+        ...(own ? [{ unit: 'session_seats' as const, limit: own }] : []),
+      ];
+      const full = await offering(t, { capacityUnits: seats(1) });
+      const day = await session(full, '2026-11-24T23:00:00Z');
+      const registered = await child(t, [parent]);
+      const visitor = await child(t, [parent]);
+      for (const person of [registered, visitor]) {
+        await acknowledge(t, full, person, parent.personId);
+      }
+      const enrollmentId = await createEnrollmentFixture(t, {
+        offeringId: full.offeringId,
+        participantPersonId: registered,
+        status: 'confirmed',
+      });
+      const makeupFor = async (participantPersonId: string, offeringId: string) => {
+        const issued = await issue({
+          participantPersonId,
+          originKind: 'manual',
+          originatingSessionId: undefined,
+          eligibleOfferingIds: [offeringId],
+        });
+        expect(issued.status, JSON.stringify(issued.body)).toBe(201);
+        return issued.body.id as string;
+      };
+      const redeem = (id: string, offeringId: string, sessionId: string) =>
+        post(t, `/v1/makeup-entitlements/${id}/redeem`, parent.header, { offeringId, sessionId });
+      const stateOf = async (id: string) =>
+        (await t.http.get(`/v1/makeup-entitlements/${id}`).set(parent.header)).body as {
+          status: string;
+          redeemedCount: number;
+        };
+
+      // The child already comes that day: refused, and the makeup is still theirs.
+      const own = await makeupFor(registered, full.offeringId);
+      const twice = await redeem(own, full.offeringId, day);
+      expect(twice.status, JSON.stringify(twice.body)).toBe(409);
+      expect(twice.body).toMatchObject({
+        code: 'DUPLICATE_ENTITLEMENT',
+        details: { code: 'ALREADY_REGISTERED_FOR_SESSION', sessionId: day },
+      });
+      expect(await stateOf(own)).toMatchObject({ status: 'active', redeemedCount: 0 });
+
+      // Everybody registered for the class sits on its sessions: no seat for a makeup.
+      const guest = await makeupFor(visitor, full.offeringId);
+      const crowded = await redeem(guest, full.offeringId, day);
+      expect(crowded.status, JSON.stringify(crowded.body)).toBe(409);
+      expect(crowded.body.code).toBe('CAPACITY_UNAVAILABLE');
+      expect(await stateOf(guest)).toMatchObject({ status: 'active', redeemedCount: 0 });
+
+      // A place that comes free can be used.
+      const current = await t.http
+        .get(`/v1/enrollments/${enrollmentId}`)
+        .set(frontDesk.header)
+        .then((r) => r.body as { revision: number });
+      const left = await post(t, `/v1/enrollments/${enrollmentId}/cancel`, frontDesk.header, {
+        reason: 'Moved away',
+        expectedRevision: current.revision,
+      });
+      expect(left.status, JSON.stringify(left.body)).toBe(200);
+      const seated = await redeem(guest, full.offeringId, day);
+      expect(seated.status, JSON.stringify(seated.body)).toBe(201);
+
+      // A class with session seats of its own keeps them beside the places it sells.
+      const withOwn = await offering(t, { capacityUnits: seats(1, 1) });
+      const ownDay = await session(withOwn, '2026-11-25T23:00:00Z');
+      await acknowledge(t, withOwn, visitor, parent.personId);
+      await createEnrollmentFixture(t, {
+        offeringId: withOwn.offeringId,
+        participantPersonId: registered,
+        status: 'confirmed',
+      });
+      const extra = await redeem(
+        await makeupFor(visitor, withOwn.offeringId),
+        withOwn.offeringId,
+        ownDay,
+      );
+      expect(extra.status, JSON.stringify(extra.body)).toBe(201);
+    });
+
+    it('SPK-COMMS-005: a makeup whose last day is Wednesday says so, not midnight on Thursday', async () => {
+      const mine = await child(t, [parent]);
+      const issued = await issue({
+        participantPersonId: mine,
+        originKind: 'manual',
+        originatingSessionId: undefined,
+        // midnight between Wednesday, November 18 and Thursday in Los Angeles
+        expiresAt: '2026-11-19T08:00:00.000Z',
+      });
+      expect(issued.status, JSON.stringify(issued.body)).toBe(201);
+      await drain(t);
+      const inbox = await t.http.get('/v1/me/inbox').set(parent.header);
+      const told = (inbox.body.items as Array<{ body: string; subject: { id: string } }>).find(
+        (n) => n.subject?.id === issued.body.id,
+      );
+      expect(told?.body).toContain('by the end of Wednesday, November 18.');
+    });
+
     it('redeems only in eligible replacements, before expiry, and never for another household', async () => {
       const issued = await issue({
+        // a manual makeup: the missed session already has its own
+        originKind: 'manual',
+        originatingSessionId: undefined,
         expiresAt: new Date(t.clock.now().getTime() + 2 * DAY).toISOString(),
       });
       const id = issued.body.id as string;
@@ -1251,6 +1404,70 @@ describe('pickup, makeups, trials and the family calendar (SPK-PLACE-004, SPK-YO
     });
     expect(canceled.status).toBe(200);
     expect(canceled.body).toMatchObject({ status: 'canceled' });
+  });
+
+  it("SPK-YOUTH-007 (handoff M 1h): each calendar item names its space, the session's own place first", async () => {
+    const term = await offering(t);
+    const kid = await child(t, [parent]);
+    await createOfferingSessionFixture(t, {
+      offeringId: term.offeringId,
+      scheduledStart: new Date('2026-12-02T17:00:00Z'),
+      scheduledEnd: new Date('2026-12-02T18:00:00Z'),
+      location: { label: 'Indoor court 1' },
+    });
+    await createEnrollmentFixture(t, {
+      offeringId: term.offeringId,
+      participantPersonId: kid,
+      payerPersonId: parent.personId,
+    });
+    const res = await t.http
+      .get('/v1/me/family-calendar?from=2026-12-01T00:00:00Z&to=2026-12-03T00:00:00Z')
+      .set(parent.header);
+    expect(res.status).toBe(200);
+    const places = res.body.items
+      .filter((i: { personId: string }) => i.personId === kid)
+      .map((i: { place: string | null }) => i.place);
+    expect(places).toEqual(['Indoor court 1']);
+  });
+
+  it('SPK-YOUTH-007 (handoff M 1h): a calendar item carries the id of its space when its place names exactly one', async () => {
+    const term = await offering(t);
+    const kid = await child(t, [parent]);
+    const court = newId();
+    const sessions: Array<[string, { label: string; resourceIds?: string[] }]> = [
+      ['2026-12-08', { label: 'Indoor court 1', resourceIds: [court] }],
+      // A place in words only, or one that spans two spaces, names no single space.
+      ['2026-12-09', { label: 'Meet at the front desk' }],
+      ['2026-12-10', { label: 'Both courts', resourceIds: [court, newId()] }],
+    ];
+    for (const [day, location] of sessions) {
+      await createOfferingSessionFixture(t, {
+        offeringId: term.offeringId,
+        scheduledStart: new Date(`${day}T17:00:00Z`),
+        scheduledEnd: new Date(`${day}T18:00:00Z`),
+        location,
+      });
+    }
+    await createEnrollmentFixture(t, {
+      offeringId: term.offeringId,
+      participantPersonId: kid,
+      payerPersonId: parent.personId,
+    });
+    const res = await t.http
+      .get('/v1/me/family-calendar?from=2026-12-08T00:00:00Z&to=2026-12-11T00:00:00Z')
+      .set(parent.header);
+    expect(res.status).toBe(200);
+    const spaces = res.body.items
+      .filter((i: { personId: string }) => i.personId === kid)
+      .map((i: { place: string | null; spaceResourceId: string | null }) => [
+        i.place,
+        i.spaceResourceId,
+      ]);
+    expect(spaces).toEqual([
+      ['Indoor court 1', court],
+      ['Meet at the front desk', null],
+      ['Both courts', null],
+    ]);
   });
 
   it('SPK-YOUTH-007: one calendar for all authorized children, overlaps highlighted but not prevented; each booking says its kind (ENR-15)', async () => {

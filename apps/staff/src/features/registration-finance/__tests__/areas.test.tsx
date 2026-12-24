@@ -4,21 +4,24 @@
  * finance screens built elsewhere stay marked as not built, and every form control and button on
  * the busiest screens has an accessible name. Status is text, not colour (badges carry a label).
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   BASKET_ID,
+  OBLIGATION_ID,
   OFFERING_ID,
   basket,
   entitlement,
   hold,
   nameRoutes,
+  obligation,
   offering,
   ok,
   program,
   reconciliationReport,
 } from './fixtures';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 function expectNamedControls(container: HTMLElement) {
   const controls = container.querySelectorAll('input, select, textarea');
@@ -37,25 +40,29 @@ function expectNamedControls(container: HTMLElement) {
 }
 
 describe('registration and finance areas', () => {
-  it('SPK-UX-005: the Registrations home lists SCR-S-24 to SCR-S-27 and marks the current page', async () => {
+  it('SPK-UX-005: Registrations opens on the triage (S 1c) with its tabs and links the other screens', async () => {
     const app = createTestApp();
     render(app.at('/registrations'));
-    const list = await screen.findByRole('list', { name: 'Registration screens' });
+    const tabs = await screen.findByRole('tablist', { name: 'Registrations' });
+    // Two of them follow the viewer's reads, so they come with GET /v1/me/permissions.
+    await waitFor(() =>
+      expect(
+        within(tabs)
+          .getAllByRole('tab')
+          .map((t) => t.textContent?.replace(/\d+\+?$/, '')),
+      ).toEqual(['Needs a decision', 'Waitlist offers', 'Forms missing', 'All']),
+    );
+    const nav = screen.getByRole('navigation', { name: 'Registrations and waitlists' });
     expect(
-      within(list)
+      within(nav)
         .getAllByRole('link')
-        .map((a) => a.textContent),
+        .map((a) => a.textContent?.trim()),
     ).toEqual([
-      'Registration queue and approvals',
-      'Assisted registration',
-      'Waitlist management',
+      'Waiting to pay',
+      'Register someone at the desk',
+      'Waitlists by activity',
       'Cancellation and transfer',
     ]);
-    const nav = screen.getByRole('navigation', { name: 'Registrations and waitlists' });
-    expect(within(nav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
     const main = screen.getByRole('navigation', { name: 'Main' });
     // The areas come from GET /v1/me/permissions: wait for the link before checking it.
     expect(
@@ -80,7 +87,7 @@ describe('registration and finance areas', () => {
       ['Accounting export batches', '/finance/accounting-exports'],
     ]);
     expect(screen.queryByText(/Not built yet/)).toBeNull();
-    expect(screen.getByText(/depends on DEC-022/)).toBeInTheDocument();
+    expectNothingUndecided();
   });
 
   it('SPK-UX-009: every control on the offering setup screen has an accessible name', async () => {
@@ -112,7 +119,23 @@ describe('registration and finance areas', () => {
     expectNamedControls(screen.getByRole('main'));
     unmount();
     render(app.at('/finance/reconciliation'));
-    await screen.findByRole('form', { name: 'Record a cash or external tender' });
+    await screen.findByRole('form', { name: 'Count the desk' });
+    expectNamedControls(screen.getByRole('main'));
+  });
+
+  it('SPK-UX-009: every control of the payment form on a balance has an accessible name', async () => {
+    const app = createTestApp({
+      routes: {
+        ...nameRoutes(),
+        'GET /me/permissions': mePermissions({
+          actions: ['finance.record_tender', 'finance.read_tenders'],
+        }),
+        'GET /obligations/{id}': ok(obligation({ orderId: null })),
+        'GET /cash-tenders': ok({ items: [], nextCursor: null }),
+      },
+    });
+    render(app.at(`/finance/obligations/${OBLIGATION_ID}`));
+    await screen.findByRole('form', { name: 'Take a payment' });
     expectNamedControls(screen.getByRole('main'));
   });
 });

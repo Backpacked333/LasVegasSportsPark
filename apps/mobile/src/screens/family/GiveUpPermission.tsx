@@ -8,8 +8,8 @@
  * ("Starts <date>") or paused ("Under review", "Suspended"), each labelled with its state. While a
  * request is in flight the form cannot be cancelled: its outcome is not known yet.
  *
- * Ending a permission another adult holds over the people one manages is not offered: those grants
- * are not readable (DEC-004) and ending relationships is DEC-089.
+ * What other adults may do for one's child is on the child's own page (`people/ChildAccess`), where
+ * a parent ends the access of an adult they invited. Ending a relationship is DEC-089.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';

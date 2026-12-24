@@ -17,22 +17,17 @@ import { useApiQuery } from '../../api/useApiQuery';
 import {
   CommandError,
   InsightQueryBoundary,
-  PendingNote,
   fieldErrorsOf,
 } from '../../features/insight-admin/feedback';
 import { SelectField, TextField } from '../../features/insight-admin/fields';
-import {
-  formatInstant,
-  localDateTimeToInstant,
-  shortId,
-} from '../../features/insight-admin/format';
+import { formatInstant, localDateTimeToInstant } from '../../features/insight-admin/format';
 import { BATCHES_KEY } from '../../features/insight-admin/migration';
 import {
   parseStagingDocument,
   readFileText,
   type StagingDocument,
 } from '../../features/insight-admin/staging';
-import { BATCH_BADGES, DECISIONS } from '../../features/insight-admin/labels';
+import { badgeOptions, BATCH_BADGES, sourceSystemLabel } from '../../features/insight-admin/labels';
 import { MigrationNav } from '../../features/insight-admin/nav';
 import { ActionGate } from '../../features/insight-admin/permission';
 import { useApp } from '../../providers/AppProviders';
@@ -98,7 +93,8 @@ function StageBatch() {
       next.transformationVersion = 'Enter the transformation version.';
     }
     if (draft.checksum && !SHA256.test(draft.checksum.trim())) {
-      next.checksum = 'A lower-case SHA-256 hex digest (64 characters).';
+      next.checksum =
+        'Paste the fingerprint exactly as the extraction tool printed it (64 letters and digits).';
     }
     const rowCount = draft.rowCount ? Number(draft.rowCount) : null;
     if (draft.rowCount && (!Number.isInteger(rowCount) || (rowCount ?? -1) < 0)) {
@@ -161,10 +157,10 @@ function StageBatch() {
         error={errors.transformationVersion ?? apiFields.transformationVersion}
       />
       <TextField
-        label="Declared checksum"
+        label="File fingerprint from the extraction"
         value={draft.checksum}
         onChange={(checksum) => set({ checksum })}
-        hint="SHA-256 the extraction computed; verified when the batch is validated."
+        hint="The fingerprint the extraction tool printed for the file, if it gave one; checked when the batch is validated."
         error={errors.checksum ?? apiFields.checksum}
       />
       <TextField
@@ -187,7 +183,8 @@ function StageBatch() {
           onChange={(event) => void onFile(event)}
         />
         <span id="staging-document-hint" className="caption">
-          The staging-v1 JSON the extraction produced: rows or csv, controlTotals, extraction.
+          The JSON file the extraction tool produced, with the rows, their control totals and how
+          they were extracted.
         </span>
         {errors.document ? <span className="error-text">{errors.document}</span> : null}
         {stagingDoc && documentName ? (
@@ -225,15 +222,23 @@ function BatchRow({ batch }: { batch: ImportBatch }) {
           id={`batch-${batch.id}`}
           to={`/admin/migration/batches/${batch.id}`}
         >
-          {batch.sourceSystem} snapshot {formatInstant(batch.snapshotTakenAt)}
+          <span data-source-system={batch.sourceSystem}>
+            {sourceSystemLabel(batch.sourceSystem)}
+          </span>{' '}
+          snapshot {formatInstant(batch.snapshotTakenAt)}
         </Link>
         <StatusBadge tone={badge.tone} label={badge.label} />
         <span className="caption">
-          Batch {shortId(batch.id)} · received {formatInstant(batch.receivedAt)} · transformation{' '}
-          {batch.transformationVersion} · {batch.rowCount} rows
+          Received {formatInstant(batch.receivedAt)} · transformation {batch.transformationVersion}{' '}
+          · {batch.rowCount} rows
         </span>
-        <span className="caption ia-mono">
-          Checksum {batch.checksum ?? batch.declaredChecksum ?? 'not sealed yet'}
+        {/* The fingerprint is how a re-import is recognised, not words: it stays on the element. */}
+        <span
+          className="caption"
+          data-testid="batch-fingerprint"
+          data-checksum={batch.checksum ?? batch.declaredChecksum ?? undefined}
+        >
+          {batch.checksum ? 'Contents sealed' : 'Contents not sealed yet (sealed when validated)'}
         </span>
         <span className="caption">
           Outcomes: {counts.created} created, {counts.matched} matched, {counts.updated} updated,{' '}
@@ -242,9 +247,11 @@ function BatchRow({ batch }: { batch: ImportBatch }) {
         </span>
         {batch.sameChecksumBatchIds.length > 0 ? (
           <span>
-            <StatusBadge tone="info" label="Re-import of the same snapshot" /> Matches{' '}
-            {batch.sameChecksumBatchIds.map(shortId).join(', ')}; records already imported are
-            matched, nothing is charged or sent again.
+            <StatusBadge tone="info" label="Re-import of the same snapshot" /> Same contents as{' '}
+            {batch.sameChecksumBatchIds.length === 1
+              ? 'an earlier batch'
+              : `${batch.sameChecksumBatchIds.length} earlier batches`}
+            ; records already imported are matched, nothing is charged or sent again.
           </span>
         ) : null}
       </div>
@@ -313,10 +320,10 @@ export function MigrationImportsScreen() {
         titleId="migration-title"
       />
       <MigrationNav />
-      <PendingNote decisions={DECISIONS.migrationScope.ids} owner={DECISIONS.migrationScope.owner}>
-        Which record categories are migrated from which sources, and which system writes each during
-        transition. The staging format is the proposed neutral staging-v1 contract.
-      </PendingNote>
+      <p className="caption">
+        Agree which records come from which old system before you import. Nothing changes in the
+        live records until a batch is applied.
+      </p>
       <section className="ia-section" aria-labelledby="batches-title">
         <h3 id="batches-title">Import batches</h3>
         <SelectField
@@ -327,7 +334,7 @@ export function MigrationImportsScreen() {
             setCursors([null]);
           }}
           placeholder="All statuses"
-          options={Object.keys(BATCH_BADGES).map((s) => ({ value: s, label: s }))}
+          options={badgeOptions(BATCH_BADGES)}
         />
         {cursors.map((cursor, index) => (
           <BatchesPage

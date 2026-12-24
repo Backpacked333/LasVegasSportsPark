@@ -219,13 +219,23 @@ describe('SPK-AT-009: field closure affects youth and adult bookings (assembled 
       .get('/v1/me/family-calendar')
       .query(window)
       .set(parentHeader);
-    expect(calendarAfter.body.items).toEqual([]);
+    // The session is off, and says so: it stays on the family calendar as canceled.
+    expect(
+      (calendarAfter.body.items as Array<{ sessionId: string; status: string }>).map((i) => [
+        i.sessionId,
+        i.status,
+      ]),
+    ).toEqual([[sessions[0]?.id, 'canceled']]);
     const inbox = await t.http.get('/v1/me/inbox').set(parentHeader);
     expect(inbox.status).toBe(200);
-    const notices = (inbox.body.items as Array<{ title: string }>).filter((n) =>
-      n.title.startsWith('Canceled: U10 clinic'),
+    // The two sessions were told together and that notice reached nobody yet, so one notice takes its
+    // place: what is canceled, and what still holds (SPK-COMMS-005).
+    const notices = (inbox.body.items as Array<{ title: string; body: string }>).filter((n) =>
+      n.body.includes('Canceled: U10 clinic'),
     );
-    expect(notices).toHaveLength(1);
+    expect(notices.map((n) => n.title)).toEqual([
+      'Canceled: U10 clinic, Sat, Jan 16, 10:00 AM. Also 1 added',
+    ]);
     const game = await t.http
       .get(`/v1/fixtures/${fixture.body.fixture.id as string}`)
       .set(leagueManager);
@@ -264,8 +274,8 @@ describe('SPK-AT-009: field closure affects youth and adult bookings (assembled 
     await drain();
     const inboxAgain = await t.http.get('/v1/me/inbox').set(parentHeader);
     expect(
-      (inboxAgain.body.items as Array<{ title: string }>).filter((n) =>
-        n.title.startsWith('Canceled: U10 clinic'),
+      (inboxAgain.body.items as Array<{ body: string }>).filter((n) =>
+        n.body.includes('Canceled: U10 clinic'),
       ),
     ).toHaveLength(1);
   });

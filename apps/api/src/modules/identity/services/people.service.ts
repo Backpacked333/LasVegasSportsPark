@@ -8,6 +8,7 @@ import {
   type AddContactPointInput,
   type ContactPoint,
   type ContactPointRemoved,
+  type CreateOwnPersonInput,
   type CreatePersonInput,
   type ImportProvenance,
   type MakePrimaryContactPointInput,
@@ -27,9 +28,11 @@ import { sql, type SqlBool } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
+  CapabilityService,
   CLOCK,
   DATABASE,
   Outbox,
+  RECORD_AUTHORITY_PORT,
   UnitOfWork,
   assertExpectedRevision,
   assertImportPrincipal,
@@ -38,7 +41,9 @@ import {
   snapshotActor,
   executorFor,
   type Clock,
+  type RecordAuthorityPort,
   type Trx,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
@@ -50,6 +55,7 @@ import {
   displayNameOf,
   escapeLike,
   isUuid,
+  lockPersonsForShare,
   maskContactValue,
   normalizeContactValue,
   personColumns,
@@ -72,11 +78,26 @@ const MAX_CANONICAL_HOPS = 16;
 
 const SearchCursor = z.object({ f: z.string(), g: z.string(), id: z.uuid() });
 
-/** ID-02: a search term that is an exact email address or phone number (never a prefix). */
-function contactTerm(term: string): { kind: 'email' | 'phone'; value: string } | null {
-  if (term.includes('@')) return { kind: 'email', value: normalizeContactValue('email', term) };
+/**
+ * ID-02: a search term that is an exact email address or phone number (never a prefix). One phone
+ * number is kept as it was entered, with or without its country code, so a North American number is
+ * looked for in each of the ways it can be written.
+ */
+export function contactTerm(term: string): { kind: 'email' | 'phone'; values: string[] } | null {
+  if (term.includes('@')) return { kind: 'email', values: [normalizeContactValue('email', term)] };
   if (/^\+?[\d\s().-]+$/.test(term) && term.replace(/\D/g, '').length >= 7) {
-    return { kind: 'phone', value: normalizeContactValue('phone', term) };
+    const digits = term.replace(/\D/g, '');
+    const national =
+      digits.length === 10 ? digits : /^1\d{10}$/.test(digits) ? digits.slice(1) : null;
+    return {
+      kind: 'phone',
+      values: [
+        ...new Set([
+          normalizeContactValue('phone', term),
+          ...(national ? [national, `1${national}`, `+1${national}`] : []),
+        ]),
+      ],
+    };
   }
   return null;
 }
@@ -86,9 +107,31 @@ const DUPLICATE_SCORE_NAME_DOB = 80;
 const DUPLICATE_SCORE_VERIFIED_CONTACT = 70;
 
 /**
+ * The contact points an identity provider's token proves (OpenID Connect standard claims), each
+ * primary for its kind. `verified` is true only when the provider says so; the claims are never
+ * read from a request body.
+ */
+export function verifiedContactClaims(identity: VerifiedIdentity): AddContactPointInput[] {
+  const { email, email_verified, phone_number, phone_number_verified } = identity.claims;
+  const contacts: AddContactPointInput[] = [];
+  const add = (kind: 'email' | 'phone', claim: unknown, verified: boolean) => {
+    if (typeof claim !== 'string') return;
+    const value = normalizeContactValue(kind, claim);
+    // The bounds of `contact_points.value`: an unusable claim is left out, never a failed command.
+    if (value.length < 3 || value.length > 320) return;
+    contacts.push({ kind, value, isPrimary: true, verified });
+  };
+  add('email', email, email_verified === true);
+  add('phone', phone_number, phone_number_verified === true);
+  return contacts;
+}
+
+/**
  * Persons and contact points (SPK-IAM-001/002/007). A person is never an account, a household or
- * a relationship; this service only records who exists. Reads are object-level authorized against
- * the real subject so a stranger receives NOT_FOUND, never confirmation (§4.10).
+ * a relationship; this service only records who exists. `createOwnPerson` is the one command here
+ * that links an account, and it takes that account from the authenticated principal, never from
+ * the request. Reads are object-level authorized against the real subject so a stranger receives
+ * NOT_FOUND, never confirmation (§4.10).
  */
 @Injectable()
 export class PeopleService implements PersonDirectoryPort {
@@ -99,6 +142,8 @@ export class PeopleService implements PersonDirectoryPort {
     private readonly authorization: AuthorizationService,
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
+    private readonly capabilities: CapabilityService,
+    @Inject(RECORD_AUTHORITY_PORT) private readonly recordAuthority: RecordAuthorityPort,
   ) {}
 
   /**
@@ -194,6 +239,8 @@ export class PeopleService implements PersonDirectoryPort {
           return this.detail(trx, organizationId, id);
         }
       }
+      // SPK-IAM-008 (proposed amendment PA-21): a chosen colour is a new commitment of the rule.
+      if (input.colour) await this.capabilities.require(organizationId, 'person_colours', trx);
       await trx
         .insertInto('persons')
         .values({
@@ -207,6 +254,7 @@ export class PeopleService implements PersonDirectoryPort {
           created_by: json(snapshotActor(principal)),
           created_by_person_id: createdByPersonId,
           merged_into_person_id: null,
+          colour: input.colour ?? null,
         })
         .execute();
       for (const contact of input.contactPoints) {
@@ -219,10 +267,19 @@ export class PeopleService implements PersonDirectoryPort {
         targetType: 'person',
         targetId: id,
         afterRevision: 1,
+        reason: input.reason ?? null,
         correlationId,
         details: {
           kind: input.kind,
           source,
+          ...(input.contactPoints.length > 0
+            ? {
+                contactPoints: input.contactPoints.map((c) => ({
+                  kind: c.kind,
+                  verified: c.verified,
+                })),
+              }
+            : {}),
           ...(provenance
             ? { importBatchId: provenance.batchId, importExternalKey: provenance.externalKey }
             : {}),
@@ -237,6 +294,277 @@ export class PeopleService implements PersonDirectoryPort {
       });
       await this.detectDuplicates(trx, principal, organizationId, id, correlationId);
       return this.detail(trx, organizationId, id);
+    });
+  }
+
+  /**
+   * POST /v1/me/person (SPK-IAM-001, SPK-IAM-002, SPK-IAM-007, §4.9; SCR-C-01): the holder of an
+   * account that is linked to no person creates their own adult record, and the account is linked
+   * to it in the same transaction. Nothing else is granted: the new person holds no relationship
+   * and no grant over anyone, joins no household and holds no staff membership.
+   *
+   * Authority is the account itself (it has no person for `allowSelf` to compare), so the rule is
+   * structural: a signed-in customer's own account row, read and locked by the principal's ids,
+   * active and with no person. The date of birth must be an adult's (`ADULT_AGE_YEARS`; a child
+   * never holds an account's authority). While the legacy system is the writer of persons or of
+   * accounts nothing is created (§5.6, §4.7 invariant 11): the command writes both, so it asserts
+   * both, for in-process callers as well as the route.
+   *
+   * Contact points come only from the identity provider's verified token, never from the body:
+   * the OpenID Connect claims `email` with `email_verified`, and `phone_number` with
+   * `phone_number_verified`. A claim the provider did not mark verified is recorded unverified.
+   * When a verified claim already identifies another person (staff verified the same address on a
+   * record made at the desk), nothing is created: the answer is RESOURCE_CONFLICT with
+   * `resolution: claim_existing_record`, so no second participant exists (SPK-IAM-002). Matching
+   * the provider's verified contact to that record automatically is a guardian-verification policy
+   * (§6.6, DEC-004) and is not done. Other likenesses (same name and date of birth, a shared
+   * verified contact that is not a primary one) become duplicate candidates for staff review; the
+   * answer never mentions them.
+   */
+  async createOwnPerson(
+    principal: Principal,
+    identity: VerifiedIdentity,
+    input: CreateOwnPersonInput,
+    correlationId: string | null,
+  ): Promise<PersonDetail> {
+    const organizationId = principal.organizationId;
+    const accountId = principal.accountId;
+    if (!organizationId || !accountId) throw errors.authenticationRequired();
+    if (principal.kind !== 'customer') {
+      throw errors.accessDenied('Only a customer account with no record creates its own record.');
+    }
+    const now = this.clock.now();
+    assertKindMatchesDateOfBirth('adult', input.dateOfBirth, now);
+    const contacts = verifiedContactClaims(identity);
+    const id = newId();
+    return runInTransaction(this.uow, async ({ trx }) => {
+      // §4.9: locked, so two requests for one account create one person, and a claim accepted at
+      // the same moment (`ClaimsService.accept`) links it or fails, never both.
+      const account = await trx
+        .selectFrom('accounts')
+        .select(['id', 'person_id', 'revision'])
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', accountId)
+        .where('status', '=', 'active')
+        .forUpdate()
+        .executeTakeFirst();
+      if (!account) throw errors.authenticationRequired('No active account matches this token.');
+      if (account.person_id !== null) {
+        throw errors.resourceConflict('This account is already linked to a person.', {
+          personId: account.person_id,
+        });
+      }
+      assertExpectedRevision(input.expectedRevision, account.revision);
+      await this.recordAuthority.assertNoLegacyAuthority(organizationId, 'person', undefined, trx);
+      await this.recordAuthority.assertNoLegacyAuthority(organizationId, 'account', undefined, trx);
+      await trx
+        .insertInto('persons')
+        .values({
+          id,
+          organization_id: organizationId,
+          kind: 'adult',
+          given_name: input.givenName,
+          family_name: input.familyName,
+          date_of_birth: input.dateOfBirth,
+          source: 'self_service',
+          created_by: json(snapshotActor(principal)),
+          created_by_person_id: null,
+          merged_into_person_id: null,
+        })
+        .execute();
+      for (const contact of contacts) {
+        if (contact.verified) {
+          // The database's unique index on verified primary contacts is the guarantee (a racing
+          // request fails there); this read gives the person the way forward.
+          const holder = await trx
+            .selectFrom('contact_points')
+            .select('id')
+            .where('organization_id', '=', organizationId)
+            .where('kind', '=', contact.kind)
+            .where('value', '=', contact.value)
+            .where('verified_at', 'is not', null)
+            .where('is_primary', '=', true)
+            .executeTakeFirst();
+          if (holder) {
+            throw errors.resourceConflict(
+              `A record with this verified ${contact.kind === 'email' ? 'email address' : 'phone number'} already exists. Enter the claim code from the front desk to link your account to it.`,
+              { kind: contact.kind, resolution: 'claim_existing_record' },
+            );
+          }
+        }
+        await this.insertContactPoint(trx, organizationId, id, contact);
+      }
+      const linked = await trx
+        .updateTable('accounts')
+        .set({ person_id: id, revision: account.revision + 1 })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', account.id)
+        .where('status', '=', 'active')
+        .where('person_id', 'is', null)
+        .where('revision', '=', account.revision)
+        .executeTakeFirst();
+      ensureUpdated(linked.numUpdatedRows, () =>
+        errors.staleRevision(account.revision, account.revision + 1),
+      );
+      const reason = input.reason ?? null;
+      const policyReferences = input.policyReferences ?? [];
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: IdentityActions.createOwnPerson.id,
+        targetType: 'person',
+        targetId: id,
+        afterRevision: 1,
+        reason,
+        correlationId,
+        details: {
+          kind: 'adult',
+          source: 'self_service',
+          accountId: account.id,
+          contactKinds: contacts.map((c) => ({ kind: c.kind, verified: c.verified })),
+          policyReferences,
+        },
+      });
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: IdentityActions.manageAccount.id,
+        targetType: 'account',
+        targetId: account.id,
+        beforeRevision: account.revision,
+        afterRevision: account.revision + 1,
+        reason,
+        correlationId,
+        details: { operation: 'link', personId: id, via: 'self_registration', policyReferences },
+      });
+      await this.outbox.enqueue(trx, IdentityEvents.personCreated, {
+        organizationId,
+        aggregateType: 'person',
+        aggregateId: id,
+        payload: { personId: id, kind: 'adult', source: 'self_service' },
+        correlationId,
+      });
+      await this.outbox.enqueue(trx, IdentityEvents.accountLinked, {
+        organizationId,
+        aggregateType: 'account',
+        aggregateId: account.id,
+        payload: { accountId: account.id, personId: id, via: 'self_registration' },
+        correlationId,
+      });
+      await this.detectDuplicates(trx, principal, organizationId, id, correlationId);
+      return this.detail(trx, organizationId, id);
+    });
+  }
+
+  /**
+   * SPK-IAM-002, §4.14: the email address and phone number the caller's own sign-in proved are
+   * recorded on the person that login now represents. A desk-entered record holds what somebody
+   * typed; an invitation, a claim or a staff role sent to an address needs it verified, and the
+   * sign-in is that proof. Called inside the command that links the account or relies on the
+   * address (claim, staff invitation), never on its own.
+   *
+   * Only a claim the provider marked verified counts (`email_verified === true`); an unverified one
+   * is never copied. An address already verified on the person is left alone, so a second call
+   * changes nothing. An address the person holds unverified becomes verified. A new one becomes
+   * primary unless a verified primary of that kind is already there. When it is another person's
+   * verified primary address nothing is written: one such address identifies one person
+   * (SPK-IAM-007), and staff review the pair.
+   */
+  async adoptSignInContactsIn(
+    trx: Trx,
+    principal: Principal,
+    identity: VerifiedIdentity | null,
+    personId: string,
+    correlationId: string | null,
+  ): Promise<void> {
+    const organizationId = principal.organizationId;
+    if (!identity || !organizationId) return;
+    const proven = verifiedContactClaims(identity).filter((c) => c.verified);
+    if (proven.length === 0) return;
+    const person = await trx
+      .selectFrom('persons')
+      .select(['id', 'status', 'revision'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', personId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!person || person.status !== 'active') return;
+    const written: Array<{ id: string; kind: 'email' | 'phone' }> = [];
+    for (const contact of proven) {
+      const own = await trx
+        .selectFrom('contact_points')
+        .select(['id', 'value', 'is_primary', 'verified_at'])
+        .where('organization_id', '=', organizationId)
+        .where('person_id', '=', personId)
+        .where('kind', '=', contact.kind)
+        .execute();
+      if (own.some((c) => c.value === contact.value && c.verified_at !== null)) continue;
+      const holder = await trx
+        .selectFrom('contact_points')
+        .select('person_id')
+        .where('organization_id', '=', organizationId)
+        .where('kind', '=', contact.kind)
+        .where('value', '=', contact.value)
+        .where('verified_at', 'is not', null)
+        .where('is_primary', '=', true)
+        .executeTakeFirst();
+      if (holder) {
+        await this.flagCandidate(trx, principal, organizationId, personId, holder.person_id, {
+          reasons: [`shared_verified_${contact.kind}`],
+          score: DUPLICATE_SCORE_VERIFIED_CONTACT,
+          correlationId,
+        });
+        continue;
+      }
+      const held = own.find((c) => c.value === contact.value);
+      const becomesPrimary = !own.some((c) => c.is_primary && c.verified_at !== null);
+      if (held) {
+        if (becomesPrimary && !held.is_primary) {
+          await trx
+            .updateTable('contact_points')
+            .set({ is_primary: false })
+            .where('organization_id', '=', organizationId)
+            .where('person_id', '=', personId)
+            .where('kind', '=', contact.kind)
+            .where('is_primary', '=', true)
+            .execute();
+        }
+        await trx
+          .updateTable('contact_points')
+          .set({ verified_at: this.clock.now(), is_primary: held.is_primary || becomesPrimary })
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', held.id)
+          .execute();
+        written.push({ id: held.id, kind: contact.kind });
+      } else {
+        written.push({
+          id: await this.insertContactPoint(trx, organizationId, personId, {
+            ...contact,
+            isPrimary: becomesPrimary,
+          }),
+          kind: contact.kind,
+        });
+      }
+    }
+    if (written.length === 0) return;
+    const revision = await this.bumpRevision(trx, organizationId, person);
+    await this.audit.record(trx, {
+      organizationId,
+      actor: principal,
+      action: IdentityActions.addContactPoint.id,
+      targetType: 'person',
+      targetId: personId,
+      beforeRevision: person.revision,
+      afterRevision: revision,
+      correlationId,
+      details: { operation: 'verified_by_sign_in', contactPoints: written },
+    });
+    await this.outbox.enqueue(trx, IdentityEvents.personUpdated, {
+      organizationId,
+      aggregateType: 'person',
+      aggregateId: personId,
+      payload: { personId, revision },
+      correlationId,
     });
   }
 
@@ -330,6 +658,13 @@ export class PeopleService implements PersonDirectoryPort {
         // POST /staff-memberships/{id}/end and to taking over a staff login.
         await requireStaffLoginAuthority(this.authorization, trx, principal, organizationId, id);
       }
+      // SPK-IAM-008 (proposed amendment PA-21): choosing, changing or clearing the colour is
+      // refused while the organization has not turned person colours on; sending the stored
+      // value back (a form that echoes the record) changes nothing and needs no switch.
+      const colour = input.colour === undefined ? current.colour : input.colour;
+      if (colour !== current.colour) {
+        await this.capabilities.require(organizationId, 'person_colours', trx);
+      }
       const result = await trx
         .updateTable('persons')
         .set({
@@ -337,6 +672,7 @@ export class PeopleService implements PersonDirectoryPort {
           family_name: input.familyName ?? current.family_name,
           date_of_birth: dateOfBirth,
           status: input.status ?? current.status,
+          colour,
           revision: current.revision + 1,
         })
         .where('organization_id', '=', organizationId)
@@ -372,10 +708,66 @@ export class PeopleService implements PersonDirectoryPort {
     });
   }
 
+  /** The active adults who proved this address or number, for a message addressed to it. */
+  async adultsWithVerifiedContact(
+    db: Db | Trx,
+    organizationId: string,
+    contact: { kind: 'email' | 'phone'; value: string },
+  ): Promise<string[]> {
+    const rows = await db
+      .selectFrom('contact_points')
+      .innerJoin('persons', (join) =>
+        join
+          .onRef('persons.organization_id', '=', 'contact_points.organization_id')
+          .onRef('persons.id', '=', 'contact_points.person_id'),
+      )
+      .select('persons.id')
+      .distinct()
+      .where('contact_points.organization_id', '=', organizationId)
+      .where('contact_points.kind', '=', contact.kind)
+      .where('contact_points.value', '=', normalizeContactValue(contact.kind, contact.value))
+      .where('contact_points.verified_at', 'is not', null)
+      .where('persons.status', '=', 'active')
+      .where('persons.kind', '=', 'adult')
+      .orderBy('persons.id')
+      .execute();
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Which of these people hold this email address, verified or not, compared without case (first-run
+   * setup recognizes the administrator it created before). An in-process lookup for a caller that
+   * authorized itself, not an authorization.
+   */
+  async peopleWithEmail(
+    trx: Trx,
+    organizationId: string,
+    personIds: readonly string[],
+    email: string,
+  ): Promise<string[]> {
+    if (personIds.length === 0) return [];
+    const rows = await trx
+      .selectFrom('contact_points')
+      .select('person_id')
+      .distinct()
+      .where('organization_id', '=', organizationId)
+      .where('person_id', 'in', [...new Set(personIds)])
+      .where('kind', '=', 'email')
+      .where(sql<boolean>`lower(value) = lower(${email})`)
+      .execute();
+    return rows.map((r) => r.person_id);
+  }
+
   /**
    * POST /v1/people/{id}/contact-points (SPK-IAM-001). The answer echoes only the contact point the
    * caller sent (its own value, as normalized), so a `register`-only holder learns nothing it may
    * not read (SPK-IAM-003).
+   *
+   * An address the record already holds is not written a second time: the held contact point is
+   * answered, and what was asked is applied to it (staff who confirmed it with the customer mark it
+   * verified, `isPrimary` makes it the primary one). That holds for a caller who may read the
+   * record; for anyone else it is written as sent, because the held one would tell them that the
+   * address is there and verified.
    */
   async addContactPoint(
     principal: Principal,
@@ -386,6 +778,8 @@ export class PeopleService implements PersonDirectoryPort {
     const organizationId = principal.organizationId;
     if (!organizationId) throw errors.authenticationRequired();
     return runInTransaction(this.uow, async ({ trx }) => {
+      // §4.9: a merge or a deletion of this record that is running finishes first.
+      await lockPersonsForShare(trx, organizationId, [personId]);
       const person = await this.loadPerson(trx, organizationId, personId);
       if (!person) throw errors.protectedNotFound('person');
       await this.authorization.require(principal, IdentityActions.addContactPoint, {
@@ -408,16 +802,43 @@ export class PeopleService implements PersonDirectoryPort {
       ) {
         throw errors.accessDenied('Only staff may record a contact point as verified.');
       }
-      const id = await this.insertContactPoint(trx, organizationId, personId, input);
-      await this.audit.record(trx, {
-        organizationId,
-        actor: principal,
-        action: IdentityActions.addContactPoint.id,
-        targetType: 'person',
-        targetId: personId,
-        correlationId,
-        details: { contactPointId: id, kind: input.kind, verified: input.verified },
-      });
+      const held = (await this.mayViewPerson(principal, organizationId, personId))
+        ? await trx
+            .selectFrom('contact_points')
+            .select(['id', 'is_primary', 'verified_at'])
+            .where('organization_id', '=', organizationId)
+            .where('person_id', '=', personId)
+            .where('kind', '=', input.kind)
+            .where('value', '=', normalizeContactValue(input.kind, input.value))
+            .orderBy('verified_at')
+            .forUpdate()
+            .executeTakeFirst()
+        : undefined;
+      const confirms = held !== undefined && input.verified && held.verified_at === null;
+      const promotes = held !== undefined && input.isPrimary && !held.is_primary;
+      const id = held
+        ? await this.changeHeldContactPoint(trx, organizationId, personId, input.kind, held.id, {
+            confirms,
+            promotes,
+          })
+        : await this.insertContactPoint(trx, organizationId, personId, input);
+      if (!held || confirms || promotes) {
+        await this.audit.record(trx, {
+          organizationId,
+          actor: principal,
+          action: IdentityActions.addContactPoint.id,
+          targetType: 'person',
+          targetId: personId,
+          reason: input.reason ?? null,
+          correlationId,
+          details: {
+            contactPointId: id,
+            kind: input.kind,
+            verified: input.verified,
+            ...(held ? { operation: confirms ? 'confirmed_by_staff' : 'make_primary' } : {}),
+          },
+        });
+      }
       const row = await trx
         .selectFrom('contact_points')
         .selectAll()
@@ -632,7 +1053,7 @@ export class PeopleService implements PersonDirectoryPort {
     if (unique.length === 0) return [];
     const rows = await this.db
       .selectFrom('persons')
-      .select(['id', 'given_name', 'family_name', 'kind', 'merged_into_person_id'])
+      .select(['id', 'given_name', 'family_name', 'kind', 'merged_into_person_id', 'colour'])
       .where('organization_id', '=', organizationId)
       .where('id', 'in', unique)
       .execute();
@@ -655,6 +1076,7 @@ export class PeopleService implements PersonDirectoryPort {
         familyName: row.family_name,
         displayName: displayNameOf(row.given_name, row.family_name),
         kind: row.kind,
+        colour: row.colour,
       });
     }
     return items;
@@ -688,7 +1110,7 @@ export class PeopleService implements PersonDirectoryPort {
         .select('person_id')
         .where('organization_id', '=', organizationId)
         .where('kind', '=', contact.kind)
-        .where('value', '=', contact.value)
+        .where('value', 'in', contact.values)
         .execute();
       for (const row of rows) contactMatches.add(row.person_id);
     }
@@ -704,6 +1126,8 @@ export class PeopleService implements PersonDirectoryPort {
         sql<string>`lower(given_name)`.as('sort_given'),
       ])
       .where('organization_id', '=', organizationId)
+      // §4.14: a record whose data was deleted on request is nobody to look up any more.
+      .where('erased_at', 'is', null)
       .where((eb) => {
         const given = eb.fn<string>('lower', ['given_name']);
         const family = eb.fn<string>('lower', ['family_name']);
@@ -771,7 +1195,7 @@ export class PeopleService implements PersonDirectoryPort {
     if (ids.length === 0) return names;
     const rows = await (trx ?? executorFor(this.db))
       .selectFrom('persons')
-      .select(['id', 'given_name', 'family_name', 'kind'])
+      .select(['id', 'given_name', 'family_name', 'kind', 'colour'])
       .where('organization_id', '=', organizationId)
       .where('id', 'in', ids)
       .execute();
@@ -782,6 +1206,7 @@ export class PeopleService implements PersonDirectoryPort {
         familyName: row.family_name,
         displayName: displayNameOf(row.given_name, row.family_name),
         kind: row.kind,
+        colour: row.colour,
       });
     }
     return names;
@@ -874,6 +1299,32 @@ export class PeopleService implements PersonDirectoryPort {
       if (resolved) out.set(id, [...resolved]);
     }
     return out;
+  }
+
+  /**
+   * SPK-COMMS-004: which of these people can sign in, so that something shown only in the app can
+   * reach them: an active account linked to the person, or to the record they were merged with
+   * (SPK-IAM-007). Answers the given ids; it says nothing else about the account.
+   */
+  async personsWithActiveAccount(
+    organizationId: string,
+    personIds: readonly string[],
+    trx?: Trx,
+  ): Promise<Set<string>> {
+    const resolving = await this.personIdsResolvingToMany(organizationId, personIds, trx);
+    const all = [...new Set([...resolving.values()].flat())];
+    if (all.length === 0) return new Set();
+    const rows = await (trx ?? executorFor(this.db))
+      .selectFrom('accounts')
+      .select('person_id')
+      .where('organization_id', '=', organizationId)
+      .where('status', '=', 'active')
+      .where('person_id', 'in', all)
+      .execute();
+    const withAccount = new Set(rows.map((r) => r.person_id));
+    return new Set(
+      [...resolving].filter(([, ids]) => ids.some((id) => withAccount.has(id))).map(([id]) => id),
+    );
   }
 
   // -------------------------------------------------------------------------------------------
@@ -1047,12 +1498,14 @@ export class PeopleService implements PersonDirectoryPort {
     return out;
   }
 
+  /** A record deleted on request (§4.14) is not there any more: it can be neither read nor changed. */
   async loadPerson(db: Db | Trx, organizationId: string, id: string): Promise<PersonRow | null> {
     const row = await db
       .selectFrom('persons')
       .select(personColumns)
       .where('persons.organization_id', '=', organizationId)
       .where('persons.id', '=', id)
+      .where('persons.erased_at', 'is', null)
       .executeTakeFirst();
     return (row as PersonRow | undefined) ?? null;
   }
@@ -1068,6 +1521,48 @@ export class PeopleService implements PersonDirectoryPort {
       .orderBy('created_at')
       .execute();
     return { ...toPerson(row), contactPoints: contacts.map(toContactPoint) };
+  }
+
+  /** Confirms or promotes a contact point the person already holds; answers its id. */
+  private async changeHeldContactPoint(
+    trx: Trx,
+    organizationId: string,
+    personId: string,
+    kind: 'email' | 'phone',
+    id: string,
+    change: { confirms: boolean; promotes: boolean },
+  ): Promise<string> {
+    if (!change.confirms && !change.promotes) return id;
+    if (change.promotes) {
+      await trx
+        .updateTable('contact_points')
+        .set({ is_primary: false })
+        .where('organization_id', '=', organizationId)
+        .where('person_id', '=', personId)
+        .where('kind', '=', kind)
+        .where('is_primary', '=', true)
+        .execute();
+    }
+    try {
+      await trx
+        .updateTable('contact_points')
+        .set({
+          ...(change.confirms ? { verified_at: this.clock.now() } : {}),
+          ...(change.promotes ? { is_primary: true } : {}),
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .execute();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw errors.resourceConflict(
+          'This verified contact point already identifies another person.',
+          { kind },
+        );
+      }
+      throw error;
+    }
+    return id;
   }
 
   private async insertContactPoint(
@@ -1180,44 +1675,57 @@ export class PeopleService implements PersonDirectoryPort {
       }
     }
     for (const [otherId, signal] of candidates) {
-      const [a, b] = otherId < personId ? [otherId, personId] : [personId, otherId];
-      const id = newId();
-      const inserted = await trx
-        .insertInto('duplicate_candidates')
-        .values({
-          id,
-          organization_id: organizationId,
-          person_a_id: a,
-          person_b_id: b,
-          reasons: signal.reasons,
-          score: signal.score,
-          flagged_by: json({ kind: 'system', actorLabel: 'identity.duplicate_detection' }),
-          decision: null,
-          decided_by: null,
-          decided_at: null,
-        })
-        .onConflict((oc) =>
-          oc.columns(['organization_id', 'person_a_id', 'person_b_id']).doNothing(),
-        )
-        .returning('id')
-        .executeTakeFirst();
-      if (!inserted) continue;
-      await this.audit.record(trx, {
-        organizationId,
-        actor: principal,
-        action: IdentityActions.flagDuplicate.id,
-        targetType: 'duplicate_candidate',
-        targetId: id,
-        correlationId,
-        details: { personAId: a, personBId: b, reasons: signal.reasons, automatic: true },
-      });
-      await this.outbox.enqueue(trx, IdentityEvents.duplicateCandidateFlagged, {
-        organizationId,
-        aggregateType: 'duplicate_candidate',
-        aggregateId: id,
-        payload: { candidateId: id, personAId: a, personBId: b, score: signal.score },
+      await this.flagCandidate(trx, principal, organizationId, personId, otherId, {
+        ...signal,
         correlationId,
       });
     }
+  }
+
+  /** One review candidate per pair; a pair already flagged or decided is left as it is. */
+  private async flagCandidate(
+    trx: Trx,
+    principal: Principal,
+    organizationId: string,
+    personId: string,
+    otherId: string,
+    signal: { reasons: string[]; score: number; correlationId: string | null },
+  ): Promise<void> {
+    const [a, b] = otherId < personId ? [otherId, personId] : [personId, otherId];
+    const id = newId();
+    const inserted = await trx
+      .insertInto('duplicate_candidates')
+      .values({
+        id,
+        organization_id: organizationId,
+        person_a_id: a,
+        person_b_id: b,
+        reasons: signal.reasons,
+        score: signal.score,
+        flagged_by: json({ kind: 'system', actorLabel: 'identity.duplicate_detection' }),
+        decision: null,
+        decided_by: null,
+        decided_at: null,
+      })
+      .onConflict((oc) => oc.columns(['organization_id', 'person_a_id', 'person_b_id']).doNothing())
+      .returning('id')
+      .executeTakeFirst();
+    if (!inserted) return;
+    await this.audit.record(trx, {
+      organizationId,
+      actor: principal,
+      action: IdentityActions.flagDuplicate.id,
+      targetType: 'duplicate_candidate',
+      targetId: id,
+      correlationId: signal.correlationId,
+      details: { personAId: a, personBId: b, reasons: signal.reasons, automatic: true },
+    });
+    await this.outbox.enqueue(trx, IdentityEvents.duplicateCandidateFlagged, {
+      organizationId,
+      aggregateType: 'duplicate_candidate',
+      aggregateId: id,
+      payload: { candidateId: id, personAId: a, personBId: b, score: signal.score },
+      correlationId: signal.correlationId,
+    });
   }
 }

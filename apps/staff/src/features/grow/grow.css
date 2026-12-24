@@ -24,6 +24,10 @@
 .grow .row-text .row-text {
   flex: none;
 }
+/* A status keeps its own width; it is not a bar across the row. */
+.grow .row-text > .badge {
+  align-self: flex-start;
+}
 
 /* Panels read as cards. */
 .grow .rf-panel,

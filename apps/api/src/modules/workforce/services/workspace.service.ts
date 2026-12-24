@@ -15,6 +15,7 @@ import {
   FacilityDirectory,
   type Clock,
 } from '../../../kernel';
+import { EventsService } from '../../scheduling';
 import { WorkforceActions } from '../workforce.actions';
 import { iso, organizationOf, toAssignment, type AssignmentRow } from '../workforce.shared';
 import { FeesService } from './fees.service';
@@ -41,6 +42,7 @@ export class WorkspaceService {
     private readonly targets: TargetResolver,
     private readonly fees: FeesService,
     private readonly facilities: FacilityDirectory,
+    private readonly events: EventsService,
   ) {}
 
   async myAssignments(principal: Principal, query: MyAssignmentsQuery): Promise<MyAssignments> {
@@ -79,6 +81,12 @@ export class WorkspaceService {
       rows.map((r) => r.facility_id),
       this.db,
     );
+    // SPK-UX-007: with several games at one hour, a referee has to know which field theirs is on.
+    const spaces = await this.events.spacesOf(
+      this.db,
+      organizationId,
+      rows.flatMap((r) => r.scheduling_event_id ?? []),
+    );
     const participantsByFixture = new Map<string, TargetParticipant[]>();
     const items: WorkspaceAssignment[] = [];
     for (const row of rows) {
@@ -100,6 +108,7 @@ export class WorkspaceService {
           title: row.target_title,
           facilityId: row.facility_id,
           facility: { id: facility.id, name: facility.name, timezone: facility.timezone },
+          spaces: spaces.get(row.scheduling_event_id ?? '') ?? [],
           scheduledStart: iso(row.scheduled_start),
           scheduledEnd: iso(row.scheduled_end),
           participants,

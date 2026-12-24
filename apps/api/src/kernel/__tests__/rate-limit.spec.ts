@@ -6,6 +6,9 @@ import {
   TEST_CONFIG_ENV,
   type TestApp,
 } from '../../testing/test-app';
+import { CatalogModule } from '../../modules/catalog';
+import { CommunicationsModule } from '../../modules/communications';
+import { withDeclaredPortDoubles } from '../../modules/communications/__tests__/support';
 import { Public } from '../auth/public.decorator';
 import { loadConfig } from '../config';
 import {
@@ -111,11 +114,53 @@ describe('rate-limited recovery (§4.14)', () => {
     });
   });
 
+  it('§4.14: RATE_LIMITS can change every named limit', () => {
+    for (const name of Object.keys(DEFAULT_RATE_LIMITS)) {
+      const { RATE_LIMITS } = loadConfig({ ...TEST_CONFIG_ENV, RATE_LIMITS: `${name}=7/60` });
+      expect(RATE_LIMITS).toEqual({ [name]: { limit: 7, windowSeconds: 60 } });
+    }
+  });
+
   it('SPK-SCHED-010: `public_views` is one of the named limits, with a default and a RATE_LIMITS override', () => {
     expect(DEFAULT_RATE_LIMITS.public_views).toEqual({ limit: 120, windowSeconds: 60 });
     expect(
       loadConfig({ ...TEST_CONFIG_ENV, RATE_LIMITS: 'public_views=30/60' }).RATE_LIMITS,
     ).toEqual({ public_views: { limit: 30, windowSeconds: 60 } });
+  });
+
+  it('§4.14: the limits of token routes leave room for a registration evening behind one address; guessing limits stay tight', () => {
+    // 32-byte tokens: the ceiling stops a flood, not a guess. Codes and recovery stay tight.
+    expect(DEFAULT_RATE_LIMITS.invitations).toEqual({ limit: 600, windowSeconds: 600 });
+    expect(DEFAULT_RATE_LIMITS.claims).toEqual({ limit: 300, windowSeconds: 600 });
+    expect(DEFAULT_RATE_LIMITS.account_registration).toEqual({ limit: 300, windowSeconds: 600 });
+    expect(DEFAULT_RATE_LIMITS.dev_tokens).toEqual({ limit: 10, windowSeconds: 60 });
+    expect(DEFAULT_RATE_LIMITS.account_recovery).toEqual({ limit: 10, windowSeconds: 600 });
+  });
+
+  it('§4.14: the program list and calendar feeds, readable without signing in, are limited per address', async () => {
+    expect(DEFAULT_RATE_LIMITS.public_catalog).toEqual({ limit: 1200, windowSeconds: 60 });
+    expect(DEFAULT_RATE_LIMITS.calendar_feeds).toEqual({ limit: 120, windowSeconds: 60 });
+    const t = await createTestApp({
+      imports: [CatalogModule, CommunicationsModule],
+      configure: withDeclaredPortDoubles,
+      clockStart: '2026-11-09T12:00:05.000Z',
+      env: { RATE_LIMITS: 'public_catalog=3/60,calendar_feeds=1/60' },
+    });
+    try {
+      // One count for the three program reads.
+      expect((await t.http.get('/v1/offerings')).status).toBe(400);
+      expect((await t.http.get(`/v1/offerings/${t.organizationId}`)).status).toBe(404);
+      expect((await t.http.get(`/v1/offerings/${t.organizationId}/sessions`)).status).toBe(404);
+      const refused = await t.http.get('/v1/offerings');
+      expect(refused.status).toBe(429);
+      expect(refused.body.code).toBe('RATE_LIMITED');
+
+      const feed = `/v1/calendar-feeds/${'x'.repeat(43)}.ics`;
+      expect((await t.http.get(feed)).status).toBe(404);
+      expect((await t.http.get(feed)).status).toBe(429);
+    } finally {
+      await t.close();
+    }
   });
 
   it('§4.14: counts are per key and per window', async () => {

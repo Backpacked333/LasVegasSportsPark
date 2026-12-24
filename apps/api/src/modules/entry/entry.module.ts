@@ -13,8 +13,10 @@ import {
   providerSelection,
   type AppConfig,
   type IntegrationRegistryPort,
+  personalData,
 } from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
+import { CommunicationsModule } from '../communications';
 import { CompetitionModule } from '../competition';
 import { EnrollmentModule } from '../enrollment';
 import { ParticipationStandingService } from '../finance';
@@ -26,6 +28,7 @@ import {
   AccessDevicesController,
   AccessPoliciesController,
 } from './controllers/access-hardware.controller';
+import { ExpectedAbsencesController } from './controllers/expected-absences.controller';
 import {
   AccessControlWebhooksController,
   AttendanceController,
@@ -37,6 +40,7 @@ import {
   DeparturesController,
   MePassesController,
   PassesController,
+  ArrivalLookupsController,
   SessionCheckinsController,
   VisitsController,
 } from './controllers/arrival.controller';
@@ -62,16 +66,24 @@ import { AccessEventsService } from './services/access-events.service';
 import { ActivityResolver } from './services/activity-resolver';
 import { ArrivalChecks } from './services/arrival-checks';
 import { AttendanceService } from './services/attendance.service';
+import { ExpectedAbsencesService } from './services/expected-absences.service';
+import { GamePlayers } from './services/game-players';
 import { CheckinsService } from './services/checkins.service';
 import { DeviceCommandQueue } from './services/device-command-queue';
 import { DeviceDeliveryService } from './services/device-delivery.service';
 import { EntryFollowUps } from './services/entry-follow-ups.service';
+import { CHILDREN_STILL_ON_SITE_JOB } from './services/late-collection-items';
+import { LateCollectionsService } from './services/late-collections.service';
 import { OccupancyService } from './services/occupancy.service';
 import { OfflineSyncService } from './services/offline-sync.service';
 import { PassesService } from './services/passes.service';
+import { ParticipantCareService } from './services/participant-care.service';
+import { ParticipantContactsService } from './services/participant-contacts.service';
+import { NOTIFY_CHILD_COLLECTED, ReleaseNotices } from './services/release-notices';
 import { ReleasesService } from './services/releases.service';
 import { StaffScope } from './services/staff-scope';
 import { VisitsService } from './services/visits.service';
+import { entryPersonalData } from './personal-data';
 
 const providers: Provider[] = [
   // Policy values the specification leaves to operators (DEC-005, DEC-033, DEC-034, DEC-056,
@@ -118,8 +130,14 @@ const providers: Provider[] = [
   VisitsService,
   PassesService,
   CheckinsService,
+  ExpectedAbsencesService,
+  GamePlayers,
   AttendanceService,
   ReleasesService,
+  ParticipantCareService,
+  ParticipantContactsService,
+  LateCollectionsService,
+  ReleaseNotices,
   OfflineSyncService,
   OccupancyService,
   AccessEventsService,
@@ -128,6 +146,7 @@ const providers: Provider[] = [
   EntryFollowUps,
   // ENT-05: access hardware (capability access_hardware, DEC-016, DEC-080; vendor DEC-023).
   moduleSettings(EntrySettings.module),
+  personalData(entryPersonalData),
   DeviceCommandQueue,
   AccessDevicesService,
   DeviceDeliveryService,
@@ -150,15 +169,18 @@ const providers: Provider[] = [
     CompetitionModule,
     EnrollmentModule,
     WorkforceModule,
+    CommunicationsModule,
   ],
   providers,
   controllers: [
     MePassesController,
     PassesController,
+    ArrivalLookupsController,
     VisitsController,
     DeparturesController,
     SessionCheckinsController,
     AttendanceController,
+    ExpectedAbsencesController,
     ReleasesController,
     OfflineSyncController,
     OccupancyController,
@@ -190,6 +212,8 @@ export class EntryModule implements OnModuleInit {
     @Inject(INTEGRATION_REGISTRY) private readonly integrations: IntegrationRegistryPort,
     private readonly accessEvents: AccessEventsService,
     private readonly delivery: DeviceDeliveryService,
+    private readonly lateCollections: LateCollectionsService,
+    private readonly releaseNotices: ReleaseNotices,
     private readonly followUps: EntryFollowUps,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -225,6 +249,13 @@ export class EntryModule implements OnModuleInit {
       failureOwner: 'facilities_operator',
       run: (context) => this.delivery.deliverDue(context),
     });
+    // SPK-ENTRY-007: a child still on site after their last activity is raised to the front desk.
+    this.periodicJobs.register({
+      name: CHILDREN_STILL_ON_SITE_JOB,
+      intervalSeconds: 300,
+      failureOwner: 'front_desk',
+      run: (context) => this.lateCollections.raiseDue(context),
+    });
     this.periodicJobs.register({
       name: DETECT_DEVICE_OUTAGES_JOB,
       intervalSeconds: 60,
@@ -245,6 +276,13 @@ export class EntryModule implements OnModuleInit {
           ),
         ),
       { failureOwner: 'facilities_operator' },
+    );
+    // SPK-ENTRY-007: the adults who receive a child's messages hear that the child was collected.
+    this.registry.on<EventPayload<typeof EntryEvents.releaseRecorded>>(
+      EntryEvents.releaseRecorded.type,
+      NOTIFY_CHILD_COLLECTED,
+      (event, ctx) => this.releaseNotices.onReleaseRecorded(ctx.trx, event),
+      { failureOwner: 'front_desk' },
     );
     // ENT-03 (§4.6, §4.12, SPK-AT-009): a canceled activity withdraws its live check-ins.
     this.registry.on<EventPayload<typeof CatalogEvents.sessionCanceled>>(

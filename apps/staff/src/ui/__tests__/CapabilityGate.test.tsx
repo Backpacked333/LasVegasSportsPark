@@ -19,6 +19,8 @@ import { createTestApp, mePermissions } from '../../testing/test-app';
 import { CapabilityGate } from '../CapabilityGate';
 import { CommandError } from '../CommandFeedback';
 import { StateView } from '../StateView';
+import { expectDecisions } from '../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../testing/error-code';
 
 function Content() {
   return <p>Rental bookings</p>;
@@ -39,7 +41,7 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
     expect(screen.queryByTestId('state-turned-off')).toBeNull();
   });
 
-  it('shows "turned off" naming DEC-016 and the capability decision while the switch is off (the default)', async () => {
+  it('SPK-UX-010: shows "turned off" and who turns it on, with the decisions on the element, while the switch is off (the default)', async () => {
     const app = createTestApp();
     render(
       <CapabilityGate capability="rentals">
@@ -51,8 +53,10 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
     expect(state).toHaveAttribute('aria-live', 'polite');
     expect(state).toHaveTextContent('Rentals turned off');
     expect(state).toHaveTextContent(
-      'This is turned off for this organization. Whether it is used is decided by the product owner (DEC-016, DEC-076); a system administrator turns it on by naming one of these decisions. Everything else works without it.',
+      'This is turned off for your park. A system administrator can turn it on in Capability switches. Everything else works without it.',
     );
+    // The decisions stay on the element, never in the words (tour issue 4-4).
+    expectDecisions(state, 'DEC-016', 'DEC-076');
     // Status is glyph plus text, never colour alone.
     expect(state.querySelector('[data-tone="neutral"]')).toHaveTextContent('●Rentals turned off');
     expect(screen.queryByText('Rental bookings')).toBeNull();
@@ -99,7 +103,7 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
     );
     const state = await screen.findByTestId('state-turned-off');
     expect(state).toHaveTextContent('Rentals and Parties turned off');
-    expect(state).toHaveTextContent('(DEC-016, DEC-076, DEC-077)');
+    expectDecisions(state, 'DEC-016', 'DEC-076', 'DEC-077');
   });
 
   it('shows loading while the switches are read, never a guess', async () => {
@@ -152,9 +156,7 @@ describe('CapabilityGate (K-12, DEC-016)', () => {
       </CapabilityGate>,
       { wrapper: app.wrapper },
     );
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-p1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Rental bookings')).toBeInTheDocument();
   });
@@ -204,10 +206,8 @@ describe('a command refused with CAPABILITY_DISABLED (K-12)', () => {
     render(<StateView variant="error" error={error} />);
     const state = screen.getByTestId('state-turned-off');
     expect(state).toHaveTextContent('Point of sale turned off');
-    expect(state).toHaveTextContent('(DEC-016, DEC-079)');
-    expect(state).toHaveTextContent(
-      'Error code: ACCESS_DENIED (CAPABILITY_DISABLED). Reference: corr-9',
-    );
+    expectDecisions(state, 'DEC-016', 'DEC-079');
+    expect(getErrorCode(state, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
     expect(screen.queryByText('Something went wrong')).toBeNull();
     expect(screen.queryByText('Not available to you')).toBeNull();
   });
@@ -252,8 +252,6 @@ describe('a command refused with CAPABILITY_DISABLED (K-12)', () => {
     // The gate and the command's own answer say the same thing.
     expect(states).toHaveLength(2);
     for (const state of states) expect(state).toHaveTextContent('Rentals turned off');
-    expect(
-      screen.getByText(/Error code: ACCESS_DENIED \(CAPABILITY_DISABLED\)/),
-    ).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 });

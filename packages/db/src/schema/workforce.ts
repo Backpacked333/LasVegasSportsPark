@@ -115,6 +115,8 @@ export interface AssignmentsTable {
   committed: GeneratedRange;
   replaces_assignment_id: string | null;
   offered_at: NullableTimestamp;
+  /** 0781: who made the offer; null for a proposal, a system offer and offers made before it. */
+  offered_by_person_id: Generated<string | null>;
   responded_at: NullableTimestamp;
   accepted_at: NullableTimestamp;
   declined_at: NullableTimestamp;

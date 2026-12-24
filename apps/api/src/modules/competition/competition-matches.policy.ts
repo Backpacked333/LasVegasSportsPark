@@ -92,6 +92,53 @@ export const SUSPENSION_CARD_REMOVED = {
   severity: 'warning',
 } as const;
 
+/**
+ * S 4d (SPK-DISC-001, SPK-UX-006): a reported injury is an issue on Today until a manager reviews
+ * it. A fixture's goes to league management; a program session's to the program managers (the
+ * service names that queue). The title carries the reporter's safe summary, never the narrative.
+ */
+export const INJURY_REPORTED = {
+  category: 'competition.injury_incident',
+  ownerQueue: 'league_manager',
+} as const;
+
+/**
+ * SPK-DISC-001, SPK-COMMS-004: a message in the app does not mean that the family knows. A reported
+ * injury of a named person is also work for the front desk, "Phone the family", until a recorded
+ * call was answered (`incident_family_contacts`). The manager's review above is separate and stays.
+ */
+export const INJURY_FAMILY_CONTACT = {
+  category: 'competition.incident_family_contact',
+  ownerQueue: 'front_desk',
+} as const;
+
+/**
+ * SPK-RESULT-005, SPK-UX-006: a submitted dispute is work for the league manager until it is
+ * decided or withdrawn; a decision that orders a replay leaves them the game to add. The first
+ * closes with the dispute, the second when the replay is added (`replayOfFixtureId`) or, for an
+ * abandoned game, when it gets a new date. One of each per dispute.
+ */
+export const DISPUTE_OPEN = {
+  category: 'competition.dispute_open',
+  ownerQueue: 'league_manager',
+  severity: 'warning',
+} as const;
+export const REPLAY_TO_SCHEDULE = {
+  category: 'competition.replay_to_schedule',
+  ownerQueue: 'league_manager',
+  severity: 'warning',
+} as const;
+
+/**
+ * SPK-UX-006, SPK-COMP-004: a team left the season with games still ahead. What happens to each
+ * game is decided by a person; the item ends when none is ahead. One per team entry.
+ */
+export const WITHDRAWN_TEAM_GAMES = {
+  category: 'competition.withdrawn_team_games',
+  ownerQueue: 'league_manager',
+  severity: 'warning',
+} as const;
+
 /** CMP-12: the reason recorded when a correction overturns a proposed card suspension. */
 export const CARD_REMOVED_OVERTURN_REASON = 'card removed by correction';
 

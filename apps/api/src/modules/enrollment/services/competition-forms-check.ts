@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Trx } from '../../../kernel';
+import { CapabilityService, type Trx } from '../../../kernel';
 import {
   OFFERING_LOOKUP_PORT,
   POLICY_PORT,
@@ -30,6 +30,7 @@ export class CompetitionFormsCheck implements FormsCheckPort {
   constructor(
     @Inject(OFFERING_LOOKUP_PORT) private readonly offerings: OfferingLookupPort,
     @Inject(POLICY_PORT) private readonly policies: PolicyPort,
+    private readonly capabilities: CapabilityService,
   ) {}
 
   async requiredForms(
@@ -120,5 +121,34 @@ export class CompetitionFormsCheck implements FormsCheckPort {
       }
     }
     return findings;
+  }
+
+  /**
+   * SPK-REG-011, SPK-CAP-002: who on a roster still has to sign, as yes or no per person. The
+   * captain who chases signatures learns no more than that: not which waiver, nor who signed it.
+   */
+  async waiversSigned(
+    organizationId: string,
+    request: { registrationOfferingRef: string | null; personIds: readonly string[]; at: Date },
+    trx?: Trx,
+  ): Promise<ReadonlyMap<string, boolean> | null> {
+    const ref = request.registrationOfferingRef;
+    if (!ref || !UUID.test(ref)) return null;
+    // Nothing is evaluated while waivers are turned off, so nobody may read as signed.
+    if (!(await this.capabilities.isEnabled(organizationId, 'liability_waivers', trx))) return null;
+    const snapshot = await this.offerings.getOffering(organizationId, ref, request.at, trx);
+    if (!snapshot || snapshot.requiredWaiverKeys.length === 0) return null;
+    const findings = await this.policies.waiverFindings(
+      organizationId,
+      {
+        personIds: [...request.personIds],
+        policyKeys: snapshot.requiredWaiverKeys,
+        at: request.at,
+        activities: [{ type: 'offering', id: snapshot.offering.id }],
+      },
+      trx,
+    );
+    const unsigned = new Set(findings.map((finding) => finding.personId));
+    return new Map(request.personIds.map((id) => [id, !unsigned.has(id)]));
   }
 }

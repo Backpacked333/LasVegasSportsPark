@@ -1,5 +1,5 @@
 import { newId } from '@sportspark/contracts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { idempotencyStoreContains } from '../../../testing/idempotency-store';
 import { createTestApp, type TestApp } from '../../../testing/test-app';
 import { IdentityModule } from '../identity.module';
@@ -103,6 +103,41 @@ describe('invitations (SPK-IAM-004)', () => {
       .send({ token: created.body.token });
     expect(replay.status).toBe(409);
     expect(replay.body.code).toBe('INVALID_TRANSITION');
+  });
+
+  it('SPK-IAM-004: while time passes during the acceptance, the answer still calls the granted permissions effective', async () => {
+    const people = await createOrganizationPeople(t, { guardianPermissions: ['view'] });
+    const grandparent = await invitedAdult();
+    const created = await t.http
+      .post('/v1/invitations')
+      .set(await authHeaderForPerson(t, people.adult.personId))
+      .set('Idempotency-Key', key())
+      .send({
+        recipientPersonId: grandparent.personId,
+        scope: { type: 'person', personId: people.child.personId },
+        relationshipKind: 'delegate',
+        requestedPermissions: ['view'],
+        expiresInHours: 24,
+      });
+    expect(created.status).toBe(201);
+    // A clock that moves between two readings, as a real one does.
+    const start = t.clock.now().getTime();
+    let readings = 0;
+    const moving = vi.spyOn(t.clock, 'now').mockImplementation(() => {
+      readings += 1;
+      return new Date(start + readings);
+    });
+    try {
+      const accepted = await t.http
+        .post(`/v1/invitations/${created.body.id}/accept`)
+        .set(grandparent.header)
+        .set('Idempotency-Key', key())
+        .send({ token: created.body.token });
+      expect(accepted.status).toBe(200);
+      expect(accepted.body.grants).toMatchObject([{ permission: 'view', effective: true }]);
+    } finally {
+      moving.mockRestore();
+    }
   });
 
   it('§4.14 / SPK-IAM-004: the invitation token never rests in the idempotency store; a replay withholds it', async () => {

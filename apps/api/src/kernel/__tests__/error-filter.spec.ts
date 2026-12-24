@@ -42,6 +42,42 @@ describe('error contract for internal failures (§4.10)', () => {
     expect(String(logged.mock.calls[0]?.[0])).toContain('internalField');
   });
 
+  it('§5.8 / SPK-UX-006: while the database is away people read that the service has a problem, with the same code and nothing internal', () => {
+    const away = [
+      Object.assign(new Error('terminating connection due to administrator command'), {
+        code: '57P01',
+      }),
+      Object.assign(new Error('server login has been failing, cached error: ...'), {
+        code: '08P01',
+      }),
+      Object.assign(new Error('connect ECONNREFUSED 10.0.0.7:5432'), { code: 'ECONNREFUSED' }),
+      new Error('Connection terminated unexpectedly'),
+      new Error('timeout exceeded when trying to connect'),
+      new Error('Client has encountered a connection error and is not queryable'),
+    ];
+    for (const error of away) {
+      expect(toErrorResponse(error, 'corr-filter-away')).toEqual({
+        status: 500,
+        body: {
+          code: 'INTERNAL_ERROR',
+          message:
+            'The service has a problem right now. What was already saved is safe. Try again in a minute.',
+          correlationId: 'corr-filter-away',
+          nextAction: 'retry_or_contact_support',
+        },
+      });
+    }
+    // A refused constraint, a query over its time limit, a deadlock and a bug are no outage.
+    for (const fault of [
+      Object.assign(new Error('duplicate key value'), { code: '23505' }),
+      Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }),
+      Object.assign(new Error('deadlock detected'), { code: '40P01' }),
+      new TypeError("Cannot read properties of undefined (reading 'code')"),
+    ]) {
+      expect(toErrorResponse(fault, 'c').body.message).toBe('An unexpected error occurred.');
+    }
+  });
+
   it('§4.10: request validation keeps answering VALIDATION_FAILED with the offending paths', () => {
     const { status, body } = toErrorResponse(
       errors.validation('Request validation failed.', [{ path: 'id', message: 'bad', code: 'x' }]),

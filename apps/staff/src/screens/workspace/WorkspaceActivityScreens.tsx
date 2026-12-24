@@ -7,9 +7,9 @@
  * - SCR-W-09 Supervised release (coach): the SCR-S-30 release flow for the coach's own session,
  *   children from its attendance, with the same online authority check (SPK-ENTRY-007, DEC-005,
  *   DEC-034, DEC-075).
- * - SCR-W-06 Permitted communication: not offered. The API lists no message action for an
- *   assignment (`availableActions`) and coaches and officials are not composer roles; the
- *   communication policy is DEC-012/DEC-062 (pending).
+ * - SCR-W-06 Permitted communication: not offered, so no screen links it. The API lists no message
+ *   action for an assignment (`availableActions`) and coaches and officials are not composer roles
+ *   (DEC-012, DEC-062). An old link says who to ask.
  * - SCR-W-07 Assessments: assessments/AssessmentsScreen.tsx (behind youth_progression).
  * - SCR-W-09 identifies the collector with the read-only collector check before the release
  *   (ReleasePanel with the assigned session).
@@ -94,13 +94,7 @@ export function WorkspaceMessageScreen() {
           <StateView
             variant="unavailable"
             title="Messaging is not available here yet"
-            description="The service does not offer messaging for this assignment. Ask the league or program manager to send operational messages to its participants."
-          />
-          <StateView
-            variant="pending-decision"
-            subject="Messages from coaches and officials"
-            decisions={['DEC-012', 'DEC-062']}
-            owner="Operator/privacy owner"
+            description="Messages to participants are not sent from here. Ask the league or program manager to write to them."
           />
         </>
       )}

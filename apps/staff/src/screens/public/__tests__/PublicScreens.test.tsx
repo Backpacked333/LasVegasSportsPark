@@ -7,8 +7,16 @@ import { fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ID, competition, fail, ok } from '../../../features/competition/__tests__/fixtures';
+import {
+  ID,
+  competition,
+  division,
+  fail,
+  ok,
+  season as staffSeason,
+} from '../../../features/competition/__tests__/fixtures';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const ORG = 'desert-park';
 const CODE = 'a1b2c3d4e5f6a7b8c9d0e1f2';
@@ -285,6 +293,31 @@ describe('SPK-SCHED-010 public pages (no sign-in)', () => {
     ).toBeInTheDocument();
   });
 
+  it('SPK-RESULT-005: a game that was played again says that its result does not count', async () => {
+    const view = season();
+    const game = view.divisions[0]!.fixtures.find((f) => f.score !== null)!;
+    const divisions = [
+      {
+        ...view.divisions[0]!,
+        fixtures: [
+          { ...game, playedAgain: true },
+          { ...game, score: { home: 1, away: 2 } },
+        ],
+      },
+    ];
+    const app = createTestApp({
+      session: null,
+      routes: { [SEASON_ROUTE]: ok(season({ divisions })) },
+    });
+    render(app.at(`/public/${ORG}/seasons/${SEASON_CODE}/results`));
+    const rows = within(await screen.findByRole('table'))
+      .getAllByRole('row')
+      .slice(1);
+    expect(rows[0]).toHaveTextContent('5 : 3Played again: this result does not count.');
+    expect(rows[1]).toHaveTextContent('1 : 2');
+    expect(rows[1]).not.toHaveTextContent('Played again');
+  });
+
   it('SPK-SCHED-010: a public competition lists its seasons by public code', async () => {
     const app = createTestApp({
       session: null,
@@ -406,14 +439,26 @@ describe('SPK-SCHED-010 staff controls', () => {
     organizationSlug: ORG,
     publicCode: null,
     changedAt: null,
-    seasons: [{ seasonId: ID.season, name: 'Winter 2026', publicCode: null, hasDivisions: true }],
+    seasons: [
+      {
+        seasonId: ID.season,
+        name: 'Winter 2026',
+        publicCode: null,
+        status: 'open',
+        hasDivisions: true,
+        shown: true,
+      },
+    ],
     blockers: [],
     minorDivisions: [],
     revision: 4,
     ...overrides,
   });
   const competitionRoutes = {
-    'GET /me/permissions': mePermissions({ enabled: ['public_schedule'] }),
+    'GET /me/permissions': mePermissions({
+      enabled: ['public_schedule'],
+      actions: ['competition.manage_competitions'],
+    }),
     'GET /competitions/{id}': ok(competition()),
     'GET /seasons': ok([]),
     'GET /rule-sets': ok([]),
@@ -434,7 +479,9 @@ describe('SPK-SCHED-010 staff controls', () => {
                 seasonId: ID.season,
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
+                status: 'open',
                 hasDivisions: true,
+                shown: true,
               },
             ],
             revision: 5,
@@ -464,7 +511,9 @@ describe('SPK-SCHED-010 staff controls', () => {
                 seasonId: ID.season,
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
+                status: 'open',
                 hasDivisions: true,
+                shown: true,
               },
             ],
           }),
@@ -498,6 +547,8 @@ describe('SPK-SCHED-010 staff controls', () => {
                 reason: 'under_18',
                 seasonName: 'Winter 2026',
                 divisionName: 'Under 12',
+                seasonId: ID.season,
+                divisionId: ID.division,
                 message:
                   'Division "Under 12" (Winter 2026) admits players under 18: its age band starts below 18.',
               },
@@ -506,6 +557,8 @@ describe('SPK-SCHED-010 staff controls', () => {
                 reason: 'age_not_stated',
                 seasonName: 'Winter 2026',
                 divisionName: 'Gold',
+                seasonId: ID.season,
+                divisionId: ID.division,
                 message:
                   'Division "Gold" (Winter 2026) does not say its players are adults. Set its age band with a minimum age of 18 or more.',
               },
@@ -521,9 +574,7 @@ describe('SPK-SCHED-010 staff controls', () => {
     const third = render(youth.at(`/leagues/competitions/${ID.competition}`));
     const blocked = await screen.findByRole('region', { name: 'Public pages' });
     expect(await within(blocked).findByText('Cannot be public')).toBeInTheDocument();
-    expect(
-      within(blocked).getByText(/Proposed\s+rule, pending decision DEC-100/),
-    ).toBeInTheDocument();
+    expectNothingUndecided(blocked);
     const reasons = within(blocked).getByRole('list', { name: 'Why it cannot be public' });
     expect(
       within(reasons).getByText(/Division "Under 12" \(Winter 2026\) admits/),
@@ -548,7 +599,9 @@ describe('SPK-SCHED-010 staff controls', () => {
                 seasonId: ID.season,
                 name: 'Winter 2026',
                 publicCode: SEASON_CODE,
+                status: 'open',
                 hasDivisions: true,
+                shown: false,
               },
             ],
             blockers: [
@@ -557,6 +610,8 @@ describe('SPK-SCHED-010 staff controls', () => {
                 reason: 'age_not_stated',
                 seasonName: 'Winter 2026',
                 divisionName: 'Gold',
+                seasonId: ID.season,
+                divisionId: ID.division,
                 message:
                   'Division "Gold" (Winter 2026) does not say its players are adults. Set its age band with a minimum age of 18 or more.',
               },
@@ -571,6 +626,91 @@ describe('SPK-SCHED-010 staff controls', () => {
     expect(await within(notShown).findByText(/Made public, but not shown/)).toBeInTheDocument();
     expect(within(notShown).getByText('Cannot be public')).toBeInTheDocument();
     expect(within(notShown).getByRole('button', { name: 'Make private' })).toBeInTheDocument();
+  });
+
+  it('SPK-SCHED-010: in a public competition the next season without an adult age is named as not shown, the running one stays shown, and the reason opens the division to correct', async () => {
+    const app = createTestApp({
+      routes: {
+        ...competitionRoutes,
+        'GET /seasons/{id}': ok(staffSeason({ name: 'Spring 2027' })),
+        'GET /divisions': ok([division({ name: 'Gold' })]),
+        'GET /competitions/{id}/publication': ok(
+          publication({
+            visibility: 'public',
+            publicCode: CODE,
+            seasons: [
+              {
+                seasonId: ID.season,
+                name: 'Spring 2027',
+                publicCode: 'springcode0123456789',
+                status: 'open',
+                hasDivisions: true,
+                shown: false,
+              },
+              {
+                seasonId: ID.facility,
+                name: 'Winter 2026',
+                publicCode: SEASON_CODE,
+                status: 'open',
+                hasDivisions: true,
+                shown: true,
+              },
+            ],
+            blockers: [
+              {
+                scope: 'division',
+                reason: 'age_not_stated',
+                seasonName: 'Spring 2027',
+                divisionName: 'Gold',
+                seasonId: ID.season,
+                divisionId: ID.division,
+                message:
+                  'Division "Gold" (Spring 2027) does not say its players are adults. Set its age band with a minimum age of 18 or more.',
+              },
+            ],
+          }),
+        ),
+      },
+    });
+    render(app.at(`/leagues/competitions/${ID.competition}`));
+    const panel = await screen.findByRole('region', { name: 'Public pages' });
+    expect(await within(panel).findByText('Some seasons are not shown')).toBeInTheDocument();
+    expect(within(panel).queryByText(/Made public, but not shown/)).toBeNull();
+    const links = within(panel).getByRole('list', { name: 'Public links' });
+    expect(within(links).getAllByText('Not shown: see the reasons above.')).toHaveLength(1);
+    const correct = within(panel).getByRole('link', { name: 'Correct Gold (Spring 2027)' });
+    expect(correct).toHaveAttribute('href', `/leagues/seasons/${ID.season}?edit=${ID.division}`);
+    await userEvent.setup().click(correct);
+    const form = await screen.findByRole('form', { name: 'Edit Gold' });
+    expect(form).toHaveFocus();
+  });
+
+  it('SPK-SCHED-010: in a public competition a season that is still a draft is named as not shown, with what shows it', async () => {
+    const next = {
+      seasonId: ID.season,
+      name: 'Spring 2027',
+      status: 'draft',
+      publicCode: 'springcode0123456789',
+      hasDivisions: true,
+      shown: false,
+    };
+    const app = createTestApp({
+      routes: {
+        ...competitionRoutes,
+        'GET /competitions/{id}/publication': ok(
+          publication({ visibility: 'public', publicCode: CODE, seasons: [next], blockers: [] }),
+        ),
+      },
+    });
+    render(app.at(`/leagues/competitions/${ID.competition}`));
+    const panel = await screen.findByRole('region', { name: 'Public pages' });
+    const links = await within(panel).findByRole('list', { name: 'Public links' });
+    expect(
+      within(links).getByText('Not shown yet: the season is a draft. Open the season to show it.'),
+    ).toBeInTheDocument();
+    // No reason is listed, so nothing may point at one.
+    expect(within(panel).queryByText(/reasons (above|below)/)).toBeNull();
+    expect(within(panel).getByText(/Made public, but no season is shown yet/)).toBeInTheDocument();
   });
 
   it('SPK-SCHED-010 capability off: the competition screen reads no publication and offers no public page', async () => {
@@ -619,9 +759,9 @@ describe('SPK-SCHED-010 staff controls', () => {
     });
     render(app.at('/schedule/public'));
     expect(await screen.findByText('Public schedule not enabled')).toBeInTheDocument();
-    // The rules a visitor's page follows are stated, with the pending decision.
+    // The rules a visitor's page follows are stated.
     expect(screen.getByText(/reads "Reserved", without the renter's name/)).toBeInTheDocument();
-    expect(screen.getByText(/pending decision DEC-100/)).toBeInTheDocument();
+    expectNothingUndecided();
     await user.click(screen.getByRole('button', { name: 'Enable the public schedule' }));
     expect(await screen.findByTestId('command-success')).toHaveTextContent(
       'Public schedule enabled',

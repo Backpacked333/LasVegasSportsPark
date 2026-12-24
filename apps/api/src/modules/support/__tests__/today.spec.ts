@@ -362,6 +362,88 @@ describe('Today workspace (SPK-UX-006)', () => {
       ],
     ]);
 
+    // SPK-FIX-002: a season's games without a date are settled by giving them one.
+    const seasonId = '01890000-0000-7000-8000-000000000031';
+    const incomplete = await raise({
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      category: 'competition.incomplete_season',
+      severity: 'warning',
+      title: 'Season fixture lost its scheduled game',
+      affectedType: 'season',
+      affectedId: seasonId,
+      ownerQueue: 'league_manager',
+      dedupeKey: `incomplete_season:${seasonId}`,
+      details: { unscheduledFixtures: 1 },
+    });
+    expect(
+      byId(await feedOf(manager), `exception:${incomplete.id}`)!
+        .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
+        .map((a) => [a.action, a.verb, a.href]),
+    ).toEqual([
+      ['competition.manage_fixtures', 'view', `/v1/seasons/${seasonId}/fixtures?needsDate=true`],
+    ]);
+
+    // SPK-SCHED-009, SPK-PAY-004: a closure's events are settled on the closure, and what a team
+    // that left paid or owes on its fee.
+    const closureId = '01890000-0000-7000-8000-000000000032';
+    const feeId = '01890000-0000-7000-8000-000000000033';
+    const left = await raise({
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      category: 'scheduling.closure_resolution_required',
+      severity: 'high',
+      title: '1 event affected by a closure needs resolution',
+      affectedType: 'closure',
+      affectedId: closureId,
+      ownerQueue: 'scheduler',
+      dedupeKey: `closure:${closureId}`,
+      details: { eventIds: [] },
+    });
+    const withdrawn = await raise({
+      organizationId: t.organizationId,
+      facilityId: null,
+      category: 'finance.withdrawn_team_money',
+      severity: 'warning',
+      title: 'A team left the season. Decide about its fee',
+      affectedType: 'obligation',
+      affectedId: feeId,
+      ownerQueue: 'finance_operator',
+      dedupeKey: `withdrawn-team:${feeId}`,
+      details: {},
+    });
+    // SPK-UX-006, SPK-COMP-004: the games of a team that left are decided from the team's list.
+    const entryId = '01890000-0000-7000-8000-000000000034';
+    const games = await raise({
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      category: 'competition.withdrawn_team_games',
+      severity: 'warning',
+      title: 'A team left the season and still has games ahead',
+      affectedType: 'team_entry',
+      affectedId: entryId,
+      ownerQueue: 'league_manager',
+      dedupeKey: `withdrawn_team_games:${entryId}`,
+      details: { teamEntryId: entryId, seasonId },
+    });
+    const linkOf = async (who: Parameters<typeof feedOf>[0], id: string) =>
+      byId(await feedOf(who), `exception:${id}`)!
+        .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
+        .map((a) => [a.action, a.verb, a.href]);
+    expect(await linkOf(manager, left.id)).toEqual([
+      ['scheduling.manage_closures', 'view', `/v1/closures/${closureId}`],
+    ]);
+    expect(await linkOf(manager, games.id)).toEqual([
+      [
+        'competition.manage_fixtures',
+        'view',
+        `/v1/seasons/${seasonId}/fixtures?teamEntryId=${entryId}`,
+      ],
+    ]);
+    expect(await linkOf(finance, withdrawn.id)).toEqual([
+      ['finance.manage_obligations', 'view', `/v1/obligations/${feeId}`],
+    ]);
+
     const managerItem = byId(await feedOf(manager), `exception:${unreleased.id}`);
     expect(
       managerItem!.nextActions
@@ -381,10 +463,84 @@ describe('Today workspace (SPK-UX-006)', () => {
     );
   });
 
+  it('§4.14, SPK-IAM-005: a request about somebody’s data opens on its page, and a parent’s question about access on its review', async () => {
+    const raise = (input: Parameters<OperationalExceptions['raise']>[1]) =>
+      t.db.transaction().execute((trx) => t.app.get(OperationalExceptions).raise(trx, input));
+    const administrator = await staffMember(t, ['system_administrator']);
+    const requestId = '01890000-0000-7000-8000-000000000021';
+    const reviewId = '01890000-0000-7000-8000-000000000022';
+    const item = (category: string, affectedType: string, affectedId: string, queue: string) =>
+      raise({
+        organizationId: t.organizationId,
+        facilityId: null,
+        category,
+        severity: 'warning',
+        title: 'Something a family asked',
+        affectedType,
+        affectedId,
+        ownerQueue: queue as 'general_manager',
+        dedupeKey: `test:${category}:${affectedId}`,
+        details: {},
+      });
+    const asked = await item(
+      'identity.privacy_request',
+      'privacy_request',
+      requestId,
+      'general_manager',
+    );
+    const due = await item(
+      'identity.privacy_erasure_due',
+      'privacy_request',
+      requestId,
+      'system_administrator',
+    );
+    const review = await item(
+      'identity.access_review_opened',
+      'access_review',
+      reviewId,
+      'general_manager',
+    );
+    const steps = async (viewer: Actor, id: string) =>
+      byId(await feedOf(viewer), `exception:${id}`)!
+        .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
+        .map((a) => [a.action, a.method, a.href]);
+    const toRequest = [
+      ['identity.handle_privacy_request', 'GET', `/v1/privacy-requests/${requestId}`],
+    ];
+    expect(await steps(manager, asked.id)).toEqual(toRequest);
+    expect(await steps(administrator, due.id)).toEqual(toRequest);
+    expect(await steps(manager, review.id)).toEqual([
+      ['identity.read_access_review', 'GET', `/v1/access-reviews/${reviewId}`],
+    ]);
+    // The front desk is shown none of the three.
+    const deskFeed = await feedOf(desk);
+    for (const { id } of [asked, due, review]) {
+      expect(byId(deskFeed, `exception:${id}`)).toBeUndefined();
+    }
+  });
+
   it('§4.3: a facility filter that names another organization’s facility is not found', async () => {
     const other = await otherOrganization(t);
     const res = await get(t, `/v1/today?facilityId=${other.facilityId}`, manager);
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('NOT_FOUND');
+  });
+
+  it('SPK-UX-006: a game that is over is no longer "not ready" and asks for no referee', async () => {
+    const own = (feed: TodayFeed) =>
+      feed.items
+        .filter((i) => i.source !== 'exception' && i.affected?.id === fixture.fixtureId)
+        .map((i) => i.source)
+        .sort();
+    expect(own(await feedOf(manager))).toEqual(['coverage', 'coverage', 'readiness']);
+    // Still today, after the final whistle.
+    const over = new Date(at(TODAY, '23:30')).getTime();
+    expect(over).toBeGreaterThan(new Date(fixture.start).getTime() + 60 * 60_000);
+    t.clock.advance(over - t.clock.now().getTime());
+    const feed = await feedOf(manager);
+    expect(own(feed)).toEqual([]);
+    for (const source of ['competition.readiness', 'workforce.coverage']) {
+      expect(sourceStatus(feed, source), source).toBe('ok');
+    }
   });
 });

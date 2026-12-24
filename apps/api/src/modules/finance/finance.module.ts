@@ -21,10 +21,11 @@ import {
   providerSelection,
   type AppConfig,
   type IntegrationRegistryPort,
+  personalData,
 } from '../../kernel';
 import { CatalogModule } from '../catalog';
 import { CommunicationsModule } from '../communications';
-import { CompetitionModule, FINANCIAL_CONDITIONS_IMPL } from '../competition';
+import { CompetitionEvents, CompetitionModule, FINANCIAL_CONDITIONS_IMPL } from '../competition';
 import { EnrollmentModule, FINANCE_POLICY_IMPL } from '../enrollment';
 // IF-39: entry declares the port finance provides; its declaration file is imported directly
 // because entry's module imports finance (an import of entry's index would be a cycle).
@@ -45,16 +46,29 @@ import {
   ReconciliationController,
 } from './controllers/accounts.controller';
 import { FinanceDeskController } from './controllers/desk.controller';
-import { PaymentWebhooksController, PaymentsController } from './controllers/payments.controller';
+import { PaymentMethodsController } from './controllers/payment-methods.controller';
+import { MoneyDocumentsController } from './controllers/money-documents.controller';
+import { PayTimePlansController } from './controllers/pay-time-plans.controller';
 import {
+  CardPaymentsController,
+  PaymentConfigurationController,
+} from './controllers/card-payments.controller';
+import { PaymentWebhooksController } from './controllers/payment-webhooks.controller';
+import { PaymentsController } from './controllers/payments.controller';
+import {
+  CashTenderReversed,
   CheckoutCompensated,
   CheckoutExpiryDue,
   CheckoutPaymentReceived,
   CheckoutRecoveryRequired,
+  ContributionRequestClosed,
   ContributionRequested,
+  DeskPaymentNoticeDue,
   InstallmentFailed,
   InstallmentNotice,
   InstallmentNoticeDue,
+  ObligationCanceled,
+  ObligationCreated,
   PaymentFailed,
   PaymentReminderRequested,
   RefundReversed,
@@ -76,15 +90,18 @@ import {
   FAKE_ACCOUNTING_PROVIDER,
   FakeAccountingProvider,
 } from './providers/fake-accounting.provider';
-import { FAKE_PAYMENTS_PROVIDER, FakePaymentProvider } from './providers/fake-payment.provider';
+import { FakePaymentProvider } from './providers/fake-payment.provider';
 import {
-  unselectedAccountingProvider,
-  unselectedPaymentProvider,
-} from './providers/unselected.providers';
+  PAYMENT_ADAPTERS,
+  paymentIntegration,
+  paymentProvider,
+} from './providers/payment-provider';
+import { unselectedAccountingProvider } from './providers/unselected.providers';
 import {
   AccountingExportService,
   RECONCILE_ACCOUNTING_JOB,
 } from './services/accounting/accounting-export.service';
+import { CashTenderReversalsService } from './services/cash-tender-reversals.service';
 import { CashTendersService } from './services/cash-tenders.service';
 import { CheckoutFinalizer } from './services/checkout-finalizer.service';
 import { CheckoutService } from './services/checkout.service';
@@ -92,6 +109,9 @@ import { CreditsService } from './services/credits.service';
 import { FinanceCustomerScope } from './services/customer-scope';
 import { PersonMergeMoneyFollowUp } from './services/person-merge-follow-up';
 import { FinanceDeskService } from './services/finance-desk.service';
+import { DeskMoneyNotices } from './services/desk-money-notices.service';
+import { DeskPaymentNotices } from './services/desk-payment-notices.service';
+import { WithdrawnTeamMoney } from './services/withdrawn-team-money.service';
 import { FinanceNotices } from './services/finance-notices.service';
 import { FinancialStandingService } from './services/financial-standing.service';
 import { MoneyReadsService } from './services/money-reads.service';
@@ -107,12 +127,20 @@ import { FinanceWorker } from './services/finance-worker';
 import { InstallmentsService } from './services/installments.service';
 import { MoneyFacts } from './services/money-facts.service';
 import { ObligationsService } from './services/obligations.service';
+import { PaymentMethodsService } from './services/payment-methods.service';
+import { MoneyDocumentsService } from './services/money-documents.service';
+import { PayTimePlanUndo } from './services/pay-time-plan-undo.service';
+import { PayTimePlansService } from './services/pay-time-plans.service';
+import { PaymentDisputesService } from './services/payment-disputes.service';
+import { PaymentFeesService } from './services/payment-fees.service';
 import { PaymentWebhooksService } from './services/payment-webhooks.service';
 import { PaymentsService } from './services/payments.service';
+import { ProviderCustomersService } from './services/provider-customers.service';
 import { QuotesService } from './services/quotes.service';
 import { ReconciliationService } from './services/reconciliation.service';
 import { RefundsService } from './services/refunds.service';
 import { financeRecoveryBlockers } from './services/finance-recovery.check';
+import { financePersonalData } from './personal-data';
 
 /**
  * RECORD_AUTHORITY_PORT (§5.6, §4.7 invariant 11): the migration module's authority guard, found
@@ -154,14 +182,15 @@ const providers: Provider[] = [
   // Policy values the specification leaves to operators (DEC-007/008/009): proposed defaults,
   // overridden by approved catalog policy versions (FinancePolicyResolver).
   { provide: FINANCE_POLICY_CONFIG, useValue: DEFAULT_FINANCE_POLICY },
-  // Provider-selection gate (§5.2, DEC-019): only the deterministic fake exists; it is refused in
-  // production so no real money is ever "taken" by a fake.
+  // Provider-selection gate (§5.2, DEC-019): the deterministic fake is refused in production, so no
+  // real money is ever "taken" by it; the real adapter runs only when it is selected.
   FakePaymentProvider,
   // IF-37 (declared by stage 3; FIN-07 uses it): the accounting connection is not selected
   // (DEC-022); only the deterministic fake exists, refused in production like the payment fake.
   FakeAccountingProvider,
   // ACCOUNTING_PROVIDER / PAYMENT_PROVIDER (§5.2): `fake` outside production only (the
-  // configuration refuses it in production); `none` while the gate's decision is pending.
+  // configuration refuses it in production); `none` while the gate's decision is pending; the real
+  // payment adapter with its settings and its decision (providers/payment-provider.ts).
   {
     provide: ACCOUNTING_EXPORT_PORT,
     inject: [APP_CONFIG, FakeAccountingProvider],
@@ -174,12 +203,22 @@ const providers: Provider[] = [
     provide: PAYMENT_PROVIDER_PORT,
     inject: [APP_CONFIG, FakePaymentProvider],
     useFactory: (config: AppConfig, fake: FakePaymentProvider): PaymentProviderPort =>
-      providerSelection(config, 'PAYMENT_PROVIDER') === 'fake' ? fake : unselectedPaymentProvider,
+      paymentProvider(config, fake),
   },
   LedgerService,
   FinancePolicyResolver,
   MoneyFacts,
+  // SPK-PAY-018 (PA-16): a plan chosen at pay time whose first charge failed is undone.
+  PayTimePlanUndo,
+  // SPK-PAY-011, SPK-PAY-017: late processor fees, and the provider's customer records.
+  PaymentFeesService,
+  ProviderCustomersService,
   PaymentsService,
+  // SPK-PAY-017 (PA-16; capability saved_payment_methods, DEC-116): the payer's own saved methods.
+  PaymentMethodsService,
+  PayTimePlansService,
+  // SPK-PAY-019 (PA-17; capability money_documents, DEC-118): receipts and yearly summaries as PDFs.
+  MoneyDocumentsService,
   RefundsService,
   CreditsService,
   ObligationsService,
@@ -190,7 +229,10 @@ const providers: Provider[] = [
   CheckoutFinalizer,
   CheckoutService,
   CashTendersService,
+  CashTenderReversalsService,
   ReconciliationService,
+  // SPK-PAY-008, SPK-PAY-011: payments a customer's bank questioned.
+  PaymentDisputesService,
   PaymentWebhooksService,
   FinanceWorker,
   // Enrollment's FinancePolicyPort (transfer/cancellation consequences), resolved lazily there.
@@ -209,6 +251,9 @@ const providers: Provider[] = [
   MoneyReadsService,
   // FIN-05: finance-owned customer notices (IF-22).
   FinanceNotices,
+  DeskMoneyNotices,
+  DeskPaymentNotices,
+  WithdrawnTeamMoney,
   // Park UI redesign: payment reminders, person money summary, basket prices.
   FinanceDeskService,
   // FIN-06: point of sale (capability point_of_sale, DEC-016, DEC-079).
@@ -218,6 +263,7 @@ const providers: Provider[] = [
   PosOpenAmountService,
   // FIN-07: accounting export (capability accounting, DEC-016, DEC-081; connection DEC-022).
   moduleSettings(FinanceSettings.module),
+  personalData(financePersonalData),
   AccountingExportService,
 ];
 
@@ -250,11 +296,16 @@ const providers: Provider[] = [
     AccountingController,
     PaymentsController,
     PaymentWebhooksController,
+    PaymentConfigurationController,
+    CardPaymentsController,
     ObligationsController,
     CreditsController,
     InstallmentsController,
     ReconciliationController,
     FinanceDeskController,
+    PaymentMethodsController,
+    PayTimePlansController,
+    MoneyDocumentsController,
   ],
   exports: [
     PAYMENT_PROVIDER_PORT,
@@ -266,6 +317,10 @@ const providers: Provider[] = [
     FinancePolicyResolver,
     MoneyFacts,
     PaymentsService,
+    PaymentDisputesService,
+    PaymentMethodsService,
+    PayTimePlansService,
+    MoneyDocumentsService,
     RefundsService,
     CreditsService,
     ObligationsService,
@@ -297,29 +352,24 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
     private readonly worker: FinanceWorker,
     private readonly recoveryChecks: RecoveryChecks,
     private readonly notices: FinanceNotices,
+    private readonly deskMoneyNotices: DeskMoneyNotices,
+    private readonly deskPaymentNotices: DeskPaymentNotices,
+    private readonly withdrawnTeamMoney: WithdrawnTeamMoney,
     private readonly posSales: PosSaleFinalizer,
     private readonly accounting: AccountingExportService,
     private readonly periodicJobs: PeriodicJobRegistry,
     @Inject(INTEGRATION_REGISTRY) private readonly integrations: IntegrationRegistryPort,
     private readonly mergeFollowUp: PersonMergeMoneyFollowUp,
+    @Inject(PAYMENT_PROVIDER_PORT) private readonly payments: PaymentProviderPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   onModuleInit(): void {
-    // §5.1, §5.2 (FIN-02, FIN-07; K-09): the adapters finance runs, all deterministic fakes refused
-    // in production; their outcomes are reconciled by the finance operator.
+    // §5.1, §5.2 (FIN-02, FIN-07; K-09): the adapters finance runs (a deterministic fake is refused
+    // in production); their outcomes are reconciled by the finance operator.
     // With `<SELECTOR>=none` no adapter runs for the gate, so none is registered.
-    if (providerSelection(this.config, 'PAYMENT_PROVIDER') === 'fake') {
-      this.integrations.register({
-        id: 'finance.payment_provider',
-        gate: 'payments',
-        port: 'PAYMENT_PROVIDER_PORT',
-        adapter: { name: FAKE_PAYMENTS_PROVIDER, kind: 'fake' },
-        productionAllowed: false,
-        scenarios: ['success', 'failure', 'timeout_unknown', 'duplicate'],
-        reconciliationOwner: 'finance_operator',
-      });
-    }
+    const payments = paymentIntegration(this.config);
+    if (payments) this.integrations.register(payments);
     if (providerSelection(this.config, 'ACCOUNTING_PROVIDER') === 'fake') {
       this.integrations.register({
         id: 'finance.accounting_export',
@@ -340,7 +390,9 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
     });
     // §5.8, SPK-AT-028: after a restore, normal operation resumes only once payment and refund
     // facts are reconciled with the provider.
-    this.recoveryChecks.register('finance.provider_facts', financeRecoveryBlockers);
+    this.recoveryChecks.register('finance.provider_facts', (db, organizationId, since) =>
+      financeRecoveryBlockers(db, organizationId, since, this.payments.name),
+    );
     // §4.1, §4.12: the provider-facing poll loop belongs to the worker process (worker.ts starts
     // every registered background worker); request-serving API processes never run it. Tests
     // drive `runOnce()` directly.
@@ -398,6 +450,13 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
         ),
       { failureOwner: 'finance_operator' },
     );
+    // SPK-COMMS-002, SPK-PAY-008: the payer hears that a refund staff made has gone back.
+    this.registry.on<EventPayload<typeof RefundSettled>>(
+      RefundSettled.type,
+      'finance.notify_refund_settled',
+      (event, ctx) => runWithTransaction(ctx.trx, () => this.notices.refundSettled(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
     // SPK-PAY-006 notices before an installment falls due.
     this.registry.on<EventPayload<typeof InstallmentNoticeDue>>(
       InstallmentNoticeDue.type,
@@ -420,6 +479,58 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       'finance.notify_contribution_requested',
       (event, ctx) =>
         runWithTransaction(ctx.trx, () => this.notices.contributionRequested(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    // SPK-PAY-004, SPK-PAY-012, SPK-COMMS-002: a team fee or another charge was recorded by staff, a
+    // share is no longer needed, a desk payment was received, taken back or its check came back.
+    this.registry.on<EventPayload<typeof ObligationCreated>>(
+      ObligationCreated.type,
+      'finance.notify_obligation_created',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.charged(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof ObligationCanceled>>(
+      ObligationCanceled.type,
+      'finance.notify_obligation_canceled',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.chargeCanceled(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof ContributionRequestClosed>>(
+      ContributionRequestClosed.type,
+      'finance.notify_contribution_closed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () =>
+          this.deskMoneyNotices.shareNoLongerNeeded(ctx.trx, event),
+        ),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof DeskPaymentNoticeDue>>(
+      DeskPaymentNoticeDue.type,
+      'finance.notify_desk_payment',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskPaymentNotices.received(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof CashTenderReversed>>(
+      CashTenderReversed.type,
+      'finance.notify_desk_payment_reversed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.deskMoneyTakenBack(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    // SPK-PAY-004, SPK-UX-006: a team left the season; finance decides about what it paid and owes.
+    this.registry.on<EventPayload<typeof CompetitionEvents.teamEntryStatusChanged>>(
+      CompetitionEvents.teamEntryStatusChanged.type,
+      'finance.flag_withdrawn_team_money',
+      (event, ctx) => this.withdrawnTeamMoney.teamLeft(ctx.trx, event),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof ObligationCanceled>>(
+      ObligationCanceled.type,
+      'finance.update_withdrawn_team_money',
+      (event, ctx) => this.withdrawnTeamMoney.feeCanceled(ctx.trx, event),
       { failureOwner: 'finance_operator' },
     );
     // Park UI redesign (SPK-COMMS-002 payment attention): a reminder finance staff requested.
@@ -494,11 +605,13 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       { failureOwner: 'finance_operator' },
     );
     // Provider evidence through the kernel inbox: duplicates consumed once, reordering tolerated.
-    this.inbox.on(FAKE_PAYMENTS_PROVIDER, 'finance.apply_payment_event', (event, ctx) =>
-      runWithTransaction(ctx.trx, async () => {
-        await this.webhooks.apply(ctx.trx, event);
-      }),
-    );
+    for (const adapter of PAYMENT_ADAPTERS) {
+      this.inbox.on(adapter, 'finance.apply_payment_event', (event, ctx) =>
+        runWithTransaction(ctx.trx, async () => {
+          await this.webhooks.apply(ctx.trx, event);
+        }),
+      );
+    }
   }
 
   onModuleDestroy(): void {

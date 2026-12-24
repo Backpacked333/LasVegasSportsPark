@@ -37,6 +37,9 @@ import {
   humanize,
 } from '../../features/operations/format';
 import { FEE_STATUS } from '../../features/operations/labels';
+import { noticeDetails } from '../../features/operations/notice-details';
+import { codeLabel } from '../../ui/codes';
+import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -45,6 +48,7 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import { MY_ASSIGNMENTS_KEY, MyAssignmentPage, type WorkspaceAssignment } from './MyAssignment';
 import { MatchSheetPlayers } from './MatchSheet';
+import { placeOf } from './place';
 import { ASSIGNMENT_BADGE, activityZone } from './WorkspaceScreen';
 import { GlassCard } from '../../ui/glass/GlassCard';
 
@@ -118,10 +122,10 @@ function OfferAndResponse({ item }: { item: WorkspaceAssignment }) {
         <span className="ws-hero-clock">
           {formatClock(a.scheduledStart, zone)}–{formatClock(a.scheduledEnd, zone)}
         </span>
-        {item.activity.facility?.name ? (
+        {placeOf(item) ? (
           <span className="ws-hero-place">
             <Icon name="location_on" size={18} />
-            {item.activity.facility.name}
+            {placeOf(item)}
           </span>
         ) : null}
       </div>
@@ -293,7 +297,7 @@ function ActivityDetail({ item }: { item: WorkspaceAssignment }) {
                     <li key={c.name}>
                       <StatusBadge
                         tone={READINESS_TONE[c.status]}
-                        label={`${humanize(c.name)}: ${humanize(c.status)}`}
+                        label={`${codeLabel(c.name)}: ${humanize(c.status)}`}
                       />
                       {c.issueCount > 0 ? ` (${c.issueCount})` : ''}
                     </li>
@@ -329,7 +333,7 @@ function ActivityDetail({ item }: { item: WorkspaceAssignment }) {
       {isFixture &&
       a.kind === 'official' &&
       (a.status === 'accepted' || a.status === 'completed') ? (
-        <MatchSheetPlayers fixtureId={item.activity.targetId} />
+        <MatchSheetPlayers fixtureId={item.activity.targetId} timezone={activityZone(item)} />
       ) : null}
       {changes.length > 0 ? (
         <div>
@@ -337,7 +341,8 @@ function ActivityDetail({ item }: { item: WorkspaceAssignment }) {
           <ul className="ops-history" aria-label="Changes to this activity">
             {changes.map((n) => (
               <li key={n.attemptId}>
-                {n.title}: was {summaryOf(n.detailsBefore)}, now {summaryOf(n.detailsAfter)}
+                {n.title}: was {summaryOf(n.detailsBefore, activityZone(item))}, now{' '}
+                {summaryOf(n.detailsAfter, activityZone(item))}
                 {n.supersededByNotificationId ? ' (replaced by a newer update)' : ''}
               </li>
             ))}
@@ -357,20 +362,14 @@ function ActivityDetail({ item }: { item: WorkspaceAssignment }) {
   );
 }
 
-function summaryOf(details: Record<string, unknown> | null): string {
-  if (!details) return 'not stated';
-  const summary = details.summary;
-  if (typeof summary === 'string') return summary;
-  return Object.entries(details)
-    .map(
-      ([k, v]) =>
-        `${humanize(k)} ${typeof v === 'string' || typeof v === 'number' ? v : JSON.stringify(v)}`,
-    )
-    .join(', ');
+/** The details of a notice in words; "not stated" when they hold nothing to read. */
+function summaryOf(details: Record<string, unknown> | null, zone?: string | null): string {
+  return noticeDetails(details, zone) ?? 'not stated';
 }
 
 /** Navigation to the other workspace screens for this assignment; each screen asks the API. */
 function WorkspaceLinks({ item }: { item: WorkspaceAssignment }) {
+  const pickup = useSupervisedPickup();
   const a = item.assignment;
   const base = `/workspace/assignments/${a.id}`;
   const working = a.status === 'accepted' || a.status === 'completed';
@@ -382,7 +381,7 @@ function WorkspaceLinks({ item }: { item: WorkspaceAssignment }) {
         <StateView
           variant="empty"
           title="Nothing to record yet"
-          description="Attendance, match reports and release open once you have accepted the assignment."
+          description="Attendance and match reports open once you have accepted the assignment."
         />
       ) : (
         <ul className="ws-tiles">
@@ -396,14 +395,11 @@ function WorkspaceLinks({ item }: { item: WorkspaceAssignment }) {
               Match report
             </Tile>
           ) : null}
-          {a.targetType === 'session' && a.kind === 'coach' ? (
+          {pickup && a.targetType === 'session' && a.kind === 'coach' ? (
             <Tile to={`${base}/release`} icon="family_restroom" note="Needs a connection">
               Supervised release
             </Tile>
           ) : null}
-          <Tile to={`${base}/message`} icon="chat" note="Not offered yet">
-            Message participants
-          </Tile>
           {item.availableActions.includes('submit_fee') || item.fee ? (
             <Tile to="/workspace/fees" icon="payments" note="Submit hours or a fee">
               Hours and fees

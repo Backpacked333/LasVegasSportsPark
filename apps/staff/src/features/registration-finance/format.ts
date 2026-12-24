@@ -28,7 +28,8 @@ export function formatMoney(
   currency: string | null | undefined,
 ): string {
   if (minor === null || minor === undefined) return 'Not stated';
-  if (!currency) return `${minor} minor units (currency not stated)`;
+  // Walkthrough issue 7: never "0 minor units (currency not stated)".
+  if (!currency) return minor === 0 ? 'None' : 'An amount without its currency (not shown)';
   const digits = minorDigits(currency);
   const negative = minor < 0;
   const abs = Math.abs(minor);
@@ -45,6 +46,12 @@ export function formatMoney(
   } catch {
     return `${negative ? '-' : ''}${text} ${currency}`;
   }
+}
+
+/** "125.00": minor units as a person types them, for a prefilled amount field. */
+export function amountText(minor: number, currency: string): string {
+  const digits = minorDigits(currency);
+  return (minor / 10 ** digits).toFixed(digits);
 }
 
 /**
@@ -70,12 +77,13 @@ const INSTANT_PARTS: Intl.DateTimeFormatOptions = {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
-  hour: '2-digit',
+  // Tour issue 3-5: "5:00 AM", never "05:00 AM" (SPK-UX-010).
+  hour: 'numeric',
   minute: '2-digit',
   timeZoneName: 'short',
 };
 
-/** "Sat, Oct 24, 2026, 05:00 AM PDT" in the named zone (or the device zone, also named). */
+/** "Sat, Oct 24, 2026, 5:00 AM PDT" in the named zone (or the device zone, also named). */
 export function formatInstant(iso: string | null | undefined, timeZone?: string | null): string {
   if (!iso) return 'Not set';
   const date = new Date(iso);
@@ -171,6 +179,11 @@ export function nextDay(date: string): string {
 export function localDayToInstant(date: string, timeZone: string, endOfDay = false): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   return localToInstant(`${endOfDay ? nextDay(date) : date}T00:00`, timeZone);
+}
+
+/** The calendar day in the zone at an instant, "2027-03-05". */
+export function localDay(now: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
 }
 
 /** Start of a calendar day in UTC as an instant, for report periods ("2026-10-01" -> instant). */

@@ -3,3 +3,4 @@
 ## Features
 
 - `glass-demo-amendments`: approach per track in `glass-demo-amendments.md`.
+- `park-redesign-2`: `park-redesign-2.md` (ADR-009; the owner's design handoff of 2026-12-12).

@@ -762,7 +762,6 @@ describe('entry follow-ups (ENT-03, ENT-04)', () => {
               t.organizationId,
               'event',
               event.id,
-              event.id,
               'entry.follow_event_changed',
               null,
             ),

@@ -7,7 +7,11 @@
  * suggestions: each is invited (`POST /v1/team-entries/{id}/invitations` with their person id) and
  * joins by accepting, so roster acceptance is re-evaluated too.
  *
- * Open seasons come from `GET /v1/seasons?status=open` with competition names from
+ * Open seasons come from `GET /v1/seasons?status=open` (a season in play; whether it takes new
+ * teams is its own entry window), so only those whose entries are open now on the injected clock
+ * are offered; one whose entries open later is listed, not choosable, with the day they open, and
+ * one whose entries closed is left out, as the API would refuse it (family walkthrough issue 20;
+ * `entriesOpen`). Competition names come from
  * `GET /v1/competitions`; divisions (`GET /v1/divisions`) are shown for information only, because
  * the API lets only staff place an entry in a division: a customer's preferred division waits on
  * DEC-002 and DEC-028 (the API does not take one). Renewal is offered only when the prior entry's
@@ -65,7 +69,7 @@ import { OfflineNotice } from '../../ui/OfflineNotice';
 import { Section } from '../../ui/Section';
 import { Text } from '../../ui/Text';
 import { useKeyedCommands } from '../../features/teams/useKeyedCommands';
-import { useConnectivity } from '../../providers/AppProviders';
+import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -107,6 +111,14 @@ export function divisionFullText(division: Division): string | null {
     division.entryCount >= division.capacityTeamEntries
     ? 'Full: the league may put a team that applies on its waiting list'
     : null;
+}
+
+/** Whether a season takes new teams at `now`: its entry window, as the API checks it. */
+export function entriesOpen(season: Season, now: Date): 'open' | 'later' | 'closed' {
+  const t = now.getTime();
+  if (season.registrationClosesAt && t >= Date.parse(season.registrationClosesAt)) return 'closed';
+  if (season.registrationOpensAt && t < Date.parse(season.registrationOpensAt)) return 'later';
+  return 'open';
 }
 
 function registrationWindow(season: Season): string {
@@ -256,21 +268,31 @@ function EntryForm({
   seasons,
   competitions,
   prior,
+  suggestedSeasonId,
 }: {
   seasons: Season[];
   competitions: Map<string, string>;
   prior: Workspace | null;
+  /** The season of the league page the captain came from: chosen already when it takes teams. */
+  suggestedSeasonId: string | null;
 }) {
   const { reachable } = useConnectivity();
   const offline = reachable === false;
-  const [seasonId, setSeasonId] = useState<string | null>(null);
+  const now = useNow();
+  const [seasonId, setSeasonId] = useState<string | null>(() =>
+    seasons.some((s) => s.id === suggestedSeasonId && entriesOpen(s, now) === 'open')
+      ? suggestedSeasonId
+      : null,
+  );
   const [teamName, setTeamName] = useState('');
   const [attempted, setAttempted] = useState(false);
   // The new entry is listed on SCR-C-21 from `GET /v1/me/team-entries` once created.
   const create = useApiCommand('post', '/team-entries', {
     invalidate: [['api', '/divisions'], MY_TEAMS_KEY],
   });
-  const choices = seasons.filter((s) => s.id !== prior?.season.id);
+  const choices = seasons.filter(
+    (s) => s.id !== prior?.season.id && entriesOpen(s, now) !== 'closed',
+  );
   const nameError =
     !prior && attempted && teamName.trim().length === 0 ? 'Enter the team name.' : null;
   const seasonError = attempted && !seasonId ? 'Choose a season.' : null;
@@ -332,6 +354,7 @@ function EntryForm({
             value: season.id,
             label: `${competitions.get(season.competitionId) ?? 'League'}: ${season.name}`,
             description: registrationWindow(season),
+            disabled: entriesOpen(season, now) !== 'open',
           }))}
           value={seasonId}
           onChange={setSeasonId}
@@ -372,7 +395,13 @@ function EntryForm({
   );
 }
 
-function EntryContent({ prior }: { prior: Workspace | null }) {
+function EntryContent({
+  prior,
+  suggestedSeasonId = null,
+}: {
+  prior: Workspace | null;
+  suggestedSeasonId?: string | null;
+}) {
   const signedIn = useSignedIn();
   const seasons = useApiQuery({
     path: '/seasons',
@@ -390,7 +419,14 @@ function EntryContent({ prior }: { prior: Workspace | null }) {
         empty={{ title: 'No seasons', description: 'No season is open.' }}
         unavailableOffline={['entering or renewing a team']}
       >
-        {(list) => <EntryForm seasons={list} competitions={names} prior={prior} />}
+        {(list) => (
+          <EntryForm
+            seasons={list}
+            competitions={names}
+            prior={prior}
+            suggestedSeasonId={suggestedSeasonId}
+          />
+        )}
       </QueryBoundary>
     </View>
   );
@@ -438,9 +474,12 @@ function RenewContent({ priorEntryId }: { priorEntryId: string }) {
 
 export function TeamEntryScreen({
   renewFrom,
+  seasonId = null,
 }: {
   /** The prior entry id, `null` to create, or `'invalid'` for a malformed renewal link. */
   renewFrom: string | null | 'invalid';
+  /** The season to start with, from a league's own page; anything not open is ignored. */
+  seasonId?: string | null;
 }) {
   const router = useRouter();
   return (
@@ -457,21 +496,22 @@ export function TeamEntryScreen({
         ) : renewFrom ? (
           <RenewContent priorEntryId={renewFrom} />
         ) : (
-          <EntryContent prior={null} />
+          <EntryContent prior={null} suggestedSeasonId={seasonId} />
         )}
       </RequireSession>
     </Screen>
   );
 }
 
-/** Route component for app/team/new.tsx (`?renewFrom=<prior entry id>`). */
+/** Route component for app/team/new.tsx (`?renewFrom=<prior entry id>`, `?season=<season id>`). */
 export function TeamEntryRoute() {
-  const raw = useLocalSearchParams<{ renewFrom?: string }>().renewFrom;
+  const params = useLocalSearchParams<{ renewFrom?: string; season?: string }>();
+  const raw = params.renewFrom;
   const renewFrom = raw === undefined ? null : (idParam(raw) ?? 'invalid');
   return (
     <>
       <Stack.Screen options={{ title: renewFrom ? 'Renew team' : 'Enter a new team' }} />
-      <TeamEntryScreen renewFrom={renewFrom} />
+      <TeamEntryScreen renewFrom={renewFrom} seasonId={idParam(params.season)} />
     </>
   );
 }

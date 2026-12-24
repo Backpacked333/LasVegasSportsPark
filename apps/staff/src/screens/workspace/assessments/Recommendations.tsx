@@ -64,12 +64,6 @@ export function Recommendations({ subject }: { subject: AssessmentSubject }) {
   return (
     <section className="ops-section" aria-labelledby="recommendations-title">
       <h3 id="recommendations-title">Next step for {subject.name}</h3>
-      <StateView
-        variant="pending-decision"
-        subject="Which approved information a recommendation may use"
-        decisions={['DEC-055']}
-        owner="Program manager"
-      />
       {made.length > 0 ? (
         <ul className="list" aria-label="Recommendations made here">
           {made.map((r) => (

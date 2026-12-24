@@ -56,7 +56,7 @@ describe('SCR-C-22 TeamWorkspaceScreen', () => {
     expect(screen.getByLabelText('Rule set: Adult outdoor 7v7, version 3')).toBeOnTheScreen();
     expect(
       screen.getByRole('button', {
-        name: /vs Canyon Hawks, Home, round 3\. Availability: Available 1, Unavailable 1, No response 1/,
+        name: /vs Canyon Hawks, Home, round 3\. Availability: Going 1, Maybe 0, Not going 1, No answer 1/,
       }),
     ).toBeOnTheScreen();
     expect(await screen.findByLabelText('Standing, 2nd, of 2 teams, 9 points')).toBeOnTheScreen();
@@ -116,7 +116,7 @@ describe('SCR-C-22 TeamWorkspaceScreen', () => {
     expect(await screen.findByTestId('reduced-roster')).toBeOnTheScreen();
     expect(screen.queryByTestId('captain-readiness')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Roster and invitations' })).toBeNull();
-    expect(screen.getByRole('button', { name: /Your answer: No response/ })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /Your answer: No answer/ })).toBeOnTheScreen();
     expect(screen.getByText('Pat Player')).toBeOnTheScreen();
     expect(screen.queryByText(/Not eligible/)).toBeNull();
     // A pending join request is not a teammate.
@@ -197,7 +197,7 @@ describe('SCR-C-22 TeamWorkspaceScreen', () => {
     ).toBeOnTheScreen();
   });
 
-  it('shows the empty games state when nothing is scheduled yet', async () => {
+  it('SPK-CAP-001: without a game ahead (before the schedule, or after the last game) it says so, and never that there were none', async () => {
     const app = createTestApp({
       routes: routes({
         'GET /team-entries/{id}': { status: 200, body: workspace({ upcomingFixtures: [] }) },
@@ -206,7 +206,7 @@ describe('SCR-C-22 TeamWorkspaceScreen', () => {
     render(<TeamWorkspaceScreen entryId={IDS.entry} />, { wrapper: app.wrapper });
     expect(
       await screen.findByText(
-        'No games yet. They appear here once the league publishes the schedule.',
+        'No games ahead. A new game appears here once the league publishes it.',
       ),
     ).toBeOnTheScreen();
   });

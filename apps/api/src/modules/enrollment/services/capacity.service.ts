@@ -28,6 +28,7 @@ import {
   AuthorizationService,
   CLOCK,
   DATABASE,
+  FacilityDirectory,
   OperationalExceptions,
   Outbox,
   UnitOfWork,
@@ -48,6 +49,7 @@ import type { AcquireHoldInput, CapacityPort } from '../enrollment.ports';
 import {
   enrollmentSystem,
   organizationOf,
+  spokenDateTime,
   toCapacityPool,
   toHold,
   type Reader,
@@ -57,6 +59,10 @@ import { EnrollmentFacilityScope } from './facility-scope';
 
 export type PoolRow = Selectable<CapacityPoolsTable>;
 export type HoldRow = Selectable<HoldsTable>;
+
+/** Whether the offering's sessions have seats of their own beside its places. */
+export const hasSessionSeats = (units: readonly { unit: string }[]): boolean =>
+  units.some((u) => u.unit === 'session_seats');
 
 export interface AllocationTarget {
   enrollmentId?: string | null;
@@ -83,6 +89,7 @@ export class CapacityService implements CapacityPort {
     private readonly exceptions: OperationalExceptions,
     @Inject(OFFERING_LOOKUP_PORT) private readonly offerings: OfferingLookupPort,
     private readonly scope: EnrollmentFacilityScope,
+    private readonly facilities: FacilityDirectory,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -348,16 +355,32 @@ export class CapacityService implements CapacityPort {
     // R2-JOURNEYS-01: a canceled session's pools were closed (`closeSessionPools`); its capacity
     // is never opened again, not even for a constraint kind it did not have.
     if (!unit || rows.some((p) => p.status === 'closed')) return rows;
-    const specs = this.offeringPoolSpecs([{ ...unit, unit: 'session_seats' }]);
-    let missing = false;
+    const specs = this.offeringPoolSpecs([{ ...unit, unit: 'session_seats' }]).filter(
+      (spec) => !rows.some((p) => p.constraint_kind === spec.constraintKind),
+    );
+    const missing = specs.length > 0;
+    // A session that uses the offering's places starts with them as they stand now: staff may
+    // have changed the staff count or let one more child in (`followPlaces` keeps it so).
+    const places =
+      missing && !session.capacityOverride && !hasSessionSeats(snapshot.capacityUnits)
+        ? (await this.poolRowsForOffering(trx, organizationId, snapshot.offering.id)).filter(
+            (p) => p.scope_type === 'offering' && p.unit === 'seats',
+          )
+        : [];
     for (const spec of specs) {
-      if (rows.some((p) => p.constraint_kind === spec.constraintKind)) continue;
-      missing = true;
+      const place = places.find((p) => p.constraint_kind === spec.constraintKind);
       await this.insertPool(trx, organizationId, {
         offeringId: snapshot.offering.id,
         scopeType: 'session',
         scopeId: session.id,
         ...spec,
+        ...(place
+          ? {
+              capacity: place.capacity,
+              participantsPerStaff: place.participants_per_staff,
+              staffCount: place.staff_count,
+            }
+          : {}),
         actor,
       });
     }
@@ -541,6 +564,20 @@ export class CapacityService implements CapacityPort {
           ),
         ),
       )
+      // A child who booked the day before it was registered for the class has its seat already.
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('session_bookings as b')
+              .select('b.id')
+              .whereRef('b.organization_id', '=', 'p.organization_id')
+              .whereRef('b.session_id', '=', 'p.scope_id')
+              .whereRef('b.participant_person_id', '=', 'e.participant_person_id')
+              .where('b.status', 'in', ['pending', 'confirmed']),
+          ),
+        ),
+      )
       .orderBy('p.id')
       .orderBy('e.id')
       .execute();
@@ -594,24 +631,7 @@ export class CapacityService implements CapacityPort {
         },
       });
       if (capacity > pool.capacity) {
-        await this.exceptions.raise(trx, {
-          organizationId,
-          category: 'enrollment.capacity_below_commitments',
-          severity: 'high',
-          title: `A session has ${used} registered or held participants for ${pool.capacity} seats`,
-          affectedType: 'capacity_pool',
-          affectedId: poolId,
-          ownerQueue: 'program_manager',
-          dedupeKey: `capacity_below:${poolId}`,
-          details: {
-            offeringId,
-            sessionId: pool.scope_id,
-            unit: pool.unit,
-            requestedLimit: pool.capacity,
-            committed: pool.committed + quantity,
-            held: pool.held,
-          },
-        });
+        await this.raiseSessionOverSeats(trx, organizationId, pool, used, pool.capacity);
       }
       changed.push(poolId);
     }
@@ -848,7 +868,10 @@ export class CapacityService implements CapacityPort {
   ): Promise<CapacityPool> {
     const organizationId = organizationOf(principal);
     return this.uow.run(async ({ trx }) => {
-      const row = await this.loadPool(trx, organizationId, poolId, true);
+      const found = await this.loadPool(trx, organizationId, poolId);
+      // The sessions' pools may follow this one: all of them, in the order holds take them in.
+      if (found?.offering_id) await this.lockOfferingPools(trx, organizationId, found.offering_id);
+      const row = found && (await this.loadPool(trx, organizationId, poolId, true));
       if (!row) throw errors.notFound('capacity_pool', poolId);
       await this.authorization.require(principal, EnrollmentActions.manageCapacity, {
         type: 'capacity_pool',
@@ -917,6 +940,25 @@ export class CapacityService implements CapacityPort {
           reason: input.reason,
         },
       });
+      if (row.scope_type === 'offering' && row.unit === 'seats' && row.offering_id) {
+        const offering = await this.offerings.getOffering(
+          organizationId,
+          row.offering_id,
+          this.clock.now(),
+          trx,
+        );
+        if (offering && !hasSessionSeats(offering.capacityUnits)) {
+          await this.followPlaces(
+            trx,
+            organizationId,
+            row.offering_id,
+            row.constraint_kind,
+            [row.capacity],
+            { capacity, participantsPerStaff: row.participants_per_staff, staffCount },
+            correlationId,
+          );
+        }
+      }
       if (capacity > row.capacity) {
         await this.outbox.enqueue(trx, EnrollmentEvents.capacityReleased, {
           organizationId,
@@ -985,6 +1027,8 @@ export class CapacityService implements CapacityPort {
     organizationId: string,
     offeringId: string,
     correlationId: string | null,
+    /** The limits before this change: only to know which session pools followed them. */
+    before: readonly CapacityUnit[] = [],
   ): Promise<void> {
     const pools = await trx
       .selectFrom('capacity_pools')
@@ -1073,6 +1117,17 @@ export class CapacityService implements CapacityPort {
           });
         }
       }
+      if (unit.unit === 'seats' && !hasSessionSeats(units)) {
+        await this.followPlaces(
+          trx,
+          organizationId,
+          offeringId,
+          'commercial',
+          [commercial?.capacity, before.find((u) => u.unit === 'seats')?.limit],
+          { capacity: unit.limit, participantsPerStaff: null, staffCount: null },
+          correlationId,
+        );
+      }
       const staffing = pools.find(
         (p) =>
           p.scope_type === 'offering' && p.unit === unit.unit && p.constraint_kind === 'staffing',
@@ -1108,9 +1163,136 @@ export class CapacityService implements CapacityPort {
               .executeTakeFirst(),
             staffing.id,
           );
+          if (unit.unit === 'seats' && !hasSessionSeats(units)) {
+            await this.followPlaces(
+              trx,
+              organizationId,
+              offeringId,
+              'staffing',
+              [staffing.capacity],
+              {
+                capacity: (staffing.staff_count ?? 0) * ratio,
+                participantsPerStaff: ratio,
+                staffCount: staffing.staff_count,
+              },
+              correlationId,
+            );
+          }
         }
       }
     }
+  }
+
+  /**
+   * SPK-REG-008, §4.7 invariant 3: a session of an offering without `session_seats` uses the
+   * offering's places, so its pool changes with them (the limit in the catalog, the staff count or
+   * one place more given by staff): otherwise a class made larger refuses a makeup although a
+   * place is free, and one made smaller still seats the old number. Only a pool that stood at the
+   * former number follows; one that staff set for that day keeps what they set. A limit below who
+   * already comes is kept at that number and raised, as for the offering's own places. The caller
+   * holds the locks of the offering's pools.
+   */
+  private async followPlaces(
+    trx: Trx,
+    organizationId: string,
+    offeringId: string,
+    constraintKind: CapacityConstraintKind,
+    formerCapacities: ReadonlyArray<number | undefined>,
+    places: { capacity: number; participantsPerStaff: number | null; staffCount: number | null },
+    correlationId: string | null,
+  ): Promise<void> {
+    const former = formerCapacities.filter((n): n is number => n !== undefined);
+    if (former.length === 0) return;
+    const followers = await trx
+      .selectFrom('capacity_pools')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('offering_id', '=', offeringId)
+      .where('scope_type', '=', 'session')
+      .where('constraint_kind', '=', constraintKind)
+      .where('status', '=', 'active')
+      .where('capacity', 'in', former)
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    for (const pool of followers) {
+      const used = pool.committed + pool.held;
+      const capacity = Math.max(places.capacity, used);
+      if (capacity === pool.capacity && places.staffCount === pool.staff_count) continue;
+      await trx
+        .updateTable('capacity_pools')
+        .set({
+          capacity,
+          participants_per_staff: places.participantsPerStaff,
+          staff_count: places.staffCount,
+          revision: pool.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', pool.id)
+        .execute();
+      if (capacity > pool.capacity) {
+        await this.enqueueCapacityReleased(
+          trx,
+          organizationId,
+          [{ poolId: pool.id, quantity: capacity - pool.capacity }],
+          'capacity_raised',
+          correlationId,
+        );
+      }
+      if (places.capacity < used) {
+        await this.raiseSessionOverSeats(trx, organizationId, pool, used, places.capacity);
+      }
+    }
+  }
+
+  /** The day in words, for staff who read the task: "Youth soccer on Tuesday, March 3 at 5:00 PM PST". */
+  private async sessionInWords(trx: Trx, organizationId: string, pool: PoolRow): Promise<string> {
+    const offering = pool.offering_id
+      ? (await this.offerings.getOffering(organizationId, pool.offering_id, this.clock.now(), trx))
+          ?.offering
+      : null;
+    if (!offering) return 'A session';
+    const booked = await trx
+      .selectFrom('session_bookings')
+      .select('scheduled_start')
+      .where('organization_id', '=', organizationId)
+      .where('session_id', '=', pool.scope_id)
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    const facility = (
+      await this.facilities.describe(organizationId, [offering.facilityId], trx)
+    ).get(offering.facilityId);
+    return booked && facility
+      ? `${offering.name} on ${spokenDateTime(new Date(booked.scheduled_start), facility.timezone)}`
+      : `A session of ${offering.name}`;
+  }
+
+  private async raiseSessionOverSeats(
+    trx: Trx,
+    organizationId: string,
+    pool: PoolRow,
+    used: number,
+    seats: number,
+  ): Promise<void> {
+    await this.exceptions.raise(trx, {
+      organizationId,
+      category: 'enrollment.capacity_below_commitments',
+      severity: 'high',
+      title: `${await this.sessionInWords(trx, organizationId, pool)} has ${used} participants for ${seats} places`,
+      affectedType: 'capacity_pool',
+      affectedId: pool.id,
+      ownerQueue: 'program_manager',
+      dedupeKey: `capacity_below:${pool.id}`,
+      details: {
+        offeringId: pool.offering_id,
+        sessionId: pool.scope_id,
+        unit: pool.unit,
+        requestedLimit: seats,
+        committed: used - pool.held,
+        held: pool.held,
+      },
+    });
   }
 
   // -------------------------------------------------------------------------------------------

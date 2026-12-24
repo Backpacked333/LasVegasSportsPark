@@ -15,6 +15,7 @@
  * are not offered. Route parameters are opaque ids only (§4.14).
  */
 import { NavLink, Route, Routes } from 'react-router';
+import { usePermissions } from '../../../api/permissions';
 import { CapabilityGate } from '../../../ui/CapabilityGate';
 import { StateView } from '../../../ui/StateView';
 import '../participation/participation.css';
@@ -23,6 +24,7 @@ import type { PackageGScreen } from '../registry';
 import { BookingDetail } from './BookingDetail';
 import { BookingList } from './BookingList';
 import { BookingOfferings } from './BookingOfferings';
+import { ACTIONS } from '../participation/permission';
 import { KIND_CAPABILITY, KIND_PATH, KIND_WORDS, type BookingKind } from './labels';
 import { NewBooking } from './NewBooking';
 import '../../../features/grow/grow.css';
@@ -31,9 +33,11 @@ import { TabTrack } from '../../../ui/glass/GlassCard';
 function Sections({ kind }: { kind: BookingKind }) {
   const base = KIND_PATH[kind];
   const words = KIND_WORDS[kind];
+  // Offered to the roles that book for a customer (SPK-UX-005); the others read the bookings.
+  const mayBook = usePermissions().isPermitted(ACTIONS.requestBooking) !== false;
   const items = [
     { to: base, label: `${words.title} bookings`, end: true },
-    { to: `${base}/new`, label: `New ${words.one}`, end: false },
+    ...(mayBook ? [{ to: `${base}/new`, label: `New ${words.one}`, end: false }] : []),
     { to: `${base}/offerings`, label: 'Offerings and terms', end: false },
   ];
   return (
@@ -59,9 +63,7 @@ export function BookingsArea({ kind, meta }: { kind: BookingKind; meta: PackageG
   return (
     <section aria-labelledby={headingId} data-testid={`package-g-${meta.slug}`} className="grow">
       <h3 id={headingId}>{meta.title}</h3>
-      <p className="caption">
-        {meta.id}: {meta.purpose}
-      </p>
+      <p className="caption">{meta.purpose}</p>
       <CapabilityGate
         capability={KIND_CAPABILITY[kind]}
         subject={meta.title}
@@ -72,7 +74,7 @@ export function BookingsArea({ kind, meta }: { kind: BookingKind; meta: PackageG
         <Routes>
           <Route index element={<BookingList kind={kind} />} />
           <Route path="new" element={<NewBooking kind={kind} />} />
-          <Route path="offerings" element={<BookingOfferings kind={kind} meta={meta} />} />
+          <Route path="offerings" element={<BookingOfferings kind={kind} />} />
           <Route path=":bookingId" element={<BookingDetail kind={kind} />} />
           <Route
             path="*"

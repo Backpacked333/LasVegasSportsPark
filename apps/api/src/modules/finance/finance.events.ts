@@ -211,6 +211,20 @@ export const ObligationCreated = defineEvent(
   }),
 );
 
+/** Staff canceled a fee they had recorded (SPK-PAY-004): `canceledMinor` is no longer asked for. */
+export const ObligationCanceled = defineEvent(
+  'finance.obligation_canceled',
+  z.object({
+    ...Org,
+    obligationId: z.uuid(),
+    debtorKind: z.enum(['person', 'team_entry']),
+    debtorId: z.uuid(),
+    canceledMinor: z.number().int(),
+    paidMinor: z.number().int(),
+    currency: z.string(),
+  }),
+);
+
 export const ObligationSettled = defineEvent(
   'finance.obligation_settled',
   z.object({ ...Org, obligationId: z.uuid() }),
@@ -225,6 +239,20 @@ export const ContributionRequested = defineEvent(
     requestedPersonId: z.uuid(),
     amountMinor: z.number().int(),
     currency: z.string(),
+  }),
+);
+
+/** SPK-PAY-004: an open share nobody has to pay any more, because its fee is paid or gone. */
+export const ContributionRequestClosed = defineEvent(
+  'finance.contribution_request_closed',
+  z.object({
+    ...Org,
+    contributionRequestId: z.uuid(),
+    obligationId: z.uuid(),
+    requestedPersonId: z.uuid(),
+    amountMinor: z.number().int(),
+    currency: z.string(),
+    reason: z.enum(['obligation_settled', 'obligation_canceled']),
   }),
 );
 
@@ -244,7 +272,8 @@ export const InstallmentFailed = defineEvent(
     installmentId: z.uuid(),
     planId: z.uuid(),
     obligationId: z.uuid(),
-    orderId: z.uuid(),
+    /** Null for a plan chosen at pay time (SPK-PAY-018): it has no order. */
+    orderId: z.uuid().nullable(),
     payerPersonId: z.uuid(),
     attemptCount: z.number().int(),
     finalAttempt: z.boolean(),
@@ -277,6 +306,32 @@ export const CashTenderRecorded = defineEvent(
     facilityId: z.uuid(),
     amountMinor: z.number().int(),
     currency: z.string(),
+  }),
+);
+
+/**
+ * Timer of a desk payment's notice (SPK-COMMS-002): enqueued with the payment, available once the
+ * other fees the same payment covered are recorded as well (`DeskPaymentNotices`).
+ */
+export const DeskPaymentNoticeDue = defineEvent(
+  'finance.desk_payment_notice_due',
+  z.object({ ...Org, cashTenderId: z.uuid() }),
+);
+
+/** SPK-PAY-012: a desk payment was voided, its check returned, or money of it handed back. */
+export const CashTenderReversed = defineEvent(
+  'finance.cash_tender_reversed',
+  z.object({
+    ...Org,
+    cashTenderId: z.uuid(),
+    reversalId: z.uuid(),
+    kind: z.enum(['void', 'returned_check', 'refund']),
+    tenderKind: z.enum(['cash', 'check', 'external_terminal']),
+    amountMinor: z.number().int(),
+    currency: z.string(),
+    payerPersonId: z.uuid(),
+    obligationId: z.uuid().nullable(),
+    orderId: z.uuid().nullable(),
   }),
 );
 
@@ -353,6 +408,55 @@ export const PaymentReminderRequested = defineEvent(
   }),
 );
 
+/**
+ * SPK-PAY-017 (proposed amendment PA-16): a payment method was saved for, or removed by, its
+ * owner. Identifiers only: never a provider reference, a brand or digits.
+ */
+export const PaymentMethodSaved = defineEvent(
+  'finance.payment_method_saved',
+  z.object({ ...Org, paymentMethodId: z.uuid(), ownerPersonId: z.uuid() }),
+);
+export const PaymentMethodRemoved = defineEvent(
+  'finance.payment_method_removed',
+  z.object({ ...Org, paymentMethodId: z.uuid(), ownerPersonId: z.uuid() }),
+);
+
+/**
+ * SPK-PAY-018 (proposed amendment PA-16): a payer replaced an open fee by an installment plan when
+ * paying it, or moved a plan to another of their saved methods. Identifiers only.
+ */
+export const InstallmentPlanChosen = defineEvent(
+  'finance.installment_plan_chosen',
+  z.object({
+    ...Org,
+    planId: z.uuid(),
+    sourceObligationId: z.uuid(),
+    payerPersonId: z.uuid(),
+    installmentCount: z.number().int(),
+  }),
+);
+export const InstallmentPlanMethodChanged = defineEvent(
+  'finance.installment_plan_method_changed',
+  z.object({ ...Org, planId: z.uuid(), payerPersonId: z.uuid(), paymentMethodId: z.uuid() }),
+);
+
+/**
+ * SPK-PAY-018 (proposed amendment PA-16): the first charge of a plan chosen at pay time failed for
+ * good, so the plan was canceled and the fee it replaced is owed again as `restoredObligationId`
+ * (a new obligation for the same debtor, source, amount and due date). Identifiers only.
+ */
+export const InstallmentPlanUndone = defineEvent(
+  'finance.installment_plan_undone',
+  z.object({
+    ...Org,
+    planId: z.uuid(),
+    sourceObligationId: z.uuid(),
+    restoredObligationId: z.uuid(),
+    payerPersonId: z.uuid(),
+    paymentAttemptId: z.uuid(),
+  }),
+);
+
 export const FinanceEvents = {
   quoteCreated: QuoteCreated,
   checkoutStarted: CheckoutStarted,
@@ -373,17 +477,26 @@ export const FinanceEvents = {
   creditRedeemed: CreditRedeemed,
   overpaymentRecorded: OverpaymentRecorded,
   obligationCreated: ObligationCreated,
+  obligationCanceled: ObligationCanceled,
   obligationSettled: ObligationSettled,
   contributionRequested: ContributionRequested,
+  contributionRequestClosed: ContributionRequestClosed,
   paymentReminderRequested: PaymentReminderRequested,
   installmentPaid: InstallmentPaid,
   installmentFailed: InstallmentFailed,
   installmentNoticeDue: InstallmentNoticeDue,
   installmentNotice: InstallmentNotice,
   cashTenderRecorded: CashTenderRecorded,
+  deskPaymentNoticeDue: DeskPaymentNoticeDue,
+  cashTenderReversed: CashTenderReversed,
   settlementReconciled: SettlementReconciled,
   accountingMappingChanged: AccountingMappingChanged,
   accountingBatchChanged: AccountingBatchChanged,
   posSaleChanged: PosSaleChanged,
   posRegisterSessionClosed: PosRegisterSessionClosed,
+  paymentMethodSaved: PaymentMethodSaved,
+  paymentMethodRemoved: PaymentMethodRemoved,
+  installmentPlanChosen: InstallmentPlanChosen,
+  installmentPlanMethodChanged: InstallmentPlanMethodChanged,
+  installmentPlanUndone: InstallmentPlanUndone,
 } as const;

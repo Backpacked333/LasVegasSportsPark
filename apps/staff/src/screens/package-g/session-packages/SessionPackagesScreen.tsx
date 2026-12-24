@@ -35,7 +35,7 @@ import { Facts, SelectField, TextAreaField } from '../../../ui/FormFields';
 import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StateView } from '../../../ui/StateView';
-import { StatusBadge } from '../../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../../ui/StatusBadge';
 import { BookCoveredSession } from '../participation/BookCoveredSession';
 import { CommandProblem } from '../participation/CommandProblem';
 import { AppliesToView, DefinitionView } from '../participation/DefinitionView';
@@ -77,7 +77,7 @@ function PackageOfferings() {
       <h3 id="package-offerings-title">Package offerings</h3>
       <p className="caption">
         Read-only: credits, eligible sessions and expiry are set with the offering in Programs and
-        camps (SCR-S-14).
+        camps.
       </p>
       <QueryBoundary
         query={pages}
@@ -141,7 +141,7 @@ function SessionOfRedemption({ id }: { id: string }) {
     const zone = sessionOffering.data?.facility.timezone ?? null;
     return (
       <span>
-        {formatRange(b.scheduledStart, b.scheduledEnd, zone)}, booking {b.status}
+        {formatRange(b.scheduledStart, b.scheduledEnd, zone)}, booking {plainWords(b.status)}
         {b.creditDisposition ? `; ${CREDIT_DISPOSITION[b.creditDisposition]}` : ''}
       </span>
     );
@@ -456,16 +456,8 @@ function Entitlements() {
 }
 
 function Overview() {
-  const meta = SESSION_PACKAGES;
   return (
     <>
-      {meta.pending ? (
-        <StateView
-          variant="pending-decision"
-          subject={meta.pending.subject}
-          decisions={[...meta.pending.decisions]}
-        />
-      ) : null}
       <Entitlements />
       <PackageOfferings />
     </>
@@ -480,9 +472,7 @@ export function SessionPackagesScreen() {
       <span className="eyebrow">Business · Finance · Session packages</span>
       <h2 id={headingId}>{meta.title}</h2>
       <SectionNav label="Finance" links={FINANCE_LINKS} />
-      <p className="caption">
-        {meta.id}: {meta.purpose}
-      </p>
+      <p className="caption">{meta.purpose}</p>
       <CapabilityGate
         capability={meta.capability}
         subject={meta.title}
