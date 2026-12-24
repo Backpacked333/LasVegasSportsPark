@@ -5,18 +5,23 @@
  * strip replaced the "Family this week" and "My team" blocks this file used to order.)
  */
 import type { Schema } from '@sportspark/api-client';
-import { refundOf } from '../../features/today/notices';
+import { asksForNothing, refundOf, reservedBasketOf } from '../../features/today/notices';
 
 type InboxItem = Schema<'InboxItem'>;
 type PendingReason = NonNullable<Schema<'Enrollment'>['pendingReason']>;
 
-/** The one verb a notice row shows, by its kind; a notice about a refund never says "Pay". */
+/**
+ * The one verb a notice row shows, by its kind. A notice about a refund never says "Pay", and
+ * neither does one about a place that is paid at the front desk.
+ */
 export function noticeVerb(
-  item: Pick<InboxItem, 'kind'> & Partial<Pick<InboxItem, 'detailsAfter'>>,
+  item: Pick<InboxItem, 'kind'> & Partial<Pick<InboxItem, 'subject' | 'detailsAfter'>>,
 ): string {
   switch (item.kind) {
     case 'payment_attention':
-      return refundOf(item) === null ? 'Pay' : 'View';
+      return refundOf(item) !== null || asksForNothing(item) || reservedBasketOf(item) !== null
+        ? 'View'
+        : 'Pay';
     case 'availability_request':
       return 'Answer';
     case 'team_invitation':

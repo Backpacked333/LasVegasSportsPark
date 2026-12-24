@@ -176,6 +176,10 @@ participantPersonId, entitlementDefinitionId, at)` says whether the participant,
 expiresAt`): expires an active hold once due, gives the place back, emits
   `enrollment.capacity_released`, then expires the basket (only while `held`; a checkout keeps its
   pending enrollments for finance), the waitlist offer or the pending session booking.
+- `enrollment.remind_desk_payment` on `enrollment.desk_reminder_due` (enqueued with `availableAt` the
+  reminder time): while the place reserved for the front desk still waits for its payment, emits
+  `enrollment.desk_payment_due_soon` for communications; a place that was paid or given up is left
+  alone (SPK-REG-006, SPK-COMMS-002).
 - `enrollment.offer_waitlist` on `enrollment.capacity_released`: offers free places by priority,
   each offer holding every pool its participant needs until it expires. A queue whose capability
   switch is off is held as it is; an entry no offer could ever be accepted for (a rental or party
@@ -369,7 +373,10 @@ finds a reservation for staff and gives no access to anything.
   `APPLICATION_INTENT_MISMATCH`). **Verified**, `__tests__/registration-integrity.spec.ts`.
 - **Baskets (SPK-REG-004):** all-or-nothing by default; `partial` needs explicit acceptance and
   isolates each line in a savepoint. Each line keeps its own participant, entitlement, eligibility,
-  price snapshot, policy references and outcome. The price snapshot is refreshed from the rule
+  price snapshot, policy references and outcome. Reading an open basket evaluates each line's
+  eligibility again (the stored result stays as the record of the add), so a form or waiver the
+  parent signs on their phone shows at the desk at the next read; **Verified**,
+  `__tests__/registration-waivers.spec.ts`. The price snapshot is refreshed from the rule
   effective at the hold (an open basket never expires), and `complete` (no checkout) is allowed
   only when every held line owes nothing at the hold and at the rule effective now, counting the
   approved non-inclusive fees and taxes (`PAYMENT_REQUIRED` otherwise; SPK-PAY-001/002).
@@ -858,11 +865,15 @@ finance's usual quote and checkout.
 - **Refused:** a basket that is not held, that owes nothing, that waits for an approval, that is a
   rental or party booking, or that is already reserved.
 - **Told to the family** by communications (`services/desk-reservation-notices.ts` there): the code
-  and deadline when the place is reserved, and that it was released when the deadline passed or
-  staff released it. There is no reminder before the deadline (**proposed**, not built).
+  and deadline when the place is reserved, one reminder before the deadline
+  (`enrollment.desk_payment_due_soon`, written by the timer `enrollment.desk_reminder_due` only
+  while the place still waits to be paid), and that it was released when the deadline passed or
+  staff released it.
 - **Settings** (environment, all optional): `ENROLLMENT_DESK_RESERVATIONS` (`on`/`off`),
   `ENROLLMENT_DESK_CLOSING_TIME` (`21:00`), `ENROLLMENT_DESK_RELEASE_HOURS_BEFORE_SESSION` (`24`),
   `ENROLLMENT_DESK_MINIMUM_MINUTES` (`60`), `ENROLLMENT_DESK_MAX_PLACES` (`4`),
+  `ENROLLMENT_DESK_REMINDER_HOURS_BEFORE` (`24`; `0` sends none) and
+  `ENROLLMENT_DESK_SHORT_REMINDER_HOURS_BEFORE` (`3`, when the deadline is within a day),
   `ENROLLMENT_MAX_UNPAID_PLACES` (`8`). The values are engineering defaults, **pending** the owner.
 - **Verified** `__tests__/desk-reservations.spec.ts`,
   `services/desk-reservation-deadline.spec.ts` and finance's

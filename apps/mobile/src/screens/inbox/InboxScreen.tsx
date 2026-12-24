@@ -67,6 +67,7 @@ import {
   usePersonNames,
 } from '../../features/today/queries';
 import { SectionQueryState } from '../../features/today/read-state';
+import { useSettledNotices } from '../../features/today/resolved-notices';
 import { noticeStatus } from '../../features/today/status';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { formatWhen } from '../../features/today/time';
@@ -143,6 +144,7 @@ const SUBJECT_WORDS: Readonly<Record<string, string>> = {
   booking: 'Open the booking',
   offering: 'Open the activity',
   message_thread: 'Open the conversation',
+  basket: 'Open your reservation',
 };
 
 /** The label of the button that opens what a notice is about ("Open the game"). */
@@ -612,11 +614,13 @@ function InboxList({ openId }: { openId?: string }) {
   const listed =
     first.data !== undefined &&
     !(first.error && presentationForError(first.error) === 'unavailable');
-  const sections: InboxDay[] = listed ? inboxSections(items, tab, now, zone) : [];
+  // An answered offer and a paid balance ask for nothing any more (SPK-UX-003).
+  const settled = useSettledNotices(items);
+  const sections: InboxDay[] = listed ? inboxSections(items, tab, now, zone, settled) : [];
   const unreadItems = items.filter(
     (i) => !i.readAt && !i.acknowledgedAt && !readLocally.has(i.attemptId),
   );
-  const todoCount = items.filter((i) => inTab(i, 'todo', now)).length;
+  const todoCount = items.filter((i) => inTab(i, 'todo', now, settled)).length;
   const tabs = TAB_LABELS.map((t) => (t.value === 'todo' ? { ...t, count: todoCount } : t));
   const byNotification = new Map(items.map((i) => [i.notificationId, i]));
   const byAttempt = new Map(items.map((i) => [i.attemptId, i]));

@@ -228,6 +228,20 @@ export const ContributionRequested = defineEvent(
   }),
 );
 
+/** SPK-PAY-004: an open share nobody has to pay any more, because its fee is paid or gone. */
+export const ContributionRequestClosed = defineEvent(
+  'finance.contribution_request_closed',
+  z.object({
+    ...Org,
+    contributionRequestId: z.uuid(),
+    obligationId: z.uuid(),
+    requestedPersonId: z.uuid(),
+    amountMinor: z.number().int(),
+    currency: z.string(),
+    reason: z.enum(['obligation_settled', 'obligation_canceled']),
+  }),
+);
+
 export const InstallmentPaid = defineEvent(
   'finance.installment_paid',
   z.object({ ...Org, installmentId: z.uuid(), planId: z.uuid(), obligationId: z.uuid() }),
@@ -442,6 +456,7 @@ export const FinanceEvents = {
   obligationCreated: ObligationCreated,
   obligationSettled: ObligationSettled,
   contributionRequested: ContributionRequested,
+  contributionRequestClosed: ContributionRequestClosed,
   paymentReminderRequested: PaymentReminderRequested,
   installmentPaid: InstallmentPaid,
   installmentFailed: InstallmentFailed,

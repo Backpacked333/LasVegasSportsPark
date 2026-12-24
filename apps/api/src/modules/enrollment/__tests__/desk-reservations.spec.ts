@@ -159,9 +159,18 @@ describe('SPK-REG-006, SPK-PAY-012: reserve in the app, pay at the front desk', 
     expect(after.status).toBe('expired');
     expect(after.deskReservation).toMatchObject({ status: 'expired' });
     const notices = await noticesAbout(t, reserved.deskReservation!.id);
-    expect(notices.map((n) => n.kind)).toEqual(['payment_attention', 'registration_outcome']);
-    expect(notices[1]?.body).toContain('was not paid for by Tue, Nov 3, 9:00 PM');
-    expect(notices[1]?.body).toContain('Nothing was charged');
+    expect(notices.map((n) => n.title)).toEqual([
+      expect.stringMatching(/^Reserved: /),
+      expect.stringMatching(/^Not paid yet: /),
+      expect.stringMatching(/^Place released: /),
+    ]);
+    expect(notices.map((n) => n.kind)).toEqual([
+      'payment_attention',
+      'payment_attention',
+      'registration_outcome',
+    ]);
+    expect(notices[2]?.body).toContain('was not paid for by Tue, Nov 3, 9:00 PM');
+    expect(notices[2]?.body).toContain('Nothing was charged');
     // The seat is free for the next family.
     const next = await held(t, await adult(t), setup);
     expect(next.status).toBe('held');
@@ -171,6 +180,54 @@ describe('SPK-REG-006, SPK-PAY-012: reserve in the app, pay at the front desk', 
       .query({ q: reserved.deskReservation!.code })
       .set(desk.header);
     expect(list.body.items).toEqual([]);
+    t.clock.set(new Date('2026-11-02T15:00:00Z'));
+  });
+
+  it('SPK-REG-006, SPK-COMMS-002: one reminder a day before the deadline, and none before that', async () => {
+    const parent = await adult(t);
+    const reserved = (await reserve(t, parent.header, await held(t, parent, await offering(t))))
+      .body as BasketBody;
+    const { id, code } = reserved.deskReservation!;
+    t.clock.set(new Date('2026-11-03T04:59:00Z'));
+    await drain(t);
+    expect(await noticesAbout(t, id)).toHaveLength(1);
+    t.clock.set(new Date('2026-11-03T05:00:00Z'));
+    await drain(t);
+    const notices = await noticesAbout(t, id);
+    expect(notices).toHaveLength(2);
+    expect(notices[1]).toMatchObject({
+      kind: 'payment_attention',
+      person_id: parent.personId,
+      title: expect.stringMatching(/^Not paid yet: /),
+    });
+    expect(notices[1]?.body).toContain('is kept until Tue, Nov 3, 9:00 PM');
+    expect(notices[1]?.body).toContain(`with the code ${code.slice(0, 3)}-${code.slice(3)}`);
+    // Once: not again as the deadline comes nearer, and not for a replayed event.
+    await t.db
+      .updateTable('outbox_events')
+      .set({ status: 'pending', available_at: t.clock.now(), dispatched_at: null })
+      .where('event_type', '=', 'enrollment.desk_payment_due_soon')
+      .where('aggregate_id', '=', id)
+      .execute();
+    t.clock.set(new Date('2026-11-04T03:00:00Z'));
+    await drain(t);
+    expect(await noticesAbout(t, id)).toHaveLength(2);
+    t.clock.set(new Date('2026-11-02T15:00:00Z'));
+  });
+
+  it('SPK-REG-006: a place that was given up is not reminded about', async () => {
+    const parent = await adult(t);
+    const reserved = (await reserve(t, parent.header, await held(t, parent, await offering(t))))
+      .body as BasketBody;
+    const released = await post(t, `/v1/baskets/${reserved.id}/release`, parent.header, {
+      reason: 'changed_plans',
+      expectedRevision: reserved.revision,
+    });
+    expect(released.status, JSON.stringify(released.body)).toBe(200);
+    t.clock.set(new Date('2026-11-04T04:00:00Z'));
+    await drain(t);
+    const titles = (await noticesAbout(t, reserved.deskReservation!.id)).map((n) => n.title);
+    expect(titles.filter((title) => title.startsWith('Not paid yet'))).toEqual([]);
     t.clock.set(new Date('2026-11-02T15:00:00Z'));
   });
 

@@ -1,0 +1,326 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { TestApp } from '../../../testing';
+import {
+  addRosterMemberFixture,
+  createCompetitionFixture,
+  createSeasonFixture,
+  createTeamEntryFixture,
+} from '../../competition';
+import { createObligationFixture } from '../testing/finance-fixtures';
+import { adult, drain, financeTestApp, post, staff, type Actor } from './support';
+
+/**
+ * SPK-PAY-004, SPK-PAY-012, SPK-COMMS-002: a team hears about its fee and its shares, and a payer
+ * about a desk payment that was taken back. Each is told once, to the people it concerns.
+ */
+describe('SPK-COMMS-002: what customers hear about money staff handled at the desk', () => {
+  let t: TestApp;
+  let league: Actor;
+  let finance: Actor;
+  let desk: Actor;
+  let seasonId: string;
+
+  beforeAll(async () => {
+    t = await financeTestApp({ env: { PAYMENT_PROVIDER: 'none' } });
+    league = await staff(t, ['league_manager']);
+    finance = await staff(t, ['finance_operator']);
+    desk = await staff(t, ['front_desk']);
+    const competitionId = await createCompetitionFixture(t);
+    seasonId = (await createSeasonFixture(t, { competitionId })).seasonId;
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  const noticesOf = async (personId: string) => {
+    await drain(t);
+    return t.db
+      .selectFrom('notification_recipients')
+      .innerJoin('notifications', 'notifications.id', 'notification_recipients.notification_id')
+      .select([
+        'notifications.kind as kind',
+        'notifications.title as title',
+        'notifications.body as body',
+        'notifications.protected as protected',
+        'notifications.subject_type as subjectType',
+        'notifications.subject_id as subjectId',
+        'notifications.details_after as detailsAfter',
+        'notifications.source_event_id as sourceEventId',
+      ])
+      .where('notification_recipients.person_id', '=', personId)
+      .orderBy('notifications.created_at')
+      .orderBy('notifications.id')
+      .execute();
+  };
+
+  async function team(options: { players?: number; payer?: Actor; mode?: string } = {}) {
+    const captain = await adult(t);
+    const { teamEntryId } = await createTeamEntryFixture(t, {
+      seasonId,
+      captainPersonId: captain.personId,
+    });
+    const players: Actor[] = [];
+    for (let i = 0; i < (options.players ?? 0); i += 1) {
+      const player = await adult(t);
+      await addRosterMemberFixture(t, { teamEntryId, personId: player.personId });
+      players.push(player);
+    }
+    const res = await post(t, '/v1/obligations', league.header, {
+      debtor: { kind: 'team_entry', teamEntryId },
+      mode: options.mode ?? 'team_with_contributions',
+      ...(options.payer ? { responsiblePayerPersonId: options.payer.personId } : {}),
+      amountMinor: 60_000,
+      currency: 'USD',
+      dueAt: '2026-12-02T05:00:00Z',
+      description: 'Fall league fee',
+      source: { kind: 'team_fee', id: seasonId },
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return { captain, players, obligationId: res.body.id as string };
+  }
+
+  const askShare = async (
+    obligationId: string,
+    captain: Actor,
+    player: Actor,
+    amountMinor = 20_000,
+  ) => {
+    const res = await post(
+      t,
+      `/v1/obligations/${obligationId}/contribution-requests`,
+      captain.header,
+      { requestedPersonId: player.personId, amountMinor },
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body.id as string;
+  };
+
+  const pay = async (
+    obligationId: string,
+    amountMinor: number,
+    extra: Record<string, unknown> = {},
+  ) => {
+    const res = await post(t, '/v1/cash-tenders', desk.header, {
+      obligationId,
+      facilityId: t.facilityId,
+      tenderKind: 'cash',
+      amountMinor,
+      currency: 'USD',
+      evidence: { reference: 'Drawer 1' },
+      ...extra,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body.id as string;
+  };
+
+  const takeBack = async (tenderId: string, extra: Record<string, unknown> = {}) => {
+    const res = await post(t, `/v1/cash-tenders/${tenderId}/void`, finance.header, {
+      reason: 'Recorded for the wrong team',
+      ...extra,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+  };
+
+  it('SPK-PAY-004: a team fee is told to the captain and the responsible payer, once: amount, due date, how to pay', async () => {
+    const payer = await adult(t);
+    const { captain, players, obligationId } = await team({ players: 1, payer });
+    for (const person of [captain, payer]) {
+      const [notice, ...more] = await noticesOf(person.personId);
+      expect(more).toEqual([]);
+      expect(notice).toMatchObject({
+        kind: 'payment_attention',
+        protected: true,
+        title: 'Team fee to pay',
+        subjectType: 'obligation',
+        subjectId: obligationId,
+      });
+      expect(notice?.body).toContain('owes $600.00 for Fall league fee, due by');
+      // The facility's own time (SPK-SCHED-008).
+      expect(notice?.body).toContain('Dec 1, 2026, 9:00');
+      // No card provider is connected: nobody is sent to a payment the app cannot take.
+      expect(notice?.body).toContain('Pay it at the front desk.');
+      expect(notice?.body).not.toContain('Pay it in the app');
+    }
+    // A player on the roster owes nothing yet and is told nothing.
+    expect(await noticesOf(players[0]!.personId)).toEqual([]);
+
+    const [first] = await noticesOf(captain.personId);
+    await t.db
+      .updateTable('outbox_events')
+      .set({ status: 'pending', available_at: t.clock.now(), dispatched_at: null })
+      .where('id', '=', first?.sourceEventId as string)
+      .execute();
+    expect(await noticesOf(captain.personId)).toHaveLength(1);
+  });
+
+  it('§5.4: a charge to a person, such as an imported balance, is announced to nobody', async () => {
+    const person = await adult(t);
+    const res = await post(t, '/v1/obligations', finance.header, {
+      debtor: { kind: 'person', personId: person.personId },
+      mode: 'individual',
+      amountMinor: 4_000,
+      currency: 'USD',
+      dueAt: '2026-12-02T05:00:00Z',
+      description: 'Balance brought over',
+      source: { kind: 'manual' },
+      reason: 'Opening balance',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(await noticesOf(person.personId)).toEqual([]);
+  });
+
+  it('SPK-PAY-004: a player hears that a share is asked for, and that it is no longer needed once the fee is paid', async () => {
+    const { captain, players, obligationId } = await team({ players: 2 });
+    const [first, second] = players as [Actor, Actor];
+    const share = await askShare(obligationId, captain, first);
+    await askShare(obligationId, captain, second);
+    const [asked] = await noticesOf(first.personId);
+    expect(asked).toMatchObject({ title: 'Your share of a team fee', subjectId: share });
+    expect(asked?.body).toBe(
+      'Your team asks you to pay $200.00 toward Fall league fee. Pay it at the front desk.',
+    );
+    // The first player pays the share; the captain pays the rest.
+    await pay(obligationId, 20_000, {
+      payerPersonId: first.personId,
+      contributionRequestId: share,
+    });
+    await pay(obligationId, 40_000, { payerPersonId: captain.personId });
+    const told = await noticesOf(second.personId);
+    expect(told.map((n) => n.title)).toEqual([
+      'Your share of a team fee',
+      'Your share is no longer needed',
+    ]);
+    expect(told[1]).toMatchObject({
+      body: 'You do not need to pay the $200.00 asked of you toward Fall league fee: the fee is paid.',
+      detailsAfter: { nothingToPay: true },
+    });
+    // The one who paid is not told that it was for nothing.
+    expect((await noticesOf(first.personId)).map((n) => n.title)).toEqual([
+      'Your share of a team fee',
+    ]);
+  });
+
+  it('SPK-PAY-010: when the captain’s payment is taken back, the captain hears it and the player is asked again', async () => {
+    const { captain, players, obligationId } = await team({ players: 1 });
+    const player = players[0] as Actor;
+    await askShare(obligationId, captain, player);
+    await drain(t);
+    const tender = await pay(obligationId, 60_000, { payerPersonId: captain.personId });
+    await drain(t);
+    await takeBack(tender);
+    const told = await noticesOf(captain.personId);
+    expect(told.map((n) => n.title)).toEqual(['Team fee to pay', 'A payment was taken back']);
+    expect(told[1]).toMatchObject({
+      kind: 'payment_attention',
+      protected: true,
+      subjectType: 'obligation',
+      subjectId: obligationId,
+      body: 'The front desk took back the cash payment of $600.00 for Fall league fee, so it no longer counts. $600.00 is due again. Pay it at the front desk. Ask the front desk if you did not expect this.',
+    });
+    // The staff member's own words stay inside (§4.14).
+    expect(told[1]?.body).not.toContain('wrong team');
+    expect((await noticesOf(player.personId)).map((n) => n.title)).toEqual([
+      'Your share of a team fee',
+      'Your share is no longer needed',
+      'Your share of a team fee',
+    ]);
+  });
+
+  it('SPK-PAY-012: a player whose check came back is told so and asked for the share again, in one notice', async () => {
+    const { captain, players, obligationId } = await team({ players: 1 });
+    const player = players[0] as Actor;
+    const share = await askShare(obligationId, captain, player);
+    const check = await pay(obligationId, 20_000, {
+      payerPersonId: player.personId,
+      contributionRequestId: share,
+      tenderKind: 'check',
+      evidence: { reference: 'Check 1042' },
+    });
+    await drain(t);
+    await takeBack(check, { reason: 'No funds', kind: 'returned_check' });
+    const told = await noticesOf(player.personId);
+    expect(told.map((n) => n.title)).toEqual([
+      'Your share of a team fee',
+      'Your check came back unpaid',
+    ]);
+    expect(told[1]).toMatchObject({
+      subjectType: 'contribution_request',
+      subjectId: share,
+      body: 'The bank returned your check of $200.00 for Fall league fee, so it no longer counts. Your share of $200.00 is asked for again. Pay it at the front desk.',
+    });
+  });
+
+  it('SPK-PAY-012: a payment taken back after the balance was paid another way asks for nothing', async () => {
+    const person = await adult(t);
+    const obligationId = await createObligationFixture(t, {
+      debtorPersonId: person.personId,
+      amountMinor: 5_000,
+    });
+    const wrong = await pay(obligationId, 5_000);
+    await takeBack(wrong);
+    await pay(obligationId, 5_000, { tenderKind: 'check', evidence: { reference: 'Check 7' } });
+    const told = await noticesOf(person.personId);
+    expect(told).toHaveLength(1);
+    expect(told[0]?.body).toContain('You owe nothing because of this.');
+    expect(told[0]?.detailsAfter).toEqual({ nothingToPay: true });
+  });
+
+  it('SPK-PAY-008: money handed back at the desk is told as a refund, with its amount', async () => {
+    const person = await adult(t);
+    const obligationId = await createObligationFixture(t, {
+      debtorPersonId: person.personId,
+      amountMinor: 5_000,
+    });
+    const tender = await pay(obligationId, 5_000);
+    const back = await post(t, `/v1/cash-tenders/${tender}/refunds`, finance.header, {
+      amountMinor: 2_000,
+      facilityId: t.facilityId,
+      evidence: { reference: 'Drawer 1' },
+      reason: 'One class missed',
+    });
+    expect(back.status, JSON.stringify(back.body)).toBe(201);
+    const told = await noticesOf(person.personId);
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({
+      title: 'Your refund was made',
+      body: expect.stringContaining('The front desk gave back $20.00 of your cash payment for '),
+      detailsAfter: { refund: 'made' },
+    });
+  });
+});
+
+describe('SPK-PAY-012: how to pay, when a card provider is connected', () => {
+  it('the notice names the app and the front desk', async () => {
+    const t = await financeTestApp();
+    try {
+      const captain = await adult(t);
+      const league = await staff(t, ['league_manager']);
+      const competitionId = await createCompetitionFixture(t);
+      const { seasonId } = await createSeasonFixture(t, { competitionId });
+      const { teamEntryId } = await createTeamEntryFixture(t, {
+        seasonId,
+        captainPersonId: captain.personId,
+      });
+      const res = await post(t, '/v1/obligations', league.header, {
+        debtor: { kind: 'team_entry', teamEntryId },
+        mode: 'single_team_payer',
+        responsiblePayerPersonId: captain.personId,
+        amountMinor: 60_000,
+        currency: 'USD',
+        dueAt: '2026-12-02T05:00:00Z',
+        description: 'Fall league fee',
+        source: { kind: 'team_fee', id: seasonId },
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      await drain(t);
+      const notice = await t.db
+        .selectFrom('notifications')
+        .select('body')
+        .where('subject_id', '=', res.body.id as string)
+        .executeTakeFirstOrThrow();
+      expect(notice.body).toMatch(/Pay it in the app or at the front desk\.$/);
+    } finally {
+      await t.close();
+    }
+  });
+});

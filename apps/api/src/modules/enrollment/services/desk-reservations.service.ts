@@ -40,7 +40,7 @@ import { enrollmentSystem, iso, lineOwesNothing, organizationOf } from '../enrol
 import { BasketsService } from './baskets.service';
 import { CapacityService } from './capacity.service';
 import { CatalogSessions } from './catalog-sessions';
-import { deskPayBy, type FacilityHours } from './desk-reservation-deadline';
+import { deskPayBy, deskReminderAt, type FacilityHours } from './desk-reservation-deadline';
 import { DeskReservationStore } from './desk-reservation.store';
 import { EnrollmentFacilityScope } from './facility-scope';
 import { RegistrationEvaluator } from './registration-evaluator';
@@ -205,6 +205,7 @@ export class DeskReservationsService {
       const reservation = await this.store.open(trx, organizationId, row, {
         facilityId: terms.facility.id,
         payBy: terms.payBy,
+        remindAt: deskReminderAt(this.clock.now(), terms.payBy, this.policy),
         actor: principal,
         offeringIds: basket.lines.filter(isLive).map((l) => l.offeringId),
         correlationId,

@@ -279,6 +279,7 @@ export class EnrollmentModule implements OnModuleInit {
     private readonly youthProgression: YouthProgressionService,
     private readonly sessionCanceled: SessionCanceledFollowUp,
     private readonly sessionRetimed: SessionRetimedFollowUp,
+    private readonly deskReservationStore: DeskReservationStore,
   ) {}
 
   onModuleInit(): void {
@@ -335,6 +336,21 @@ export class EnrollmentModule implements OnModuleInit {
           }
         }),
       { failureOwner: 'program_manager' },
+    );
+    // SPK-REG-006, SPK-COMMS-002: one reminder before the deadline of a place that is not paid.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.deskReminderDue>>(
+      EnrollmentEvents.deskReminderDue.type,
+      'enrollment.remind_desk_payment',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () =>
+          this.deskReservationStore.remindIfWaiting(
+            ctx.trx,
+            event.organizationId,
+            event.payload.reservationId,
+            event.correlationId,
+          ),
+        ),
+      { failureOwner: 'front_desk' },
     );
     // SPK-REG-008: freed capacity is offered to the waitlist by priority, each offer holding its place.
     this.registry.on<EventPayload<typeof CapacityReleased>>(

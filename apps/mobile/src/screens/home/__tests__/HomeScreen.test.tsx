@@ -668,6 +668,47 @@ describe('SCR-C-03 / SCR-C-04 Home: fixtures, facility clock, reasons and partic
     expect(app.fake.requests.find((r) => r.route === '/person-names')?.query.ids).toBe(CHILD);
   });
 
+  it('SPK-REG-006, SPK-UX-003: "Reserved, pay by" stays in To do while the place waits and leaves once it is paid', async () => {
+    const BASKET = '0192f1a0-0000-7000-8000-00000000c801';
+    const RESERVATION = '0192f1a0-0000-7000-8000-00000000c802';
+    const reserved = (status: 'waiting' | 'paid') => ({
+      id: BASKET,
+      status: status === 'waiting' ? 'held' : 'fulfilled',
+      lines: [],
+      deskReservation: { id: RESERVATION, status, payBy: '2026-10-25T04:00:00.000Z' },
+    });
+    const app = (status: 'waiting' | 'paid') =>
+      createTestApp({
+        routes: routes({
+          'GET /me/inbox': inboxPage([
+            notice({
+              kind: 'payment_attention',
+              title: 'Reserved: Junior Skills',
+              body: 'Pay at the front desk.',
+              subject: { type: 'desk_reservation', id: RESERVATION },
+              detailsAfter: { basketId: BASKET },
+            }),
+            notice({ kind: 'payment_attention', title: 'Installment due' }),
+          ]),
+          'GET /baskets/{id}': ok(reserved(status)),
+        }),
+      });
+    const waiting = app('waiting');
+    const view = render(<HomeScreen />, { wrapper: waiting.wrapper });
+    // It is paid at the desk: the row opens the reservation and does not say "Pay".
+    fireEvent.press(
+      await screen.findByRole('button', { name: /^Reserved: Junior Skills.*, View, Unread$/ }),
+    );
+    expect(mockPush).toHaveBeenLastCalledWith(`/registration/basket/${BASKET}`);
+    view.unmount();
+
+    render(<HomeScreen />, { wrapper: app('paid').wrapper });
+    expect(await screen.findByRole('button', { name: /^Installment due/ })).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Reserved: Junior Skills/ })).toBeNull(),
+    );
+  });
+
   it('§4.11, SCR-C-40: a checkout in recovery found on refresh is pinned first and opens its outcome (SCR-C-15)', async () => {
     const CHECKOUT = '0192f1a0-0000-7000-8000-00000000e501';
     const app = createTestApp({

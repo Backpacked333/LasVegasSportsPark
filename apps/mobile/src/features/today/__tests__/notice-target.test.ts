@@ -32,9 +32,22 @@ describe('noticeTarget (PA-11 SPK-UX-003)', () => {
     });
   });
 
-  it('covers exactly the eleven subject kinds with a screen of their own', () => {
+  it('SPK-REG-006: a place to pay at the front desk opens its cart, with the code and the deadline', () => {
+    expect(
+      noticeTarget(
+        notice({
+          kind: 'payment_attention',
+          subject: { type: 'desk_reservation', id: '0192f1a0-0000-7000-8000-00000000cc01' },
+          detailsAfter: { basketId: ID },
+        }),
+      ),
+    ).toEqual({ kind: 'subject', href: `/registration/basket/${ID}` });
+  });
+
+  it('covers exactly the twelve kinds with a screen of their own', () => {
     expect([...NOTICE_TARGET_SUBJECTS].sort()).toEqual(
       [
+        'basket',
         'booking',
         'contribution_request',
         'enrollment',

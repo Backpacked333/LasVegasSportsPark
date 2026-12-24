@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ENROLLMENT_POLICY } from '../enrollment.policy';
-import { closingInstant, deskPayBy } from './desk-reservation-deadline';
+import { closingInstant, deskPayBy, deskReminderAt } from './desk-reservation-deadline';
 
 const LA = 'America/Los_Angeles';
 const policy = DEFAULT_ENROLLMENT_POLICY.deskReservation;
@@ -75,5 +75,32 @@ describe('SPK-REG-006, SPK-PAY-012: until when an unpaid place is kept', () => {
     expect(closingInstant(LA, '2026-11-01', weekdays('24:00'), '21:00')?.toISOString()).toBe(
       '2026-11-02T08:00:00.000Z',
     );
+  });
+});
+
+describe('SPK-REG-006, SPK-COMMS-002: when a family is reminded of an unpaid place', () => {
+  const remindAt = (hoursAhead: number, over: Partial<typeof policy> = {}) =>
+    deskReminderAt(now, new Date(now.getTime() + hoursAhead * 3_600_000), { ...policy, ...over });
+  const hoursFromNow = (at: Date | null) => at && (at.getTime() - now.getTime()) / 3_600_000;
+
+  it('a day before the deadline', () => {
+    expect(hoursFromNow(remindAt(38))).toBe(14);
+  });
+
+  it('three hours before when the deadline is within a day', () => {
+    expect(hoursFromNow(remindAt(20))).toBe(17);
+    // A day before would be only minutes after reserving.
+    expect(hoursFromNow(remindAt(24.5))).toBe(21.5);
+  });
+
+  it('not at all when the place is kept for a few hours only: the first notice just said it', () => {
+    expect(remindAt(3.5)).toBeNull();
+    expect(remindAt(1)).toBeNull();
+  });
+
+  it('the hours are the owner’s settings, and 0 sends none', () => {
+    expect(hoursFromNow(remindAt(38, { reminderHoursBefore: 12 }))).toBe(26);
+    expect(remindAt(38, { reminderHoursBefore: 0 })).toBeNull();
+    expect(remindAt(20, { shortReminderHoursBefore: 0 })).toBeNull();
   });
 });

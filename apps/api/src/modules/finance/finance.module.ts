@@ -50,14 +50,17 @@ import { MoneyDocumentsController } from './controllers/money-documents.controll
 import { PayTimePlansController } from './controllers/pay-time-plans.controller';
 import { PaymentWebhooksController, PaymentsController } from './controllers/payments.controller';
 import {
+  CashTenderReversed,
   CheckoutCompensated,
   CheckoutExpiryDue,
   CheckoutPaymentReceived,
   CheckoutRecoveryRequired,
+  ContributionRequestClosed,
   ContributionRequested,
   InstallmentFailed,
   InstallmentNotice,
   InstallmentNoticeDue,
+  ObligationCreated,
   PaymentFailed,
   PaymentReminderRequested,
   RefundReversed,
@@ -96,6 +99,7 @@ import { CreditsService } from './services/credits.service';
 import { FinanceCustomerScope } from './services/customer-scope';
 import { PersonMergeMoneyFollowUp } from './services/person-merge-follow-up';
 import { FinanceDeskService } from './services/finance-desk.service';
+import { DeskMoneyNotices } from './services/desk-money-notices.service';
 import { FinanceNotices } from './services/finance-notices.service';
 import { FinancialStandingService } from './services/financial-standing.service';
 import { MoneyReadsService } from './services/money-reads.service';
@@ -225,6 +229,7 @@ const providers: Provider[] = [
   MoneyReadsService,
   // FIN-05: finance-owned customer notices (IF-22).
   FinanceNotices,
+  DeskMoneyNotices,
   // Park UI redesign: payment reminders, person money summary, basket prices.
   FinanceDeskService,
   // FIN-06: point of sale (capability point_of_sale, DEC-016, DEC-079).
@@ -319,6 +324,7 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
     private readonly worker: FinanceWorker,
     private readonly recoveryChecks: RecoveryChecks,
     private readonly notices: FinanceNotices,
+    private readonly deskMoneyNotices: DeskMoneyNotices,
     private readonly posSales: PosSaleFinalizer,
     private readonly accounting: AccountingExportService,
     private readonly periodicJobs: PeriodicJobRegistry,
@@ -449,6 +455,31 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       'finance.notify_contribution_requested',
       (event, ctx) =>
         runWithTransaction(ctx.trx, () => this.notices.contributionRequested(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    // SPK-PAY-004, SPK-PAY-012, SPK-COMMS-002: a team fee was charged, a share is no longer needed,
+    // a desk payment was taken back or its check came back.
+    this.registry.on<EventPayload<typeof ObligationCreated>>(
+      ObligationCreated.type,
+      'finance.notify_team_fee_charged',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.teamFeeCharged(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof ContributionRequestClosed>>(
+      ContributionRequestClosed.type,
+      'finance.notify_contribution_closed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () =>
+          this.deskMoneyNotices.shareNoLongerNeeded(ctx.trx, event),
+        ),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof CashTenderReversed>>(
+      CashTenderReversed.type,
+      'finance.notify_desk_payment_reversed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.deskMoneyTakenBack(ctx.trx, event)),
       { failureOwner: 'finance_operator' },
     );
     // Park UI redesign (SPK-COMMS-002 payment attention): a reminder finance staff requested.

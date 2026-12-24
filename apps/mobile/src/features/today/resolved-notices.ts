@@ -8,15 +8,23 @@
  *   account's waitlist places (`GET /v1/me/waitlist-entries?status=offered`);
  * - a payment that did not go through (`payment_attention`, subject the payment): what it was for
  *   is paid since (`GET /v1/payments/{id}`, then its fee `GET /v1/obligations/{id}` no longer
- *   open, or its order `GET /v1/orders/{id}` paid).
+ *   open, or its order `GET /v1/orders/{id}` paid);
+ * - an amount due (`payment_attention`, subject the fee): the fee is no longer open;
+ * - a share of a team fee (subject the share): no longer asked for
+ *   (`GET /v1/contribution-requests/{id}`);
+ * - a place to pay at the front desk (subject the reservation, SPK-REG-006): paid, given up or
+ *   released (`GET /v1/baskets/{id}`). Of several notices about one place that still waits, only
+ *   the newest stays.
  *
  * While a read is loading or failed, the notice stays (never hidden on a guess).
  */
 import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
+import { waitingReservation } from '../registration/desk-words';
 import { useMyOffers } from '../registration/in-progress';
 import { useApiRecords } from '../registration/queries';
+import { reservedBasketOf } from './notices';
 
 type InboxItem = Schema<'InboxItem'>;
 
@@ -28,9 +36,15 @@ export function settledNotices(
     openOffers: ReadonlySet<string> | undefined;
     /** Per payment id: whether what it paid for is paid now (undefined while not known). */
     paidFor: (paymentId: string) => boolean | undefined;
+    /** Per fee, share and cart: whether it still waits to be paid (undefined while not known). */
+    feeOpen: (obligationId: string) => boolean | undefined;
+    shareAsked: (requestId: string) => boolean | undefined;
+    placeWaits: (basketId: string) => boolean | undefined;
   },
 ): Set<string> {
   const out = new Set<string>();
+  // The inbox is newest first: the first notice about a reserved place is the one to keep.
+  const places = new Set<string>();
   for (const item of items) {
     const subject = item.subject;
     if (!subject) continue;
@@ -38,25 +52,48 @@ export function settledNotices(
       if (reads.openOffers && !reads.openOffers.has(subject.id)) out.add(item.attemptId);
     } else if (item.kind === 'payment_attention' && subject.type === 'payment_attempt') {
       if (reads.paidFor(subject.id) === true) out.add(item.attemptId);
+    } else if (item.kind === 'payment_attention' && subject.type === 'obligation') {
+      if (reads.feeOpen(subject.id) === false) out.add(item.attemptId);
+    } else if (item.kind === 'payment_attention' && subject.type === 'contribution_request') {
+      if (reads.shareAsked(subject.id) === false) out.add(item.attemptId);
+    } else if (item.kind === 'payment_attention' && subject.type === 'desk_reservation') {
+      const basketId = reservedBasketOf(item);
+      const older = places.has(subject.id);
+      places.add(subject.id);
+      if (older || (basketId !== null && reads.placeWaits(basketId) === false)) {
+        out.add(item.attemptId);
+      }
     }
   }
   return out;
 }
 
+/** The ids of what the payment notices of one subject type are about. */
+function dueIds(items: readonly InboxItem[], type: string): string[] {
+  return items.flatMap((i) =>
+    i.kind === 'payment_attention' && i.subject?.type === type ? [i.subject.id] : [],
+  );
+}
+
 export function useSettledNotices(items: readonly InboxItem[]): Set<string> {
   const offers = useMyOffers(items.some((i) => i.kind === 'waitlist_offer'));
-  const paymentIds = items.flatMap((i) =>
-    i.kind === 'payment_attention' && i.subject?.type === 'payment_attempt' ? [i.subject.id] : [],
-  );
+  const paymentIds = dueIds(items, 'payment_attempt');
   const payments = useApiRecords('/payments/{id}', paymentIds, paymentIds.length > 0);
-  const obligationIds = Object.values(payments).flatMap((p) =>
-    p.data?.obligationId ? [p.data.obligationId] : [],
-  );
+  const obligationIds = [
+    ...dueIds(items, 'obligation'),
+    ...Object.values(payments).flatMap((p) => (p.data?.obligationId ? [p.data.obligationId] : [])),
+  ];
   const orderIds = Object.values(payments).flatMap((p) =>
     p.data?.orderId && !p.data.obligationId ? [p.data.orderId] : [],
   );
   const obligations = useApiRecords('/obligations/{id}', obligationIds, obligationIds.length > 0);
   const orders = useApiRecords('/orders/{id}', orderIds, orderIds.length > 0);
+  const shareIds = dueIds(items, 'contribution_request');
+  const shares = useApiRecords('/contribution-requests/{id}', shareIds, shareIds.length > 0);
+  const basketIds = items.flatMap((i) =>
+    i.kind === 'payment_attention' ? (reservedBasketOf(i) ?? []) : [],
+  );
+  const baskets = useApiRecords('/baskets/{id}', basketIds, basketIds.length > 0);
   const openOffers = useMemo(
     () =>
       offers.data
@@ -70,6 +107,18 @@ export function useSettledNotices(items: readonly InboxItem[]): Set<string> {
   );
   return settledNotices(items, {
     openOffers,
+    feeOpen: (id) => {
+      const fee = obligations[id]?.data;
+      return fee ? fee.status === 'open' : undefined;
+    },
+    shareAsked: (id) => {
+      const share = shares[id]?.data;
+      return share ? share.status === 'requested' : undefined;
+    },
+    placeWaits: (basketId) => {
+      const basket = baskets[basketId]?.data;
+      return basket ? waitingReservation(basket) !== null : undefined;
+    },
     paidFor: (paymentId) => {
       const payment = payments[paymentId]?.data;
       if (!payment) return undefined;

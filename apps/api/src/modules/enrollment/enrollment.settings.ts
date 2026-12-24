@@ -31,6 +31,10 @@ export const EnrollmentSettings = defineModuleSettings('enrollment', {
   DESK_MINIMUM_MINUTES: policySetting(z.coerce.number().int().min(10).max(1_440)),
   /** The most places one account has reserved and not paid at once. */
   DESK_MAX_PLACES: policySetting(z.coerce.number().int().min(1).max(100)),
+  /** Hours before the deadline at which the family is reminded once; 0 sends no reminder. */
+  DESK_REMINDER_HOURS_BEFORE: policySetting(z.coerce.number().int().min(0).max(168)),
+  /** The same for a reservation whose whole time is shorter than that. */
+  DESK_SHORT_REMINDER_HOURS_BEFORE: policySetting(z.coerce.number().int().min(0).max(24)),
   /** The most places one account holds without having paid, over all its baskets. */
   MAX_UNPAID_PLACES: policySetting(z.coerce.number().int().min(1).max(200)),
 });

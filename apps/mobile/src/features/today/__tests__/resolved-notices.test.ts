@@ -5,6 +5,16 @@ import { notice } from './fixtures';
 const OFFER = '0192f1a0-0000-7000-8000-00000000aa01';
 const PAYMENT = '0192f1a0-0000-7000-8000-00000000aa02';
 
+/** What the reads answered; everything not named is not known yet. */
+const reads = (known: Partial<Parameters<typeof settledNotices>[1]>) => ({
+  openOffers: undefined,
+  paidFor: () => undefined,
+  feeOpen: () => undefined,
+  shareAsked: () => undefined,
+  placeWaits: () => undefined,
+  ...known,
+});
+
 describe('settled action notices (family walkthrough issue 29)', () => {
   it('SPK-UX-003: a waitlist offer no longer open, and a payment whose fee or order is paid since, are settled; unknown reads settle nothing', () => {
     const offer = notice({
@@ -16,16 +26,51 @@ describe('settled action notices (family walkthrough issue 29)', () => {
       subject: { type: 'payment_attempt', id: PAYMENT },
     });
     const items = [offer, failed] as never;
-    expect(settledNotices(items, { openOffers: new Set(), paidFor: () => true })).toEqual(
+    expect(settledNotices(items, reads({ openOffers: new Set(), paidFor: () => true }))).toEqual(
       new Set([offer.attemptId, failed.attemptId]),
     );
-    expect(settledNotices(items, { openOffers: new Set([OFFER]), paidFor: () => false })).toEqual(
-      new Set(),
-    );
+    expect(
+      settledNotices(items, reads({ openOffers: new Set([OFFER]), paidFor: () => false })),
+    ).toEqual(new Set());
     // Nothing known yet: nothing hidden on a guess.
-    expect(settledNotices(items, { openOffers: undefined, paidFor: () => undefined })).toEqual(
-      new Set(),
+    expect(settledNotices(items, reads({}))).toEqual(new Set());
+  });
+
+  it('SPK-UX-003, SPK-PAY-004: an amount due that is paid, and a share nobody asks for any more, are settled', () => {
+    const fee = notice({ kind: 'payment_attention', subject: { type: 'obligation', id: OFFER } });
+    const share = notice({
+      kind: 'payment_attention',
+      subject: { type: 'contribution_request', id: PAYMENT },
+    });
+    const items = [fee, share] as never;
+    expect(settledNotices(items, reads({ feeOpen: () => false, shareAsked: () => true }))).toEqual(
+      new Set([fee.attemptId]),
     );
+    expect(settledNotices(items, reads({ feeOpen: () => true, shareAsked: () => false }))).toEqual(
+      new Set([share.attemptId]),
+    );
+    expect(settledNotices(items, reads({}))).toEqual(new Set());
+  });
+
+  it('SPK-REG-006, SPK-UX-003: "Reserved, pay by" leaves once the place is paid or given up; while it waits only the newest notice stays', () => {
+    const about = (title: string) =>
+      notice({
+        kind: 'payment_attention',
+        title,
+        subject: { type: 'desk_reservation', id: OFFER },
+        detailsAfter: { basketId: PAYMENT },
+      });
+    // Newest first, as the inbox lists them.
+    const reminder = about('Not paid yet: Fall soccer');
+    const first = about('Reserved: Fall soccer');
+    const items = [reminder, first] as never;
+    const placeWaits = jest.fn((_basketId: string) => true as boolean | undefined);
+    expect(settledNotices(items, reads({ placeWaits }))).toEqual(new Set([first.attemptId]));
+    expect(placeWaits).toHaveBeenCalledWith(PAYMENT);
+    expect(settledNotices(items, reads({ placeWaits: () => false }))).toEqual(
+      new Set([reminder.attemptId, first.attemptId]),
+    );
+    expect(settledNotices([first] as never, reads({}))).toEqual(new Set());
   });
 });
 

@@ -241,7 +241,8 @@ dispatch creates the attempts or suppresses the notice.
   composes a staff summary for schedulers and league managers of the facility, in words (counts and
   what is left to do; no codes or record ids). Draft events produce nothing (SPK-SCHED-005).
 - **One message for changes made together** (`services/schedule-digest.ts`, SPK-COMMS-002/005): when
-  a draft with several changes is published, or a series is made, edited or called off, scheduling
+  a draft with several changes is published, a series is made, edited or called off, or a closure
+  calls off several events, scheduling
   adds `scheduling.events_changed_together` and marks each `scheduling.event_changed` with its
   `groupId`. The single changes then only update the calendar projection; the group is one notice
   per set of people with the same events, so a parent with children on two teams gets one message
@@ -250,7 +251,7 @@ dispatch creates the attempts or suppresses the notice.
   off and moved first, with old and new details). Somebody with one event in the group gets the
   ordinary notice about it. What was said of each event is in `notification_events`, which fixture
   readiness (`change-notice-check.ts`), the closure impact and the replacement of older unsent
-  notices read. Events closed by one closure are still told one by one. **Verified**:
+  notices read. **Verified**:
   `__tests__/schedule-digest.spec.ts`, `services/schedule-digest.spec.ts`.
 - **Obsolete reminders** (SPK-COMMS-005): queuing a `schedule_changed` or `cancellation` about a
   subject suppresses unsent `schedule_published/schedule_changed` notices about the same subject
@@ -687,6 +688,11 @@ is not a captain or co-captain is not told.
 - `communications.notify_desk_reserved` (`enrollment.desk_reserved`, SPK-REG-006, SPK-PAY-012): one
   protected `payment_attention` notice to the household adult and the payer with the desk code, the
   facility and the deadline in the facility's time.
+- `communications.notify_desk_payment_due_soon` (`enrollment.desk_payment_due_soon`, SPK-REG-006,
+  SPK-COMMS-002): one protected `payment_attention` reminder to the same people while the place still
+  waits for its payment. Enrollment decides when (a day before the deadline, or three hours before
+  when it is closer) and says nothing once the place is paid or given up. **Verified**,
+  `enrollment/__tests__/desk-reservations.spec.ts`.
 - `communications.notify_desk_reservation_ended` (`enrollment.desk_reservation_ended`): one protected
   `registration_outcome` notice when the place was released at the deadline or by staff; a family
   that gave the place up itself is not told what it just did. **Verified**,
