@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import type { PersonalDataMap } from '../../kernel';
 
 /**
@@ -206,6 +207,25 @@ export const enrollmentPersonalData: PersonalDataMap = {
       .where('booker_person_id', 'in', people)
       .where('status', 'in', ['requested', 'held', 'awaiting_staff', 'confirmed'])
       .execute();
+    // SPK-REG-010: afterwards nobody knows whom to give the money back to, or how to reach them.
+    const unsettled = await trx
+      .selectFrom('operational_exceptions as follow_up')
+      .innerJoin('enrollments as e', (join) =>
+        join
+          .onRef('e.organization_id', '=', 'follow_up.organization_id')
+          .on(sql<string>`e.id::text`, '=', sql.ref('follow_up.affected_id')),
+      )
+      .select(['e.participant_person_id', 'e.payer_person_id'])
+      .where('follow_up.organization_id', '=', scope.organizationId)
+      .where('follow_up.category', 'in', [
+        'enrollment.cancellation_consequence_pending',
+        'enrollment.transfer_consequence_pending',
+      ])
+      .where('follow_up.status', 'in', ['open', 'acknowledged'])
+      .where((eb) =>
+        eb.or([eb('e.participant_person_id', 'in', people), eb('e.payer_person_id', 'in', people)]),
+      )
+      .execute();
     const say = (rows: { person_id: string }[], code: string, text: string) =>
       rows.map((r) => ({ code, text, personId: r.person_id }));
     return [
@@ -225,6 +245,19 @@ export const enrollmentPersonalData: PersonalDataMap = {
         rentals,
         'RENTAL_BOOKED',
         'A rental is booked or asked for. Cancel or finish it first.',
+      ),
+      ...say(
+        [
+          ...new Set(
+            unsettled.map((u) =>
+              people.includes(u.participant_person_id)
+                ? u.participant_person_id
+                : u.payer_person_id,
+            ),
+          ),
+        ].flatMap((person_id) => (person_id ? [{ person_id }] : [])),
+        'REFUND_TO_DECIDE',
+        'What goes back for a canceled or changed place is not decided yet. Finance settles it on Today first.',
       ),
     ];
   },

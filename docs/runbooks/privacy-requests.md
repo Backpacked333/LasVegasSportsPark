@@ -73,6 +73,7 @@ owner.
    | Money is owed; a payment plan is running           | Collect it, cancel it or write it off                                           |
    | A payment or a refund has no final answer          | Wait for it, or finish the reconciliation                                       |
    | They have credit left                              | Pay it back, or revoke it if they agree in writing                              |
+   | What goes back for a canceled place is not decided | Finance settles that item on Today: afterwards nobody can reach the family      |
    | Registered, on a waitlist, applied, booked, rented | Cancel it as the family wants; the refund rules are the usual ones              |
    | On a roster, or captain or manager of a team       | Take them off, or give the team to someone else                                 |
    | Checked in                                         | Check them out                                                                  |

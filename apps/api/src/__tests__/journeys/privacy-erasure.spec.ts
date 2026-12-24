@@ -392,7 +392,11 @@ describe('a family asks for their account to be deleted (assembled application)'
         expectedRevision: asked.revision,
       }),
     );
-    expect(started.blockers.map((b) => b.code).sort()).toEqual(['CASE_OPEN', 'ON_A_TEAM']);
+    expect(started.blockers.map((b) => b.code).sort()).toEqual([
+      'CASE_OPEN',
+      'ON_A_TEAM',
+      'REFUND_TO_DECIDE',
+    ]);
     expect(await openCards('system_administrator')).toEqual([
       expect.objectContaining({ category: 'identity.privacy_erasure_due', status: 'open' }),
     ]);
@@ -432,6 +436,23 @@ describe('a family asks for their account to be deleted (assembled application)'
         reason: 'Zéphine left the team',
       }),
     );
+    // SPK-REG-010: finance says that the canceled place is settled while the family can be reached.
+    const followUp = await t.db
+      .selectFrom('operational_exceptions')
+      .select(['id', 'revision'])
+      .where('category', '=', 'enrollment.cancellation_consequence_pending')
+      .where('status', '=', 'open')
+      .executeTakeFirstOrThrow();
+    await ok(
+      post(t, `/v1/exceptions/${followUp.id}/resolve`, finance.header, {
+        expectedRevision: followUp.revision,
+        reason: 'The whole amount went back to the card',
+      }),
+    );
+    expect(
+      (await ok<PrivacyRequestDetail>(get(t, `/v1/privacy-requests/${asked.id}`, manager.header)))
+        .blockers,
+    ).toEqual([]);
     await drain(t);
 
     const money = {
