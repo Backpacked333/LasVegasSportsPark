@@ -711,7 +711,8 @@ describe('demo dataset (ADR-007)', () => {
     );
     expect(waiting).toHaveLength(1);
     // Finance has exceptions to work: the unknown payment and the cancellation to settle. The
-    // league manager has the dispute to decide (SPK-RESULT-005).
+    // league manager has the dispute to decide (SPK-RESULT-005). The front desk has the family's
+    // own request, the camp week it asks to cancel (SPK-SUPPORT-002).
     const exceptions = await adminReads<{ items: Array<{ category: string }> }>(
       '/v1/exceptions?status=open&limit=100',
     );
@@ -719,6 +720,7 @@ describe('demo dataset (ADR-007)', () => {
       'competition.dispute_open',
       'enrollment.cancellation_consequence_pending',
       'finance.unknown_payment_outcome',
+      'support.customer_request_waiting',
     ]);
 
     // The general manager signs in like the others and sees what the five roles above cannot:
