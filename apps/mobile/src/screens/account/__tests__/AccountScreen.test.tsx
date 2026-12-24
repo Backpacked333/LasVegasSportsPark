@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 import { RootNavigator } from '../../../navigation/RootNavigator';
 import { basket, IDS, line } from '../../../features/registration/testing/fixtures';
 import { useApp } from '../../../providers/AppProviders';
+import { contributionRequest } from '../../../features/teams/testing/fixtures';
 import { createTestApp } from '../../../testing/test-app';
 import { AccountScreen } from '../AccountScreen';
 import { apiError, CHILD, me, namesRoute, ok, page, person } from './fixtures';
@@ -102,6 +103,18 @@ describe('SCR-C-30 AccountScreen', () => {
     expect(screen.queryByText('Privacy notice')).toBeNull();
     expect(screen.queryByText(/DEC-059/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
+  });
+
+  it('SPK-PAY-004: "Due now" counts a share of a team fee asked of the account holder', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me': ok(me({})),
+        'GET /obligations': page([]),
+        'GET /me/contribution-requests': page([contributionRequest({ amountMinor: 20000 })]),
+      },
+    });
+    render(<AccountScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByLabelText('Due now, $200. Pay')).toBeOnTheScreen();
   });
 
   it('SPK-UX-008: signing out says it is under way while the API is still being told', async () => {
