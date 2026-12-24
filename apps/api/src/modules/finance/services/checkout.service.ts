@@ -313,7 +313,7 @@ export class CheckoutService {
       }
       throw new DomainError(
         'PARTICIPANT_AUTHORITY_REQUIRED',
-        'Paying for this quote needs pay authority over every participant (SPK-IAM-003).',
+        'Paying for this quote needs pay authority over every participant.',
         { details: { permission: 'pay', participantPersonIds: lacking } },
       );
     }

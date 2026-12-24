@@ -187,15 +187,14 @@ export class FinancePolicyAdapter implements FinancePolicyPort {
           kind: 'charge',
           amountMinor: to - from,
           currency,
-          explanation: 'The new place costs more: the difference is charged (proposed, DEC-009).',
+          explanation: 'The new place costs more: the difference is charged.',
           policyVersionId: null,
         }
       : {
           kind: 'credit',
           amountMinor: from - to,
           currency,
-          explanation:
-            'The new place costs less: the difference becomes a credit (proposed, DEC-009).',
+          explanation: 'The new place costs less: the difference becomes a credit.',
           policyVersionId: null,
         };
   }

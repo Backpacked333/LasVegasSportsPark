@@ -104,14 +104,11 @@ export class PriceRulesService {
           });
         }
         if (definition.kind !== 'membership_benefit' || definition.status !== 'active') {
-          throw errors.validation(
-            'A member price names an active membership entitlement (SPK-PAY-015, SPK-COND-001).',
-            {
-              path: 'memberEntitlementDefinitionId',
-              kind: definition.kind,
-              status: definition.status,
-            },
-          );
+          throw errors.validation('A member price names an active membership entitlement.', {
+            path: 'memberEntitlementDefinitionId',
+            kind: definition.kind,
+            status: definition.status,
+          });
         }
         memberEntitlementName = definition.name;
       }
@@ -134,7 +131,7 @@ export class PriceRulesService {
       // SPK-PAY-002: a new rule never prices instants that have already passed, in any branch.
       if (effectiveFrom.getTime() < now.getTime()) {
         throw errors.validation(
-          'effectiveFrom must be at or after now; historical prices are never rewritten (SPK-PAY-002).',
+          'effectiveFrom must be at or after now; historical prices are never rewritten.',
           { path: 'effectiveFrom' },
         );
       }

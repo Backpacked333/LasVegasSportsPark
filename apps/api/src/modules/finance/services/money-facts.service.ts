@@ -1106,7 +1106,7 @@ export class MoneyFacts {
       sourceKind: 'overpayment',
       sourceId: receiptId,
       status: 'pending_approval',
-      reason: 'Payment exceeded the remaining balance (SPK-PAY-005)',
+      reason: 'Payment exceeded the remaining balance',
       actor: input.actor,
     });
     await this.exceptions.raise(trx, {

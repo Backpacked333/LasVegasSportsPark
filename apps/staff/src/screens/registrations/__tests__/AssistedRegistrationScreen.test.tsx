@@ -13,7 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { chooseFacility } from '../../../features/registration-finance/__tests__/choose-facility';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
-import { expectNothingUndecided } from '../../../testing/decisions';
+import { expectDecisions, expectNothingUndecided } from '../../../testing/decisions';
 import {
   ADULT_ID,
   BASKET_ID,
@@ -271,6 +271,43 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
         evidence: { reference: 'SLIP-0042' },
       },
     });
+  });
+
+  it('SPK-PAY-002, SPK-UX-010: the quote says whose terms apply in words, never with the codes the record keeps', async () => {
+    const user = userEvent.setup();
+    const policies = {
+      overpaymentPolicyVersionId: null,
+      installmentPolicyVersionId: null as string | null,
+      refundPolicyVersionId: null,
+      defaults: [
+        'installment: engineering default (POL-016, DEC-008)',
+        'overpayment: hold as credit pending approval (POL-015, DEC-008)',
+        'refund/compensation: refund (POL-009, DEC-009)',
+      ],
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /baskets/{id}': ok(HELD),
+        'POST /registration-quotes': () => fakeResponse(201, quote({ policies })),
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Price the basket' }));
+    const group = await screen.findByRole('group', { name: 'Quote' });
+    expect(group).toHaveTextContent(
+      'Refunds: standard terms. Overpayments: standard terms. Paying in parts: standard terms.',
+    );
+    expect(document.body).not.toHaveTextContent(/engineering|(?:POL|DEC)[- ]\d/u);
+    // An approved version that leaves a term open says so.
+    policies.installmentPolicyVersionId = BASKET_ID;
+    policies.defaults = ['installment.noticeDaysBefore: engineering default 3 (POL-016, DEC-008)'];
+    await user.click(screen.getByRole('button', { name: /price/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: 'Quote' })).toHaveTextContent(
+        'Paying in parts: the approved terms, and standard terms for what they leave open.',
+      ),
+    );
+    expect(document.body).not.toHaveTextContent(/engineering|(?:POL|DEC)[- ]\d/u);
   });
 
   it('SPK-PAY-013, SPK-PAY-015: the quote shows the per-class price, the count and the product, and which price applied and why', async () => {
@@ -874,8 +911,10 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       await f.findByText(/This offering takes no intent that can be added now/),
     ).toBeInTheDocument();
     expect(f.getByTestId('intents-turned-off')).toHaveTextContent(
-      'Turned off, not offered: Membership (when applicable): Memberships turned off (DEC-016, DEC-072).',
+      'Turned off, not offered: Membership (when applicable): Memberships turned off.',
     );
+    // The decisions behind the switch stay on the element for support, never in the words.
+    expectDecisions(f.getByTestId('intents-turned-off'), 'DEC-016', 'DEC-072');
     const intents = within(f.getByLabelText(/^Registration intent/))
       .getAllByRole('option')
       .map((o) => o.textContent);

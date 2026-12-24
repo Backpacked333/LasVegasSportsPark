@@ -138,11 +138,24 @@ const INTENT_CAPABILITY: Partial<Record<Intent, CapabilityId>> = {
   pickup: 'pickup_sessions',
 };
 
-/** "Membership (when applicable): Memberships turned off (DEC-016, DEC-072)". */
+/** "Membership (when applicable): Memberships turned off". */
 function turnedOffIntent(intent: Intent, capability: CapabilityId): string {
   const presentation = CAPABILITY_PRESENTATION[capability];
-  return `${REGISTRATION_INTENT[intent]}: ${turnedOffLabel(presentation.label)} (${presentation.decisions.join(', ')})`;
+  return `${REGISTRATION_INTENT[intent]}: ${turnedOffLabel(presentation.label)}`;
 }
+
+/**
+ * Whose terms paying in parts follows (SPK-PAY-002, SPK-PAY-006). `defaults` names each term the
+ * approved version leaves open ("installment.maxInstallments: …"), written for the record with its
+ * codes: never shown.
+ */
+function installmentTerms(policies: Quote['policies']): string {
+  if (!policies.installmentPolicyVersionId) return 'standard terms';
+  return policies.defaults.some((entry) => entry.startsWith('installment'))
+    ? 'the approved terms, and standard terms for what they leave open'
+    : 'the approved terms';
+}
+
 const BASKET_KEY = ['api', '/baskets/{id}'] as const;
 /** Basket states in which pricing, payment or its outcome is shown. */
 const PRICED_STATUSES: readonly Basket['status'][] = [
@@ -535,7 +548,13 @@ function AddLine({ basket }: { basket: Basket }) {
           </p>
         ) : null}
         {offeredOff.length > 0 ? (
-          <p className="caption" data-testid="intents-turned-off">
+          <p
+            className="caption"
+            data-testid="intents-turned-off"
+            data-decisions={offeredOff
+              .flatMap(([, capability]) => CAPABILITY_PRESENTATION[capability].decisions)
+              .join(' ')}
+          >
             Turned off, not offered:{' '}
             {offeredOff.map(([value, capability]) => turnedOffIntent(value, capability)).join('; ')}
             .
@@ -650,9 +669,7 @@ function QuoteView({ quote }: { quote: Quote }) {
         Refunds: {quote.policies.refundPolicyVersionId ? 'the approved terms' : 'standard terms'}.
         Overpayments:{' '}
         {quote.policies.overpaymentPolicyVersionId ? 'the approved terms' : 'standard terms'}.
-        {quote.policies.defaults.length > 0
-          ? ` Standard settings are used for: ${quote.policies.defaults.map(humanize).join(', ')}.`
-          : ''}
+        Paying in parts: {installmentTerms(quote.policies)}.
       </p>
     </div>
   );
