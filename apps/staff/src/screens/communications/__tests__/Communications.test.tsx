@@ -450,6 +450,44 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     );
   });
 
+  it('SPK-COMMS-005, SPK-SCHED-008: a notice shows its old and new details in words, never raw fields', async () => {
+    const at = (start: string, end: string) => ({
+      kind: 'practice',
+      status: 'published',
+      title: 'U10 practice',
+      scheduledStart: start,
+      scheduledEnd: end,
+      timezone: 'America/Los_Angeles',
+      facilityId: FACILITY_A,
+      resources: [{ id: RECIPIENT_A, name: 'Field 2' }],
+    });
+    const show = (details: Record<string, unknown>) => {
+      const app = createTestApp({
+        routes: {
+          'GET /notifications/{id}': {
+            status: 200,
+            body: { ...notification('dispatched', 3), ...details },
+          },
+        },
+      });
+      return render(app.at(`/communications/notifications/${NOTICE}`));
+    };
+    const moved = show({
+      detailsBefore: at('2026-11-21T18:00:00.000Z', '2026-11-21T19:00:00.000Z'),
+      detailsAfter: at('2026-11-21T20:00:00.000Z', '2026-11-21T21:00:00.000Z'),
+    });
+    expect(await screen.findByText(/10:00.*at Field 2/)).toBeInTheDocument();
+    expect(screen.getByText(/12:00.*at Field 2/)).toBeInTheDocument();
+    expect(moved.container.textContent).not.toMatch(/2026-11-21T|0192f1a0|resources|\{/i);
+    moved.unmount();
+
+    // Details that only say what the notice opens hold nothing to read.
+    const offer = show({ detailsAfter: { waitlistEntryId: RECIPIENT_B } });
+    await screen.findByText('Use the north entrance today.');
+    expect(screen.queryByText('Before')).toBeNull();
+    expect(offer.container.textContent).not.toMatch(/0192f1a0|entry id/i);
+  });
+
   it('explains an audience that resolves to nobody', async () => {
     const app = createTestApp({
       routes: routes({

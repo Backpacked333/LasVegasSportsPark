@@ -54,6 +54,7 @@ import {
   RECIPIENT_STATUS,
   SUPPRESSION_REASON,
 } from '../../features/operations/labels';
+import { noticeDetails } from '../../features/operations/notice-details';
 import { Button } from '../../ui/Button';
 import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -132,6 +133,8 @@ function NotificationSummary({ notification: n }: { notification: Notification }
   // SPK-SCHED-008: "deliver no earlier than" was entered in the facility's zone; shown in it too.
   const zone = useFacilityZone(n.facilityId);
   const badge = NOTIFICATION_STATUS[n.status];
+  const before = noticeDetails(n.detailsBefore, zone);
+  const after = noticeDetails(n.detailsAfter, zone);
   return (
     <div className="ops-section">
       <h3>{n.title}</h3>
@@ -159,12 +162,12 @@ function NotificationSummary({ notification: n }: { notification: Notification }
         {n.dispatchedAt ? ` · Dispatched ${formatInstant(n.dispatchedAt, zone)}` : ''}
       </p>
       <p className="cm-body">{n.body}</p>
-      {n.detailsBefore || n.detailsAfter ? (
+      {before || after ? (
         <dl>
           <dt>Before</dt>
-          <dd>{summaryOf(n.detailsBefore)}</dd>
+          <dd>{before ?? 'None'}</dd>
           <dt>After</dt>
-          <dd>{summaryOf(n.detailsAfter)}</dd>
+          <dd>{after ?? 'None'}</dd>
         </dl>
       ) : null}
       {n.status === 'suppressed' && n.suppressionReason ? (
@@ -181,18 +184,6 @@ function NotificationSummary({ notification: n }: { notification: Notification }
       ) : null}
     </div>
   );
-}
-
-function summaryOf(details: Notification['detailsBefore']): string {
-  if (!details) return 'None';
-  const summary = (details as { summary?: unknown }).summary;
-  if (typeof summary === 'string') return summary;
-  return Object.entries(details)
-    .map(
-      ([k, v]) =>
-        `${humanize(k)}: ${typeof v === 'string' || typeof v === 'number' ? v : JSON.stringify(v)}`,
-    )
-    .join('; ');
 }
 
 function PreviewAndSend({ notification: n }: { notification: Notification }) {
