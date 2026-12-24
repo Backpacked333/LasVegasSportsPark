@@ -20,6 +20,7 @@ import {
   type LinePolicyReferences,
   type LiveAttempt,
   type Order,
+  type PaymentAction,
   type PaymentAttempt,
   type Principal,
   type Quote,
@@ -278,6 +279,18 @@ export function toQuote(row: QuoteRow, lines: QuoteLineRow[], now: Date): Quote 
 }
 
 /**
+ * The payer's step with the time it really ends: a card page is closed here when the held place
+ * ends (`action_closes_at`, §4.11 step 10), which is sooner than the provider would close it.
+ */
+function untilClosed(action: PaymentAction, closesAt: Date | null): PaymentAction {
+  if (action.type !== 'hosted_page' || !closesAt) return action;
+  const ours = iso(closesAt);
+  return action.expiresAt && Date.parse(action.expiresAt) <= Date.parse(ours)
+    ? action
+    : { ...action, expiresAt: ours };
+}
+
+/**
  * A payment as its reader may see it. `ownPersonIds` are the reader's own person ids
  * (`FinanceCustomerScope.selfIds`): what the payer must do next at the provider is a key to the
  * payment, so only the payer gets it (SPK-PAY-007, §4.10, §4.14); staff, other guardians and other
@@ -298,7 +311,9 @@ export function toPaymentAttempt(
     provider: row.provider,
     providerReference: row.provider_reference,
     actionRequired:
-      waits && action.success && ownPersonIds.includes(row.payer_person_id) ? action.data : null,
+      waits && action.success && ownPersonIds.includes(row.payer_person_id)
+        ? untilClosed(action.data, row.action_closes_at)
+        : null,
     waitingFor: !waits
       ? null
       : row.payment_method_ref === HOSTED_PAGE_METHOD_REF

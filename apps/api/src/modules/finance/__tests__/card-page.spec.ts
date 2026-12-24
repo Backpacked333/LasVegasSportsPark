@@ -239,6 +239,14 @@ describe('SPK-PAY-007: paying on the provider’s card page', () => {
     expect(held.status, JSON.stringify(held.body)).toBe(200);
   });
 
+  it('§4.11 step 10: the payer is told the page closes when their held place ends, not when the provider would close it', async () => {
+    const { basketId, checkout } = await onThePage();
+    const { holdExpiresAt } = await read(`/v1/baskets/${basketId}`);
+    expect(holdExpiresAt).toEqual(expect.any(String));
+    const { payment } = await checkoutNow(checkout.id);
+    expect(payment.actionRequired).toMatchObject({ expiresAt: holdExpiresAt });
+  });
+
   it('SPK-PAY-007: a page the provider let run out is told by its event, and the place is given up', async () => {
     const { checkout, paymentId } = await onThePage();
     provider(t).expirePage(paymentId);
@@ -362,6 +370,24 @@ describe('SPK-PAY-007: paying on the provider’s card page', () => {
       .where('obligation_id', 'in', [second.obligationId, third.obligationId])
       .execute();
     expect(recorded).toEqual([]);
+  });
+
+  it('SPK-PAY-012: an amount the desk mistyped is refused before anything happens to the family’s page', async () => {
+    const obligationId = await fee(parent, 4_200);
+    const started = await post(t, `/v1/obligations/${obligationId}/payments`, parent.header, {
+      cardPage: true,
+    });
+    const paymentId = started.body.payment.id as string;
+    const refused = await post(t, '/v1/cash-tenders', desk.header, {
+      ...cash(),
+      obligationId,
+      amountMinor: 42_000,
+      currency: 'USD',
+    });
+    expect(refused.status).toBe(409);
+    expect(refused.body.details.code).toBe('TENDER_EXCEEDS_BALANCE');
+    expect(provider(t).cancelCalls).not.toContain(paymentId);
+    expect(await read(`/v1/payments/${paymentId}`)).toMatchObject({ status: 'action_required' });
   });
 
   it('SPK-PAY-007: a payer who starts again has their own page closed, so only one can be paid', async () => {
