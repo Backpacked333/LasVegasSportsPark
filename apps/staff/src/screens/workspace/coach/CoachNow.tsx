@@ -22,7 +22,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import { activityFromAssignment, type ActivityRef } from '../../../features/operations/activity';
-import { CareNotesDetail } from '../../../features/operations/CareNotes';
+import { CareFlagsUnread, CareNotesDetail } from '../../../features/operations/CareNotes';
 import { FamilyContactList } from '../../../features/operations/FamilyContacts';
 import { useSupervisedPickup } from '../../../features/operations/supervised-pickup';
 import { useNow } from '../../../providers/AppProviders';
@@ -171,19 +171,22 @@ function CoachNowSession({
             description="Children registered for this session appear here."
           />
         ) : (
-          <ul className="coach-tiles" aria-label="Children">
-            {shown.map(({ child, view }) => (
-              <ChildTile
-                key={child.personId}
-                child={child}
-                view={view}
-                zone={zone}
-                onTap={() => tiles.tap(child.personId)}
-                onHold={() => tiles.hold(child.personId)}
-                onFlag={(kind) => setFlag({ personId: child.personId, kind })}
-              />
-            ))}
-          </ul>
+          <>
+            {roster.flagsUnread ? <CareFlagsUnread onRetry={roster.retryFlags} /> : null}
+            <ul className="coach-tiles" aria-label="Children">
+              {shown.map(({ child, view }) => (
+                <ChildTile
+                  key={child.personId}
+                  child={child}
+                  view={view}
+                  zone={zone}
+                  onTap={() => tiles.tap(child.personId)}
+                  onHold={() => tiles.hold(child.personId)}
+                  onFlag={(kind) => setFlag({ personId: child.personId, kind })}
+                />
+              ))}
+            </ul>
+          </>
         )}
         {views.length > FIRST_TILES ? (
           <button

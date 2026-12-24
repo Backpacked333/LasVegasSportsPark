@@ -125,6 +125,49 @@ describe('care flags and notes for the assigned coach (S 2d)', () => {
     expect((await notes(desk, fam.childA)).status).toBe(200);
   });
 
+  it('SPK-ENTRY-004, SPK-IAM-003: a coach who also manages the league reads the notes of the group they coach, and of no other', async () => {
+    const both = await staffMember(t, ['coach', 'league_manager']);
+    expect((await notes(both, fam.childA)).status).toBe(403);
+    await createAssignmentFixture(t, {
+      targetType: 'session',
+      targetId: p.sessionId,
+      offeringId: p.offering.offeringId,
+      personId: both.personId,
+      slot: 2,
+      kind: 'coach',
+      status: 'accepted',
+      scheduledStart: p.start,
+      scheduledEnd: p.end,
+    });
+    const seen = await flags(both, [fam.childA]);
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+    expect(seen.body.items).toEqual([
+      { personId: fam.childA, kinds: ['allergy'], missingForms: [] },
+    ]);
+    expect((await notes(both, fam.childA)).body.notes).toHaveLength(1);
+  });
+
+  it('§4.14: a day after the session is over the coach no longer reads the notes; the desk still does', async () => {
+    const now = t.clock.now();
+    const over = new Date(p.end).getTime();
+    try {
+      t.clock.set(new Date(over + 3 * 60 * 60_000));
+      expect((await notes(coach, fam.childA)).status).toBe(200);
+      t.clock.set(new Date(over + 25 * 60 * 60_000));
+      const before = await auditCount();
+      const late = await notes(coach, fam.childA);
+      expect(late.status).toBe(404);
+      expect(JSON.stringify(late.body)).not.toContain('Peanuts');
+      const list = await flags(coach, [fam.childA]);
+      expect(list.status, JSON.stringify(list.body)).toBe(200);
+      expect(list.body).toEqual({ items: [] });
+      expect(await auditCount()).toBe(before);
+      expect((await notes(desk, fam.childA)).status).toBe(200);
+    } finally {
+      t.clock.set(now);
+    }
+  });
+
   it('SPK-IAM-009 (proposed amendment PA-21): with the rule on, only notes that flag make a flag on the tile; the audited read still shows every note and says which flag', async () => {
     await t.enableCapability('care_note_flags');
     const quiet = await post(t, `/v1/people/${fam.childA}/care-notes`, desk, {

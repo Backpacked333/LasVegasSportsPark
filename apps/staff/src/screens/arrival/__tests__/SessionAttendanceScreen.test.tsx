@@ -334,6 +334,36 @@ describe('SCR-S-29 SessionAttendanceScreen', () => {
     expect(within(blake).getByText('EpiPen in the bag')).toBeInTheDocument();
   });
 
+  it('SPK-ENTRY-004, SPK-UX-008: when nobody can tell who has a care note, the list says so instead of showing no allergy', async () => {
+    const user = userEvent.setup();
+    let failing = true;
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['program_manager'],
+          actions: [
+            'enrollment.read_enrollment',
+            'enrollment.read_capacity',
+            'identity.read_care_notes',
+          ],
+        }),
+        'GET /attendance/care-flags': () =>
+          failing
+            ? fakeResponse(500, apiErrorBody('INTERNAL_ERROR'))
+            : fakeResponse(200, {
+                items: [{ personId: CHILD_2, kinds: ['allergy'], missingForms: [] }],
+              }),
+      }),
+    });
+    render(app.at(SESSION_URL));
+    expect(await screen.findByText('Care notes could not be read.')).toBeInTheDocument();
+    failing = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    const blake = await screen.findByRole('listitem', { name: 'Blake Rivera' });
+    expect(await within(blake).findByText('Allergy')).toBeInTheDocument();
+    expect(screen.queryByText('Care notes could not be read.')).toBeNull();
+  });
+
   it('shows conflicting observations for review and offers to correct each one', async () => {
     const app = createTestApp({
       routes: routes({

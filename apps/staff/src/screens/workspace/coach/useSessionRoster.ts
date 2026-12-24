@@ -17,8 +17,10 @@ import type { Schema } from '@sportspark/api-client';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { attendanceQuery, type ActivityRef } from '../../../features/operations/activity';
+import { careFlagsUnread } from '../../../features/operations/CareNotes';
 import { usePersonNames } from '../../../features/operations/context';
 import { useExpectedFallback } from '../../../features/operations/expected';
+import { useApp } from '../../../providers/AppProviders';
 import { usePersonColoursFrom } from '../../../ui/person-colours';
 import { byName } from './tile-model';
 import type { TileChild } from './useTileAttendance';
@@ -43,6 +45,7 @@ export function useSessionRoster(
   /** `refetchEvery`: read the attendance again while a screen shows what others record (ms). */
   options: { refetchEvery?: number } = {},
 ) {
+  const { online } = useApp();
   const isSession = activity?.type === 'session';
   const offeringId = isSession ? activity.offeringId : null;
   const sessionId = isSession ? activity.sessionId : null;
@@ -169,6 +172,8 @@ export function useSessionRoster(
     unavailable: fallback.unavailable,
     offeringName: offering.data?.name ?? null,
     location: session?.location?.label ?? null,
-    flagsError: flags.error,
+    /** Nobody can tell which child has a care note (or misses a form). */
+    flagsUnread: isSession && ids.length > 0 && careFlagsUnread(flags, online),
+    retryFlags: () => void flags.refetch(),
   };
 }

@@ -7,8 +7,7 @@
  * - `CareNotesDetail`: the text of one person's notes (`GET /v1/attendance/care-notes`, audited), read
  *   when somebody opens it.
  */
-import type { Schema } from '@sportspark/api-client';
-import { presentationForError } from '@sportspark/api-client';
+import { presentationForError, type ApiError, type Schema } from '@sportspark/api-client';
 import { useQueries } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { usePermissions } from '../../api/permissions';
@@ -26,11 +25,38 @@ export type CareKind = Schema<'CareNoteKind'>;
 /** Participants one flags read may name (`ParticipantCareFlagsQuery`). */
 const FLAGS_PER_READ = 60;
 
+/** Whether nobody can tell who has a note: the read failed, or waits for a connection. */
+export function careFlagsUnread(
+  read: { data: unknown; error: ApiError | null },
+  online: boolean,
+): boolean {
+  if (read.data) return false;
+  return read.error ? presentationForError(read.error) !== 'unavailable' : !online;
+}
+
+/** Said over the list then: without it, no mark would read as no allergy (SPK-ENTRY-004). */
+export function CareFlagsUnread({ onRetry }: { onRetry: () => void }) {
+  const { online } = useApp();
+  return (
+    <div role="alert">
+      <p>
+        <strong>Care notes could not be read.</strong> An allergy may be missing from this list. Ask
+        the front desk.
+      </p>
+      {online ? (
+        <Button variant="secondary" onClick={onRetry}>
+          Try again
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 /** The kinds of notes each of these participants has. Empty for a role without the read. */
 export function useCareFlags(
   activity: ActivityRef | null,
   personIds: readonly string[],
-): ReadonlyMap<string, readonly CareKind[]> {
+): { kinds: ReadonlyMap<string, readonly CareKind[]>; unread: boolean; retry: () => void } {
   const api = useApi();
   const permissions = usePermissions();
   const { online } = useApp();
@@ -55,7 +81,7 @@ export function useCareFlags(
     })),
   });
   const stamp = reads.map((r) => r.dataUpdatedAt).join(',');
-  return useMemo(
+  const kinds = useMemo(
     () =>
       new Map(
         reads.flatMap((r) => (r.data?.items ?? []).map((i) => [i.personId, i.kinds] as const)),
@@ -63,6 +89,15 @@ export function useCareFlags(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads is a fresh array each render
     [stamp],
   );
+  return {
+    kinds,
+    unread: reads.some((r) =>
+      careFlagsUnread({ data: r.data, error: r.error as ApiError | null }, online),
+    ),
+    retry: () => {
+      for (const r of reads) if (!r.data) void r.refetch();
+    },
+  };
 }
 
 /** "Care notes" on a participant's row: the text is read when it is opened. */
