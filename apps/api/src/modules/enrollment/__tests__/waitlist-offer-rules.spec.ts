@@ -97,6 +97,7 @@ describe('waitlist offer rules (PA-19, SPK-REG-013)', () => {
 
   const entryOf = async (q: Queue, i: number) =>
     (await t.http.get(`/v1/waitlist-entries/${q.entries[i]!}`).set(q.families[i]!.header)).body as {
+      id: string;
       status: string;
       revision: number;
       offers: Array<{
