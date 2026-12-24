@@ -1,4 +1,4 @@
-import type { TodayFeed, TodayItem } from '@sportspark/contracts';
+import type { Principal, TodayFeed, TodayItem } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OperationalExceptions } from '../../../kernel';
 import type { TestApp } from '../../../testing';
@@ -382,6 +382,45 @@ describe('Today workspace (SPK-UX-006)', () => {
         .map((a) => [a.action, a.verb, a.href]),
     ).toEqual([
       ['competition.manage_fixtures', 'view', `/v1/seasons/${seasonId}/fixtures?needsDate=true`],
+    ]);
+
+    // SPK-SCHED-009, SPK-PAY-004: a closure's events are settled on the closure, and what a team
+    // that left paid or owes on its fee.
+    const closureId = '01890000-0000-7000-8000-000000000032';
+    const feeId = '01890000-0000-7000-8000-000000000033';
+    const left = await raise({
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      category: 'scheduling.closure_resolution_required',
+      severity: 'high',
+      title: '1 event affected by a closure needs resolution',
+      affectedType: 'closure',
+      affectedId: closureId,
+      ownerQueue: 'scheduler',
+      dedupeKey: `closure:${closureId}`,
+      details: { eventIds: [] },
+    });
+    const withdrawn = await raise({
+      organizationId: t.organizationId,
+      facilityId: null,
+      category: 'finance.withdrawn_team_money',
+      severity: 'warning',
+      title: 'A team left the season. Decide about its fee',
+      affectedType: 'obligation',
+      affectedId: feeId,
+      ownerQueue: 'finance_operator',
+      dedupeKey: `withdrawn-team:${feeId}`,
+      details: {},
+    });
+    const linkOf = async (who: Principal, id: string) =>
+      byId(await feedOf(who), `exception:${id}`)!
+        .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
+        .map((a) => [a.action, a.verb, a.href]);
+    expect(await linkOf(manager, left.id)).toEqual([
+      ['scheduling.manage_closures', 'view', `/v1/closures/${closureId}`],
+    ]);
+    expect(await linkOf(finance, withdrawn.id)).toEqual([
+      ['finance.manage_obligations', 'view', `/v1/obligations/${feeId}`],
     ]);
 
     const managerItem = byId(await feedOf(manager), `exception:${unreleased.id}`);

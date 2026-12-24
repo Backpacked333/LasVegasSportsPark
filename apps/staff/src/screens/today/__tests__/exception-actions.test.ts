@@ -29,6 +29,9 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
     [`/v1/privacy-requests/${ID}`, `/people/privacy-requests/${ID}`],
     // SPK-IAM-005: what a parent asked staff to look at is decided on its review.
     [`/v1/access-reviews/${ID}`, `/people/access-reviews/${ID}`],
+    // SPK-SCHED-009: the events a closure displaced; SPK-PAY-004: the fee of a team that left.
+    [`/v1/closures/${ID}`, `/schedule/closures/${ID}`],
+    [`/v1/obligations/${ID}`, `/finance/obligations/${ID}`],
   ])('%s opens %s', (href, screen) => {
     expect(staffScreenFor(action(href))).toBe(screen);
   });
