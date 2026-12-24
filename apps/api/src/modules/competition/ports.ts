@@ -193,6 +193,8 @@ export interface FixtureSummary {
   schedulingEventId: string | null;
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
+  /** SPK-FIX-002: the first date the game ever had; null while it never had one. */
+  firstScheduledStart: Date | null;
   status: FixtureStatus;
   revision: number;
 }

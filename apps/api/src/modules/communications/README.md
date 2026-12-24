@@ -367,7 +367,8 @@ support). The events, handlers and job of message sequences are listed in their 
 A game that lost its calendar event but is still to be played (its fixture is `postponed` or
 `unscheduled`, or `scheduled` when it already has its new date) is announced as "Postponed: ..." and
 says that a new date will be told; only a game that was called off reads "Canceled: ..."
-(SPK-FIX-002, SPK-COMMS-005). Both keep the notice kind `cancellation`.
+(SPK-FIX-002, SPK-COMMS-005). Both keep the notice kind `cancellation`. The notice of
+a new time or a new date of a game asks its players to answer again (SPK-CAP-003).
 
 ## Policy defaults (proposed, pending operator decisions DEC-012, DEC-020, DEC-062)
 

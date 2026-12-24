@@ -23,6 +23,20 @@ import { NotificationsService } from './notifications.service';
 type EventChangedPayload = EventPayload<typeof EventChanged>;
 type SchedulePublishedPayload = EventPayload<typeof SchedulePublished>;
 
+export interface GameFacts {
+  /** SPK-FIX-002: the game lost its event but is still to be played; it is not a canceled game. */
+  waitsForDate?: boolean;
+  /** SPK-CAP-003: the game had another date before, so earlier answers no longer count. */
+  hasNewDate?: boolean;
+}
+
+/**
+ * SPK-FIX-002: a game without its event that is still to be played. The notice is written after
+ * the change, so the game can read `scheduled` here: it already has its new date, or the league has
+ * not marked it yet. A game that is called off is `canceled` in the same transaction as its event.
+ */
+const WAITS_FOR_DATE: ReadonlySet<string> = new Set(['postponed', 'unscheduled', 'scheduled']);
+
 /**
  * Outbox consumers for scheduling facts (SPK-COMMS-002 "schedule publication or change",
  * "cancellation"; SPK-COMMS-005). Each notice carries the old and new practical details, is
@@ -40,27 +54,21 @@ export class ScheduleNotices {
     @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
   ) {}
 
-  /**
-   * SPK-FIX-002: a game that lost its event but is still to be played (postponed by the league, or
-   * its event called off in Schedule) waits for a new date; it is not a canceled game. The notice
-   * is written after the change, so the game can read `scheduled` here: it already has its new
-   * date, or the league has not marked it yet. A game that is called off is `canceled` in the same
-   * transaction as its event.
-   */
-  private async waitsForDate(
+  /** What the notice says beyond the event itself, when the event is a league game. */
+  private async gameFacts(
     trx: Trx,
     organizationId: string,
-    payload: EventChangedPayload,
-  ): Promise<boolean> {
-    if (payload.change !== 'canceled' || payload.sourceType !== 'fixture' || !payload.sourceId) {
-      return false;
-    }
-    const fixture = await this.fixtures.findFixture(organizationId, payload.sourceId, trx);
-    return (
-      fixture?.status === 'postponed' ||
-      fixture?.status === 'unscheduled' ||
-      fixture?.status === 'scheduled'
-    );
+    { change, sourceType, sourceId, after }: EventChangedPayload,
+  ): Promise<GameFacts> {
+    if (sourceType !== 'fixture' || !sourceId) return {};
+    const fixture = await this.fixtures.findFixture(organizationId, sourceId, trx);
+    if (!fixture) return {};
+    if (change === 'canceled') return { waitsForDate: WAITS_FOR_DATE.has(fixture.status) };
+    const first = fixture.firstScheduledStart?.getTime();
+    return {
+      hasNewDate:
+        first !== undefined && !!after && first !== new Date(after.scheduledStart).getTime(),
+    };
   }
 
   async onEventChanged(trx: Trx, event: DomainEvent<EventChangedPayload>): Promise<void> {
@@ -86,11 +94,7 @@ export class ScheduleNotices {
       payload.commitments.filter((c) => c.partyType === 'team').map((c) => c.partyId),
     );
     if (subjectPersonIds.length === 0 && teamEntryIds.length === 0) return;
-    const text = describe(
-      kind,
-      payload,
-      await this.waitsForDate(trx, event.organizationId, payload),
-    );
+    const text = describe(kind, payload, await this.gameFacts(trx, event.organizationId, payload));
     await this.notifications.composeAndQueueIn(
       trx,
       systemPrincipal(event.organizationId, 'scheduling.notices'),
@@ -188,7 +192,7 @@ export function noticeKindFor(payload: EventChangedPayload): NotificationKindVal
 export function describe(
   kind: NotificationKindValue,
   payload: EventChangedPayload,
-  waitsForDate = false,
+  { waitsForDate = false, hasNewDate = false }: GameFacts = {},
 ): { title: string; body: string } {
   const after = payload.after;
   const before = payload.before;
@@ -213,17 +217,19 @@ export function describe(
     default:
       return {
         title: noticeTitle('Scheduled: ', name),
-        body: `${name} is scheduled for ${when(after)} at ${where(after)}.`,
+        body: `${name} is scheduled for ${when(after)} at ${where(after)}.${hasNewDate ? ANSWER_AGAIN : ''}`,
       };
   }
 }
 
 const reasonSuffix = (reason: string | null): string => (reason ? ` Reason: ${reason}` : '');
 
+const ANSWER_AGAIN = ' Players: please answer again whether you can play.';
+
 /** SPK-CAP-003: a player's answer was about the old time of a game, so it no longer counts. */
 const answerAgain = ({ sourceType, before, after }: EventChangedPayload): string =>
   sourceType === 'fixture' && before && after && before.scheduledStart !== after.scheduledStart
-    ? ' Players: please answer again whether you can play.'
+    ? ANSWER_AGAIN
     : '';
 
 /** Facility-local wall-clock rendering (SPK-SCHED-008); deterministic for a given zone. */

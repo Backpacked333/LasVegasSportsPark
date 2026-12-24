@@ -507,6 +507,7 @@ export function toFixtureSummary(row: Selectable<FixturesTable>): FixtureSummary
     schedulingEventId: row.scheduling_event_id,
     scheduledStart: row.scheduled_start ? new Date(row.scheduled_start) : null,
     scheduledEnd: row.scheduled_end ? new Date(row.scheduled_end) : null,
+    firstScheduledStart: row.first_scheduled_start ? new Date(row.first_scheduled_start) : null,
     status: row.status,
     revision: row.revision,
   };

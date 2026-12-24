@@ -447,6 +447,76 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
     });
   });
 
+  it('SPK-CAP-003: a game that gets another date after a postponement asks its players to answer again', async () => {
+    const home = await team('Orcas');
+    const away = await team('Seals');
+    const { resourceId } = await seedResource(t.db, {
+      organizationId: org,
+      facilityId: t.facilityId,
+      name: 'Field 7',
+    });
+    const announceDate = async (fixtureId: string, start: string, end: string) => {
+      const scheduled = await createScheduledEvent(t.app.get(EventsService), {
+        organizationId: org,
+        facilityId: t.facilityId,
+        resourceIds: [resourceId],
+        start,
+        end,
+        title: 'Orcas v Seals',
+        sourceId: fixtureId,
+        commitments: [home, away].map((side) => ({
+          partyType: 'team' as const,
+          partyId: side.teamEntryId,
+        })),
+      });
+      await dispatchOutbox(t.app);
+      const notice = await t.db
+        .selectFrom('notifications')
+        .select(['title', 'body'])
+        .where('organization_id', '=', org)
+        .where('subject_id', '=', scheduled.id)
+        .executeTakeFirstOrThrow();
+      return { notice, eventId: scheduled.id };
+    };
+    const [first, firstEnd] = ['2026-11-07T18:00:00.000Z', '2026-11-07T19:00:00.000Z'];
+    const fixtureId = await createFixtureFixture(t, {
+      seasonId,
+      homeEntryId: home.teamEntryId,
+      awayEntryId: away.teamEntryId,
+    });
+    const firstDate = await announceDate(fixtureId, first, firstEnd);
+    expect(firstDate.notice.body).not.toContain('answer again');
+    await t.db
+      .updateTable('fixtures')
+      .set({
+        status: 'scheduled',
+        scheduling_event_id: firstDate.eventId,
+        scheduled_start: first,
+        scheduled_end: firstEnd,
+      })
+      .where('id', '=', fixtureId)
+      .execute();
+    await t.db
+      .updateTable('fixtures')
+      .set({
+        status: 'postponed',
+        scheduling_event_id: null,
+        scheduled_start: null,
+        scheduled_end: null,
+      })
+      .where('id', '=', fixtureId)
+      .execute();
+    const again = await announceDate(
+      fixtureId,
+      '2026-11-14T18:00:00.000Z',
+      '2026-11-14T19:00:00.000Z',
+    );
+    expect(again.notice).toMatchObject({
+      title: 'Scheduled: Orcas v Seals',
+      body: 'Orcas v Seals is scheduled for Sat, Nov 14, 10:00 AM to 11:00 AM at Field 7. Players: please answer again whether you can play.',
+    });
+  });
+
   it('SPK-RESULT-001: a result reminder queues one protected notice to the named captains, with the staff note, once', async () => {
     const home = await team('Comets');
     const away = await team('Meteors');
