@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGotrueAccountService } from '../../../account/gotrue-account-service';
 import { createDirectSignIn } from '../../../session/direct-sign-in';
 import type { ManagedSignIn } from '../../../session/managed-sign-in';
+import type { OtherTabs, TabMessage } from '../../../session/other-tabs';
 import { APP_CODE, createSignInService } from '../../../testing/sign-in-service';
 import { createTestApp, staffMe, type TestAppOptions } from '../../../testing/test-app';
 
@@ -23,7 +24,10 @@ function meFor(kind: 'general_manager' | 'customer') {
   };
 }
 
-function open(path: string, options: TestAppOptions & { authenticator?: boolean } = {}) {
+function open(
+  path: string,
+  options: TestAppOptions & { authenticator?: boolean; otherTabs?: OtherTabs } = {},
+) {
   const service = createSignInService();
   service.addUser(EMAIL, PASSWORD, { authenticator: options.authenticator });
   const accounts = createGotrueAccountService(service.options);
@@ -37,6 +41,7 @@ function open(path: string, options: TestAppOptions & { authenticator?: boolean 
     },
   });
   app.services.directSignIn = createDirectSignIn(accounts, app.sessionStore, service.now);
+  app.services.otherTabs = options.otherTabs;
   render(app.at(path));
   return { app, service, user: userEvent.setup() };
 }
@@ -96,7 +101,7 @@ describe("staff sign-in on the site's own page (§4.13, §4.14, DEC-018, DEC-091
     );
     expect(screen.getByText('Lost your phone, or a new one?')).toBeInTheDocument();
     expect(
-      screen.getByText(/ask another administrator to reset your second step/),
+      screen.getByText(/speak to an administrator of the park: they reset your second step/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument();
@@ -138,6 +143,78 @@ describe("staff sign-in on the site's own page (§4.13, §4.14, DEC-018, DEC-091
     expect(await screen.findByLabelText('Email address')).toHaveValue('');
     expect(await app.sessionStore.load()).toBeNull();
     await waitFor(() => expect(service.sessions).toHaveLength(0));
+  });
+
+  it('§4.14: after somebody signed out, the next person at the desk does not start on their page', async () => {
+    const opened = open('/people', { authenticator: true });
+    await signIn(opened);
+    const { user } = opened;
+    await user.type(await screen.findByLabelText('Code'), APP_CODE);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('heading', { name: 'People and families' });
+    await user.click(screen.getByRole('button', { name: /Sign out/ }));
+    await signIn(opened);
+    await user.type(await screen.findByLabelText('Code'), APP_CODE);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument();
+  });
+
+  it('§4.13: after a session that ended by itself, the person is back where they were, search included', async () => {
+    const person = '0192f1a0-0000-7000-8000-0000000000c1';
+    const opened = open(`/people/access-reviews/new?subject=${person}`, { authenticator: true });
+    const chosen = () => screen.findByLabelText(/^Person whose access is disputed/);
+    await signIn(opened);
+    const { app, service, user } = opened;
+    await user.type(await screen.findByLabelText('Code'), APP_CODE);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await chosen()).toHaveValue(person);
+    service.sessions.length = 0;
+    app.fake.set('GET /me', {
+      status: 401,
+      body: {
+        code: 'AUTHENTICATION_REQUIRED',
+        message: 'Sign in again.',
+        correlationId: 'c-1',
+        nextAction: 'sign_in',
+      },
+    });
+    await act(() => app.queryClient.invalidateQueries());
+    expect(await screen.findByText('Your session ended. Sign in again.')).toBeInTheDocument();
+    app.fake.set('GET /me', meFor('general_manager'));
+    await signIn(opened);
+    await user.type(await screen.findByLabelText('Code'), APP_CODE);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await chosen()).toHaveValue(person);
+  });
+
+  it('§4.14: signing out in one tab signs out every tab of this browser, and ends their sessions', async () => {
+    const heard = new Set<(message: TabMessage) => void>();
+    const tell = vi.fn();
+    const otherTabs: OtherTabs = {
+      tell,
+      listen: (listener) => {
+        heard.add(listener);
+        return () => heard.delete(listener);
+      },
+    };
+    const opened = open('/people', { authenticator: true, otherTabs });
+    await signIn(opened);
+    const { app, service, user } = opened;
+    await user.type(await screen.findByLabelText('Code'), APP_CODE);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('heading', { name: 'People and families' });
+    await act(async () => heard.forEach((listener) => listener({ kind: 'signed_out' })));
+    expect(await screen.findByLabelText('Email address')).toBeInTheDocument();
+    expect(await app.sessionStore.load()).toBeNull();
+    await waitFor(() => expect(service.sessions).toHaveLength(0));
+    // A tab that was told does not tell the others again.
+    expect(tell).not.toHaveBeenCalled();
+
+    await signIn(opened);
+    await user.type(await screen.findByLabelText('Code'), APP_CODE);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: /Sign out/ }));
+    expect(tell).toHaveBeenCalledExactlyOnceWith({ kind: 'signed_out' });
   });
 
   it('an account the API does not know keeps nothing: not here, and no session at the service', async () => {

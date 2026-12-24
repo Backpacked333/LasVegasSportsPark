@@ -59,6 +59,9 @@ describe('the staff session of the sign-in service (§4.13, §4.14, DEC-018)', (
     expect(await codeOf()).toBe('provider_unavailable');
     service.refuseWith(503);
     expect(await codeOf()).toBe('provider_unavailable');
+    // Somebody was shut out at the service: that is its word too, and no fault that passes.
+    service.refuseWith(403, 'user_banned');
+    expect(await codeOf()).toBe('session_ended');
   });
 
   it('§4.14: is ended at the service on sign-out, also when its token has just expired', async () => {

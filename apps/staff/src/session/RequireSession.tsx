@@ -1,5 +1,6 @@
 /**
- * Routes inside the shell need a session; otherwise the sign-in page (§4.13 session expiry). An
+ * Routes inside the shell need a session; otherwise the sign-in page (§4.13 session expiry), which
+ * leads back here unless the person signed out: the next one at the desk is somebody else. An
  * account that holds no staff role has nothing to open here (every read would be refused), so it
  * goes to the page where a staff invitation is accepted (SPK-IAM-004, §4.14). An account whose
  * staff role counts only after the second step goes to the page for that. Until `GET /v1/me`
@@ -18,23 +19,13 @@ export function RequireSession({ children }: { children: ReactNode }) {
   const location = useLocation();
   const me = useApiQuery({ path: '/me', enabled: session.status === 'signed_in' });
   if (session.status === 'loading') return <StateView variant="loading" label="your session" />;
+  const here = `${location.pathname}${location.search}`;
   if (session.status === 'signed_out') {
-    return (
-      <Navigate
-        to="/sign-in"
-        replace
-        state={{ from: location.pathname, expired: session.expired }}
-      />
-    );
+    const from = session.left ? undefined : here;
+    return <Navigate to="/sign-in" replace state={{ from, expired: session.expired }} />;
   }
   if (me.data?.principal.secondStepRequired) {
-    return (
-      <Navigate
-        to={SECOND_STEP_PATH}
-        replace
-        state={{ from: `${location.pathname}${location.search}` }}
-      />
-    );
+    return <Navigate to={SECOND_STEP_PATH} replace state={{ from: here }} />;
   }
   if (me.data && me.data.principal.kind !== 'staff') {
     return <Navigate to={ACCEPT_INVITATION_PATH} replace />;

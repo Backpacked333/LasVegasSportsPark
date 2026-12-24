@@ -28,7 +28,7 @@ import {
   type CommandIntent,
   type KeyGenerator,
 } from './idempotency';
-import type { SessionStore } from './session';
+import { awaitsRenewal, type SessionStore } from './session';
 import type {
   ApiResponse,
   HttpMethod,
@@ -208,6 +208,11 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       [CLIENT_INFO_HEADER]: clientHeader,
     };
     const session = await options.session.load();
+    // §4.13, SPK-UX-008: an outage of the identity provider is a lost connection, not the end of
+    // the session. Nothing is sent, the session and what the person typed stay, and they try again.
+    if (session && awaitsRenewal(session, now())) {
+      throw networkError(new Error('The session could not be renewed.'));
+    }
     if (session) headers.Authorization = `Bearer ${session.token}`;
     if (opts.intent) headers[IDEMPOTENCY_KEY_HEADER] = opts.intent.key;
     let body: string | undefined;

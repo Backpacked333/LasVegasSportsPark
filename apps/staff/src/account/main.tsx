@@ -46,7 +46,7 @@ export function startAccountPage(root: HTMLElement): void {
           fallback={
             <main className="account-page" role="alert">
               <h1 className="account-title">Something went wrong on this page</h1>
-              <p>Go back to the {parkName} app and press Sign in again.</p>
+              <p>Go back to the {parkName} app and start the sign-in again.</p>
             </main>
           }
         >

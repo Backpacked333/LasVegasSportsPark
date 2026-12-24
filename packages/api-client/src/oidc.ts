@@ -410,7 +410,8 @@ const sameSession = (a: Session | null, b: Session): boolean =>
  * renewal at a time, shared by every request waiting on it. When the provider no longer accepts
  * the refresh token the stored session is cleared, the request goes out unsigned, and the API's
  * AUTHENTICATION_REQUIRED answer sends the person to sign in. A provider outage leaves the
- * session as it is: the request proceeds and the API decides. A renewal that finishes after the
+ * session as it is: while its token still holds the request proceeds, and afterwards the API client
+ * reports a lost connection (`awaitsRenewal`) until the provider answers. A renewal that finishes after the
  * person signed out, or after someone else signed in, changes nothing: the stored session is
  * replaced or cleared only while it is still the one that was being renewed.
  */

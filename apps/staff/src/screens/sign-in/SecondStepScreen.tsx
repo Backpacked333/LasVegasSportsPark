@@ -7,7 +7,7 @@
  * - An authenticator app is set up: enter its code.
  * - None yet: set one up, with a picture to scan or a key to type, and enter its first code.
  * - A provider with its own pages asks for the step there: sign in there again.
- * - The phone is lost: another administrator resets the step at the sign-in service
+ * - The phone is lost: an administrator resets the step at the sign-in service
  *   (docs/runbooks/first-run-setup.md). This site cannot, and must not hold the key that could.
  *
  * States (SPK-UX-008): loading; ready; processing; offline; refused; not reached, with "Try again".
@@ -40,7 +40,9 @@ export function SecondStepScreen() {
   const from = safeReturnPath((location.state as { from?: unknown } | null)?.from);
   const me = useApiQuery({ path: '/me', enabled: session.status === 'signed_in' });
   let body: ReactNode;
-  if (session.status === 'signed_out') return <Navigate to="/sign-in" replace state={{ from }} />;
+  if (session.status === 'signed_out') {
+    return <Navigate to="/sign-in" replace state={session.left ? {} : { from }} />;
+  }
   if (session.status === 'loading' || !session.session) {
     body = <StateView variant="loading" label="your session" />;
   } else if (!me.data) {
@@ -271,9 +273,9 @@ function LostPhone() {
     <details className="account-lost">
       <summary>Lost your phone, or a new one?</summary>
       <p>
-        Codes come from the app on the phone you set it up with. Without it, ask another
-        administrator to reset your second step. Then sign in with your password and set it up
-        again.
+        Codes come from the app on the phone you set it up with. Without it, speak to an
+        administrator of the park: they reset your second step. Then sign in with your password and
+        set it up again.
       </p>
     </details>
   );

@@ -45,6 +45,17 @@ export class MemorySessionStore implements SessionStore {
   }
 }
 
+/**
+ * True for a session that should have been renewed by now and was not: its token has run out, and
+ * the store would have replaced it (or cleared it) had the identity provider answered. The API can
+ * only answer such a token with "sign in again", which would end a session that is still good.
+ */
+export function awaitsRenewal(session: Session, now: Date): boolean {
+  if (!session.refreshToken || !session.expiresAt) return false;
+  const expires = Date.parse(session.expiresAt);
+  return !Number.isNaN(expires) && expires <= now.getTime();
+}
+
 /** Validates a stored value read back from storage; corrupt values count as no session. */
 export function parseStoredSession(raw: string | null): Session | null {
   if (!raw) return null;

@@ -137,7 +137,7 @@ function AppSignIn({
       <Told title="Start again from the app">
         <p>
           Your account is fine, but the app waited too long for this sign-in. Go back to the app,
-          press Sign in and enter your email address and password.
+          press “Continue to sign-in”, and enter your email address and password.
         </p>
         <a className="button button-primary" href={APP_RETURN_ADDRESS}>
           Back to the app

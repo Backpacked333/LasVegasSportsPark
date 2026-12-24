@@ -58,6 +58,7 @@ export function createSignInService() {
   let down = false;
   let refuse: Refusal | null = null;
   let broken: string | null = null;
+  let unanswered: string | null = null;
 
   const describe = (user: User) => ({
     id: user.id,
@@ -234,6 +235,10 @@ export function createSignInService() {
     try {
       if (refuse) throw refuse;
       const value = route(method, path, body, headers);
+      if (path === unanswered) {
+        unanswered = null;
+        throw new TypeError('Failed to fetch');
+      }
       return value === null ? json(204, null) : json(200, value);
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
@@ -296,6 +301,10 @@ export function createSignInService() {
     /** The connection breaks on calls to this one path, until it is set to null. */
     breakOn(path: string | null) {
       broken = path;
+    },
+    /** The next call to this path does its work, and its answer is lost on the way back. */
+    loseAnswerOf(path: string) {
+      unanswered = path;
     },
     /** Every call is refused with this answer until it is set to null. */
     refuseWith(status: number | null, code = '') {
