@@ -44,9 +44,9 @@ All commands run on the server, in `/opt/sportspark`.
 
 1. Agree who is called first, who is the backup, and at which hours; write both names in
    [launch.md](launch.md) step 9.
-2. In the environment file, either `ALERT_WEBHOOK_URL` (the "incoming webhook" address of the chat or paging
-   tool those people already use; `ALERT_WEBHOOK_FORMAT` says what it expects) or the four mail lines. For
-   something that rings at night, use a tool that calls or texts.
+2. In the environment file, either `ALERT_WEBHOOK_URL` (the "incoming webhook" address of the chat or paging tool
+   those people already use; `ALERT_WEBHOOK_FORMAT` says what it expects) or the three mail lines (`ALERT_SMTP_URL`,
+   `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`). For something that rings at night, use a tool that calls or texts.
 3. `./stack.sh up -d`, then `./stack.sh run --rm watch node /app/scripts/watch.mjs --test`. Both people
    confirm that it arrived on their phones.
 

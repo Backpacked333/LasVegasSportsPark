@@ -104,6 +104,9 @@ the email they used.
   that rosters, results and money still add up.
 - **Kept, without a name:** payments, refunds, receipts and the ledger; the totals do not change. A removed
   card's kind, last four digits and expiry stay with them; the card itself cannot be charged any more.
+- **Kept as a fingerprint:** an email address that came back or whose owner reported our email as spam. It is kept so
+  that nothing is written to it again, as a code that cannot be read back, without a name. Somebody who guesses the
+  address could confirm it. Whether it stays is a **pending decision** (DEC-060).
 - **Kept as they were signed or written:** waivers and injury reports. They hold the name typed when
   signing. Nothing erases them when their date passes: that needs its own reviewed step, which is not
   built.

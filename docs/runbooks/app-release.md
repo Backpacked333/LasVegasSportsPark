@@ -143,7 +143,7 @@ service's command line (written `eas` below); it is not a dependency of the app.
    keep it with the complex's records, not in this folder.
 6. Notices: the API sends them. Its push settings are in the communications module's README. Turn on
    the push service's access token in the Expo account, so nobody else can send to these phones.
-7. Publish the link page with the fingerprints of step 5 (section 2) and check the three addresses.
+7. Publish the link page with the fingerprints of step 5 (section 2) and check its four addresses.
 
 ## 4. A preview build (for testers)
 
@@ -264,16 +264,16 @@ From what the database keeps and the app sends (checked against `packages/db/src
 confirms it, and it has to match the published privacy policy (**pending decision**: DEC-059, DEC-060,
 DEC-061).
 
-| Kind (Apple / Google)            | What                                                                                                                         | Linked to the person | Why                                 |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------- |
-| Name, email, phone               | The adult's own; the names of children they manage                                                                           | Yes                  | The account, registrations, notices |
-| Other information: date of birth | Adults and children, for age groups                                                                                          | Yes                  | Who may register for what           |
-| Other information: taking part   | Registrations and placement answers, signed forms, attendance and entry, availability for games, a coach's notes on a player | Yes                  | Running the programs                |
-| Health                           | Allergy and care notes a guardian writes for the coach; optional                                                             | Yes                  | Safety of the child                 |
-| Purchases, payment information   | What was registered and paid; card brand and last four digits. Card numbers go to the payment service                        | Yes                  | Payment and receipts                |
-| Messages                         | Requests to the facility, messages with coaches and teams                                                                    | Yes                  | Support, team communication         |
-| Identifiers: device token        | The address of the phone for notices, if they are turned on; removed at sign-out                                             | Yes                  | Notices                             |
-| Diagnostics: crash data          | What failed and on which screen, with ids, addresses and numbers taken out; no account, not stored in the database           | No                   | Repairing the app                   |
+| Kind (Apple / Google)            | What                                                                                                                         | Linked to the person | Why                                                                |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------ |
+| Name, email, phone               | The adult's own; the names of children they manage; name and phone number of up to two emergency contacts for each child     | Yes                  | The account, registrations, notices, whom to phone in an emergency |
+| Other information: date of birth | Adults and children, for age groups                                                                                          | Yes                  | Who may register for what                                          |
+| Other information: taking part   | Registrations and placement answers, signed forms, attendance and entry, availability for games, a coach's notes on a player | Yes                  | Running the programs                                               |
+| Health                           | Allergy and care notes a guardian writes for the coach; optional                                                             | Yes                  | Safety of the child                                                |
+| Purchases, payment information   | What was registered and paid; card brand and last four digits. Card numbers go to the payment service                        | Yes                  | Payment and receipts                                               |
+| Messages                         | Requests to the facility, messages with coaches and teams                                                                    | Yes                  | Support, team communication                                        |
+| Identifiers: device token        | The address of the phone for notices, if they are turned on; removed at sign-out                                             | Yes                  | Notices                                                            |
+| Diagnostics: crash data          | What failed and on which screen, with ids, addresses and numbers taken out; no account, not stored in the database           | No                   | Repairing the app                                                  |
 
 Not collected: location, contacts, photos, camera, microphone, advertising identifiers, browsing or
 use of other apps. Nothing is used for tracking or advertising, and nothing is sold. Data is

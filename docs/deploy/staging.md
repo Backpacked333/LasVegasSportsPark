@@ -90,8 +90,8 @@ curl -s "$SITE/v1/health"                         # {"status":"ok","version":"<c
 curl -s "$SITE/v1/ready"                          # "status":"ready", "migrations":{"current":true,...}
 ```
 
-Then sign in to the staff dashboard, open Today, and open Administration, Integrations: every provider
-without an adapter shows "Waiting on a decision".
+Then sign in to the staff dashboard, open Today, and open Administration, Integrations and settings: every kind of
+provider that nobody chose shows "No provider chosen".
 
 ## 5. The earlier set-up on a function host
 
