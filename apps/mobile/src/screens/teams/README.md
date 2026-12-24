@@ -30,8 +30,8 @@ acceptance on signed builds and devices (§6.2), including VoiceOver, TalkBack a
 Route parameters are record ids only, validated as UUIDs (`features/teams/routes.ts`); anything
 else is "not available" and sends no request (§4.14). A team invitation opens the invitation
 screen of SCR-C-17 (`/invitations/<id>?type=team`, the id only), which reads it with the tokenless
-`GET /v1/team-invitations/{id}`; accepting still needs the link's token (DEC-020). The route-level
-test is in `__tests__/team-routes.test.tsx`.
+`GET /v1/team-invitations/{id}`; the person it was sent to accepts it without
+the link. The route-level test is in `__tests__/team-routes.test.tsx`.
 Shared pieces live in `src/features/teams/`.
 
 ## API operations used

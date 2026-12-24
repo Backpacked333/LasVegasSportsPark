@@ -77,14 +77,7 @@ export class AudienceResolver {
       }
     };
 
-    const subjects: Array<{ personId: string; teamEntryId: string | null }> =
-      audience.subjectPersonIds.map((personId) => ({ personId, teamEntryId: null }));
-    for (const teamEntryId of audience.teamEntryIds) {
-      for (const member of await this.teams.membersOf(organizationId, teamEntryId, trx)) {
-        subjects.push({ personId: member, teamEntryId });
-      }
-    }
-    for (const subject of subjects) {
+    for (const subject of await this.subjectsOf(organizationId, audience, trx)) {
       const person = await this.persons.findPerson(organizationId, subject.personId, trx);
       if (!person || person.status !== 'active') continue;
       if (person.kind === 'adult') {
@@ -186,6 +179,22 @@ export class AudienceResolver {
         return this.teams.isMember(organizationId, recipient.basisDetail, recipient.personId, trx);
       }
     }
+  }
+
+  /** Everybody the audience is about: the people it names as subjects and who is on its teams now. */
+  async subjectsOf(
+    organizationId: string,
+    audience: Audience,
+    trx?: Trx,
+  ): Promise<Array<{ personId: string; teamEntryId: string | null }>> {
+    const subjects: Array<{ personId: string; teamEntryId: string | null }> =
+      audience.subjectPersonIds.map((personId) => ({ personId, teamEntryId: null }));
+    for (const teamEntryId of audience.teamEntryIds) {
+      for (const member of await this.teams.membersOf(organizationId, teamEntryId, trx)) {
+        subjects.push({ personId: member, teamEntryId });
+      }
+    }
+    return subjects;
   }
 
   /** Is the subject still part of the audience: named directly, or on one of its team entries now? */

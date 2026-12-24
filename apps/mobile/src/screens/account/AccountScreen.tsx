@@ -47,7 +47,7 @@
  */
 import { presentationForError, type CapabilityId } from '@sportspark/api-client';
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -55,6 +55,8 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { packageGRoutes } from '../../features/package-g/routes';
 import { basketInProgress, useMyBaskets } from '../../features/registration/in-progress';
 import { registrationRoutes } from '../../features/registration/routes';
+import { FacilityContact } from '../../features/support/FacilityContact';
+import { useFacilityContact } from '../../features/support/facility-contact';
 import { RECOVERY_PHRASE } from '../../features/today/status';
 import { useApp } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
@@ -377,7 +379,6 @@ function ProfileHeader({ me }: { me: MeData }) {
 
 function AccountHub({ me }: { me: MeData }) {
   const router = useRouter();
-  const { signOut } = useApp();
   const linked = me.person !== null;
   const held = useApiPages({
     path: '/me/access-grants',
@@ -432,9 +433,26 @@ function AccountHub({ me }: { me: MeData }) {
       </Group>
       <Group title="Help">{HELP_ROWS.map((r) => row(r))}</Group>
       <View style={styles.actions}>
-        <Button label="Sign out" variant="secondary" onPress={() => void signOut()} />
+        <SignOut />
       </View>
     </View>
+  );
+}
+
+/** Signing out tells the API first (this phone's notices end), so it can take a few seconds. */
+function SignOut() {
+  const { signOut } = useApp();
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <Button
+      label="Sign out"
+      variant="secondary"
+      busy={leaving}
+      onPress={() => {
+        setLeaving(true);
+        void signOut().finally(() => setLeaving(false));
+      }}
+    />
   );
 }
 
@@ -457,6 +475,7 @@ function SignedInAccount() {
 
 export function AccountScreen() {
   const { session } = useApp();
+  const contact = useFacilityContact();
   return (
     <Screen>
       {/* A display preference of this device: offered signed out too, above the sign-in prompt. */}
@@ -464,6 +483,12 @@ export function AccountScreen() {
       <RequireSession what="your account">
         <SignedInAccount />
       </RequireSession>
+      {/* Someone who cannot sign in still has a front desk to call. */}
+      {session.status === 'signed_out' && contact ? (
+        <Section title="Help">
+          <FacilityContact />
+        </Section>
+      ) : null}
     </Screen>
   );
 }

@@ -10,7 +10,13 @@ import {
   holdLinkSecret,
   readLinkSecret,
 } from '../link-secrets';
-import { buildAppLink, resolveLinkParams, safeSystemPath } from '../link-targets';
+import {
+  buildAppLink,
+  pastedInvitationPath,
+  readPastedLink,
+  resolveLinkParams,
+  safeSystemPath,
+} from '../link-targets';
 import { redirectSystemPath } from '../native-intent';
 
 const ID = '0192f1a0-0000-7000-8000-00000000c001';
@@ -150,11 +156,85 @@ describe('safeSystemPath (+native-intent, §4.13)', () => {
     });
   });
 
+  it('§4.14: a web link keeps its code after the "#", and the app reads it back from there', () => {
+    const link = buildAppLink({ to: 'team-invitation', id: ID, token: TOKEN }, 'links.example.org');
+    expect(link).toBe(`https://links.example.org/link/?to=team-invitation&id=${ID}#token=${TOKEN}`);
+    const hosts = { ...prod, verifiedHosts: ['links.example.org'] };
+    const path = safeSystemPath(link, hosts);
+    expect(path).toBe(`/link?to=team-invitation&id=${ID}&token=${TOKEN}`);
+    const query = Object.fromEntries(new URLSearchParams(path.split('?')[1]));
+    expect(resolveLinkParams(query)).toEqual({
+      kind: 'target',
+      target: { to: 'team-invitation', id: ID, token: TOKEN },
+    });
+    // Nothing but a well-formed code is taken from there, and never over one in the query.
+    expect(safeSystemPath('https://links.example.org/link/?to=inbox#to=claim&token=x', hosts)).toBe(
+      '/link?to=inbox',
+    );
+    expect(
+      safeSystemPath(`https://links.example.org/link?to=claim&token=a#token=${TOKEN}`, hosts),
+    ).toBe('/link?to=claim&token=a');
+  });
+
   it('redirectSystemPath never throws on hostile input', () => {
     expect(() => redirectSystemPath({ path: '\u0000://￿', initial: true })).not.toThrow();
     expect(redirectSystemPath({ path: 'sportspark://link?to=inbox', initial: false })).toBe(
       '/link?to=inbox',
     );
+  });
+});
+
+describe('readPastedLink ("Have a link?", SCR-C-17, SPK-IAM-004)', () => {
+  const target = { to: 'invitation', id: ID, token: TOKEN } as const;
+
+  it('finds either form of link in the whole message it came in', () => {
+    for (const host of [null, 'links.example.org']) {
+      const link = buildAppLink(target, host);
+      for (const text of [
+        link,
+        `  ${link}\n`,
+        `You are invited. Open this link to answer: ${link}\n\nIf it does not open, install the app.`,
+        `Here it is (${link}).`,
+        `See https://example.org/news first, then ${link}, thanks`,
+      ]) {
+        expect(readPastedLink(text)).toEqual({ kind: 'target', target });
+      }
+    }
+  });
+
+  it('keeps to the closed list of targets, and says when there is no link', () => {
+    expect(readPastedLink('')).toEqual({ kind: 'malformed' });
+    expect(readPastedLink(TOKEN)).toEqual({ kind: 'malformed' });
+    expect(readPastedLink('https://links.example.org/payments/1').kind).toBe('unsupported');
+    expect(readPastedLink('sportspark://sign-in?code=abc').kind).not.toBe('target');
+    expect(readPastedLink(`https://links.example.org/link/?to=invitation&id=${ID}`)).toEqual({
+      kind: 'malformed',
+    });
+  });
+});
+
+describe('an invitation link pasted where a claim code is asked for (SCR-C-01, SPK-IAM-004)', () => {
+  it('leads to the landing for either form of link, alone or inside its message', () => {
+    for (const to of ['invitation', 'team-invitation'] as const) {
+      for (const host of [null, 'links.example.org']) {
+        const link = buildAppLink({ to, id: ID, token: TOKEN }, host);
+        for (const text of [link, `You are invited. Open this link to answer: ${link}`]) {
+          expect(pastedInvitationPath(text)).toBe(`/link?to=${to}&id=${ID}&token=${TOKEN}`);
+        }
+      }
+    }
+  });
+
+  it('leaves a claim code, a claim link and any other text to the claim form', () => {
+    for (const text of [
+      '',
+      TOKEN,
+      buildAppLink({ to: 'claim', token: TOKEN }, 'links.example.org'),
+      buildAppLink({ to: 'inbox' }, null),
+      'https://links.example.org/payments/1',
+    ]) {
+      expect(pastedInvitationPath(text)).toBeNull();
+    }
   });
 });
 

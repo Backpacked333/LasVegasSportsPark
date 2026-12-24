@@ -5,8 +5,13 @@
  */
 import { fakeResponse } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Share } from 'react-native';
-import { createTestApp, dropAnswers } from '../../../testing/test-app';
+import { Linking, Share } from 'react-native';
+import {
+  createTestApp,
+  dropAnswers,
+  TEST_SESSION,
+  type TestAppOptions,
+} from '../../../testing/test-app';
 import {
   apiError,
   CHILD,
@@ -18,7 +23,7 @@ import {
 } from '../../account/__tests__/fixtures';
 import { FEED_REVOKED_TEXT, feedUrl, WITHHELD_REVOKE_REASON } from '../CalendarFeedsSection';
 import { PreferencesScreen } from '../PreferencesScreen';
-import { PushPermissionProvider } from '../push-permission';
+import { FakePush } from '../../../push/testing';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 
 type Pref = {
@@ -65,9 +70,14 @@ const FEED = {
   createdAt: '2026-10-20T10:00:00.000Z',
 };
 
-function prefsApp(routes: Record<string, unknown> = {}, reachable = true) {
+function prefsApp(
+  routes: Record<string, unknown> = {},
+  reachable = true,
+  phone: Pick<TestAppOptions, 'push' | 'pushChoice'> = {},
+) {
   return createTestApp({
     reachable,
+    ...phone,
     routes: {
       'GET /me/communication-preferences': ok(prefs()),
       'GET /me/calendar-feeds': ok({ feeds: [] }),
@@ -245,18 +255,18 @@ describe('SCR-C-36 PreferencesScreen', () => {
     expect(screen.queryByLabelText('Push is not set up in this version')).toBeNull();
   });
 
-  it('permission restriction: push denied by the operating system is explained and in-app notices continue', async () => {
-    const app = prefsApp();
-    const reader = { status: async () => 'denied' as const };
-    render(
-      <app.wrapper>
-        <PushPermissionProvider reader={reader}>
-          <PreferencesScreen />
-        </PushPermissionProvider>
-      </app.wrapper>,
-    );
-    expect(await screen.findByLabelText('Push is turned off for this app')).toBeOnTheScreen();
-    expect(screen.getByText(/Essential notices still appear in the app's inbox/)).toBeOnTheScreen();
+  it('permission restriction: notifications denied by the phone are explained, with the way to its settings; in-app notices continue', async () => {
+    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    const app = prefsApp({}, true, { push: new FakePush('denied') });
+    render(<PreferencesScreen />, { wrapper: app.wrapper });
+    expect(
+      await screen.findByLabelText('Notifications are turned off for this app'),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByText(/Essential notices always appear in the app's inbox/),
+    ).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Open settings' }));
+    expect(settings).toHaveBeenCalledTimes(1);
   });
 
   it('API errors on reading preferences show the code (NOT_FOUND shown as not available)', async () => {
@@ -505,7 +515,7 @@ describe('SCR-C-36 push devices (SPK-UX-001 push registration, SPK-IAM-006; DEC-
     };
   }
 
-  it('this build has no push module: registering this device is pending DEC-061 and DEC-020', async () => {
+  it('this build has no push module: notifications wait on DEC-061 and are not offered', async () => {
     const app = prefsApp();
     render(<PreferencesScreen />, { wrapper: app.wrapper });
     expect(
@@ -514,8 +524,8 @@ describe('SCR-C-36 push devices (SPK-UX-001 push registration, SPK-IAM-006; DEC-
       ),
     ).toBeOnTheScreen();
     await openSupportDetails(screen);
-    expect(screen.getByText('Decisions: DEC-061, DEC-020')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Register this device' })).toBeNull();
+    expect(screen.getByText('Decision: DEC-061')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull();
     expect(
       app.fake.requests.some((r) => r.route === '/me/push-devices' && r.method === 'POST'),
     ).toBe(false);
@@ -648,59 +658,74 @@ describe('SCR-C-36 push devices (SPK-UX-001 push registration, SPK-IAM-006; DEC-
     await waitFor(() =>
       expect(app.fake.requests.some((r) => r.route === '/me/push-devices')).toBe(true),
     );
-    await screen.findByRole('header', { name: 'Push on this device' });
+    await screen.findByRole('header', { name: 'Notifications on this phone' });
     expect(screen.queryByRole('header', { name: 'Devices registered for push' })).toBeNull();
     expect(screen.queryByRole('header', { name: 'No devices registered' })).toBeNull();
   });
 
-  it('PA-11: where push can be set up, the empty device list says so', async () => {
-    const app = prefsApp({ 'POST /me/push-devices': { status: 201, body: device() } });
-    const reader = {
-      status: async () => 'granted' as const,
-      deviceToken: async () => 'platform-push-token-a1b2',
-    };
-    render(
-      <app.wrapper>
-        <PushPermissionProvider reader={reader}>
-          <PreferencesScreen />
-        </PushPermissionProvider>
-      </app.wrapper>,
-    );
+  it('PA-11: where notifications can be turned on, the empty device list says so', async () => {
+    const app = prefsApp({}, true, { push: new FakePush('granted') });
+    render(<PreferencesScreen />, { wrapper: app.wrapper });
     expect(await screen.findByRole('header', { name: 'No devices registered' })).toBeOnTheScreen();
     expect(screen.getByRole('header', { name: 'Devices registered for push' })).toBeOnTheScreen();
   });
 
-  it('a build that supplies a push token registers this install with platform, token and app version', async () => {
-    const app = prefsApp({
-      'POST /me/push-devices': { status: 201, body: device() },
-    });
-    const reader = {
-      status: async () => 'granted' as const,
-      deviceToken: async () => 'platform-push-token-a1b2',
-    };
-    render(
-      <app.wrapper>
-        <PushPermissionProvider reader={reader}>
-          <PreferencesScreen />
-        </PushPermissionProvider>
-      </app.wrapper>,
+  it('SPK-UX-001: "Turn on notifications" registers this phone with platform, token and app version, and "Turn off on this phone" ends it', async () => {
+    const app = prefsApp(
+      {
+        'POST /me/push-devices': { status: 201, body: device() },
+        'POST /me/push-devices/{id}/revoke': {
+          status: 200,
+          body: device({ status: 'revoked', revokedAt: '2026-10-24T12:00:00.000Z', revision: 3 }),
+        },
+        'GET /me/push-devices': ok({ devices: [device()] }),
+      },
+      true,
+      { push: new FakePush() },
     );
-    fireEvent.press(await screen.findByRole('button', { name: 'Register this device' }));
-    expect(await screen.findByLabelText('This device receives push')).toBeOnTheScreen();
+    render(<PreferencesScreen />, { wrapper: app.wrapper });
+    fireEvent.press(await screen.findByRole('button', { name: 'Turn on notifications' }));
+    expect(await screen.findByLabelText('On for this phone')).toBeOnTheScreen();
     const post = app.fake.requests.find(
       (r) => r.route === '/me/push-devices' && r.method === 'POST',
     );
     expect(post?.body).toEqual({
       platform: 'ios',
-      token: 'platform-push-token-a1b2',
+      token: 'ExponentPushToken[test-a1b2]',
       appVersion: '0.1.0',
     });
-    expect(post?.headers['idempotency-key']).toBe('key-00000001');
+    // One control for this phone: its row in the list has none of its own.
+    const row = screen.getByTestId(`push-device-${DEVICE}`);
+    expect(within(row).getByText(/\(this device\)/)).toBeOnTheScreen();
+    expect(within(row).queryByRole('button', { name: /^Stop push/ })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Turn off on this phone' }));
+    expect(await screen.findByRole('button', { name: 'Turn on notifications' })).toBeOnTheScreen();
+    const revoke = app.fake.requests.find((r) => r.route === '/me/push-devices/{id}/revoke');
+    expect(revoke?.body).toEqual({ reason: 'Turned off in the app', expectedRevision: 2 });
+  });
+
+  it('SPK-UX-008: a phone that gives no token, and a turn-off that fails, are said in plain words', async () => {
+    const push = new FakePush('granted');
+    push.pushToken = null;
+    const app = prefsApp(
+      {
+        'POST /me/push-devices': { status: 201, body: device() },
+        'POST /me/push-devices/{id}/revoke': () =>
+          apiError(503, 'INTEGRATION_UNAVAILABLE', { nextAction: 'retry_later' }),
+      },
+      true,
+      { push, pushChoice: { on: true, accountId: TEST_SESSION.accountId } },
+    );
+    render(<PreferencesScreen />, { wrapper: app.wrapper });
     expect(
-      screen.queryByLabelText(
-        'Push notifications. You can carry on without them. Check your inbox in the app for notices.',
-      ),
-    ).toBeNull();
+      await screen.findByText('Your phone could not turn notifications on just now.'),
+    ).toBeOnTheScreen();
+    push.pushToken = 'ExponentPushToken[test-a1b2]';
+    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByLabelText('On for this phone')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Turn off on this phone' }));
+    expect(await screen.findByText(/They could not be turned off just now/)).toBeOnTheScreen();
+    expect(screen.getByLabelText('On for this phone')).toBeOnTheScreen();
   });
 
   it('offline: stopping push is disabled and nothing is queued', async () => {

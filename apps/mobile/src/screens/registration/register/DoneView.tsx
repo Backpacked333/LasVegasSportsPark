@@ -10,6 +10,7 @@
  * - "Uniform · Youth M · Pick up at the front desk" for a uniform bought with the place;
  * - "Sign forms now" opens the sign sheet for any form the new activity still needs (hidden when
  *   nothing is left to sign);
+ * - "Turn on notifications", once, where the phone has not been asked (`push/PushInvite.tsx`, DEC-061);
  * - one sibling suggestion: another child's activity by age (`GET /v1/me/offering-suggestions`),
  *   the same day of the week first ("Same Saturdays, for Leo");
  * - "Add to phone" opens the "Add to calendar" sheet that connects the device calendar to the family's private
@@ -35,6 +36,7 @@ import { registrationRoutes } from '../../../features/registration/routes';
 import { packageGRoutes } from '../../../features/package-g/routes';
 import { formatDay, formatTime } from '../../../features/today/time';
 import { useNow } from '../../../providers/AppProviders';
+import { PushInvite } from '../../../push/PushInvite';
 import { LiveRegion, sentences } from '../../../ui/announce';
 import { Artwork } from '../../../ui/Artwork';
 import { Button } from '../../../ui/Button';
@@ -328,6 +330,7 @@ export function DoneView({
             testID="done-booking"
           />
         ) : null}
+        <PushInvite />
         {forms.outstanding > 0 ? (
           <Button
             label="Sign forms now"

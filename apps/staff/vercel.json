@@ -1,11 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "buildCommand": "if [ \"$VITE_STAGING\" = \"true\" ]; then npx tsc -p tsconfig.json && npx vite build; else pnpm run build; fi",
+  "buildCommand": "if [ \"$VITE_STAGING\" = \"true\" ]; then npx tsc -p tsconfig.json && npx vite build && node scripts/build-link-site.mjs dist; else pnpm run build; fi",
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/).*)",
+      "source": "/((?!assets/|.well-known/).*)",
       "destination": "/index.html"
     }
   ],
@@ -38,6 +38,10 @@
           "value": "camera=(self), microphone=(), geolocation=(), payment=()"
         }
       ]
+    },
+    {
+      "source": "/.well-known/apple-app-site-association",
+      "headers": [{ "key": "Content-Type", "value": "application/json" }]
     }
   ]
 }

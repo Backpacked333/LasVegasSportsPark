@@ -627,19 +627,35 @@ describe('SCR-C-17 InvitationScreen (family access)', () => {
     expect(await screen.findByTestId('invitation-declined')).toBeOnTheScreen();
   });
 
-  it('opened from the list without the link: shows the invitation and says to open the link to answer', async () => {
-    const app = familyApp();
+  it('SPK-IAM-004: opened from the list, the recipient accepts without the link', async () => {
+    const app = familyApp({ 'POST /invitations/{id}/accept': ok(familyAccepted()) });
     render(<InvitationScreen invitationId={INVITATION} type="family" token={null} />, {
       wrapper: app.wrapper,
     });
     expect(await screen.findByLabelText('From, Jordan Lee')).toBeOnTheScreen();
-    expect(screen.getByText(/To accept or decline, open the invitation link/)).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Accept invitation' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
+    expect(screen.queryByText(/link you received/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Not now' })).toHaveProp(
       'accessibilityHint',
       'Leaves without answering. Nothing is recorded.',
     );
+    fireEvent.press(screen.getByRole('button', { name: 'Accept invitation' }));
+    expect(await screen.findByTestId('invitation-accepted')).toBeOnTheScreen();
+    expect(posts(app)[0]?.body).toEqual({});
+  });
+
+  it('SPK-IAM-004: opened from the list, the recipient declines without the link, on the revision read', async () => {
+    const app = familyApp({
+      'POST /invitations/{id}/decline': ok(
+        invitation({ status: 'declined', declinedAt: AT, revision: 2 }),
+      ),
+    });
+    render(<InvitationScreen invitationId={INVITATION} type="family" token={null} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Decline' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Confirm decline' }));
+    expect(await screen.findByTestId('invitation-declined')).toBeOnTheScreen();
+    expect(posts(app)[0]?.body).toEqual({ expectedRevision: 1 });
   });
 
   it('offline: answering is disabled and the invitation is kept on screen', async () => {
@@ -782,7 +798,17 @@ describe('SCR-C-17 InvitationScreen (team)', () => {
     expect(screen.getByRole('radio', { name: 'Sam Morgan' })).toBeChecked();
   });
 
-  it('CMP-03: declines from the list without the link, sending the revision read; accepting needs the link', async () => {
+  it('SPK-CAP-001: opened from the list, the recipient joins without the link', async () => {
+    const app = teamApp({ 'POST /team-invitations/{id}/accept': ok(teamAccepted()) });
+    render(<InvitationScreen invitationId={INVITATION} type="team" token={null} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Accept invitation' }));
+    expect(await screen.findByTestId('invitation-accepted')).toBeOnTheScreen();
+    expect(posts(app)[0]?.body).toEqual({});
+  });
+
+  it('CMP-03: declines from the list without the link, sending the revision read', async () => {
     const app = teamApp({
       'POST /team-invitations/{id}/decline': ok(
         teamView({ status: 'declined', effectiveStatus: 'declined', revision: 4 }),
@@ -791,9 +817,7 @@ describe('SCR-C-17 InvitationScreen (team)', () => {
     render(<InvitationScreen invitationId={INVITATION} type="team" token={null} />, {
       wrapper: app.wrapper,
     });
-    expect(await screen.findByText(/To accept, open the invitation link/)).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Accept invitation' })).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Decline' }));
+    fireEvent.press(await screen.findByRole('button', { name: 'Decline' }));
     fireEvent.press(screen.getByRole('button', { name: 'Confirm decline' }));
     expect(await screen.findByLabelText('Declined')).toBeOnTheScreen();
     const post = posts(app)[0];

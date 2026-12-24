@@ -1,6 +1,6 @@
 /**
  * SCR-C-01 Onboarding and account verification (SPK-UX-001, SPK-IAM-001, SPK-IAM-002, §4.13,
- * §6.2 "Fresh installation", "Account verification", "Interrupted onboarding", DEC-018, DEC-061).
+ * §6.2 "Fresh installation", "Account verification", "Interrupted onboarding", DEC-018).
  *
  * Three illustrated steps (ADR-008, PA-11 customer words), shown with `ProgressSteps` over a list
  * of the steps and their states ("Step 2 of 3, Your record, Linked"), then the current step with its
@@ -17,9 +17,9 @@
  *    (`navigation/AccountGate`), so this step always offers a way to sign out.
  * 3. Email or phone: added, made primary or removed here (ContactPointStep); verified by the
  *    identity provider (DEC-018, pending).
- *    With it, the notification and camera permission explanations: their wording is DEC-061
- *    (pending); the person can carry on without either, and essential notices always appear in the
- *    in-app inbox (SPK-COMMS-007). Nothing is asked of the operating system in this build.
+ *    Nothing is asked of the phone here: notifications are offered on Home and after a
+ *    registration, where there is something to be told about (`push/PushInvite`), and essential
+ *    notices always appear in the in-app inbox (SPK-COMMS-007). The app uses no camera.
  *
  * States: loading; empty (no account yet: sign in); ready; validation failure (contact format,
  * claim code format, API VALIDATION_FAILED next to the field); permission restriction (the API's
@@ -31,7 +31,6 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { onboardingArtwork, type OnboardingArt } from '../../artwork/manifest';
-import { pendingMessage } from '../../copy/pending';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { useApp } from '../../providers/AppProviders';
@@ -207,6 +206,7 @@ const METHODS: readonly Segment<Method>[] = [
 ];
 
 function UnlinkedOnboarding({ claimToken }: { claimToken: string | null }) {
+  const router = useRouter();
   const styles = useStyles();
   const [method, setMethod] = useState<Method>('claim');
   const [childClaim, setChildClaim] = useState<string | null>(null);
@@ -252,6 +252,14 @@ function UnlinkedOnboarding({ claimToken }: { claimToken: string | null }) {
           onUseClaimCode={() => setMethod('claim')}
         />
       </View>
+      {/* The tabs, and with them You, open only after this step: a link that did not open the app
+          by itself is pasted from here. */}
+      <Button
+        label="I have a link"
+        variant="text"
+        onPress={() => router.push('/invitations')}
+        accessibilityHint="Opens the page where you can paste an invitation or claim link"
+      />
     </View>
   );
 }
@@ -296,16 +304,6 @@ function LinkedOnboarding({ personId }: { personId: string }) {
         </View>
       ) : null}
       <ContactPointStep personId={personId} />
-      <Text variant="title3" heading style={styles.heading}>
-        Notifications and camera
-      </Text>
-      <StateView
-        variant="pending-decision"
-        subject="Notifications and camera"
-        decisions={['DEC-061']}
-        owner="Technical lead/operator"
-        message={pendingMessage('DEC-061')}
-      />
       <View style={styles.done}>
         {state === 'verified' ? (
           <>

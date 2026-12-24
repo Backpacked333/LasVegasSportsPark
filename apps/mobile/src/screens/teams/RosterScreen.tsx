@@ -171,6 +171,7 @@ function InviteForm({ workspace }: { workspace: Workspace }) {
               key={recipient.key}
               invitation={state.data}
               recipient={recipient.value.trim()}
+              contact={recipient.value.trim()}
               teamName={workspace.team.name}
             />
           );

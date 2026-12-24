@@ -27,6 +27,9 @@ import { createManualSources, type Reachability } from '../connectivity/sources'
 import { AppProviders, MUTATION_DEFAULTS } from '../providers/AppProviders';
 import { RecordingHaptics } from '../providers/haptics';
 import type { AppServices } from '../providers/services';
+import type { DevicePush } from '../push/device-push';
+import { MemoryPushChoiceStore, type PushChoice } from '../push/push-choice-store';
+import { PushProvider } from '../push/PushProvider';
 import { MemoryPersonFilterStore } from '../ui/person-filter-store';
 import type { ThemeName } from '../ui/theme';
 import { MemoryThemeStore } from '../ui/theme-preference';
@@ -70,6 +73,10 @@ export interface TestAppOptions {
   toasts?: boolean;
   /** A managed sign-in double; absent as in a build that names no identity provider. */
   managedSignIn?: ManagedSignIn;
+  /** Notices on this phone (`src/push/testing.ts`); absent as in a build without them. */
+  push?: DevicePush;
+  /** The remembered choice about notices; none by default. */
+  pushChoice?: PushChoice | null;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
@@ -85,6 +92,7 @@ export function createTestApp(options: TestAppOptions = {}) {
   const themeStore = new MemoryThemeStore(options.theme ?? null);
   const personFilterStore = new MemoryPersonFilterStore(options.personFilter ?? null);
   const knownRecordStore = new MemoryKnownRecordStore(options.knownRecord ?? null);
+  const pushChoiceStore = new MemoryPushChoiceStore(options.pushChoice ?? null);
   const haptics = new RecordingHaptics();
   const services: AppServices = {
     config: {
@@ -105,6 +113,8 @@ export function createTestApp(options: TestAppOptions = {}) {
     personFilterStore,
     haptics,
     ...(options.managedSignIn ? { managedSignIn: options.managedSignIn } : {}),
+    push: options.push ?? null,
+    pushChoiceStore,
   };
   // No retries and no cache time in tests: each assertion sees the API's first answer.
   const queryClient = new QueryClient({
@@ -117,9 +127,11 @@ export function createTestApp(options: TestAppOptions = {}) {
     return (
       <GestureHandlerRootView style={{ flex: 1 }}>
         <AppProviders services={services} queryClient={queryClient}>
-          <BottomSheetModalProvider>
-            {options.toasts ? <ToastProvider>{children}</ToastProvider> : children}
-          </BottomSheetModalProvider>
+          <PushProvider>
+            <BottomSheetModalProvider>
+              {options.toasts ? <ToastProvider>{children}</ToastProvider> : children}
+            </BottomSheetModalProvider>
+          </PushProvider>
         </AppProviders>
       </GestureHandlerRootView>
     );
@@ -132,6 +144,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     themeStore,
     personFilterStore,
     knownRecordStore,
+    pushChoiceStore,
     haptics,
     queryClient,
     wrapper,

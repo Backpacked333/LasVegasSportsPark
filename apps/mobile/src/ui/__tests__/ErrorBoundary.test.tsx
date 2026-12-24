@@ -40,7 +40,7 @@ describe('ErrorBoundary (SPK-UX-006)', () => {
       expect(reporter.reports).toEqual([
         {
           source: 'render',
-          message: 'INTERNAL_ERROR: An unexpected error occurred.',
+          message: 'INTERNAL_ERROR',
           correlationId: 'corr-mobile-1234',
           fatal: false,
           at: NOW,

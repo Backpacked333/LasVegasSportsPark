@@ -39,6 +39,7 @@ import {
   LA,
   myTeamEntry,
 } from '../../../features/today/__tests__/fixtures';
+import { FakePush } from '../../../push/testing';
 import { createTestApp } from '../../../testing/test-app';
 import { HomeScreen } from '../HomeScreen';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
@@ -264,6 +265,20 @@ describe('SCR-C-03 Home', () => {
       pathname: '/sessions/[sessionId]',
       params: { sessionId: calendarItem().sessionId, enrollmentId: ENROLLMENT },
     });
+  });
+
+  it('DEC-061 (§4.13): offers to tell about changes once there is something to hear about, and not on an empty Home', async () => {
+    const app = createTestApp({ routes: routes(), push: new FakePush() });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    expect(await screen.findByTestId('push-invite')).toBeOnTheScreen();
+    screen.unmount();
+    const empty = createTestApp({
+      routes: routes({ 'GET /me/family-calendar': ok(calendar([], { participants: [SELF] })) }),
+      push: new FakePush(),
+    });
+    render(<HomeScreen />, { wrapper: empty.wrapper });
+    expect(await screen.findByRole('header', { name: 'Find something for Sam' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('push-invite')).toBeNull();
   });
 
   it('handoff 1b "no activities at all": the Explore prompt "Find something for Sam" when nothing is scheduled and nothing is needed', async () => {

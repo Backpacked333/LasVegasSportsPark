@@ -39,6 +39,15 @@ pnpm --filter @sportspark/staff dev      # http://localhost:5173
   they simply sign in. It works only in a build that names the organization
   (`VITE_ORGANIZATION_SLUG`), because a first sign-in registers a login account there. The link
   keeps its code in the address fragment, which is never sent to a server and is removed at once.
+- The links behind the customer app live on this site unless another host is chosen
+  (`docs/runbooks/app-release.md`): `VITE_LINK_HOST` makes invitation links here
+  `https://<host>/link` (unset: links that only an installed app opens), and `pnpm build` writes that
+  page and the two association files into `dist/` (`scripts/build-link-site.mjs`; the
+  `SPORTSPARK_*` settings of the app). The web server must answer `/link` and `/.well-known/*` from
+  these files, not with the dashboard's page.
+- A release build tells the park's own API when a page fails (`POST /v1/client-reports`,
+  `src/providers/crash-report.ts`): what failed, where and in which version, with ids, addresses and
+  numbers taken out and nobody named. The API counts and logs it and stores nothing.
 - Development builds offer **Development sign-in** (`POST /v1/dev/tokens` with an existing local
   account id; the route exists only when the API runs with `AUTH_MODE=local` outside production).
   Use a staff `accountId` that `pnpm --filter @sportspark/api seed:dev` prints (`dev-admin`,

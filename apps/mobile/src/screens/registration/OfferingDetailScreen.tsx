@@ -834,9 +834,10 @@ function OfferingPage({
   const length = sessions ? lengthWords(sessions, zone) : null;
   // "North Complex, Gate A" when the activity's place is a space with a gate recorded (M 3d).
   const gate = useGate({ facilityId: o.facilityId, name: o.locationLabel });
+  const { linkHost } = useApp().services.config;
   const share = () => {
     Share.share({
-      message: `${o.name} · ${shortRange(o.startsOn, o.endsOn)}\n${buildAppLink({ to: 'activity', id: o.id })}`,
+      message: `${o.name} · ${shortRange(o.startsOn, o.endsOn)}\n${buildAppLink({ to: 'activity', id: o.id }, linkHost)}`,
     }).catch(() => undefined);
   };
   return (

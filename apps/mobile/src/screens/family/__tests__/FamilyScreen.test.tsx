@@ -23,7 +23,7 @@ import {
   TOKEN,
 } from '../../account/__tests__/fixtures';
 import { FamilyScreen } from '../FamilyScreen';
-import { SHARE_MESSAGE, WITHHELD_REVOKE_REASON } from '../InviteAdultForm';
+import { SHARE_LEAD, WITHHELD_REVOKE_REASON } from '../InviteAdultForm';
 import { illustrations } from '../../../artwork/manifest';
 import { openSupportDetails, pullToRefresh } from '../../../testing/ui-surfaces';
 
@@ -325,7 +325,7 @@ describe('SCR-C-31 FamilyScreen', () => {
     expect(share).toHaveBeenCalledTimes(1);
     const message = share.mock.calls[0]?.[0] as { message: string };
     expect(message.message).toBe(
-      `${SHARE_MESSAGE} sportspark://link?to=invitation&id=${INVITATION}&token=${TOKEN}`,
+      `${SHARE_LEAD} Open this link to answer: sportspark://link?to=invitation&id=${INVITATION}&token=${TOKEN}\n\nIf it does not open, install the Sportspark app, sign in with jo@example.test, then open You and Invitations.`,
     );
     expect(message.message).not.toContain('Sam'); // no names leave the app in the link (§4.14)
     share.mockRestore();

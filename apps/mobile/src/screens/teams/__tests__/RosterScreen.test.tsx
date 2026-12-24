@@ -241,6 +241,8 @@ describe('SCR-C-23 RosterScreen', () => {
     expect(message.message).toContain(
       'sportspark://link?to=team-invitation&id=0192f1a0-0000-7000-8000-000000000555&token=tok_abcdefghijklmnopqrstuvwxyz',
     );
+    // The way in without the link (SPK-CAP-001): the address it was sent to is the proof.
+    expect(message.message).toContain('sign in with sam@example.test');
     // The token is never shown as text on screen.
     expect(screen.queryByText(/tok_abcdefghijklmnopqrstuvwxyz/)).toBeNull();
     share.mockRestore();

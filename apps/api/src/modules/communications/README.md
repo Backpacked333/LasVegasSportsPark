@@ -168,7 +168,8 @@ dispatch creates the attempts or suppresses the notice.
 - **Delivery worker** (`services/delivery-worker.ts`, §4.11): claims queued external attempts with a
   lock lease (`FOR UPDATE SKIP LOCKED`), resolves the addresses — email and SMS through identity's
   `PeopleService` (contact points are never copied), push to every active registered device of the
-  person (COM-01) — then in one transaction locks the recipient and the attempt,
+  person (COM-01), whose locked screen never shows a child's name or an injury
+  (`services/push-text.ts`, §4.14: such a notice is pushed as "You have a new notice") — then in one transaction locks the recipient and the attempt,
   re-checks a protected recipient (invariant 10) and the person's current channel preference for
   the notice's category (SPK-COMMS-007, R4-COMMS-AUTOMATION-05: a channel switched off after
   dispatch, a retry or a recovery pause fails the attempt `CHANNEL_DISABLED`, never handed over and

@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { detailCodeOf } from '../../../api/error-details';
 import { useApiCommand } from '../../../api/useApiCommand';
+import { FacilityContact } from '../../../features/support/FacilityContact';
 import { forgetLinkSecret } from '../../../links/link-secrets';
 import { isLinkToken, pastedInvitationPath } from '../../../links/link-targets';
 import { useConnectivity } from '../../../providers/AppProviders';
@@ -152,6 +153,7 @@ export function ClaimForm({
         <View style={styles.result}>
           <StatusBadge tone="neutral" label="Claim code no longer open" />
           <Text>{stale}</Text>
+          <FacilityContact />
         </View>
       ) : needsOwnRecordFirst(claim.error) ? (
         <LiveRegion
@@ -169,14 +171,19 @@ export function ClaimForm({
           ) : null}
         </LiveRegion>
       ) : claim.error ? (
-        <CommandError
-          error={claim.error}
-          onRetry={() => void submit()}
-          notFound={{
-            title: 'Claim code not recognised',
-            description: 'Check the code with the front desk and enter it again.',
-          }}
-        />
+        <>
+          <CommandError
+            error={claim.error}
+            onRetry={() => void submit()}
+            notFound={{
+              title: 'Claim code not recognised',
+              description: 'Check the code with the front desk and enter it again.',
+            }}
+          />
+          <View style={styles.inset}>
+            <FacilityContact />
+          </View>
+        </>
       ) : null}
     </View>
   );

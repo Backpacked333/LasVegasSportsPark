@@ -129,6 +129,11 @@ export const DEFAULT_RATE_LIMITS = {
    * leaves room for a registration evening on the facility network (Proposed value).
    */
   account_registration: { limit: 300, windowSeconds: 600 },
+  /**
+   * Failure reports from the apps (§5.11), sent without signing in. One phone keeps at most 20 to
+   * send; past the limit a building's reports are only samples of the same fault.
+   */
+  client_reports: { limit: 60, windowSeconds: 600 },
 } as const satisfies Record<string, RateLimitRule>;
 export type RateLimitName = keyof typeof DEFAULT_RATE_LIMITS;
 

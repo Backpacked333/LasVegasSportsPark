@@ -568,7 +568,7 @@ describe('SCR-C-38 SupportScreen: contact and changes', () => {
     ).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(screen.getByText('Decision: DEC-015')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Call the facility' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Call the front desk' })).toBeNull();
   });
 
   it('shows the configured contact with labelled call and email buttons', async () => {
@@ -586,9 +586,9 @@ describe('SCR-C-38 SupportScreen: contact and changes', () => {
     render(<SupportScreen />, { wrapper: app.wrapper });
     expect(await screen.findByLabelText('Phone: +1 (555) 010-0000')).toBeOnTheScreen();
     expect(screen.getByLabelText('Hours: Daily 8 to 8')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Call the facility' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Call the front desk' }));
     expect(openURL).toHaveBeenCalledWith('tel:+15550100000');
-    fireEvent.press(screen.getByRole('button', { name: 'Email the facility' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Email the front desk' }));
     expect(openURL).toHaveBeenCalledWith('mailto:desk@example.test');
     openURL.mockRestore();
   });
@@ -722,7 +722,10 @@ describe('SCR-C-38 SupportCaseScreen (GET /v1/me/cases/{id})', () => {
     it('SCR-C-38: a reply to a request waiting for the person is sent once, announced, and listed', async () => {
       const app = renderCase('waiting_customer');
       const section = await screen.findByTestId('support-replies');
-      expect(within(section).getByText('You have not replied on this request.')).toBeOnTheScreen();
+      // The replies are a read of their own, which may answer after the request itself.
+      expect(
+        await within(section).findByText('You have not replied on this request.'),
+      ).toBeOnTheScreen();
       fireEvent.changeText(
         within(section).getByLabelText('Reply to the team'),
         '  Sam can do 11 instead.  ',

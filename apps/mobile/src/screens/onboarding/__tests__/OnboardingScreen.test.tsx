@@ -1,6 +1,6 @@
 /**
  * SCR-C-01 Onboarding and account verification (SPK-UX-001, SPK-IAM-001, SPK-IAM-002, §4.13,
- * §6.2 "Fresh installation", "Account verification", "Interrupted onboarding", DEC-018, DEC-061).
+ * §6.2 "Fresh installation", "Account verification", "Interrupted onboarding", DEC-018).
  */
 import { fakeResponse } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
@@ -488,7 +488,7 @@ describe('SCR-C-01 OnboardingScreen', () => {
     expect(screen.getByLabelText('Claim code')).toHaveProp('value', TOKEN);
   });
 
-  it('explains notification and camera permissions as pending DEC-061 and lets the person continue', async () => {
+  it('§4.13: the last step asks only for a way to reach the person, and lets them carry on', async () => {
     const app = createTestApp({
       routes: {
         'GET /me': ok(me({ person: SELF_PERSON })),
@@ -496,13 +496,8 @@ describe('SCR-C-01 OnboardingScreen', () => {
       },
     });
     render(<OnboardingScreen />, { wrapper: app.wrapper });
-    expect(
-      await screen.findByLabelText(
-        'Notifications and camera. You can carry on without them. Check your inbox in the app for notices.',
-      ),
-    ).toBeOnTheScreen();
-    await openSupportDetails(screen);
-    expect(screen.getByText('Decision: DEC-061')).toBeOnTheScreen();
+    expect(await screen.findByText('Stay in touch')).toBeOnTheScreen();
+    expect(screen.queryByText(/camera|notifications/iu)).toBeNull();
     expect(screen.getByRole('button', { name: 'Go to Home' })).toBeOnTheScreen();
   });
 

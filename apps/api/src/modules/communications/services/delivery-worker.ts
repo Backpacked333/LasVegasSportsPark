@@ -256,6 +256,8 @@ export class DeliveryWorker {
     const provider = this.providers.find(
       (p) => p.name === claimed.provider && p.channel === channel,
     );
+    const words =
+      channel === 'push' ? await this.notifications.pushWords(notification) : notification;
 
     // 2. The hand-off claim, atomically: re-check and "about to call" mark in one transaction.
     const handOff = await this.uow.run(({ trx }) =>
@@ -274,8 +276,8 @@ export class DeliveryWorker {
         personId: handOff.recipient.person_id,
         address: handOff.addresses[0] as string,
         addresses: handOff.addresses,
-        title: notification.title,
-        body: notification.body,
+        title: words.title,
+        body: words.body,
         category: notification.category,
         correlationId: notification.correlation_id,
       });

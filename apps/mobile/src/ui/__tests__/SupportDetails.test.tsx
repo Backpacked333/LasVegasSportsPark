@@ -4,7 +4,9 @@
  */
 import { screen } from '@testing-library/react-native';
 import { openSupportDetails, renderSurface } from '../../testing/ui-surfaces';
+import { asReleaseBuild } from '../../testing/release-build';
 import { MotionProvider } from '../motion';
+import { StateView } from '../StateView';
 import { SupportDetails, supportLines } from '../SupportDetails';
 import { classicTheme, legendsTheme } from '../theme';
 
@@ -50,6 +52,59 @@ describe('SupportDetails (PA-11)', () => {
       { label: 'Reference', value: 'c-1' },
       { label: 'Policy', value: 'POL-046' },
     ]);
+  });
+
+  it('SPK-UX-011: a build families install names no decision and no internal owner', () => {
+    expect(
+      supportLines(
+        {
+          decisions: ['DEC-018'],
+          owner: 'Technical lead/account owners',
+          errorCode: 'STALE_REVISION',
+          reference: 'c-1',
+          lines: [{ label: 'Zoe, option 1', value: 'Ask the front desk.' }],
+        },
+        false,
+      ),
+    ).toEqual([
+      { label: 'Error code', value: 'STALE_REVISION' },
+      { label: 'Reference', value: 'c-1' },
+      { label: 'Zoe, option 1', value: 'Ask the front desk.' },
+    ]);
+  });
+
+  describe('in a build families install (SPK-UX-011)', () => {
+    asReleaseBuild();
+
+    it('a screen that waits on a decision has no fold at all', async () => {
+      await renderSurface(
+        <StateView
+          variant="pending-decision"
+          subject="Payment plans"
+          decisions={['DEC-019']}
+          owner="Finance"
+          message="Not offered here yet."
+        />,
+      );
+      expect(screen.getByText('Not offered here yet.')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Details for support' })).toBeNull();
+      expect(screen.queryByText(/DEC-|Owner/u, { includeHiddenElements: true })).toBeNull();
+    });
+
+    it('a failure keeps its code and reference for the front desk', async () => {
+      await renderSurface(
+        <SupportDetails
+          decisions={['DEC-019']}
+          owner="Finance"
+          errorCode="INTERNAL_ERROR"
+          reference="corr-9"
+        />,
+      );
+      await openSupportDetails(screen);
+      expect(screen.getByText('Error code: INTERNAL_ERROR')).toBeOnTheScreen();
+      expect(screen.getByText('Reference: corr-9')).toBeOnTheScreen();
+      expect(screen.queryByText(/DEC-019|Finance/u)).toBeNull();
+    });
   });
 
   it('draws nothing when there is nothing for support', async () => {

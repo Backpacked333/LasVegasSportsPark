@@ -18,12 +18,17 @@ import {
   type ManagedSignIn,
 } from '../session/managed-sign-in';
 import { SecureKnownRecordStore, type KnownRecordStore } from '../session/known-record-store';
+import { openRoute } from '../navigation/RouteNote';
+import type { DevicePush } from '../push/device-push';
+import { createExpoPush } from '../push/expo-push';
+import { SecurePushChoiceStore, type PushChoiceStore } from '../push/push-choice-store';
 import { SecureSessionStore } from '../session/secure-session-store';
 import { SecurePersonFilterStore, type PersonFilterStore } from '../ui/person-filter-store';
 import { SecureThemeStore } from '../ui/secure-theme-store';
 import type { ThemePreferenceStore } from '../ui/theme-preference';
 import { consoleCrashReporter, type CrashReporter } from './crash-report';
 import { platformHaptics, type Haptics } from './haptics';
+import { apiCrashReporter, SecureReportQueueStore } from './report-queue';
 import {
   expoNetworkSource,
   reactNativeAppStateSource,
@@ -53,6 +58,10 @@ export interface AppServices {
   haptics: Haptics;
   /** Managed sign-in at the identity provider; absent when the build names no provider (DEC-018). */
   managedSignIn?: ManagedSignIn | null;
+  /** Notices on this phone (DEC-061); absent where this build cannot receive them. */
+  push?: DevicePush | null;
+  /** What the account chose about notices on this phone (absent: until the app closes). */
+  pushChoiceStore?: PushChoiceStore;
 }
 
 export function createDeviceServices(): AppServices {
@@ -76,10 +85,18 @@ export function createDeviceServices(): AppServices {
     appState: reactNativeAppStateSource,
     generateKey: randomUUID,
     now,
-    crashReporter: consoleCrashReporter,
+    // §5.11: a build families install tells the API; a development build only the console.
+    crashReporter: __DEV__
+      ? consoleCrashReporter
+      : apiCrashReporter({ config, store: new SecureReportQueueStore(), route: openRoute }),
     themeStore: new SecureThemeStore(),
     personFilterStore: new SecurePersonFilterStore(),
     haptics: platformHaptics(),
     managedSignIn,
+    push:
+      config.pushProjectId && config.platform !== 'web'
+        ? createExpoPush(config.pushProjectId, config.platform)
+        : null,
+    pushChoiceStore: new SecurePushChoiceStore(),
   };
 }

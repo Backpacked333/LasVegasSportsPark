@@ -241,6 +241,7 @@ describe('SCR-S-21 RelationshipsScreen', () => {
   it('SPK-IAM-004: an invitation requires a permission, leaves the expiry to the API and shows its full record', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
+      config: { linkHost: 'links.example.org' },
       routes: {
         ...baseRoutes(),
         'POST /invitations': {
@@ -284,7 +285,12 @@ describe('SCR-S-21 RelationshipsScreen', () => {
     expect(within(record).getByText('Status: pending')).toBeInTheDocument();
     expect(within(record).getByText('email: grandma@example.test')).toBeInTheDocument();
     expect(within(record).getByText('None until accepted')).toBeInTheDocument();
-    expect(within(record).getByText('one-time-token-0123456789')).toBeInTheDocument();
+    // SCR-C-39: the whole link, which the customer app opens or takes pasted; not a bare code.
+    expect(
+      within(record).getByText(
+        'https://links.example.org/link/?to=invitation&id=0192f1a0-0000-7000-8000-000000000701#token=one-time-token-0123456789',
+      ),
+    ).toBeInTheDocument();
     expect(
       within(section).getByText('Also on its way to g***@example.test by email.'),
     ).toBeInTheDocument();

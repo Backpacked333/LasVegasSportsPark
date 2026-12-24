@@ -12348,6 +12348,65 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/client-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report a failure in the customer app or the staff site (no sign-in; nothing personal; rate limited per address; one log line and a count, nothing stored) (§5.11) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["ClientReport"];
+                };
+            };
+            responses: {
+                /** @description Noted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a client report, or larger than one may be */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Too many reports from this address */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/closure-impact": {
         parameters: {
             query?: never;
@@ -26662,7 +26721,7 @@ export type paths = {
         get?: never;
         put?: never;
         /**
-         * Decline an invitation as its recipient (the token is sent in the body)
+         * Decline an invitation as its recipient (a token is sent in the body)
          * @description Implements SPK-IAM-004, §4.6. Requires an Idempotency-Key header (§4.9).
          */
         post: {
@@ -64764,7 +64823,7 @@ export type components = {
             kind: "none" | "refund" | "credit" | "charge" | "review_required";
         };
         AcceptInvitationRequest: {
-            token: string;
+            token?: string;
         };
         AcceptStaffInvitationRequest: {
             token: string;
@@ -67059,6 +67118,19 @@ export type components = {
             revision: number;
             status: components["schemas"]["ClaimStatus"];
         };
+        ClientReport: {
+            /** @enum {string} */
+            app: "customer" | "staff";
+            appVersion: string;
+            correlationId: string | null;
+            fatal: boolean;
+            message: string;
+            /** @enum {string} */
+            platform: "ios" | "android" | "web";
+            route: string | null;
+            /** @enum {string} */
+            source: "render" | "global" | "window_error" | "unhandled_rejection";
+        };
         CloseRegisterSessionRequest: {
             countedCashMinor: number;
             expectedRevision: number;
@@ -69069,7 +69141,7 @@ export type components = {
             expectedRevision?: number;
             policyReferences?: string[];
             reason?: string;
-            token: string;
+            token?: string;
         };
         DeclineTeamInvitationRequest: {
             expectedRevision?: number;

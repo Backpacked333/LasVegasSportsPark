@@ -10,6 +10,11 @@ import { NavigationContext } from 'expo-router/build/react-navigation/core/Navig
 import { useContext, useEffect, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { onboardingArtwork } from '../../artwork/manifest';
+import {
+  callFacility,
+  emailFacility,
+  useFacilityContact,
+} from '../../features/support/facility-contact';
 import { useApp } from '../../providers/AppProviders';
 import { Artwork } from '../../ui/Artwork';
 import { Icon } from '../../ui/Icon';
@@ -59,6 +64,7 @@ export function NightWelcome({ children, testID }: { children: ReactNode; testID
         </Text>
         <Text style={styles.place}>Sportspark Las Vegas</Text>
         {children}
+        <NightContact />
       </View>
     </View>
   );
@@ -146,6 +152,40 @@ export function LookAround() {
       accessibilityHint="Opens Explore, today's schedule and the standings without signing in"
       testID="welcome-browse"
     />
+  );
+}
+
+/**
+ * The front desk's phone, email and hours, for someone who cannot get in: under every way of signing
+ * in, in the words of the welcome. Nothing in a build that names no contact.
+ */
+function NightContact() {
+  const styles = useNightStyles();
+  const contact = useFacilityContact();
+  if (!contact) return null;
+  const { phone, email, hours } = contact;
+  return (
+    <View testID="welcome-desk">
+      <Text style={[styles.small, styles.center]}>
+        {hours
+          ? `Need a hand? The front desk can help. ${hours}`
+          : 'Need a hand? The front desk can help.'}
+      </Text>
+      {phone ? (
+        <NightLink
+          label={`Call ${phone}`}
+          accessibilityHint="Calls the front desk"
+          onPress={() => callFacility(phone)}
+        />
+      ) : null}
+      {email ? (
+        <NightLink
+          label={`Email ${email}`}
+          accessibilityHint="Writes to the front desk"
+          onPress={() => emailFacility(email)}
+        />
+      ) : null}
+    </View>
   );
 }
 

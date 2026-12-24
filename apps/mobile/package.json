@@ -13,6 +13,8 @@
     "lint": "eslint .",
     "export:ios": "expo export --platform ios --output-dir dist && node scripts/check-release-bundle.mjs dist",
     "export:android": "expo export --platform android --output-dir dist && node scripts/check-release-bundle.mjs dist",
+    "check:native": "node scripts/check-native-config.mjs",
+    "icons": "node scripts/render-icons.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
@@ -35,8 +37,12 @@
     "expo-linear-gradient": "57.0.2",
     "expo-linking": "57.0.14",
     "expo-network": "57.0.3",
+    "expo-notifications": "57.0.26",
     "expo-router": "57.0.32",
     "expo-secure-store": "57.0.4",
+    "expo-splash-screen": "57.0.12",
+    "expo-system-ui": "57.0.4",
+    "expo-updates": "57.0.29",
     "expo-web-browser": "57.0.3",
     "react": "19.2.3",
     "react-native": "0.86.3",

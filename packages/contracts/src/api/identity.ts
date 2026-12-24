@@ -456,7 +456,14 @@ export const InvitationIssuedResponse = InvitationSchema.extend({
   ...CodeEmailSchema.shape,
 }).openapi('InvitationIssued');
 
-export const AcceptInvitationBody = z.object({ token: Token }).openapi('AcceptInvitationRequest');
+/**
+ * `token` is the link's secret. Optional for the signed-in recipient answering from their own
+ * invitation list (`GET /v1/me/invitations`: the invitation names them, or one of their verified
+ * contact points), as for a team invitation; anyone else without it gets NOT_FOUND (§4.10).
+ */
+export const AcceptInvitationBody = z
+  .object({ token: Token.optional() })
+  .openapi('AcceptInvitationRequest');
 export const InvitationAcceptedResponse = z
   .object({
     invitation: InvitationSchema,
@@ -853,11 +860,11 @@ export const ListInvitationsQuery = PageRequestSchema.extend({
 });
 export type ListInvitationsQueryInput = z.infer<typeof ListInvitationsQuery>;
 /**
- * ID-03: declining needs the same proof as accepting (the token, sent in the body). A command
- * (§4.9): `expectedRevision` is the revision read through GET /v1/me/invitations/{id}, so a
+ * ID-03: declining needs the same proof as accepting (the token, sent in the body, or being the
+ * recipient the invitation names). A command (§4.9): `expectedRevision` is the revision read through GET /v1/me/invitations/{id}, so a
  * decision made against a stale view is refused (STALE_REVISION).
  */
-export const DeclineInvitationBody = withCommandMeta({ token: Token })
+export const DeclineInvitationBody = withCommandMeta({ token: Token.optional() })
   .extend({ reason: Reason.optional() })
   .openapi('DeclineInvitationRequest');
 export type DeclineInvitationInput = z.infer<typeof DeclineInvitationBody>;
@@ -1533,7 +1540,7 @@ register({
 register({
   method: 'post',
   path: '/invitations/{id}/decline',
-  summary: 'Decline an invitation as its recipient (the token is sent in the body)',
+  summary: 'Decline an invitation as its recipient (a token is sent in the body)',
   requirements: 'SPK-IAM-004, §4.6',
   params: IdParams,
   body: DeclineInvitationBody,

@@ -19,7 +19,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useRouter, type Href } from 'expo-router';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { pendingMessage } from '../../copy/pending';
@@ -27,10 +27,12 @@ import { useHousehold, type HouseholdPerson } from '../../features/home/househol
 import { todoItems, useTodoReads, type TodoItem } from '../../features/home/todo';
 import { creditsTileWords } from '../../features/money/format';
 import { PaySheet } from '../../features/money/PaySheet';
+import { FacilityContact } from '../../features/support/FacilityContact';
+import { useFacilityContact } from '../../features/support/facility-contact';
 import { useApiReads, useSignedIn } from '../../features/today/queries';
 import { SignSheet } from '../../features/waivers/SignSheet';
 import { packageGRoutes } from '../../features/package-g/routes';
-import { useApp, useNow } from '../../providers/AppProviders';
+import { useNow } from '../../providers/AppProviders';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -276,45 +278,12 @@ function HubRow({
 function HelpSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const styles = useStyles();
   const router = useRouter();
-  const { services } = useApp();
-  const contact = services.config.supportContact ?? null;
+  const contact = useFacilityContact();
   return (
     <Sheet open={open} onClose={onClose} title="Help & contact the desk">
       <View style={styles.sheetBody} testID="you-help">
         {contact ? (
-          <>
-            {contact.phone ? (
-              <Button
-                label="Call the desk"
-                icon="call"
-                block
-                accessibilityHint={`Calls ${contact.phone}`}
-                onPress={() =>
-                  void Linking.openURL(`tel:${contact.phone?.replace(/[^\d+]/g, '')}`).catch(
-                    () => undefined,
-                  )
-                }
-              />
-            ) : null}
-            {contact.email ? (
-              <Button
-                label="Email"
-                icon="mail"
-                variant="secondary"
-                block
-                accessibilityHint={`Writes to ${contact.email}`}
-                onPress={() =>
-                  void Linking.openURL(`mailto:${contact.email}`).catch(() => undefined)
-                }
-              />
-            ) : null}
-            <View style={styles.hours} accessible testID="you-help-hours">
-              <Text style={styles.hoursTitle}>Opening hours</Text>
-              <Text variant="callout" tone="muted">
-                {contact.hours ?? 'Ask the front desk.'}
-              </Text>
-            </View>
-          </>
+          <FacilityContact testID="you-help-contact" />
         ) : (
           <StateView
             variant="pending-decision"
@@ -715,8 +684,6 @@ const useStyles = makeStyles(({ colors }) => ({
   thumb: { width: 24, height: 24, borderRadius: radius.pill, backgroundColor: colors.background },
   thumbOn: { alignSelf: 'flex-end', backgroundColor: colors.primaryText },
   sheetBody: { gap: spacing.md },
-  hours: { gap: spacing.xs, paddingVertical: spacing.sm },
-  hoursTitle: { ...fonts.semibold, fontSize: 15, color: colors.text },
   chooser: {
     flexDirection: 'row',
     alignItems: 'center',

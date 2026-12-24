@@ -45,6 +45,8 @@ import { OrganizationSettingsService } from './core/organization-settings.servic
 import { OperationalExceptions } from './exceptions/operational-exceptions.service';
 import { FacilityDirectory } from './facilities/facility-directory';
 import { HealthController } from './health/health.controller';
+import { ClientReportCounter } from './client-reports/client-report-counter';
+import { ClientReportsController } from './client-reports/client-reports.controller';
 import { ReadinessState } from './health/readiness-state';
 import { MetricsController } from './metrics/metrics.controller';
 import { MetricsSnapshotService } from './metrics/metrics-snapshot.service';
@@ -92,6 +94,7 @@ export const TEAM_AUTHORITY_IMPL = Symbol('TEAM_AUTHORITY_IMPL');
 export const KERNEL_CONTROLLERS = [
   HealthController,
   MetricsController,
+  ClientReportsController,
   OperationsController,
   RecoveryController,
   FacilitiesController,
@@ -155,6 +158,7 @@ export class KernelModule implements OnModuleInit {
       DatabaseLifecycle,
       ReadinessState,
       MetricsSnapshotService,
+      ClientReportCounter,
       // Real time, or moved by SPORTSPARK_DEMO_TIME_SHIFT_MS for a demo (refused in production).
       { provide: CLOCK, useValue: clockFor(config) },
       {

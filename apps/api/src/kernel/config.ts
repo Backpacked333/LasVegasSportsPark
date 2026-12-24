@@ -671,6 +671,7 @@ export const RATE_LIMIT_NAMES = [
   'account_recovery',
   'public_views',
   'account_registration',
+  'client_reports',
 ] as const;
 type RateLimitOverrides = Readonly<
   Partial<Record<(typeof RATE_LIMIT_NAMES)[number], { limit: number; windowSeconds: number }>>
