@@ -134,7 +134,8 @@ run in a checkout of this repository.
 - [ ] A test message: `./stack.sh run --rm watch node /app/scripts/watch.mjs --test`.
 - [ ] The look from outside ([alerts.md](alerts.md) section 3).
 - **Check:** both people have the test message on their phones. Then `./stack.sh stop api`, wait for the alert,
-  `./stack.sh start api`, wait for "back to normal". Do the same check for the look from outside.
+  `./stack.sh start api`, wait for "back to normal" ("better" when another alert is open). Do the same check
+  for the look from outside.
 
 ### Step 10. The facility
 

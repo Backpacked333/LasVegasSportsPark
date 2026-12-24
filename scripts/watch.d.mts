@@ -5,6 +5,8 @@ export interface Problem {
   what: string;
   first: string;
   waitSeconds?: number;
+  /** What to say when it is over (default: `what`). */
+  over?: string;
 }
 export interface AlertUpdate {
   started: Problem[];
@@ -23,7 +25,7 @@ export interface WatchSettings {
 }
 export declare const PROBLEMS: Record<
   string,
-  { urgent: boolean; first: string; waitSeconds?: number }
+  { urgent: boolean; first: string; waitSeconds?: number; over?: string }
 >;
 export declare function reasonProblem(reason: string): Problem;
 export declare function readinessProblems(status: number, body: unknown): Problem[];
@@ -40,11 +42,13 @@ export declare function look(
 export declare class AlertBook {
   constructor(options?: { confirm?: number; repeatMs?: number; quietRepeatMs?: number });
   update(found: Problem[], now: number): AlertUpdate;
+  stillOpen(update: AlertUpdate): string[];
   told(update: AlertUpdate, now: number): void;
 }
 export declare function composeMessage(
   name: string,
   update: Partial<AlertUpdate>,
+  stillOpen?: string[],
 ): { title: string; text: string };
 export declare function sendMail(
   mail: { smtpUrl: string; from: string; to: string },

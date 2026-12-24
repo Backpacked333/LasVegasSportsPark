@@ -21,20 +21,22 @@ import {
   type BackupArchive,
   type BackupManifest,
 } from './backup';
-import { ENCRYPTED_SUFFIX, parseBackupKey } from './backup-crypto';
+import { BackupFileError, ENCRYPTED_SUFFIX, parseBackupKey } from './backup-crypto';
 import { createPgDatabase } from './client';
 import type { DatabaseConnection } from './connection-options';
 import { json } from './helpers';
-import { ObjectStorage, type StoredObject } from './object-storage';
+import { ObjectStorage, ObjectStorageError, type StoredObject } from './object-storage';
 import { newestInstalledServer, pgTool, runPgTool } from './pg-tools';
 import type { Database } from './schema';
+import type { BackupFailureKind } from './schema/core';
 
 /**
  * The automatic backup (§5.8 recovery, §5.9 planning targets, SPK-AT-028): once a day an encrypted
  * logical copy of the database with its manifest, written to a directory, to private object
  * storage, or to both; copies older than the retention are removed, a minimum number is always
  * kept, and once a month a copy is restored into an empty throwaway database and compared with its
- * manifest. Every success is a row in `database_backups`, which `GET /v1/ready` reads.
+ * manifest. Every success is a row in `database_backups` and every failed attempt one in
+ * `database_backup_failures`; `GET /v1/ready` reads both.
  *
  * What it can lose: everything written since the last copy, so up to a day. Point-in-time recovery
  * of a managed database loses minutes; it is the owner's choice before real money is taken
@@ -182,6 +184,47 @@ export async function readBackupLedger(db: Kysely<Database>): Promise<BackupLedg
     .executeTakeFirst();
   const date = (value: unknown): Date | null => (value ? new Date(value as string) : null);
   return { lastBackupAt: date(backup?.at), lastCheckAt: date(check?.at) };
+}
+
+/** What stood in the way of a backup, for a person who does not read the log. */
+export function backupFailureKind(error: unknown): BackupFailureKind {
+  if (error instanceof ObjectStorageError) {
+    // 408 and 429: it answers, but has no time for us.
+    const { status } = error;
+    return status === null || status >= 500 || status === 408 || status === 429
+      ? 'storage_away'
+      : 'storage_refused';
+  }
+  if (error instanceof BackupSettingsError || error instanceof BackupFileError) return 'settings';
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  if (code === 'ENOSPC' || code === 'EDQUOT') return 'disk_full';
+  if (/^(EACCES|EPERM|EROFS|ENOENT|ENOTDIR|EEXIST|EIO)$/.test(String(code))) return 'folder';
+  // The dump program's own report, or a refusal by the database (an SQLSTATE).
+  if (/^pg_dump failed/.test(String(message)) || /^[0-9A-Z]{5}$/.test(String(code))) {
+    return 'database';
+  }
+  return 'other';
+}
+
+/** Attempts closer together than this count once: a service that starts again and again. */
+const FAILURE_EVERY_MINUTES = 10;
+
+/** Records an attempt that failed; the text of the error stays in the log (§4.14). */
+export async function recordBackupFailure(
+  db: Kysely<Database>,
+  error: unknown,
+  appVersion: string | null = null,
+): Promise<void> {
+  // The copy before the release that adds the table.
+  if (!(await tableExists(db, 'database_backup_failures'))) return;
+  await sql`
+    insert into database_backup_failures (id, kind, app_version)
+    select ${newId()}::uuid, ${backupFailureKind(error)}, ${appVersion}
+    where not exists (
+      select 1 from database_backup_failures
+      where created_at > now() - make_interval(mins => ${FAILURE_EVERY_MINUTES}::int)
+    )
+  `.execute(db);
 }
 
 export interface ScheduledBackupResult {

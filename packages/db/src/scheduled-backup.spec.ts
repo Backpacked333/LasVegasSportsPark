@@ -28,7 +28,9 @@ import {
   lastScheduledTime,
   listBackups,
   readBackupLedger,
+  backupFailureKind,
   readBackupSettings,
+  recordBackupFailure,
   runScheduledBackup,
 } from './scheduled-backup';
 
@@ -192,6 +194,92 @@ describe('§5.11 the backup records in the database (migration 0027)', () => {
         detail: expect.objectContaining({ file: name, error: expect.any(String) }),
       },
     ]);
+  });
+});
+
+describe('§5.11 an attempt to back up that failed is recorded (migration 0045)', () => {
+  let ctx: Awaited<ReturnType<typeof createPgliteDatabase>>;
+  beforeAll(async () => {
+    ctx = await createPgliteDatabase();
+    await migrateToLatest(ctx.db);
+  });
+  afterAll(() => ctx.close());
+
+  it('says what stood in the way in one word, from the errors the attempt really ends with', async () => {
+    const attempt = (env: NodeJS.ProcessEnv) => {
+      const settings = readBackupSettings({ BACKUP_ENCRYPTION_KEY: KEY, ...env });
+      if (!settings) throw new Error('settings expected');
+      return runScheduledBackup(
+        ctx.db,
+        { connectionString: 'postgres://nobody@127.0.0.1:1/none' },
+        settings,
+      ).then(
+        () => 'it worked',
+        (error: unknown) => backupFailureKind(error),
+      );
+    };
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'spk-folder-')), 'a-file');
+    writeFileSync(file, '');
+    expect(await attempt({ BACKUP_DIR: path.join(file, 'below') })).toBe('folder');
+    let answer = 403;
+    const server = createServer((request, response) => {
+      request.resume().on('end', () => {
+        response.statusCode = answer;
+        response.end('<Error><Code>Refused</Code></Error>');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const storage = readBackupSettings({
+      BACKUP_ENCRYPTION_KEY: KEY,
+      BACKUP_S3_ENDPOINT: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      BACKUP_S3_BUCKET: 'copies',
+      BACKUP_S3_ACCESS_KEY_ID: 'id',
+      BACKUP_S3_SECRET_ACCESS_KEY: 'secret',
+    })?.storage;
+    const upload = () =>
+      storage?.upload('x', file, 'a'.repeat(64)).then(
+        () => 'it worked',
+        (error: unknown) => backupFailureKind(error),
+      );
+    expect(await upload()).toBe('storage_refused');
+    answer = 503;
+    expect(await upload()).toBe('storage_away');
+    await new Promise((resolve) => server.close(resolve));
+    expect(await upload()).toBe('storage_away');
+
+    const full = Object.assign(new Error('ENOSPC: no space left on device, write'), {
+      code: 'ENOSPC',
+    });
+    expect(backupFailureKind(full)).toBe('disk_full');
+    try {
+      readBackupSettings({ BACKUP_DIR: '/b' });
+      expect.unreachable();
+    } catch (error) {
+      expect(backupFailureKind(error)).toBe('settings');
+    }
+    expect(backupFailureKind(new Error('something new'))).toBe('other');
+    expect(backupFailureKind(undefined)).toBe('other');
+  }, 30_000);
+
+  it('keeps the kind and never the text, counts a service that starts again and again once, and changes nothing', async () => {
+    const rows = () => ctx.db.selectFrom('database_backup_failures').selectAll().execute();
+    const error = new Error('connect to https://storage.example.test/copies failed');
+    await recordBackupFailure(ctx.db, error, 'abc123');
+    await recordBackupFailure(ctx.db, error, 'abc123');
+    expect(await rows()).toEqual([
+      expect.objectContaining({ kind: 'other', app_version: 'abc123' }),
+    ]);
+    expect(JSON.stringify(await rows())).not.toContain('storage.example.test');
+    await expect(
+      sql`update database_backup_failures set kind = 'folder'`.execute(ctx.db),
+    ).rejects.toThrow(/append-only|forbid/i);
+    await expect(sql`delete from database_backup_failures`.execute(ctx.db)).rejects.toThrow(
+      /append-only|forbid/i,
+    );
+    await expect(
+      sql`insert into database_backup_failures (id, kind)
+          values ('01a1c000-0000-7000-8000-0000000000c1'::uuid, 'a host name')`.execute(ctx.db),
+    ).rejects.toThrow(/database_backup_failures_kind_check/);
   });
 });
 
@@ -559,9 +647,13 @@ describe.skipIf(!url)('SPK-AT-028: backup and restore with the PostgreSQL tools'
   it('a failed dump leaves no file with the name of a backup', async () => {
     const directory = mkdtempSync(path.join(os.tmpdir(), 'spk-failed-'));
     const file = path.join(directory, 'x.dump');
-    await expect(
-      writeBackup(source.db, { connectionString: 'postgres://nobody@127.0.0.1:1/none' }, { file }),
-    ).rejects.toThrow(/pg_dump failed/);
+    const error = await writeBackup(
+      source.db,
+      { connectionString: 'postgres://nobody@127.0.0.1:1/none' },
+      { file },
+    ).catch((caught: unknown) => caught);
+    expect(String(error)).toMatch(/pg_dump failed/);
+    expect(backupFailureKind(error)).toBe('database');
     expect(readdirSync(directory)).toEqual([]);
   }, 30_000);
 });

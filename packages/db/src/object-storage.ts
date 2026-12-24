@@ -85,6 +85,18 @@ export function signRequest(input: {
   return `AWS4-HMAC-SHA256 Credential=${input.accessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`;
 }
 
+/** The storage refused a request (`status`) or gave no answer (`status` null). */
+export class ObjectStorageError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = 'ObjectStorageError';
+  }
+}
+
 export class ObjectStorage {
   private readonly endpoint: URL;
 
@@ -211,7 +223,10 @@ export class ObjectStorage {
             else {
               const code = /<Code>([\s\S]*?)<\/Code>/.exec(text)?.[1] ?? 'no error code';
               reject(
-                new Error(`object storage answered ${response.statusCode} (${code}) to ${method}`),
+                new ObjectStorageError(
+                  `object storage answered ${response.statusCode} (${code}) to ${method}`,
+                  response.statusCode ?? null,
+                ),
               );
             }
           }, reject);
@@ -220,7 +235,9 @@ export class ObjectStorage {
       request.setTimeout(REQUEST_TIMEOUT_MS, () =>
         request.destroy(new Error(`object storage did not answer ${method} in time`)),
       );
-      request.on('error', reject);
+      request.on('error', (error) =>
+        reject(new ObjectStorageError(error.message, null, { cause: error })),
+      );
       if (body) createReadStream(body.file).on('error', reject).pipe(request);
       else request.end();
     });

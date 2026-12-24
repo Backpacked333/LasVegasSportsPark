@@ -12,6 +12,7 @@ import {
   listBackups,
   readBackupLedger,
   readBackupSettings,
+  recordBackupFailure,
   runScheduledBackup,
   type BackupSettings,
 } from '../scheduled-backup';
@@ -65,10 +66,24 @@ async function withDatabase<T>(
 
 async function once(settings: BackupSettings, resume = false): Promise<void> {
   const appVersion = runningBuild();
-  const result = await withDatabase((db, connection) =>
-    runScheduledBackup(db, connection, settings, { appVersion, resume }),
+  try {
+    const result = await withDatabase((db, connection) =>
+      runScheduledBackup(db, connection, settings, { appVersion, resume }),
+    );
+    log('info', 'backup written', result);
+  } catch (error) {
+    await failed(error);
+    throw error;
+  }
+}
+
+/** Tells GET /v1/ready, on a connection of its own: the one of the attempt may be the reason. */
+async function failed(error: unknown): Promise<void> {
+  await withDatabase((db) => recordBackupFailure(db, error, runningBuild())).catch(
+    (unrecorded: unknown) => {
+      log('warn', 'the failed backup could not be recorded', { error: reason(unrecorded) });
+    },
   );
-  log('info', 'backup written', result);
 }
 
 async function check(settings: BackupSettings): Promise<boolean> {
@@ -136,7 +151,14 @@ async function idle(stopping: AbortSignal): Promise<void> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const command = args.find((a) => a.startsWith('--')) ?? '--schedule';
-  const settings = readBackupSettings(process.env);
+  let settings: BackupSettings | null;
+  try {
+    settings = readBackupSettings(process.env);
+  } catch (error) {
+    // The service ends and is started again and again: nobody would hear of it for a day.
+    if (command === '--schedule' || command === '--once') await failed(error);
+    throw error;
+  }
   if (command === '--schedule') {
     const stop = new AbortController();
     for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => stop.abort());
