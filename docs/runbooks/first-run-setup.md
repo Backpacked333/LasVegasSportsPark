@@ -25,7 +25,8 @@ product.
 ## 2. Run it
 
 Use the same environment as the API (`docs/deploy/production.md` section 3), and a database user
-that owns the tables. Start with a dry run:
+that owns the tables. On the server, in `/opt/sportspark`, that is `./stack.sh run --rm --no-deps api` in
+front of the command. Start with a dry run:
 
 ```bash
 node dist/cli/bootstrap.js \
@@ -39,7 +40,8 @@ node dist/cli/bootstrap.js \
 
 The dry run prints every record it would create and changes nothing. Run it again without
 `--dry-run` to create them. The same values can come from a JSON file with `--file setup.json`;
-`--help` lists every option.
+`--help` lists every option. On the server the command sees only files that are handed to it:
+`./stack.sh run --rm --no-deps -v "$PWD/setup.json:/setup.json:ro" api node dist/cli/bootstrap.js --file /setup.json`.
 
 In one transaction it creates the organization, the facility, the administrator (a person with a
 verified email, their sign-in and their staff roles), two ready-made entitlement definitions and one
@@ -69,8 +71,9 @@ up my authenticator app", scan the picture with the app on the phone, or type th
 then whoever knows the password could set the step up on a phone of their own. Set up a second
 administrator the same day, so that each can help the other (section 5). Then, in this order:
 
-1. **Administration, Accounts and roles:** give the rest of the staff their roles. A role is given to
-   a person who already has an account, so each of them signs in and registers first.
+1. **Administration, Accounts and roles:** Invite staff, with the email address and roles of each
+   person ([launch.md](launch.md) step 9). A role of somebody who already has an account is changed in
+   the same place.
 2. **Schedule, Resource inventory:** add the fields, their halves if you use them separately, and the
    operating hours.
 3. **Administration, Capability switches:** turn on what the pilot uses. Liability waivers must be on

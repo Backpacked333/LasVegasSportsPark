@@ -36,7 +36,7 @@ run in a checkout of this repository.
 ### Step 2. The server and its name
 
 - [ ] A Linux server (2 processors, 4 GB memory, 40 GB disk) with Docker and its Compose plugin 2.30 or
-      newer. Open ports 22, 80 and 443 only.
+      newer, in the same region as the database of step 3. Open ports 22, 80 and 443 only.
 - [ ] A user `deploy` that may run Docker, and its folder:
       `sudo useradd -m -G docker deploy && sudo install -d -o deploy -g deploy /opt/sportspark`.
 - [ ] A DNS `A` record for the web address that points at the server, and no `AAAA` record
@@ -46,7 +46,8 @@ run in a checkout of this repository.
 ### Step 3. The database
 
 - [ ] A new, empty PostgreSQL 16 or newer project on the paid plan, in a region near the facility, with its own
-      password. Raise the session pooler's size to 30.
+      password. The server stands in the same region: a page asks the database many short questions, and
+      with 20 milliseconds between the two the Today page takes 7 seconds. Raise the session pooler's size to 30.
 - [ ] Copy the **session pooler** address (not the transaction pooler).
 - **Check:** in the provider's console the plan is the paid one and "daily backups" is on.
 

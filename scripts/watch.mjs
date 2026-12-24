@@ -83,11 +83,13 @@ export const PROBLEMS = {
   },
   dead_letters: {
     urgent: false,
-    first: 'Open Exceptions in the staff site: each has an owner. Replay after the cause is fixed.',
+    first:
+      'In the staff site open Today, Needs action: each has an owner. Replay after the cause is fixed.',
   },
   critical_exceptions: {
     urgent: true,
-    first: 'Open Exceptions in the staff site and acknowledge each one, so others see who has it.',
+    first:
+      'In the staff site open Today, Needs action, and acknowledge each one, so others see who has it.',
   },
   unknown_payments: {
     urgent: true,
