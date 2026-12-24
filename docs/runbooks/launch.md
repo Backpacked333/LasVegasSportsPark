@@ -36,7 +36,8 @@ run in a checkout of this repository.
       newer. Open ports 22, 80 and 443 only.
 - [ ] A user `deploy` that may run Docker, and its folder:
       `sudo useradd -m -G docker deploy && sudo install -d -o deploy -g deploy /opt/sportspark`.
-- [ ] A DNS record for the web address that points at the server.
+- [ ] A DNS `A` record for the web address that points at the server, and no `AAAA` record
+      ([production.md](../deploy/production.md) section 3, `TRUST_PROXY`).
 - **Check:** `docker compose version` says 2.30 or newer; `getent hosts <address>` prints the server's address.
 
 ### Step 3. The database
@@ -63,7 +64,8 @@ run in a checkout of this repository.
 
 ### Step 6. The repository
 
-- [ ] The environments, secrets and variables of [production.md](../deploy/production.md) section 2.
+- [ ] The environments, secrets and variables of [production.md](../deploy/production.md) section 2, with
+      "Deployment branches: `main` only" and a required reviewer on `production`.
 - [ ] A rule for `main`: a pull request with one review, and the checks of the workflow's `guard` job.
 - **Check:** a trial change cannot be pushed to `main` directly.
 

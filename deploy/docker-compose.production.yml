@@ -32,6 +32,9 @@ x-app: &app
     BACKUP_S3_SECRET_ACCESS_KEY: ''
     ALERT_WEBHOOK_URL: ''
     ALERT_SMTP_URL: ''
+    # ./release.sh applies migrations. A staging server in development mode would do it at every
+    # start, and the release before would then refuse to start on the newer database.
+    DB_AUTO_MIGRATE: 'false'
 
 services:
   web:

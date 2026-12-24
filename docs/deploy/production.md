@@ -42,14 +42,19 @@ A release is three images built from one commit and named by their exact digests
 (API, worker, migrations), `sportspark-web` (proxy and staff site) and `sportspark-operations`
 (backup and watch). `deploy/release.sh` installs it:
 
-1. checks the settings and pulls the images; nothing has changed yet;
+1. checks the settings and pulls the images that are not on the server yet; nothing has changed yet;
 2. lists the migrations the release brings and, when there are any, takes a backup first;
 3. applies the migrations while the running release keeps serving;
 4. starts the new API without traffic and waits until `GET /v1/ready` accepts it and reports the new
    commit as `version` (§5.8). If it does not, nothing is replaced;
 5. replaces the API, the worker and the site, waits until each is healthy, and checks the site from
    outside: certificate, security headers, page and API;
-6. when anything is not healthy, puts the previous three images back.
+6. when anything is not healthy, puts the previous three images back, with the compose file they were
+   installed with.
+
+A release that has started goes on to its end when the connection that started it is lost: look at
+`releases/history.log` for how it ended and at the newest file in `releases/logs` for what it said, and do
+not start another one before that (the script refuses a second one while the first runs).
 
 **Rule for migrations.** Every migration must work with the release before it: the running release
 keeps serving on the new schema for some seconds, and going back puts the previous image on it for as
@@ -58,7 +63,8 @@ answers `degraded` (200), not 503, when the database holds a migration this buil
 while one of its own is missing or was changed.
 
 **Going back** by hand: `./release.sh --previous` on the server, or the Deploy workflow with the action
-"roll back". It puts the previous image digests back and leaves the database as it is; undoing data is a
+"roll back". It puts the previous image digests and their compose file back, from what is on the server, so
+it works while the image registry or `main` does not. The database stays as it is; undoing data is a
 restore ([recovery runbook](../runbooks/recovery.md) section 5).
 
 ### The Deploy workflow
@@ -67,7 +73,7 @@ restore ([recovery runbook](../runbooks/recovery.md) section 5).
 
 - **production** is refused unless the word `production` is typed, the commit is on `main`, and every CI
   and Security check passed on exactly that commit. **Staging** takes any branch.
-- It builds and pushes the three images, copies the files of `deploy/` to the server, lists the
+- For a release it builds and pushes the three images, copies the files of `deploy/` to the server, lists the
   migrations in the run's summary, runs `release.sh`, and writes the evidence of §6.8 item 11 (commit,
   digests, result) to the summary.
 
@@ -80,7 +86,7 @@ What a repository administrator sets once (**not done yet**):
 |                                                                           | `DEPLOY_KEY`                                                                                                            | a private key made for this only (`ssh-keygen -t ed25519 -f deploy_key -N ''`); its public half goes into that user's `~/.ssh/authorized_keys` |
 |                                                                           | `DEPLOY_HOST_KEY`                                                                                                       | the line `ssh-keyscan -t ed25519 <server>` prints; compare it with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server            |
 | The same environments: variables                                          | `DEPLOY_PORT`, `DEPLOY_PATH`                                                                                            | only when not 22 and `/opt/sportspark`                                                                                                         |
-| The `production` environment                                              | Required reviewers                                                                                                      | the person who may release (DEC-017)                                                                                                           |
+| The `production` environment                                              | Deployment branches: `main` only. Required reviewers                                                                    | without the branch rule a changed copy of the workflow on any branch could use the server's key; the person who may release (DEC-017)          |
 | Settings, Secrets and variables, Actions: variables (public, not secrets) | `PRODUCTION_VITE_AUTH_ISSUER`, `PRODUCTION_VITE_AUTH_CLIENT_ID`, and the optional ones below, each also with `STAGING_` | section 3a                                                                                                                                     |
 | Settings, Rules, a rule for `main`                                        | Require a pull request with one review, and the checks named in the workflow's `guard` job                              | keeps unchecked changes out of `main`; the workflow checks again by itself                                                                     |
 
@@ -95,7 +101,8 @@ be installed by hand with images from any registry.
 
 One file on the server holds every setting: copy `deploy/.env.production.example` to
 `/opt/sportspark/.env.production` and fill it in. It explains each line. Values are written exactly as they
-are, without quotation marks; a `$` in a password needs nothing. Only the deploy user may read the file, and
+are, without quotation marks and without a space at either end; a `$` in a password needs nothing. A file
+saved with Windows line endings is refused. Only the deploy user may read the file, and
 no copy of it belongs in the repository or in a chat.
 
 The API refuses to start, and a release stops before it changes anything, unless these are right:
@@ -138,6 +145,9 @@ gets 120 seconds (`WORKER_STATEMENT_TIMEOUT_MS`). Migrations, backups and restor
 proxy reports. Unset is refused (behind a proxy every visitor would share one rate-limit bucket), and so is
 `true` or a subnet covering every address (a caller would choose its own bucket by sending
 `X-Forwarded-For`).
+
+Give the site's name an `A` record (IPv4) only. IPv6 is **not tested**: the stack's network has none, and
+Docker then hands IPv6 visitors to the proxy from one address of its own, so they would share one rate limit.
 
 Also useful:
 
@@ -189,7 +199,8 @@ Source maps are not published; the build leaves them in `apps/staff/dist-maps`.
 ## 4. Watching it (§5.11)
 
 - **Alerts.** The `watch` service looks every minute at the site's real address and at the API's counts and
-  sends a message when something starts to be wrong, every hour while it lasts, and when it is over
+  sends a message when something starts to be wrong, every hour while it lasts (once a day when it is not
+  urgent), and when it is over
   ([alerts](../runbooks/alerts.md) says what each means and what to do first). Set `ALERT_WEBHOOK_URL` or
   the mail settings; without them the service logs `ALERTS REACH NOBODY` every hour. Try it:
   `./stack.sh run --rm watch node /app/scripts/watch.mjs --test`.
@@ -227,8 +238,9 @@ themselves are **Pending decision** DEC-035 to DEC-044.
 and its manifest to the folder `backups` on the server, encrypted with `BACKUP_ENCRYPTION_KEY` (AES-256),
 and records it in the database. It keeps 30 days and never fewer than 7 copies. Once a month it restores the
 newest copy into a throwaway database in memory and compares every table with the manifest. A copy that was
-missed is made up as soon as the service runs. `GET /v1/ready` and the watch report a last copy older than 26
-hours, a failed check, and a stack where nobody makes backups.
+missed is made up as soon as the service runs, and a copy that could not be sent to the second place (below)
+is sent again every 15 minutes. `GET /v1/ready` and the watch report a last copy older than 26
+hours, a copy that could not be restored or was not complete, and a stack where nobody makes backups.
 
 | Do this                            | On the server                                                                    |
 | ---------------------------------- | -------------------------------------------------------------------------------- |

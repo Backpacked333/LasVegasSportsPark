@@ -7,7 +7,8 @@
 #   ./stack.sh run --rm backup node dist/cli/backup-service.js --once
 #
 # Settings come from .env.production beside this file (.env.staging on a staging server, or the
-# file ENV_FILE names) and the running release from current.env, which release.sh writes.
+# file ENV_FILE names) and the running release from current.env and current.yml, which release.sh
+# writes.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -43,7 +44,10 @@ SITE_HOST=${SITE_HOST%%/*}
 SITE_HOST=${SITE_HOST%%:*}
 export SITE_HOST=${SITE_HOST// /}
 
-files=(--file docker-compose.production.yml)
+# The compose file the release came with; a newer one may already lie here for the next release.
+compose=${RELEASE_FILE%.env}.yml
+[ -f "$compose" ] || compose=docker-compose.production.yml
+files=(--file "$compose")
 # A server's own additions, if it needs any (docs/deploy/production.md).
 if [ -f docker-compose.override.yml ]; then files+=(--file docker-compose.override.yml); fi
 exec docker compose --env-file "$RELEASE_FILE" "${files[@]}" "$@"

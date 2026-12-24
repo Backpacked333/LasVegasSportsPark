@@ -18,10 +18,31 @@
 # new release is not healthy the previous one is put back and the script ends with an error. The
 # migrations stay: every migration keeps working with the release before it (production.md §2).
 #
+# Each release keeps the compose file it was installed with (current.yml, previous.yml,
+# releases/<version>.yml), so going back brings back the services as they were and not only the
+# images. Once started, a release goes on to its end even when the connection that started it is
+# lost; what it said is in releases/logs.
+#
 # Exit codes: 0 released; 1 not released, the previous release serves; 2 nothing was tried;
 #             3 not healthy and nothing to go back to, or going back failed: a person must look.
 set -euo pipefail
-cd "$(dirname "$(readlink -f "$0")")"
+self=$(readlink -f "$0")
+cd "$(dirname "$self")"
+
+# Stopping half-way would leave a release that nobody checked and nobody put back. So the work runs
+# in a session of its own and writes to a file, and this process only shows the file.
+if [ -z "${RELEASE_LOG:-}" ]; then
+  mkdir -p releases/logs
+  find releases/logs -name '*.log' -printf '%T@ %p\n' | sort -rn | awk 'NR > 19 {print $2}' | xargs -r rm -f
+  RELEASE_LOG=$(mktemp "releases/logs/$(date -u +%Y%m%dT%H%M%SZ)-XXXX.log")
+  export RELEASE_LOG
+  setsid "$self" "$@" >"$RELEASE_LOG" 2>&1 </dev/null &
+  work=$!
+  tail --lines=+1 --follow --pid="$work" "$RELEASE_LOG" || true
+  code=0
+  wait "$work" || code=$?
+  exit "$code"
+fi
 
 READY_SECONDS=${READY_SECONDS:-180}
 HEALTHY_SECONDS=${HEALTHY_SECONDS:-300}
@@ -59,8 +80,12 @@ setting() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
 for name in DATABASE_URL SITE_ADDRESS ACME_EMAIL; do
   [ -n "$(setting "$name")" ] || refuse "$name is empty in $ENV_FILE"
 done
-if grep -nE '^[A-Z_]+=(".*"|'"'.*'"')$' "$ENV_FILE" >/dev/null; then
+if grep -qE '^[A-Z0-9_]+=(".*"|'"'.*'"')$' "$ENV_FILE"; then
   refuse "$ENV_FILE has values in quotation marks; write them without, they are taken exactly as written"
+fi
+# A space or a Windows line ending is invisible in an editor and would become part of the value.
+if hidden=$(grep -nE '^[A-Z0-9_]+=([[:space:]]+.*|.*[[:space:]])$' "$ENV_FILE" | cut -d = -f 1 | paste -sd ' '); then
+  [ -z "$hidden" ] || refuse "$ENV_FILE has a space or a Windows line ending before or after a value (line:name $hidden); values are taken exactly as written"
 fi
 # The file holds the database password: only this user may read it.
 chmod 600 "$ENV_FILE"
@@ -84,6 +109,8 @@ mkdir -p releases
 # From here on the new release is addressed as a file of its own, so current.env keeps naming what
 # runs until the new one is healthy.
 cp "$target" next.env
+# The compose file this release was installed with, when it was here before; else the one beside us.
+if [ -f "${target%.env}.yml" ]; then cp "${target%.env}.yml" next.yml; else cp docker-compose.production.yml next.yml; fi
 new() { RELEASE_FILE=next.env ./stack.sh "$@"; }
 now() { RELEASE_FILE=current.env ./stack.sh "$@"; }
 project=$(setting STACK_NAME)
@@ -92,18 +119,18 @@ candidate=${project:-sportspark}-candidate
 record() { printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$version" "$1" >>releases/history.log; }
 cleanup() {
   docker rm --force "$candidate" >/dev/null 2>&1 || true
-  rm -f next.env
+  rm -f next.env next.yml
 }
 trap cleanup EXIT
 
 # --- Pull and check, with nothing changed yet ---------------------------------------------------
 say "release $version"
 for image in "${images[@]}"; do
-  if [[ $image == sha256:* ]]; then
-    docker image inspect "$image" >/dev/null 2>&1 || refuse "image $image is not on this machine"
-  else
-    docker pull --quiet "$image" >/dev/null || refuse "could not pull $image"
-  fi
+  # A digest names exactly one content, so an image that is here is never asked for again: going
+  # back must work without the registry, which this server is signed out of between releases.
+  docker image inspect "$image" >/dev/null 2>&1 && continue
+  [[ $image != sha256:* ]] || refuse "image $image is not on this machine"
+  docker pull --quiet "$image" >/dev/null || refuse "could not pull $image"
 done
 say 'images are here'
 
@@ -201,9 +228,14 @@ visit() {
 
 say 'replacing the API, the worker and the site'
 if bring_up new && visit new; then
-  if [ -f current.env ] && ! cmp -s current.env next.env; then cp current.env previous.env; fi
+  if [ -f current.env ] && ! cmp -s current.env next.env; then
+    cp current.env previous.env
+    if [ -f current.yml ]; then cp current.yml previous.yml; else rm -f previous.yml; fi
+  fi
   cp next.env current.env
+  cp next.yml current.yml
   cp next.env "releases/$version.env"
+  cp next.yml "releases/$version.yml"
   record released
   say "released $version"
   # Keep the last releases' images for going back, and the disk from filling up.
@@ -213,7 +245,7 @@ if bring_up new && visit new; then
       sed -nE 's/^[A-Z]+_IMAGE=//p' "$old" | while read -r image; do
         grep -qF "$image" current.env previous.env 2>/dev/null || docker image rm "$image" >/dev/null 2>&1 || true
       done
-      rm -f "$old"
+      rm -f "$old" "${old%.env}.yml"
     done
   exit 0
 fi
@@ -228,6 +260,7 @@ done
 if [ ! -f current.env ]; then
   record 'failed: first release not healthy'
   cp next.env current.env
+  cp next.yml current.yml
   say 'this is the first release here, so there is nothing to go back to; it is left running to look at (./stack.sh ps, ./stack.sh logs)'
   exit 3
 fi

@@ -189,6 +189,13 @@ release() { # release <file or option> <expected exit code>
   [ "$code" = "$2" ] || fail "release.sh $1 ended with $code, expected $2"
 }
 ready() { ./stack.sh exec -T api node dist/cli/ready.js 2>&1; }
+answers() { # answers <beginning> <when>: what the API says about itself
+  local answer
+  answer=$(ready || true)
+  [[ $answer == "$1"* ]] || fail "$2 the API answers: $answer"
+}
+# Not `docker logs | grep -q`: grep stops reading at the first match, which fails the pipe.
+told() { [[ $(docker logs $name-inbox 2>&1) == *"$1"* ]]; }
 serves() { # serves <commit>: what a visitor sees through the proxy, over TLS
   local seen
   seen=$(curl --noproxy '*' --silent --show-error --cacert tls/ca.crt --resolve "park.internal:$HTTPS_PORT:127.0.0.1" \
@@ -214,7 +221,7 @@ for _ in $(seq 60); do
   sleep 2
 done
 sql $name-db "select file_name || ' ' || size_bytes || ' bytes, encrypted ' || encrypted from database_backups"
-ready | grep -q '^ready' || fail "not ready after the first backup: $(ready)"
+answers ready 'after the first backup'
 
 step 'every database connection is cut: nothing stops, and the API answers again'
 sql $name-db "select count(pg_terminate_backend(pid)) || ' connections cut' from pg_stat_activity where usename = 'app' and pid <> pg_backend_pid() and backend_type = 'client backend'"
@@ -237,10 +244,12 @@ release c.release 1
 serves rehearsal-b
 [ "$(./stack.sh ps --quiet api)" = "$container" ] || fail 'the running API was replaced'
 
-step 'release D starts but its worker does no work: B is put back'
+step 'release D starts but its worker does no work: B is put back, with its own compose file'
+# The compose file that comes with D can never be healthy, whatever the images are.
+sed -i "s#dist/cli/worker-health.js#dist/cli/no-such-check.js#" docker-compose.production.yml
 HEALTHY_SECONDS=${WORKER_WAIT:-300} release d.release 1
 serves rehearsal-b
-ready | grep -q '^ready' || fail "not ready after going back: $(ready)"
+answers ready 'after going back'
 
 step 'going back by hand: A serves on the newer database, and says so; then B again'
 release --previous 0
@@ -248,16 +257,25 @@ serves rehearsal-a
 answer=$(ready)
 printf '%s\n' "$answer"
 grep -q '^degraded .*missing from this build' <<<"$answer" || fail 'A does not report the newer database'
-release --previous 0
+
+step 'the connection is lost while B is put back: it is finished all the same'
+./release.sh --previous 2>&1 | head -n 1 || true
+for _ in $(seq 150); do
+  [[ $(tail -n 1 releases/history.log) == *'rehearsal-b released' ]] && break
+  sleep 2
+done
 serves rehearsal-b
+[ "$(sed -n 's/^RELEASE_VERSION=//p' current.env)" = rehearsal-b ] || fail 'the release was not finished'
+cp "$here/docker-compose.production.yml" .
 
 step 'the API stops: a person is told, and told again when it is back'
 ./stack.sh stop api
-for _ in $(seq 60); do docker logs $name-inbox 2>&1 | grep -q 'URGENT' && break; sleep 2; done
+for _ in $(seq 60); do told URGENT && break; sleep 2; done
+told URGENT || fail 'no alert arrived'
 ./stack.sh start api
-for _ in $(seq 60); do docker logs $name-inbox 2>&1 | grep -q 'back to normal' && break; sleep 2; done
+for _ in $(seq 60); do told 'back to normal' && break; sleep 2; done
 docker logs $name-inbox 2>&1 | tail -n 8
-docker logs $name-inbox 2>&1 | grep -q 'back to normal' || fail 'no alert arrived'
+told 'back to normal' || fail 'no message that it is over'
 
 step 'a backup is checked, then restored into a second database over TLS'
 ./stack.sh run --rm --no-deps backup node dist/cli/backup-service.js --once
@@ -274,6 +292,17 @@ grep -aq 'btree_gist\|CREATE TABLE' "backups/$newest_backup" 2>/dev/null && fail
   fail 'the restored database has other migrations'
 [ "$(sql $name-db2 'select count(*) from auth.users')" = 1 ] || fail 'the second provider’s schema was touched'
 
+step 'the newest backup is damaged on the disk: its check fails and a person is told'
+docker run --rm --user 0 -v "$work/backups:/backups" "$OPERATIONS" \
+  sh -c "printf damaged | dd of='/backups/$newest_backup' bs=1 seek=200 conv=notrunc status=none"
+if ./stack.sh run --rm --no-deps backup node dist/cli/backup-service.js --check; then fail 'a damaged backup passed its check'; fi
+answers 'degraded rehearsal-b the last test restore of a database backup failed' 'after the damage'
+for _ in $(seq 60); do told backup_check && break; sleep 2; done
+told backup_check || fail 'nobody was told about the damaged backup'
+./stack.sh run --rm --no-deps backup node dist/cli/backup-service.js --once
+./stack.sh run --rm --no-deps backup node dist/cli/backup-service.js --check
+answers ready 'after a new backup passed its check'
+
 step 'an unencrypted connection is refused before it is tried'
 set +e
 refused=$(docker run --rm -e DATABASE_URL="postgres://app:$encoded@$name-pooler:5432/postgres" "$API" \
@@ -282,4 +311,4 @@ code=$?
 set -e
 [ $code = 2 ] && [[ $refused == *'DATABASE_SSL must be require'* ]] || fail "exit $code: $refused"
 
-printf '\nThe rehearsal passed: empty server, release, migration, two broken releases, going back,\nlost connections, alert, backup, check and restore.\n'
+printf '\nThe rehearsal passed: empty server, release, migration, two broken releases, going back,\nlost connections, alert, backup, check, restore and a damaged backup.\n'

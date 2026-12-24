@@ -169,7 +169,10 @@ jobs:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
           DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
         run: ./deploy/connect.sh '${{ inputs.environment }}'
+      # Going back uses what is on the server: the files of the branch this run was started from
+      # may be older, newer or never reviewed.
       - name: Copy the deployment files
+        if: inputs.action == 'release'
         run: |
           tar -C deploy -cz docker-compose.production.yml release.sh stack.sh .env.production.example |
             ssh server "mkdir -p '$DEPLOY_PATH/releases' && tar -C '$DEPLOY_PATH' -xz"
