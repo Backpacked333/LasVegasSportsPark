@@ -7,7 +7,7 @@ import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, facilityDirectoryOf } from '../../../testing/test-app';
 import {
   ID,
   TEAM_ROUTES,
@@ -491,6 +491,21 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
       'href',
       `/leagues/seasons/${ID.season}/fixtures`,
     );
+  });
+
+  it('SPK-SCHED-008: proposed games are shown in the facility’s time, whatever zone the device is in', async () => {
+    const run = solverRun();
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'GET /fixture-specifications/{id}': ok(specification({ facilityId: FACILITY_A })),
+        'GET /solver-runs/{id}': ok(run),
+        'GET /facilities': facilityDirectoryOf([FACILITY_A], { timezone: 'Pacific/Honolulu' }),
+      },
+    });
+    render(app.at(`/leagues/solver-runs/${run.id}`));
+    // 18:00 UTC on November 7.
+    expect(await screen.findByText('Sat, Nov 7, 2026, 8:00 AM HST')).toBeInTheDocument();
   });
 
   it('SPK-FIX-001 / SPK-SCHED-002: a run says how many start times the calendar already holds', async () => {

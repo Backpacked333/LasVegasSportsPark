@@ -19,6 +19,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
+import { useFacilityDirectory } from '../../features/competition/facilities';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
 import { keys, SuccessNote } from '../../features/competition/feedback';
 import {
@@ -299,6 +300,7 @@ function GenerateForm({
   spec: Specification;
   entries: ReadonlyMap<string, { teamId: string }>;
 }) {
+  const zone = useFacilityDirectory().timezone(spec.facilityId);
   const generate = useApiCommand('post', '/fixture-specifications/{id}/generate', {
     invalidate: keys(
       '/seasons/{id}/fixtures',
@@ -427,7 +429,7 @@ function GenerateForm({
           <p role="status">
             Run recorded. <Link to={`/leagues/solver-runs/${generate.data.id}`}>Open this run</Link>
           </p>
-          <SolverRunView run={generate.data} entries={entries} />
+          <SolverRunView run={generate.data} entries={entries} timeZone={zone} />
         </>
       ) : null}
     </section>
@@ -598,6 +600,7 @@ export function SolverRunScreen() {
     request: { path: { id: run.data?.specificationId ?? '' } },
     enabled: !!run.data,
   });
+  const zone = useFacilityDirectory().timezone(spec.data?.facilityId);
   const { byId } = useSeasonEntries(spec.data?.seasonId);
   return (
     <section aria-labelledby="solver-run-title" className="compete">
@@ -612,7 +615,7 @@ export function SolverRunScreen() {
                 Back to the specification
               </Link>
             </p>
-            <SolverRunView run={data} entries={byId} />
+            <SolverRunView run={data} entries={byId} timeZone={zone} />
           </>
         )}
       </QueryBoundary>

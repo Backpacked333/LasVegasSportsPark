@@ -61,9 +61,12 @@ function RunDraft({ draftId }: { draftId: string }) {
 export function SolverRunView({
   run,
   entries,
+  timeZone,
 }: {
   run: SolverRun;
   entries: ReadonlyMap<string, { teamId: string }>;
+  /** The facility's zone: proposed games are shown in it (SPK-SCHED-008). */
+  timeZone: string | null;
 }) {
   const outcome = SOLVER_OUTCOME[run.outcome];
   const report = run.completenessReport;
@@ -115,7 +118,7 @@ export function SolverRunView({
         <div>
           <dt>Run</dt>
           <dd>
-            {formatInstant(run.startedAt)}
+            {formatInstant(run.startedAt, timeZone)}
             {run.dryRun ? ' (check only: no fixtures or draft created)' : ''}
           </dd>
         </div>
@@ -165,7 +168,9 @@ export function SolverRunView({
                     <span>{obligation.message}</span>
                     <span className="caption">
                       Owner: {humanizeCode(obligation.owner)} · Deadline:{' '}
-                      {obligation.deadline ? formatInstant(obligation.deadline) : 'none recorded'}
+                      {obligation.deadline
+                        ? formatInstant(obligation.deadline, timeZone)
+                        : 'none recorded'}
                     </span>
                   </div>
                 </li>
@@ -281,7 +286,9 @@ export function SolverRunView({
                     )}
                   </td>
                   <td>
-                    {game.scheduledStart ? formatInstant(game.scheduledStart) : 'No time found'}
+                    {game.scheduledStart
+                      ? formatInstant(game.scheduledStart, timeZone)
+                      : 'No time found'}
                   </td>
                 </tr>
               ))}
