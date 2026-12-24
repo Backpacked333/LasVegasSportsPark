@@ -348,14 +348,23 @@ export function RetimeForm({
     startAt.ok && endAt.ok && startAt.instant >= endAt.instant
       ? 'The end must be after the start.'
       : null;
+  const [length, setLength] = useState<number | null>(() =>
+    startAt.ok && endAt.ok && !order ? minutesBetween(startAt.instant, endAt.instant) : null,
+  );
 
-  /** The game keeps its length: a new start moves the end with it. */
+  /** The game keeps its length: a new start moves the end with it, after an emptied field too. */
   const moveStart = (next: LocalDateTime) => {
     setStart(next);
     const at = toInstant(next, tz);
-    if (!at.ok || !startAt.ok || !endAt.ok || order) return;
-    const length = minutesBetween(startAt.instant, endAt.instant);
+    if (!at.ok || length === null) return;
     setEnd(localFromInstant(new Date(Date.parse(at.instant) + length * 60_000).toISOString(), tz));
+  };
+  const moveEnd = (next: LocalDateTime) => {
+    setEnd(next);
+    const at = toInstant(next, tz);
+    if (at.ok && startAt.ok && at.instant > startAt.instant) {
+      setLength(minutesBetween(startAt.instant, at.instant));
+    }
   };
 
   return (
@@ -384,7 +393,7 @@ export function RetimeForm({
       <LocalDateTimeField
         label="New end"
         value={end}
-        onChange={setEnd}
+        onChange={moveEnd}
         timeZone={tz}
         showErrors={attempted}
       />

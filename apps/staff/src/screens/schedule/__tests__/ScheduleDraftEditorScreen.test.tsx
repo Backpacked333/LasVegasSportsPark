@@ -185,8 +185,9 @@ describe('SCR-S-04 ScheduleDraftEditorScreen', () => {
     const change = within(await screen.findByTestId('draft-change-1'));
     await user.click(change.getByRole('button', { name: /^Change time or space/ }));
     const form = within(change.getByRole('form'));
+    // The time is emptied on the way to another one, and the game keeps its length all the same.
+    setLocal('New start', '2026-10-24', '');
     setLocal('New start', '2026-10-24', '20:15');
-    // The game keeps its length.
     expect(
       within(screen.getByRole('group', { name: 'New end (America/Los_Angeles)' })).getByLabelText(
         'Time',
