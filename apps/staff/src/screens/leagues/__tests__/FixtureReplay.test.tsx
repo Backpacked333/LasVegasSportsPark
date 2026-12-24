@@ -11,6 +11,7 @@ import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ID,
   TEAM_ROUTES,
+  bracketNode,
   created,
   division,
   fail,
@@ -20,6 +21,7 @@ import {
   ok,
   page,
   readiness,
+  season,
   seasonReadiness,
 } from '../../../features/competition/__tests__/fixtures';
 
@@ -32,6 +34,8 @@ const routes = (detail: FakeHandler, actions = ['competition.manage_fixtures']) 
   'GET /fixtures/{id}/readiness': ok(readiness()),
   'GET /fixtures/{id}/match-sheet': ok(matchSheet()),
   'GET /divisions/{id}': ok(division()),
+  'GET /seasons/{id}': ok(season({ status: 'active' })),
+  'GET /seasons/{id}/bracket-nodes': ok([]),
 });
 const COUNTS = /The first game’s result counts until the replay has an official result/;
 
@@ -74,7 +78,7 @@ describe('SCR-S-10 FixtureScreen: replays (SPK-RESULT-005)', () => {
       'href',
       `/leagues/fixtures/${ID.fixture}`,
     );
-    expect(screen.getByText(COUNTS)).toBeInTheDocument();
+    expect(await screen.findByText(COUNTS)).toBeInTheDocument();
     // An unplayed game has nothing to replay.
     expect(screen.queryByRole('button', { name: 'Add the replay' })).toBeNull();
   });
@@ -95,7 +99,7 @@ describe('SCR-S-10 FixtureScreen: replays (SPK-RESULT-005)', () => {
       'href',
       `/leagues/fixtures/${REPLAY}`,
     );
-    expect(screen.getByText(COUNTS)).toBeInTheDocument();
+    expect(await screen.findByText(COUNTS)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add the replay' })).toBeNull();
   });
 
@@ -109,6 +113,71 @@ describe('SCR-S-10 FixtureScreen: replays (SPK-RESULT-005)', () => {
       expect(screen.queryByRole('heading', { name: 'Replay' })).toBeNull();
       unmount();
     }
+  });
+
+  it('SPK-UX-005: a season that is over takes no more games, so its games offer no replay', async () => {
+    for (const status of ['completed', 'archived']) {
+      const app = createTestApp({
+        routes: {
+          ...routes(ok(fixtureDetail({ status: 'played' }))),
+          'GET /seasons/{id}': ok(season({ status })),
+        },
+      });
+      const { unmount } = render(app.at(`/leagues/fixtures/${ID.fixture}`));
+      await waitFor(() =>
+        expect(app.fake.requests.some((r) => r.route === '/seasons/{id}/bracket-nodes')).toBe(true),
+      );
+      await screen.findByText('Availability (RSVP)');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(screen.queryByRole('button', { name: 'Add the replay' })).toBeNull();
+      unmount();
+    }
+  });
+
+  it('SPK-COMP-001: a playoff game says that its replay decides who goes through', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes(ok(fixtureDetail({ status: 'played' }))),
+        'GET /seasons/{id}/bracket-nodes': ok([bracketNode({ winnerEntryId: ID.entryRed })]),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    expect(
+      await screen.findByText(
+        /As soon as you add it, nobody goes through from this game until the replay has an official result/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add the replay' })).toBeInTheDocument();
+    expect(screen.queryByText(/which counts until the replay/)).toBeNull();
+  });
+
+  it('SPK-COMP-001: a playoff game the next round already builds on offers no replay and says what to do', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes(ok(fixtureDetail({ status: 'played' }))),
+        'GET /seasons/{id}/bracket-nodes': ok([
+          bracketNode({ winnerEntryId: ID.entryRed }),
+          bracketNode({
+            id: ID.node2,
+            name: 'Final',
+            round: 2,
+            sourceRule: { home: { kind: 'winner_of', nodeId: ID.node1 }, away: { kind: 'bye' } },
+            fixtureId: null,
+            winnerEntryId: null,
+            published: true,
+          }),
+        ]),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    expect(
+      await screen.findByText(/The next playoff round already builds on this result/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Correct the result' })).toHaveAttribute(
+      'href',
+      `/leagues/fixtures/${ID.fixture}/results`,
+    );
+    expect(screen.queryByRole('button', { name: 'Add the replay' })).toBeNull();
   });
 
   it('SPK-UX-008: a refused replay says why and stays on the game', async () => {

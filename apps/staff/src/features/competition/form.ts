@@ -49,9 +49,13 @@ export function deriveForm(
 ): Map<string, FormOutcome[]> {
   const byFixture = new Map(fixtures.map((f) => [f.id, f]));
   const official = revisions.filter((r) => r.status === 'official');
+  // As the table does: a replay takes over once its own result counts, and one that was officially
+  // postponed or canceled has no score, so the first game still counts (SPK-RESULT-001).
   const replaced = new Set<string>();
-  for (const { fixtureId } of official) {
-    let first = byFixture.get(fixtureId)?.replayOfFixtureId;
+  for (const revision of official) {
+    const game = byFixture.get(revision.fixtureId);
+    if (!game || !outcomeFor(game.homeEntryId, revision, game)) continue;
+    let first = game.replayOfFixtureId;
     while (first && !replaced.has(first)) {
       replaced.add(first);
       first = byFixture.get(first)?.replayOfFixtureId;
