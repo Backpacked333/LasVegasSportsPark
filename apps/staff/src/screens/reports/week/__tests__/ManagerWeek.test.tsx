@@ -79,6 +79,11 @@ describe('week model', () => {
     expect(seriesOf('registration', 'camp')).toBe('programs');
     expect(seriesOf('registration', 'rental')).toBe('rentals');
     expect(seriesOf('point_of_sale_open_amount', 'lost_key')).toBe('desk');
+    // SPK-PAY-004: a team fee is a program's money, though no order carries it.
+    expect(seriesOf('charge', 'team_fee')).toBe('programs');
+    const fees = salesOf(report([sale('team_fee', 420_000, 'charge')]) as never);
+    expect(fees.bySeries).toEqual({ programs: 420_000, rentals: 0, desk: 0 });
+    expect(salesReason(fees, salesOf(report([]) as never))).toBe('team fees');
     const now = salesOf(
       report([
         sale('camp', 50_000),
@@ -224,15 +229,15 @@ describe('S 4e manager week', () => {
     expectNothingUndecided();
   });
 
-  it('SPK-REPORT-004: the page says that team fees are not in the figure, and where the money taken is', async () => {
+  it('SPK-REPORT-004: the page says what the figure counts, team fees included, and where the money taken and given back is', async () => {
     const app = createTestApp({ routes: routes() });
     await open(app);
     const kpis = await screen.findByRole('list', { name: 'The numbers' });
     expect(
-      await within(kpis).findByText(
-        'Sales as charged. Without team fees and other charges entered by staff.',
-      ),
+      await within(kpis).findByText('Sales as charged. Money given back is not taken off.'),
     ).toBeInTheDocument();
+    expect(screen.getByText(/a fee charged, in the facility's time/)).toBeInTheDocument();
+    expect(screen.queryByText(/not included/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Reconciliation' })).toHaveAttribute(
       'href',
       '/finance/reconciliation',

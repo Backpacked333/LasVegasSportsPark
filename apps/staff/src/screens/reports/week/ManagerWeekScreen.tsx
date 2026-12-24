@@ -197,7 +197,7 @@ function Week({ facility }: { facility: FacilityContext }) {
             value={sales.data ? moneyText(nowSales.total, nowSales.currency) : null}
             change={salesChange}
             reason={salesReason(nowSales, beforeSales)}
-            note="Sales as charged. Without team fees and other charges entered by staff."
+            note="Sales as charged. Money given back is not taken off."
           />
         ) : null}
         {may.utilization ? (
@@ -281,9 +281,9 @@ function Week({ facility }: { facility: FacilityContext }) {
               })}
             </ol>
             <p className="caption mw-chart-note">
-              Sales by the day an order was fulfilled or a sale paid, in the facility&apos;s time.
-              Team fees and other charges entered by staff are not included: what the desk took is
-              under <Link to="/finance/reconciliation">Reconciliation</Link>.
+              Sales by the day an order was fulfilled, a sale paid or a fee charged, in the
+              facility&apos;s time. What was paid and what was given back is under{' '}
+              <Link to="/finance/reconciliation">Reconciliation</Link>.
             </p>
           </section>
         ) : null}

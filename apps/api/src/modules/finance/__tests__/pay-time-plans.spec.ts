@@ -304,6 +304,19 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
       status_reason: 'replaced_by_installment_plan',
       allocated_minor: 0,
     });
+    // SPK-REPORT-004: the sales report counts the fee once, as the charge it was (migration 1312).
+    const charged = await t.db
+      .selectFrom('reporting_charges_v')
+      .innerJoin('obligations', 'obligations.id', 'reporting_charges_v.obligation_id')
+      .select(['reporting_charges_v.charge_kind', 'reporting_charges_v.amount_minor'])
+      .where((eb) =>
+        eb.or([
+          eb('obligations.id', '=', obligationId),
+          eb('obligations.installment_plan_id', '=', plan.id),
+        ]),
+      )
+      .execute();
+    expect(charged).toEqual([1, 2, 3].map(() => ({ charge_kind: 'manual', amount_minor: 4_000 })));
     const steps = await t.db
       .selectFrom('obligations')
       .select(['debtor_person_id', 'source_kind', 'order_id', 'description', 'amount_minor'])
