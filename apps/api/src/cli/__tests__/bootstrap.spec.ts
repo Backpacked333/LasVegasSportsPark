@@ -423,7 +423,11 @@ describe('the first administrator can do the rest from the dashboard (§2.1)', (
     const result = await bootstrapOrganization(t.app, INPUT, OPTIONS);
     administratorPersonId = result.administrator!.personId;
     auth = {
-      Authorization: `Bearer ${await t.identityProvider.mint({ subject: 'idp|alex', sessionId: null })}`,
+      Authorization: `Bearer ${await t.identityProvider.mint({
+        subject: 'idp|alex',
+        sessionId: null,
+        extra: { aal: 'aal2' },
+      })}`,
     };
   });
   afterAll(async () => {
@@ -481,10 +485,12 @@ describe('the first administrator can do the rest from the dashboard (§2.1)', (
       .map((a) => a.id);
     // Each belongs to a role the administrator gives out under Accounts and roles.
     expect(out).toEqual([
+      'competition.follow_up_own_injury_report',
       'entry.check_in_assigned',
       'entry.correct_assigned_attendance',
       'entry.read_assigned_attendance',
       'entry.read_assigned_checkin',
+      'entry.read_assigned_participant_contacts',
       'entry.record_assigned_attendance',
       'entry.record_assigned_release',
       'facilities.record_inspection',

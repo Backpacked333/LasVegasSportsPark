@@ -15,15 +15,17 @@ function withPermissions(answer: () => Promise<Response> | Response) {
 
 describe('SPK-UX-005: the tab row of an area', () => {
   it('holds its place until the permissions are known, then lists only what the role may open', async () => {
-    let answer = (_: Response) => undefined as void;
-    const app = withPermissions(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const { status, body } = mePermissions({ actions: ['enrollment.manage_basket'] });
+    let answer = () => undefined as void;
+    const known = new Promise<void>((resolve) => (answer = resolve));
+    // However late the page asks: every request waits for the same moment.
+    const app = withPermissions(() => known.then(() => fakeResponse(status, body)));
     render(app.at('/registrations/assisted'));
     const nav = await screen.findByRole('navigation', NAV);
     expect(within(nav).getByTestId('tabs-held')).toBeInTheDocument();
     expect(within(nav).queryAllByRole('link')).toEqual([]);
 
-    const { status, body } = mePermissions({ actions: ['enrollment.manage_basket'] });
-    answer(fakeResponse(status, body));
+    answer();
     await waitFor(() => expect(within(nav).queryByTestId('tabs-held')).toBeNull());
     const names = within(nav)
       .getAllByRole('link')

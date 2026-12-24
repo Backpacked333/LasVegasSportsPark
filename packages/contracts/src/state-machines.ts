@@ -215,7 +215,8 @@ export type PaymentDisputeEvent =
   'demand_response' | 'review' | 'appeal' | 'win' | 'lose' | 'close';
 export const PaymentDisputeMachine = defineStateMachine<PaymentDisputeState, PaymentDisputeEvent>({
   name: 'PaymentDispute',
-  initial: 'needs_response',
+  // The earliest a dispute can be; most are first heard of as `needs_response` or later.
+  initial: 'inquiry',
   states: ['inquiry', 'needs_response', 'under_review', 'appealed', 'won', 'lost', 'closed'],
   terminal: ['closed'],
   transitions: {

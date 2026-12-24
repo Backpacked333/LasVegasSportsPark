@@ -91,7 +91,12 @@ describe('from an empty database to a published program and league', () => {
       },
     );
     admin = {
-      Authorization: `Bearer ${await t.identityProvider.mint({ subject: 'idp|alex', sessionId: null })}`,
+      Authorization: `Bearer ${await t.identityProvider.mint({
+        subject: 'idp|alex',
+        sessionId: null,
+        // Signed in with the authenticator app, which the first administrator sets up first (§4.13).
+        extra: { aal: 'aal2' },
+      })}`,
     };
     const organization = await t.db
       .selectFrom('organizations')
