@@ -73,6 +73,8 @@ export function listOf(names: readonly string[]): string {
 function requestTitle(request: PrivacyRequest): string {
   const child = request.scope === 'child' ? request.people[0]?.name : undefined;
   if (request.kind === 'export') return child ? `Copy of ${child}'s data` : 'Copy of your data';
+  // Once it is done the name is gone here as well.
+  if (child && request.status === 'completed') return "Delete a child's record";
   return child ? `Delete ${child}'s record` : 'Delete your account';
 }
 
@@ -337,7 +339,7 @@ function AskSheet({
               options.children.length > 0
                 ? ` and ${listOf(options.children.map((c) => c.name))}`
                 : ''
-            }: names, contact details, registrations, payments, forms and messages.`}
+            }: names, contact details, registrations, payments, forms and your own messages.`}
           </Text>
         ) : (
           <DeleteFacts child={child} options={options} />
@@ -392,7 +394,7 @@ function DeleteFacts({ child, options }: { child: Child | null; options: Options
         </Fact>
       ) : null}
       <Fact title="What we keep">
-        {`Payment records, for ${options.paymentsKeptYears} years, without your name. Signed waivers and injury reports, until a child turns ${options.formsKeptUntilAge}, and at least ${options.paymentsKeptYears} years.`}
+        {`Payment records, for ${options.paymentsKeptYears} years, without your name. Signed waivers and injury reports, with the names in them, until a child turns ${options.formsKeptUntilAge}, and at least ${options.paymentsKeptYears} years.`}
       </Fact>
     </>
   );

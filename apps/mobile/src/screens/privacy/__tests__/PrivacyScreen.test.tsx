@@ -88,7 +88,7 @@ describe('Privacy and your data (§4.13, §4.14)', () => {
     ).toBeTruthy();
     expect(
       within(sheet).getByText(
-        'Payment records, for 7 years, without your name. Signed waivers and injury reports, until a child turns 21, and at least 7 years.',
+        'Payment records, for 7 years, without your name. Signed waivers and injury reports, with the names in them, until a child turns 21, and at least 7 years.',
       ),
     ).toBeTruthy();
     expect(within(sheet).getByText(/handles your request within 30 days/)).toBeTruthy();
@@ -201,6 +201,21 @@ describe('Privacy and your data (§4.13, §4.14)', () => {
     expect(screen.queryByRole('button', { name: /Take back/ })).toBeNull();
     // It is finished, so another copy can be asked for.
     expect(screen.getByRole('button', { name: /^Get my data/ })).toBeOnTheScreen();
+  });
+
+  it("§4.14: a child's record that was deleted is not called by the name the deletion left", async () => {
+    start({
+      requests: [
+        request({
+          scope: 'child',
+          status: 'completed',
+          closedAt: '2026-11-05T18:00:00.000Z',
+          people: [{ personId: MAYA, name: 'Removed person' }],
+        }),
+      ],
+    });
+    expect(await screen.findByText("Delete a child's record")).toBeOnTheScreen();
+    expect(screen.queryByText(/Removed person/)).toBeNull();
   });
 
   it('§4.15: with no connection nothing can be sent, and it says so', async () => {
