@@ -101,6 +101,7 @@ export function CareNotesDetail({
   personId: string;
   name: string;
 }) {
+  const { online } = useApp();
   const notes = useApiQuery({
     path: '/attendance/care-notes',
     request: {
@@ -120,6 +121,14 @@ export function CareNotesDetail({
             : 'The care note could not load. Try again, or ask the front desk.'}
         </p>
         <ErrorReference error={notes.error} />
+      </div>
+    );
+  }
+  if (!notes.data && !online) {
+    // The read waits for a connection: say so instead of loading without an end.
+    return (
+      <div className="activity-care-detail" role="alert">
+        <p>The care note needs a connection. Ask the front desk what it says.</p>
       </div>
     );
   }
