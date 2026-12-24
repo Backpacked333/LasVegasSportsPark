@@ -14,7 +14,7 @@ import {
   createSeasonFixture,
   createTeamEntryFixture,
 } from '../../competition';
-import { EventChanged } from '../../scheduling';
+import { EventChanged, EventsService, createScheduledEvent, seedResource } from '../../scheduling';
 import {
   authHeaderForPerson,
   createAccountFixture,
@@ -373,13 +373,31 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
   it('SPK-FIX-002 / SPK-COMMS-005: a game that waits for a new date is told as postponed, a game called off as canceled', async () => {
     const home = await team('Rainers');
     const away = await team('Suns');
-    const loseTheEvent = async (status: 'postponed' | 'canceled') => {
+    const newDate = {
+      scheduledStart: '2026-11-14T18:00:00.000Z',
+      scheduledEnd: '2026-11-14T19:00:00.000Z',
+    };
+    const newEvent = async () => {
+      const { resourceId } = await seedResource(t.db, {
+        organizationId: org,
+        facilityId: t.facilityId,
+      });
+      return createScheduledEvent(t.app.get(EventsService), {
+        organizationId: org,
+        facilityId: t.facilityId,
+        resourceIds: [resourceId],
+        start: newDate.scheduledStart,
+        end: newDate.scheduledEnd,
+      });
+    };
+    const loseTheEvent = async (status: 'postponed' | 'scheduled' | 'canceled') => {
       const schedulingEventId = newId();
       const fixtureId = await createFixtureFixture(t, {
         seasonId,
         homeEntryId: home.teamEntryId,
         awayEntryId: away.teamEntryId,
         status,
+        ...(status === 'scheduled' ? { ...newDate, schedulingEventId: (await newEvent()).id } : {}),
       });
       const details = {
         title: 'Rainers v Suns',
@@ -414,11 +432,15 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       );
       return notices[0];
     };
-    expect(await loseTheEvent('postponed')).toMatchObject({
+    const postponed = {
       kind: 'cancellation',
       title: 'Postponed: Rainers v Suns',
       body: 'Rainers v Suns on Sat, Nov 7, 10:00 AM to 11:00 AM at Field 2 is postponed. You will be told when it has a new date. Reason: Rain on the field',
-    });
+    };
+    expect(await loseTheEvent('postponed')).toMatchObject(postponed);
+    // The game already has its new date when this notice is written, or a closure took its event and
+    // the league has not marked the game yet: nobody called the game off.
+    expect(await loseTheEvent('scheduled')).toMatchObject(postponed);
     expect(await loseTheEvent('canceled')).toMatchObject({
       kind: 'cancellation',
       title: 'Canceled: Rainers v Suns',

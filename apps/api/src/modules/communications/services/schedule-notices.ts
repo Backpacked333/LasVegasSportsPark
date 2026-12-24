@@ -42,7 +42,10 @@ export class ScheduleNotices {
 
   /**
    * SPK-FIX-002: a game that lost its event but is still to be played (postponed by the league, or
-   * its event called off in Schedule) waits for a new date; it is not a canceled game.
+   * its event called off in Schedule) waits for a new date; it is not a canceled game. The notice
+   * is written after the change, so the game can read `scheduled` here: it already has its new
+   * date, or the league has not marked it yet. A game that is called off is `canceled` in the same
+   * transaction as its event.
    */
   private async waitsForDate(
     trx: Trx,
@@ -53,7 +56,11 @@ export class ScheduleNotices {
       return false;
     }
     const fixture = await this.fixtures.findFixture(organizationId, payload.sourceId, trx);
-    return fixture?.status === 'postponed' || fixture?.status === 'unscheduled';
+    return (
+      fixture?.status === 'postponed' ||
+      fixture?.status === 'unscheduled' ||
+      fixture?.status === 'scheduled'
+    );
   }
 
   async onEventChanged(trx: Trx, event: DomainEvent<EventChangedPayload>): Promise<void> {

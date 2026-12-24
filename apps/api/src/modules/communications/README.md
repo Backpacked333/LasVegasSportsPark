@@ -365,9 +365,9 @@ with failure owner league manager), inbox handler `communications.delivery_recei
 support). The events, handlers and job of message sequences are listed in their own section below.
 
 A game that lost its calendar event but is still to be played (its fixture is `postponed` or
-`unscheduled`) is announced as "Postponed: ..." and says that a new date will be told; only a game
-that was called off reads "Canceled: ..." (SPK-FIX-002, SPK-COMMS-005). Both keep the notice kind
-`cancellation`.
+`unscheduled`, or `scheduled` when it already has its new date) is announced as "Postponed: ..." and
+says that a new date will be told; only a game that was called off reads "Canceled: ..."
+(SPK-FIX-002, SPK-COMMS-005). Both keep the notice kind `cancellation`.
 
 ## Policy defaults (proposed, pending operator decisions DEC-012, DEC-020, DEC-062)
 
