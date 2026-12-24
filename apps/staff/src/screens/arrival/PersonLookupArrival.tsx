@@ -223,6 +223,7 @@ function LookedUpPerson({
                 <CheckinOutcome
                   checkin={current}
                   title={sessionTitle(chosenSession)}
+                  person={{ givenName: person.givenName, name }}
                   timezone={chosenSession.timezone ?? timezone}
                   busy={recheck.status === 'pending'}
                   onRecheck={

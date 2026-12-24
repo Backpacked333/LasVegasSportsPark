@@ -957,3 +957,81 @@
   color: var(--tone-danger);
   margin: 8px 0 0;
 }
+
+/* SPK-ENTRY-004: nobody to phone if a parent does not answer. A note for the desk, not a stop. */
+.desk-no-contact {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tone-warning);
+}
+
+/* Undo of a mistaken check-in: from the green answer, the recent list and the family's card. */
+.desk-done-people li[data-undone] {
+  opacity: 0.75;
+}
+.desk-done-people li[data-undone] b {
+  text-decoration: line-through;
+}
+.desk-done-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.desk-undo {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.desk-undo-set {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.desk-undo-set legend {
+  padding: 0 0 6px;
+  font-weight: 650;
+}
+.desk-undo-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.desk-undo-choice input,
+.desk-undo-reason input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--primary);
+}
+.desk-undo-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.desk-undo-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.desk-undo-reason:has(input:checked) {
+  border-color: var(--primary);
+  font-weight: 650;
+}
+.desk-undo-note {
+  margin: 0;
+}
+.desk-undo-note[data-outcome='failed'] {
+  color: var(--tone-danger);
+  font-weight: 600;
+}

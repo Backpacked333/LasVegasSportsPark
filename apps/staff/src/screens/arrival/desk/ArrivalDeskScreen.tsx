@@ -22,6 +22,8 @@
  *   connection is back (`OfflineQueueProvider`).
  * - Success is one big green answer with faces (S 3d). It clears itself after 3 s for the next
  *   family; a tap holds it.
+ * - A mistaken check-in is undone from the green answer, from "Checked in just now" at the side
+ *   (this desk's own, kept while the screen is open) or from the family's card (`UndoCheckin`).
  * - Care notes show as a red pill on the person's card; tapping it opens the note, read again
  *   with `GET /v1/people/{id}/care-notes` (protected, every read audited; role-gated: a role that
  *   may not read care notes sees none).
@@ -34,6 +36,7 @@ import { useApiQuery } from '../../../api/useApiQuery';
 import { activityFromDetail } from '../../../features/operations/activity';
 import { useKeyedCommands } from '../../../features/operations/commands';
 import { useOperatingFacility } from '../../../features/operations/context';
+import { useEmergencyContactFlags } from '../../../features/operations/FamilyContacts';
 import { ChooseFacility, CommandError } from '../../../features/operations/feedback';
 import { useOfflineQueue } from '../../../features/operations/offline/OfflineQueueProvider';
 import { serviceClockOf } from '../../../features/operations/offline/clock';
@@ -41,6 +44,7 @@ import { useQueuedCheckinCount } from '../../../features/operations/offline/desk
 import { PERSON_SEARCH_MIN } from '../../../features/operations/PersonSearch';
 import { useTodaySessions } from '../../../features/operations/sessions';
 import { useSigners } from '../../../features/waivers/WaiverAcceptanceForm';
+import { useMayOpen } from '../../../navigation/screen-reads';
 import { useApi, useApp, useNow } from '../../../providers/AppProviders';
 import { Icon } from '../../../ui/Icon';
 import { CameraScanner } from '../CameraScanner';
@@ -49,6 +53,7 @@ import '../arrival.css';
 import './desk.css';
 import { DeskAvatar } from './DeskAvatar';
 import { DeskSessionsNow, WaitingToSync } from './DeskSide';
+import { UndoCheckinDialog, useMayUndoCheckin, type UndoableCheckin } from './UndoCheckin';
 import {
   ageOn,
   blockerWords,
@@ -81,9 +86,18 @@ export function looksLikePassReference(value: string): boolean {
 }
 
 interface CheckedIn {
-  people: { person: ScanPerson; activity: ScanActivity }[];
+  people: { person: ScanPerson; activity: ScanActivity; undo: UndoableCheckin }[];
   offline: boolean;
 }
+
+/** A check-in this desk made while the screen is open, for "Checked in just now". */
+interface RecentCheckin {
+  undo: UndoableCheckin;
+  at: string;
+  undone: boolean;
+}
+/** How many of them the side list keeps. */
+const RECENT_KEPT = 6;
 
 export function ArrivalDeskScreen() {
   const facility = useOperatingFacility();
@@ -95,6 +109,10 @@ export function ArrivalDeskScreen() {
   /** People who signed on the tablet during this family, and when (shown on the green answer). */
   const [signedAt, setSignedAt] = useState<Record<string, { at: string; what: string }>>({});
   const [lastScanAt, setLastScanAt] = useState<string | null>(null);
+  const [recent, setRecent] = useState<RecentCheckin[]>([]);
+  const [undoing, setUndoing] = useState<UndoableCheckin[] | null>(null);
+  const mayUndo = useMayUndoCheckin(facility.facilityId);
+  const mayPrint = useMayOpen()('/arrival/print');
   const [opener, setOpener] = useState<{ pending: boolean; error: ApiError | null }>({
     pending: false,
     error: null,
@@ -132,6 +150,16 @@ export function ArrivalDeskScreen() {
         error: cause instanceof ApiError ? cause : null,
       });
     }
+  };
+
+  const recorded = (items: UndoableCheckin[]) => {
+    const at = services.now().toISOString();
+    setRecent((prev) =>
+      [
+        ...items.map((undo) => ({ undo, at, undone: false })),
+        ...prev.filter((r) => !items.some((i) => i.key === r.undo.key)),
+      ].slice(0, RECENT_KEPT),
+    );
   };
 
   const clear = () => {
@@ -182,6 +210,8 @@ export function ArrivalDeskScreen() {
                 result={checkedIn}
                 timezone={facility.timezone}
                 signedAt={signedAt}
+                undone={recent.filter((r) => r.undone).map((r) => r.undo.key)}
+                onUndo={mayUndo ? setUndoing : null}
                 onNext={clear}
               />
               <button type="button" className="desk-next" onClick={clear}>
@@ -220,6 +250,8 @@ export function ArrivalDeskScreen() {
                   onSign={setSigning}
                   onClear={clear}
                   onCheckedIn={setCheckedIn}
+                  onRecorded={recorded}
+                  onUndo={mayUndo ? (item) => setUndoing([item]) : null}
                 />
               ) : (
                 <div className="desk-card desk-household desk-empty">
@@ -232,6 +264,37 @@ export function ArrivalDeskScreen() {
         </div>
         <aside className="desk-side" aria-label="At the facility now">
           <WaitingToSync timezone={facility.timezone} />
+          {recent.length > 0 ? (
+            <section className="desk-card desk-side-card" aria-labelledby="desk-recent-title">
+              <h2 id="desk-recent-title">Checked in just now</h2>
+              <ul className="desk-expected" aria-label="Checked in just now">
+                {recent.map((r) => (
+                  <li key={r.undo.key} className="desk-expected-row">
+                    <DeskAvatar personId={r.undo.personId} name={r.undo.name} size={30} />
+                    <span className="desk-expected-text">
+                      <b>{r.undo.name}</b>
+                      <span className="caption">
+                        {' '}
+                        · {r.undo.title} · {deskClock(r.at, facility.timezone)}
+                      </span>
+                    </span>
+                    {r.undone ? (
+                      <span className="desk-expected-state">Undone</span>
+                    ) : mayUndo ? (
+                      <button
+                        type="button"
+                        className="desk-link-button"
+                        aria-label={`Undo ${r.undo.givenName}'s check-in`}
+                        onClick={() => setUndoing([r.undo])}
+                      >
+                        Undo
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <DeskSessionsNow
             facilityId={facility.facilityId}
             timezone={facility.timezone}
@@ -240,8 +303,27 @@ export function ArrivalDeskScreen() {
           <Link className="desk-more desk-classic" to="/arrival/select">
             Record arrivals one by one
           </Link>
+          {mayPrint ? (
+            <Link className="desk-more desk-classic" to="/arrival/print">
+              Print today&rsquo;s lists
+            </Link>
+          ) : null}
         </aside>
       </div>
+      {undoing ? (
+        <UndoCheckinDialog
+          items={undoing}
+          onClose={() => setUndoing(null)}
+          onUndone={(results) => {
+            const keys = results.map((r) => r.key);
+            setRecent((prev) =>
+              prev.map((r) => (keys.includes(r.undo.key) ? { ...r, undone: true } : r)),
+            );
+            // The family on the screen is read again, so its cards say what is recorded now.
+            if (opening && !checkedIn && online) void open(opening.value.reopen);
+          }}
+        />
+      ) : null}
       {signing ? (
         <TabletSign
           request={signing}
@@ -428,6 +510,8 @@ function Household({
   onSign,
   onClear,
   onCheckedIn,
+  onRecorded,
+  onUndo,
 }: {
   opening: DeskOpening;
   receivedAt: Date;
@@ -438,6 +522,10 @@ function Household({
   onSign: (request: SignRequest) => void;
   onClear: () => void;
   onCheckedIn: (result: CheckedIn) => void;
+  /** Every check-in recorded (or queued), also when another person in the family was refused. */
+  onRecorded: (items: UndoableCheckin[]) => void;
+  /** Null for a role that may not take a check-in back. */
+  onUndo: ((item: UndoableCheckin) => void) | null;
 }) {
   const { online, services } = useApp();
   const queue = useOfflineQueue();
@@ -519,11 +607,22 @@ function Household({
         );
         return;
       }
+      const queued: CheckedIn['people'] = [];
       queue.enqueue(
         chosen.flatMap(({ person, activity }) => {
           const ref = activityFromDetail(activity.activity);
           if (!ref) return [];
           const groupId = queue.newObservationId();
+          queued.push({
+            person,
+            activity,
+            undo: {
+              ...undoableOf(facilityId, person, activity),
+              checkinId: null,
+              arrivalRecordedHere: !person.onSite,
+              groupId,
+            },
+          });
           const observedAt = roster.clock.at(services.now());
           return [
             ...(person.onSite
@@ -561,7 +660,8 @@ function Household({
           ];
         }),
       );
-      onCheckedIn({ people: chosen, offline: true });
+      onRecorded(queued.map((q) => q.undo));
+      onCheckedIn({ people: queued, offline: true });
       return;
     }
     const visits: Record<string, string> = {};
@@ -589,7 +689,16 @@ function Household({
         body: { personId: person.personId, activity: ref, ...(visitId ? { visitId } : {}) },
       });
       if (result?.status === 'admitted') {
-        admitted.push({ person, activity });
+        admitted.push({
+          person,
+          activity,
+          undo: {
+            ...undoableOf(facilityId, person, activity),
+            checkinId: result.id,
+            visitId: result.visitId ?? visitId ?? null,
+            arrivalRecordedHere: visits[person.personId] !== undefined,
+          },
+        });
         // The desk saw them arrive for the session: the attendance observation the offline path
         // queues too, so "Sessions now" and "Still expected" count them (its own intent).
         await commands.run(`present|${person.personId}`, 'post', '/attendance-observations', {
@@ -604,6 +713,7 @@ function Household({
         );
       }
     }
+    if (admitted.length > 0) onRecorded(admitted.map((a) => a.undo));
     if (admitted.length === chosen.length) onCheckedIn({ people: admitted, offline: false });
   };
 
@@ -662,6 +772,7 @@ function Household({
             onExclude={(value) => setExcluded((prev) => ({ ...prev, [person.personId]: value }))}
             outcomeError={commands.outcome(`checkin|${person.personId}`).error ?? null}
             onSign={onSign}
+            onUndo={onUndo ? undoOf(facilityId, person, verdict, onUndo) : null}
           />
         ))}
         {others.map(({ person }) => (
@@ -704,6 +815,52 @@ function Household({
   );
 }
 
+function undoableOf(
+  facilityId: string,
+  person: ScanPerson,
+  activity: ScanActivity,
+): UndoableCheckin {
+  const ref = activityFromDetail(activity.activity);
+  return {
+    key: `${person.personId}|${activity.activity.id}`,
+    facilityId,
+    personId: person.personId,
+    givenName: person.givenName,
+    name: fullName(person),
+    title: activity.title,
+    activity: ref,
+    checkinId: activity.checkin?.id ?? null,
+    visitId: person.visitId,
+    arrivalRecordedHere: null,
+    groupId: null,
+  };
+}
+
+/**
+ * What the family's card can take back: the check-in it shows, or the arrival of someone who is on
+ * site without one (for example after an offline check-in was sent, which records no check-in).
+ */
+function undoOf(
+  facilityId: string,
+  person: ScanPerson,
+  verdict: Verdict,
+  onUndo: (item: UndoableCheckin) => void,
+): { label: string; open: () => void } | null {
+  if (verdict.kind === 'no_activity') return null;
+  if (verdict.kind === 'checked_in') {
+    return {
+      label: `Undo ${person.givenName}'s check-in`,
+      open: () => onUndo(undoableOf(facilityId, person, verdict.activity)),
+    };
+  }
+  return person.onSite
+    ? {
+        label: `Undo ${person.givenName}'s arrival`,
+        open: () => onUndo(undoableOf(facilityId, person, verdict.activity)),
+      }
+    : null;
+}
+
 function usePersonAge(person: ScanPerson): number | null {
   const now = useNow(3_600_000);
   const detail = useApiQuery({
@@ -725,6 +882,7 @@ function PersonCard({
   onExclude,
   outcomeError,
   onSign,
+  onUndo,
 }: {
   person: ScanPerson;
   verdict: Verdict;
@@ -737,9 +895,15 @@ function PersonCard({
   onExclude: (value: boolean) => void;
   outcomeError: ApiError | null;
   onSign: (request: SignRequest) => void;
+  onUndo: { label: string; open: () => void } | null;
 }) {
   const age = usePersonAge(person);
   const name = fullName(person);
+  const shown = verdict.kind === 'no_activity' ? null : verdict.activity.activity;
+  const contacts = useEmergencyContactFlags(
+    useMemo(() => (shown ? activityFromDetail(shown) : null), [shown]),
+    useMemo(() => (person.kind === 'child' ? [person.personId] : []), [person]),
+  );
   if (verdict.kind === 'no_activity') return null;
   const activity = verdict.activity;
   const tone = verdict.kind === 'not_cleared' ? 'danger' : excluded ? 'neutral' : 'success';
@@ -773,6 +937,11 @@ function PersonCard({
           </span>
         </span>
         <CarePills person={person} />
+        {contacts.get(person.personId) === false ? (
+          <span className="desk-no-contact">
+            ▲ No emergency contact. Ask {person.givenName}&apos;s family to add one in the app.
+          </span>
+        ) : null}
         {verdict.kind === 'not_cleared' ? (
           <Blocker
             person={person}
@@ -794,6 +963,15 @@ function PersonCard({
                 ? `Check ${person.givenName} in early`
                 : `Include ${person.givenName}`
               : `Not today for ${person.givenName}`}
+          </button>
+        ) : null}
+        {onUndo ? (
+          <button
+            type="button"
+            className="desk-text-button desk-person-toggle"
+            onClick={onUndo.open}
+          >
+            {onUndo.label}
           </button>
         ) : null}
         {outcomeError ? (
@@ -967,11 +1145,17 @@ function CheckedInAnswer({
   result,
   timezone,
   signedAt,
+  undone,
+  onUndo,
   onNext,
 }: {
   result: CheckedIn;
   timezone: string | null;
   signedAt: Record<string, { at: string; what: string }>;
+  /** Keys of the check-ins taken back since. */
+  undone: string[];
+  /** Null for a role that may not take a check-in back. */
+  onUndo: ((items: UndoableCheckin[]) => void) | null;
   onNext: () => void;
 }) {
   const [held, setHeld] = useState(false);
@@ -984,6 +1168,7 @@ function CheckedInAnswer({
     return () => clearTimeout(id);
   }, [held]);
   const names = result.people.map((p) => p.person.givenName).join(' and ');
+  const left = result.people.filter((p) => !undone.includes(p.undo.key));
   return (
     <section
       className="desk-done"
@@ -1000,11 +1185,14 @@ function CheckedInAnswer({
         {result.offline ? '. Saved on this tablet; sent when Wi-Fi is back.' : '.'}
       </p>
       <ul className="desk-done-people">
-        {result.people.map(({ person, activity }) => (
-          <li key={person.personId}>
+        {result.people.map(({ person, activity, undo }) => (
+          <li key={person.personId} data-undone={undone.includes(undo.key) || undefined}>
             <DeskAvatar personId={person.personId} name={fullName(person)} size={50} ring />
             <span>
-              <b>{person.givenName}</b>
+              <b>
+                {person.givenName}
+                {undone.includes(undo.key) ? ' · undone' : ''}
+              </b>
               <span>
                 {activity.title} · {deskClock(activity.scheduledStart, timezone)}
                 {signedAt[person.personId]
@@ -1037,6 +1225,16 @@ function CheckedInAnswer({
         ) : (
           'Ready for the next family in 3 s · tap anywhere to stay'
         )}
+        {onUndo && left.length > 0 ? (
+          <button
+            type="button"
+            className="desk-done-next desk-done-undo"
+            onClick={() => onUndo(left.map((p) => p.undo))}
+          >
+            <Icon name="undo" size={18} />
+            Undo
+          </button>
+        ) : null}
       </p>
     </section>
   );

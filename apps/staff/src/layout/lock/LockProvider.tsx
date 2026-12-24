@@ -11,6 +11,11 @@
  * - the 4-digit PIN unlocks; five wrong tries block the keypad for a minute; "Switch user" signs
  *   this session out so another staff member signs in.
  *
+ * The switch belongs to the device and the PIN to the account, so the next staff member who signs
+ * in on the tablet has none yet (`needsPin`): the shell asks for one before anything else (set a
+ * PIN, or sign out), and until it is set ten idle minutes sign the session out instead of leaving
+ * the tablet open.
+ *
  * The lock state is kept in this browser's storage per account, so a reload stays locked. It is a
  * screen guard, not authentication: the API session and its guard are unchanged (see `pin.ts`).
  */
@@ -45,6 +50,8 @@ export interface LockApi {
   /** This device is a shared desk tablet that locks when idle. */
   sharedDevice: boolean;
   hasPin: boolean;
+  /** The device locks when idle but this account has no PIN on it yet. */
+  needsPin: boolean;
   state: LockState;
   /** Turn shared-device locking on with a new PIN, or off (which forgets the PIN). */
   enableSharedDevice(pin: string): Promise<void>;
@@ -69,16 +76,20 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const [sharedDevice, setSharedDevice] = useState(
     () => preferences.get(SHARED_DEVICE_KEY) === 'on',
   );
-  const [hasPin, setHasPin] = useState(() =>
-    accountId ? readPin(preferences, accountId) !== null : false,
+  // The PIN is read for the account signed in now, never carried over from the one before.
+  const [pinChanges, setPinChanges] = useState(0);
+  const hasPin = useMemo(
+    () => (accountId ? readPin(preferences, accountId) !== null : false),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `pinChanges`: written on this device
+    [accountId, preferences, pinChanges],
   );
+  const needsPin = sharedDevice && accountId !== null && !hasPin;
   const [state, setState] = useState<LockState>(() =>
     accountId ? readLockState(preferences, accountId) : UNLOCKED,
   );
 
-  // A different account on this device: read its own PIN and lock state.
+  // A different account on this device: read its own lock state.
   useEffect(() => {
-    setHasPin(accountId ? readPin(preferences, accountId) !== null : false);
     setState(accountId ? readLockState(preferences, accountId) : UNLOCKED);
   }, [accountId, preferences]);
 
@@ -97,13 +108,20 @@ export function LockProvider({ children }: { children: ReactNode }) {
     save({ ...current, locked: true, lockedAt: services.now().toISOString(), failures: 0 });
   }, [accountId, preferences, save, services]);
 
-  // Idle timer: only on a shared device with a PIN, and only while unlocked.
+  const switchUser = useCallback(async () => {
+    if (accountId) writeLockState(preferences, accountId, UNLOCKED);
+    setState(UNLOCKED);
+    await signOut();
+  }, [accountId, preferences, signOut]);
+
+  // Idle timer, on a shared device while unlocked: the lock, or without a PIN the sign-out.
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!sharedDevice || !hasPin || state.locked) return;
+    if (!sharedDevice || accountId === null || state.locked) return;
+    const idle = () => (needsPin ? void switchUser() : lockNow());
     const restart = () => {
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(lockNow, IDLE_LOCK_MS);
+      timer.current = setTimeout(idle, IDLE_LOCK_MS);
     };
     restart();
     for (const name of ACTIVITY_EVENTS) window.addEventListener(name, restart, { passive: true });
@@ -111,14 +129,14 @@ export function LockProvider({ children }: { children: ReactNode }) {
       if (timer.current) clearTimeout(timer.current);
       for (const name of ACTIVITY_EVENTS) window.removeEventListener(name, restart);
     };
-  }, [sharedDevice, hasPin, state.locked, lockNow]);
+  }, [sharedDevice, accountId, needsPin, state.locked, lockNow, switchUser]);
 
   const enableSharedDevice = useCallback(
     async (pin: string) => {
       if (!accountId) return;
       writePin(preferences, accountId, await hashPin(pin));
       preferences.set(SHARED_DEVICE_KEY, 'on');
-      setHasPin(true);
+      setPinChanges((n) => n + 1);
       setSharedDevice(true);
     },
     [accountId, preferences],
@@ -127,15 +145,9 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const disableSharedDevice = useCallback(() => {
     preferences.set(SHARED_DEVICE_KEY, null);
     if (accountId) writePin(preferences, accountId, null);
-    setHasPin(false);
+    setPinChanges((n) => n + 1);
     setSharedDevice(false);
   }, [accountId, preferences]);
-
-  const switchUser = useCallback(async () => {
-    if (accountId) writeLockState(preferences, accountId, UNLOCKED);
-    setState(UNLOCKED);
-    await signOut();
-  }, [accountId, preferences, signOut]);
 
   const unlock = useCallback(
     async (pin: string): Promise<UnlockResult> => {
@@ -165,6 +177,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
     () => ({
       sharedDevice,
       hasPin,
+      needsPin,
       state,
       enableSharedDevice,
       disableSharedDevice,
@@ -175,6 +188,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
     [
       sharedDevice,
       hasPin,
+      needsPin,
       state,
       enableSharedDevice,
       disableSharedDevice,

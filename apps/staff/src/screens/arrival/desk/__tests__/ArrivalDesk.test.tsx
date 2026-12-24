@@ -26,7 +26,7 @@ import {
   syncBatch,
   visit,
 } from '../../../../features/operations/testing';
-import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
+import { FACILITY_A, MENU_READS, createTestApp, mePermissions } from '../../../../testing/test-app';
 import { getErrorCode } from '../../../../testing/error-code';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
@@ -202,6 +202,34 @@ describe('S 2a arrival desk', () => {
     expect(
       app.fake.requests.filter((r) => r.method === 'POST' && r.route !== '/passes/scan'),
     ).toEqual([]);
+  });
+
+  it('SPK-IAM-001: a child without an emergency contact gets a line that says so, and is checked in all the same', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          actions: [...MENU_READS, 'entry.read_participant_contacts'],
+        }),
+        'GET /attendance/contact-flags': (request: { queryAll?: Record<string, string[]> }) =>
+          new Response(
+            JSON.stringify({
+              items: (request.queryAll?.['personIds'] ?? []).map((personId) => ({
+                personId,
+                hasEmergencyContact: personId !== CHILD_1,
+              })),
+            }),
+            { status: 200 },
+          ),
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    expect(await within(alexCard()).findByText(/No emergency contact\. Ask Alex/)).toBeVisible();
+    expect(within(blakeCard()).queryByText(/No emergency contact/)).toBeNull();
+    expect(alexCard()).toHaveAccessibleName('Alex Rivera: Cleared');
+    expect(screen.getByRole('button', { name: 'Check in Alex' })).toBeEnabled();
   });
 
   it('S 2a: an unknown pass says "Pass not recognised. Search by name instead." with its code', async () => {
@@ -734,6 +762,296 @@ describe('S 3d checked in with the Wi-Fi down (§4.15, SPK-AT-018)', () => {
       }),
     );
     await waitFor(() => expect(screen.queryByText(/waiting to sync on this device/)).toBeNull());
+  });
+});
+
+describe('Undo of a mistaken check-in at the desk (SPK-ENTRY-001, SPK-ENTRY-005)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const CHECKIN_2 = '0192f1a0-0000-7000-8000-0000000000e2';
+  const VISIT_2 = '0192f1a0-0000-7000-8000-0000000000f2';
+  const SESSION_OF: Record<string, string> = { [CHILD_1]: SESSION_1, [CHILD_2]: SESSION_2 };
+  const VISIT_OF: Record<string, string> = { [CHILD_1]: VISIT_1, [CHILD_2]: VISIT_2 };
+  const markOf = (personId: string) => `${personId.slice(0, -4)}a0${personId.slice(-2)}`;
+
+  function undoRoutes(extra: Record<string, unknown> = {}) {
+    return routes({
+      'GET /me/permissions': mePermissions({
+        staffRoles: ['front_desk'],
+        actions: ['entry.check_in', 'entry.void_visit', 'entry.correct_attendance'],
+      }),
+      'POST /passes/scan': { status: 200, body: deskScan({ blakeBlocked: false }) },
+      'POST /visits': {
+        status: 201,
+        body: { visits: [visit(VISIT_1, CHILD_1), visit(VISIT_2, CHILD_2)] },
+      },
+      'POST /session-checkins': (request: FakeRequest) => {
+        const personId = (request.body as { personId: string }).personId;
+        return new Response(
+          JSON.stringify({
+            ...checkin(
+              personId === CHILD_1 ? CHECKIN_1 : CHECKIN_2,
+              personId,
+              SESSION_OF[personId] as string,
+              'admitted',
+            ),
+            visitId: VISIT_OF[personId],
+          }),
+          { status: 201 },
+        );
+      },
+      'POST /attendance-observations': { status: 201, body: {} },
+      'GET /session-checkins/{id}': (request: { params: Record<string, string> }) =>
+        new Response(
+          JSON.stringify({
+            ...checkin(
+              request.params['id'] as string,
+              request.params['id'] === CHECKIN_1 ? CHILD_1 : CHILD_2,
+              SESSION_1,
+              'admitted',
+            ),
+            revision: 3,
+          }),
+          { status: 200 },
+        ),
+      'POST /session-checkins/{id}/withdraw': { status: 200, body: {} },
+      'GET /attendance': (request: FakeRequest) => {
+        const personId = String(request.query['personId'] ?? '');
+        return new Response(
+          JSON.stringify({
+            activity: {},
+            people: personId
+              ? [
+                  {
+                    personId,
+                    effectiveState: 'present',
+                    status: 'recorded',
+                    currentObservationIds: [markOf(personId)],
+                    history: [{ id: markOf(personId), personId, observedState: 'present' }],
+                  },
+                ]
+              : [],
+          }),
+          { status: 200 },
+        );
+      },
+      'POST /attendance-observations/{id}/corrections': { status: 201, body: {} },
+      'GET /visits': (request: FakeRequest) => {
+        const personId = String(request.query['personId']);
+        return new Response(
+          JSON.stringify({
+            items: [{ ...visit(VISIT_OF[personId] as string, personId), revision: 2 }],
+            nextCursor: null,
+          }),
+          { status: 200 },
+        );
+      },
+      'POST /visits/{id}/void': { status: 200, body: {} },
+      ...extra,
+    });
+  }
+  const sent = (app: ReturnType<typeof createTestApp>, route: string) =>
+    app.fake.requests.filter((r) => r.method === 'POST' && r.route === route);
+
+  it('SPK-ENTRY-001: one of two siblings is undone from the green answer: withdrawn, marked absent and the arrival voided, with one reason; the other keeps everything', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ now: DESK_NOW, routes: undoRoutes() });
+    render(app.at('/arrival'));
+    await scan(user);
+    await user.click(screen.getByRole('button', { name: 'Check in Alex and Blake' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Undo a check-in' });
+    // Nobody is chosen for the desk, and a reason is always asked.
+    expect(within(dialog).getByRole('button', { name: 'Undo' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('checkbox', { name: /Blake Rivera/ }));
+    expect(within(dialog).getByRole('button', { name: 'Undo for Blake' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('radio', { name: 'Not here' }));
+    expect(within(dialog).getByRole('checkbox', { name: /Remove the arrival too/ })).toBeChecked();
+    await user.click(within(dialog).getByRole('button', { name: 'Undo for Blake' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const reason = 'Checked in by mistake: not here';
+    expect(sent(app, '/session-checkins/{id}/withdraw').map((r) => [r.params, r.body])).toEqual([
+      [{ id: CHECKIN_2 }, { reason, expectedRevision: 3 }],
+    ]);
+    expect(
+      sent(app, '/attendance-observations/{id}/corrections').map((r) => [r.params, r.body]),
+    ).toEqual([[{ id: markOf(CHILD_2) }, { observedState: 'absent', reason }]]);
+    expect(sent(app, '/visits/{id}/void').map((r) => [r.params, r.body])).toEqual([
+      [{ id: VISIT_2 }, { reason, expectedRevision: 2 }],
+    ]);
+    // The answer stays, says who was undone, and only Alex can still be undone.
+    expect(screen.getByText('Blake · undone')).toBeInTheDocument();
+    const recent = screen.getByRole('list', { name: 'Checked in just now' });
+    expect(within(recent).getByText('Undone')).toBeInTheDocument();
+    expect(within(recent).getByRole('button', { name: "Undo Alex's check-in" })).toBeEnabled();
+    expect(within(recent).queryByRole('button', { name: "Undo Blake's check-in" })).toBeNull();
+  });
+
+  it('SPK-ENTRY-001: undoing both from the recent list, after the family was cleared from the screen, takes back both arrivals', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ now: DESK_NOW, routes: undoRoutes() });
+    render(app.at('/arrival'));
+    await scan(user);
+    await user.click(screen.getByRole('button', { name: 'Check in Alex and Blake' }));
+    await user.click(await screen.findByRole('button', { name: /Next: scan a pass/ }));
+    for (const name of ['Alex', 'Blake']) {
+      await user.click(screen.getByRole('button', { name: `Undo ${name}'s check-in` }));
+      const dialog = await screen.findByRole('dialog', { name: `Undo ${name}'s check-in?` });
+      await user.click(within(dialog).getByRole('radio', { name: 'Wrong person' }));
+      await user.click(within(dialog).getByRole('button', { name: `Undo for ${name}` }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    expect(sent(app, '/session-checkins/{id}/withdraw').map((r) => r.params['id'])).toEqual([
+      CHECKIN_1,
+      CHECKIN_2,
+    ]);
+    expect(sent(app, '/visits/{id}/void').map((r) => r.params['id'])).toEqual([VISIT_1, VISIT_2]);
+  });
+
+  it('SPK-UX-008: a refusal says what was taken back and what was not, and a second try goes on from there', async () => {
+    const user = userEvent.setup();
+    let refuse = true;
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: undoRoutes({
+        'POST /visits/{id}/void': () =>
+          refuse
+            ? new Response(
+                JSON.stringify(
+                  apiErrorBody('PERMISSION_DENIED', { message: 'Your role may not do this.' }),
+                ),
+                { status: 403 },
+              )
+            : new Response('{}', { status: 200 }),
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    await user.click(screen.getByRole('button', { name: 'Check in Alex and Blake' }));
+    await user.click(await screen.findByRole('button', { name: "Undo Alex's check-in" }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'Duplicate' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Undo for Alex' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      /Alex: only the check-in and the attendance mark was taken back, the rest was not:/,
+    );
+    refuse = false;
+    await user.click(within(dialog).getByRole('button', { name: 'Undo for Alex' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('SPK-ENTRY-001: an arrival another check-in still uses stays, and the desk reads why', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: undoRoutes({
+        'POST /visits/{id}/void': {
+          status: 409,
+          body: apiErrorBody('RESOURCE_CONFLICT', { details: { code: 'live_checkins' } }),
+        },
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    await user.click(screen.getByRole('button', { name: 'Check in Alex and Blake' }));
+    await user.click(await screen.findByRole('button', { name: "Undo Alex's check-in" }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'Wrong person' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Undo for Alex' }));
+    expect(
+      await within(dialog).findByText(
+        /Alex: this check-in is undone. The arrival stays, because another check-in today still uses it/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("SPK-ENTRY-001: a family opened again offers the undo on the child's card, and a role without the correction sees none", async () => {
+    const user = userEvent.setup();
+    const scanned = deskScan({ blakeBlocked: false });
+    const alex = scanned.people[1]!;
+    const body = {
+      ...scanned,
+      people: [
+        scanned.people[0],
+        {
+          ...alex,
+          onSite: true,
+          visitId: VISIT_1,
+          activities: [
+            {
+              ...alex.activities[0],
+              checkin: { id: CHECKIN_1, status: 'admitted', revision: 1 },
+              issues: [],
+            },
+          ],
+        },
+        scanned.people[2],
+      ],
+    };
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: undoRoutes({ 'POST /passes/scan': { status: 200, body } }),
+    });
+    const { unmount } = render(app.at('/arrival'));
+    await scan(user);
+    expect(alexCard()).toHaveAccessibleName('Alex Rivera: Checked in');
+    await user.click(within(alexCard()).getByRole('button', { name: "Undo Alex's check-in" }));
+    expect(await screen.findByRole('dialog', { name: "Undo Alex's check-in?" })).toBeVisible();
+    unmount();
+
+    const other = createTestApp({
+      now: DESK_NOW,
+      routes: undoRoutes({
+        'POST /passes/scan': { status: 200, body },
+        'GET /me/permissions': mePermissions({ actions: ['entry.check_in'] }),
+      }),
+    });
+    render(other.at('/arrival'));
+    await scan(user);
+    expect(within(alexCard()).queryByRole('button', { name: /Undo/ })).toBeNull();
+  });
+
+  it('SPK-AT-018 (§4.15): offline, an undone check-in that was not sent yet leaves the queue and nothing is recorded', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: undoRoutes({
+        'POST /offline-sync': (request: FakeRequest) => {
+          const items = (request.body as { items: { clientObservationId: string; kind: string }[] })
+            .items;
+          return new Response(
+            JSON.stringify(
+              syncBatch(
+                items.map((i) => ({
+                  clientObservationId: i.clientObservationId,
+                  kind: i.kind,
+                  outcome: 'accepted',
+                })),
+              ),
+            ),
+            { status: 201 },
+          );
+        },
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    act(() => app.connectivity.set(false));
+    await user.click(await screen.findByRole('button', { name: 'Check in Alex and Blake' }));
+    expect(await screen.findByTestId('nav-count-arrival')).toHaveTextContent('2');
+    await user.click(await screen.findByRole('button', { name: "Undo Blake's check-in" }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'Not here' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Undo for Blake' }));
+    await waitFor(() => expect(screen.getByTestId('nav-count-arrival')).toHaveTextContent('1'));
+    expect(sent(app, '/session-checkins/{id}/withdraw')).toEqual([]);
+
+    act(() => app.connectivity.set(true));
+    await waitFor(() => expect(sent(app, '/offline-sync')).toHaveLength(1));
+    const items = (sent(app, '/offline-sync')[0]?.body as { items: { personId: string }[] }).items;
+    expect(new Set(items.map((i) => i.personId))).toEqual(new Set([CHILD_1]));
   });
 });
 

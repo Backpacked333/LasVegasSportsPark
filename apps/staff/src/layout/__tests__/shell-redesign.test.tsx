@@ -11,7 +11,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FACILITY_A, createTestApp, facilityDirectoryOf, staffMe } from '../../testing/test-app';
 import { useRailBadge } from '../RailBadges';
 import { RailBadgeProvider, useRailBadges } from '../RailBadges';
-import { BLOCK_MS, IDLE_LOCK_MS, afterWrongPin, hashPin, verifyPin, UNLOCKED } from '../lock/pin';
+import {
+  BLOCK_MS,
+  IDLE_LOCK_MS,
+  SHARED_DEVICE_KEY,
+  UNLOCKED,
+  afterWrongPin,
+  hashPin,
+  readPin,
+  verifyPin,
+  writePin,
+} from '../lock/pin';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -245,6 +255,64 @@ describe('S 3h shared desk tablet lock', () => {
     expect(screen.queryByTestId('lock-screen')).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(2_000));
     expect(await screen.findByTestId('lock-screen')).toBeInTheDocument();
+  });
+
+  describe('the next staff member on a shared tablet (§4.14)', () => {
+    /** The morning account's PIN and the device switch, as left in this browser. */
+    const MORNING = 'account-morning';
+    async function sharedTablet() {
+      const app = createTestApp({ preferences: { [SHARED_DEVICE_KEY]: 'on' } });
+      writePin(app.services.preferences!, MORNING, await hashPin('2468'));
+      return app;
+    }
+
+    it('is asked for a PIN before anything else, and the lock then works for them', async () => {
+      const user = userEvent.setup();
+      const app = await sharedTablet();
+      const { unmount } = render(app.at('/finance'));
+      const dialog = await screen.findByRole('dialog', { name: 'Set your PIN' });
+      expect(dialog).toHaveTextContent('This tablet is shared.');
+      expect(document.querySelector('.shell')).toHaveAttribute('inert');
+      // No way round it: Escape keeps it open and the device setting is not offered.
+      await user.keyboard('{Escape}');
+      expect(dialog).toBeInTheDocument();
+      expect(within(dialog).queryByRole('button', { name: /Cancel|Turn/ })).toBeNull();
+      await user.type(within(dialog).getByLabelText('Choose a 4-digit PIN'), '1357');
+      await user.type(within(dialog).getByLabelText('Type it again'), '1357');
+      await user.click(within(dialog).getByRole('button', { name: 'Set PIN' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await lockNow(user);
+      await typePin(user, '1357');
+      await waitFor(() => expect(screen.queryByTestId('lock-screen')).toBeNull());
+      // Kept for this account: a reload does not ask again.
+      unmount();
+      render(app.at('/finance'));
+      await screen.findByRole('heading', { level: 2, name: 'Finance' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('can only sign out instead, and the tablet stays shared with the first PIN kept', async () => {
+      const user = userEvent.setup();
+      const app = await sharedTablet();
+      render(app.at('/finance'));
+      const dialog = await screen.findByRole('dialog', { name: 'Set your PIN' });
+      await user.click(within(dialog).getByRole('button', { name: 'Sign out' }));
+      await waitFor(async () => expect(await app.sessionStore.load()).toBeNull());
+      const preferences = app.services.preferences!;
+      expect(preferences.get(SHARED_DEVICE_KEY)).toBe('on');
+      expect(await verifyPin('2468', readPin(preferences, MORNING)!)).toBe(true);
+    });
+
+    it('is signed out after 10 minutes without a touch while no PIN is set', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const app = await sharedTablet();
+      render(app.at('/finance'));
+      await screen.findByRole('dialog', { name: 'Set your PIN' });
+      await act(() => vi.advanceTimersByTimeAsync(IDLE_LOCK_MS - 1_000));
+      expect(await app.sessionStore.load()).not.toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await waitFor(async () => expect(await app.sessionStore.load()).toBeNull());
+    });
   });
 
   it('while locked a cleared pass checks in by itself; anything else says "Please wait for staff"', async () => {

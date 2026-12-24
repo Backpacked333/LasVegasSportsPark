@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router';
 import { AppRoutes } from './App';
 import { AppProviders } from './providers/AppProviders';
 import { consoleCrashReporter, installGlobalCrashHandlers } from './providers/crash-report';
+import { setUpOfflinePage } from './providers/offline-page';
 import { createBrowserServices } from './providers/services';
 import { RouteErrorBoundary } from './ui/ErrorBoundary';
 // Archivo with its width axis: condensed headings and scoreboard numbers (redesign type system).
@@ -18,6 +19,12 @@ const services = createBrowserServices();
 const reporter = services.crashReporter ?? consoleCrashReporter;
 // Failures no screen caught (SPK-UX-006, §5.11): reported, never silently lost.
 installGlobalCrashHandlers(window, reporter, services.now);
+if (import.meta.env.PROD && !__DEMO__) {
+  void setUpOfflinePage(import.meta.env.VITE_OFFLINE_PAGE !== 'false', {
+    serviceWorker: navigator.serviceWorker,
+    caches: window.caches,
+  });
+}
 
 createRoot(root).render(
   <StrictMode>

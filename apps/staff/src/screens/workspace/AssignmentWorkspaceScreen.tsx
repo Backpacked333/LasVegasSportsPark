@@ -39,6 +39,7 @@ import {
 import { FEE_STATUS } from '../../features/operations/labels';
 import { noticeDetails } from '../../features/operations/notice-details';
 import { codeLabel } from '../../ui/codes';
+import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -331,7 +332,7 @@ function ActivityDetail({ item }: { item: WorkspaceAssignment }) {
       {isFixture &&
       a.kind === 'official' &&
       (a.status === 'accepted' || a.status === 'completed') ? (
-        <MatchSheetPlayers fixtureId={item.activity.targetId} />
+        <MatchSheetPlayers fixtureId={item.activity.targetId} timezone={activityZone(item)} />
       ) : null}
       {changes.length > 0 ? (
         <div>
@@ -367,6 +368,7 @@ function summaryOf(details: Record<string, unknown> | null, zone?: string | null
 
 /** Navigation to the other workspace screens for this assignment; each screen asks the API. */
 function WorkspaceLinks({ item }: { item: WorkspaceAssignment }) {
+  const pickup = useSupervisedPickup();
   const a = item.assignment;
   const base = `/workspace/assignments/${a.id}`;
   const working = a.status === 'accepted' || a.status === 'completed';
@@ -378,7 +380,7 @@ function WorkspaceLinks({ item }: { item: WorkspaceAssignment }) {
         <StateView
           variant="empty"
           title="Nothing to record yet"
-          description="Attendance, match reports and release open once you have accepted the assignment."
+          description="Attendance and match reports open once you have accepted the assignment."
         />
       ) : (
         <ul className="ws-tiles">
@@ -392,7 +394,7 @@ function WorkspaceLinks({ item }: { item: WorkspaceAssignment }) {
               Match report
             </Tile>
           ) : null}
-          {a.targetType === 'session' && a.kind === 'coach' ? (
+          {pickup && a.targetType === 'session' && a.kind === 'coach' ? (
             <Tile to={`${base}/release`} icon="family_restroom" note="Needs a connection">
               Supervised release
             </Tile>

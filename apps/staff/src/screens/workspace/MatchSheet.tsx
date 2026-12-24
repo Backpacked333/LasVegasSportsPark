@@ -22,6 +22,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/operations/feedback';
 import { humanize } from '../../features/operations/format';
 import { QueryBoundary } from '../../ui/QueryBoundary';
+import { PrintMatchSheet } from './MatchSheetPaper';
 
 export type MatchSheet = Schema<'MatchSheet'>;
 
@@ -93,7 +94,14 @@ function CheckIn({
   );
 }
 
-export function MatchSheetPlayers({ fixtureId }: { fixtureId: string }) {
+export function MatchSheetPlayers({
+  fixtureId,
+  timezone,
+}: {
+  fixtureId: string;
+  /** The facility's zone, for the times on the printed sheet (SPK-SCHED-008). */
+  timezone?: string | null;
+}) {
   const sheet = useMatchSheet(fixtureId);
   const mark = useApiCommand('post', '/fixtures/{id}/attendance', {
     invalidate: [
@@ -199,6 +207,7 @@ export function MatchSheetPlayers({ fixtureId }: { fixtureId: string }) {
               From the effective rosters; names and numbers only. The league office can tell you why
               a player may not play today.
             </p>
+            <PrintMatchSheet sheet={s} timezone={timezone} />
           </>
         )}
       </QueryBoundary>

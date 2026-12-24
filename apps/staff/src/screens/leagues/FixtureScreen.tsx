@@ -16,6 +16,7 @@ import { FIXTURE_STATUS, ROSTER_STATUS, humanizeCode } from '../../features/comp
 import { LeaguesNav } from '../../features/competition/nav';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { PrintMatchSheet } from '../workspace/MatchSheetPaper';
 import { ReadinessPanel } from './Readiness';
 
 type FixtureSide = Schema<'FixtureSide'>;
@@ -114,6 +115,7 @@ function MatchSheetPanel({ fixtureId }: { fixtureId: string }) {
             {data.sides.map((side) => (
               <MatchSheetSide key={side.entryId} side={side} view={data.view} />
             ))}
+            <PrintMatchSheet sheet={data} />
           </>
         )}
       </QueryBoundary>
