@@ -58,6 +58,8 @@ export interface UndoResult {
   outcome: 'undone' | 'arrival_kept' | 'failed';
   /** For `failed`: what was already taken back, and why the rest was not. */
   done: ('check-in' | 'attendance mark')[];
+  /** The arrival is taken back too: a later check-in records a new one. */
+  arrivalRemoved: boolean;
   error: ApiError | null;
 }
 
@@ -86,9 +88,9 @@ export function useUndoCheckin() {
   return useCallback(
     async (item: UndoableCheckin, reason: string, removeArrival: boolean): Promise<UndoResult> => {
       const done: UndoResult['done'] = [];
-      const base = { key: item.key, givenName: item.givenName, done };
+      const base = { key: item.key, givenName: item.givenName, done, arrivalRemoved: false };
       if (item.groupId && queue.discardUnsent(item.groupId)) {
-        return { ...base, outcome: 'undone', error: null };
+        return { ...base, outcome: 'undone', arrivalRemoved: true, error: null };
       }
       const quiet = { refresh: false };
       try {
@@ -157,7 +159,7 @@ export function useUndoCheckin() {
             }
           }
         }
-        return { ...base, outcome: 'undone', error: null };
+        return { ...base, outcome: 'undone', arrivalRemoved: removeArrival, error: null };
       } catch (cause) {
         return { ...base, outcome: 'failed', error: asApiError(cause) };
       } finally {

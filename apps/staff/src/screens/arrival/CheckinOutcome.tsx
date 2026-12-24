@@ -13,7 +13,7 @@ import { formatClock, humanize } from '../../features/operations/format';
 import { CHECKIN_STATUS, ISSUE_SEVERITY } from '../../features/operations/labels';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { UndoCheckinDialog, useMayUndoCheckin } from './desk/UndoCheckin';
+import { UndoCheckinDialog, useMayUndoCheckin, type UndoResult } from './desk/UndoCheckin';
 import { WaiverActions } from './WaiverActions';
 
 type SessionCheckin = Schema<'SessionCheckin'>;
@@ -30,6 +30,7 @@ export function CheckinOutcome({
   person,
   timezone,
   onRecheck,
+  onUndone,
   busy,
 }: {
   checkin: SessionCheckin;
@@ -39,6 +40,8 @@ export function CheckinOutcome({
   /** The facility zone the evaluation time is shown in (SPK-SCHED-008). */
   timezone?: string | null;
   onRecheck?: () => void;
+  /** Where the person can be checked in again in place: the caller then drops this answer. */
+  onUndone?: (result: UndoResult) => void;
   busy?: boolean;
 }) {
   const [undone, setUndone] = useState(false);
@@ -116,7 +119,10 @@ export function CheckinOutcome({
               },
             ]}
             onClose={() => setUndoing(false)}
-            onUndone={() => setUndone(true)}
+            onUndone={([result]) => {
+              setUndone(true);
+              if (result) onUndone?.(result);
+            }}
           />
         ) : null}
       </div>

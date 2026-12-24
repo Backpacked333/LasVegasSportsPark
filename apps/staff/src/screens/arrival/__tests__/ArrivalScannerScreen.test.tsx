@@ -683,6 +683,92 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     expect(within(panel).getByText('Check-in held: Junior skills, session 2')).toBeInTheDocument();
   });
 
+  it('SPK-ENTRY-005: after an undo the same person is checked in again here, with a new arrival when the old one went', async () => {
+    const user = userEvent.setup();
+    const item = {
+      sessionId: SESSION_1,
+      offeringId: OFFERING,
+      offeringName: 'Junior skills',
+      sequence: 2,
+      title: null,
+      scheduledStart: '2026-10-24T16:00:00.000Z',
+      scheduledEnd: '2026-10-24T17:00:00.000Z',
+      status: 'scheduled',
+      facilityId: FACILITY_A,
+      timezone: 'America/Los_Angeles',
+    };
+    const alex = {
+      id: CHILD_1,
+      givenName: 'Alex',
+      familyName: 'Rivera',
+      kind: 'child',
+      status: 'active',
+      matchedOn: 'name',
+    };
+    const admitted = checkin(CHECKIN_1, CHILD_1, SESSION_1, 'admitted', [], 1);
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          actions: ['entry.check_in', 'entry.void_visit', 'entry.record_visit'],
+        }),
+        'GET /people': { status: 200, body: { items: [alex], nextCursor: null } },
+        'GET /sessions': { status: 200, body: { items: [item], nextCursor: null } },
+        'POST /visits': {
+          status: 201,
+          body: { visits: [{ ...visit(VISIT_1, CHILD_1), passId: null }] },
+        },
+        'POST /session-checkins': { status: 201, body: { ...admitted, visitId: VISIT_1 } },
+        'GET /session-checkins/{id}': { status: 200, body: { ...admitted, visitId: VISIT_1 } },
+        'POST /session-checkins/{id}/withdraw': {
+          status: 200,
+          body: { ...admitted, status: 'withdrawn', revision: 2 },
+        },
+        'GET /attendance': { status: 200, body: { people: [] } },
+        'GET /visits': {
+          status: 200,
+          body: { items: [visit(VISIT_1, CHILD_1)], nextCursor: null },
+        },
+        'POST /visits/{id}/void': {
+          status: 200,
+          body: { ...visit(VISIT_1, CHILD_1), status: 'voided' },
+        },
+      }),
+    });
+    render(app.at('/arrival/select'));
+    const search = await screen.findByRole('search', { name: 'Find a person' });
+    await user.type(within(search).getByLabelText('Find a person'), 'Alex');
+    await user.click(within(search).getByRole('button', { name: 'Search' }));
+    await user.click(await screen.findByRole('button', { name: 'Select Alex Rivera' }));
+    const panel = screen.getByRole('region', { name: 'Arrival for Alex Rivera' });
+    await user.selectOptions(
+      within(panel).getByLabelText('Visitor category for Alex Rivera'),
+      'participant',
+    );
+    await user.click(within(panel).getByRole('button', { name: 'Record arrival' }));
+    await within(panel).findByText('Arrived');
+    const session = within(panel).getByLabelText('Session to check Alex Rivera in to');
+    await within(panel).findByRole('option', { name: /Junior skills, session 2/ });
+    await user.selectOptions(session, SESSION_1);
+    await user.click(within(panel).getByRole('button', { name: 'Check in' }));
+
+    await user.click(await within(panel).findByRole('button', { name: "Undo Alex's check-in" }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByLabelText('Wrong person'));
+    await user.click(within(dialog).getByRole('button', { name: 'Undo for Alex' }));
+
+    expect(await within(panel).findByText('Alex: undone.')).toBeInTheDocument();
+    expect(session).toBeEnabled();
+    // The arrival is gone too: the panel does not still say "Arrived".
+    expect(within(panel).queryByText('Arrived')).toBeNull();
+    await user.click(within(panel).getByRole('button', { name: 'Check in' }));
+    await within(panel).findByText('Checked in to Junior skills, session 2');
+    const sent = app.fake.requests.filter((r) => r.route === '/session-checkins');
+    expect(sent).toHaveLength(2);
+    // Never against the arrival that was taken back, and as a new command.
+    expect(sent[1]?.body).not.toHaveProperty('visitId');
+    expect(sent[1]?.headers['idempotency-key']).not.toEqual(sent[0]?.headers['idempotency-key']);
+  });
+
   it('shows the person search as not available when the role may not search', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
