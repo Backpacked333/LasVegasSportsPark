@@ -135,13 +135,20 @@ export class PaymentWebhooksService {
       const payment = data.chargeReference
         ? await this.paymentOf(trx, event.provider, data.chargeReference)
         : undefined;
-      await this.unmatched(
-        trx,
-        event,
-        payment?.organization_id ?? data.organizationId,
-        'refund',
-        payment?.id,
-      );
+      await this.unmatched(trx, event, payment?.organization_id ?? data.organizationId, 'refund', {
+        ...(payment ? { paymentAttemptId: payment.id } : {}),
+        // The provider tells of one refund several times; finance has one thing to do about it, and
+        // another one when a refund that was made comes back.
+        about: `${data.providerReference}:${body.type}`,
+        ...(payment
+          ? {
+              title:
+                body.type === 'refund.succeeded'
+                  ? 'Money of a card payment was given back at the provider, not here; record it'
+                  : 'A refund made at the provider, not here, did not go through; the money was not given back',
+            }
+          : {}),
+      });
       return;
     }
     await this.refunds.applyEvidence(
@@ -183,7 +190,7 @@ export class PaymentWebhooksService {
     event: InboundEvent,
     organizationId: string | undefined,
     kind: 'payment' | 'refund' | 'dispute',
-    paymentAttemptId?: string,
+    facts: { paymentAttemptId?: string; title?: string; about?: string } = {},
   ): Promise<void> {
     const known = organizationId
       ? await trx
@@ -205,17 +212,17 @@ export class PaymentWebhooksService {
       organizationId: known.id,
       category: 'finance.unmatched_provider_event',
       severity: 'high',
-      title: paymentAttemptId
-        ? 'Money of a card payment was given back at the provider, not here; record it'
-        : `A ${kind} event from the provider matches no recorded ${kind}`,
+      title: facts.title ?? `A ${kind} event from the provider matches no recorded ${kind}`,
       affectedType: 'inbox_event',
       affectedId: event.id,
       ownerQueue: 'finance_operator',
-      dedupeKey: `unmatched:${event.id}`,
+      dedupeKey: facts.about
+        ? `unmatched:${event.provider}:${facts.about}`
+        : `unmatched:${event.id}`,
       details: {
         provider: event.provider,
         eventType: event.eventType,
-        ...(paymentAttemptId ? { paymentAttemptId } : {}),
+        ...(facts.paymentAttemptId ? { paymentAttemptId: facts.paymentAttemptId } : {}),
       },
     });
   }

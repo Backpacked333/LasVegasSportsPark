@@ -1,5 +1,6 @@
 import { newId } from '@sportspark/contracts';
 import { json } from '@sportspark/db';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
 import type { TestApp } from '../../../testing';
@@ -322,6 +323,39 @@ describe('§5.2: card payments through the real adapter', () => {
       'Money of a card payment was given back at the provider, not here; record it',
     );
     expect(raised.details).toMatchObject({ paymentAttemptId: paymentId });
+  });
+
+  it('SPK-PAY-011: every event about one refund made by hand is one task, and one that failed gave nothing back', async () => {
+    const { session, paymentId } = await pageFor(2_400);
+    stub.payOnPage(session.id);
+    await told('checkout.session.completed', session);
+    const byHand = (id: string, status: string) => ({
+      id,
+      amount: 500,
+      currency: 'usd',
+      status,
+      ...(status === 'failed' ? { failure_reason: 'declined' } : {}),
+      payment_intent: session['payment_intent'],
+      metadata: {},
+    });
+    const raised = () =>
+      t.db
+        .selectFrom('operational_exceptions')
+        .select(['title', 'status'])
+        .where('category', '=', 'finance.unmatched_provider_event')
+        .where(sql<boolean>`details->>'paymentAttemptId' = ${paymentId}`)
+        .orderBy('created_at')
+        .execute();
+    await told('refund.created', byHand('re_hand_twice', 'succeeded'));
+    await told('refund.updated', byHand('re_hand_twice', 'succeeded'));
+    expect(await raised()).toHaveLength(1);
+    // A refund that came back later: the money is here again, and finance has to know that too.
+    await told('refund.failed', byHand('re_hand_twice', 'failed'));
+    const titles = (await raised()).map((r) => r.title);
+    expect(titles).toEqual([
+      'Money of a card payment was given back at the provider, not here; record it',
+      'A refund made at the provider, not here, did not go through; the money was not given back',
+    ]);
   });
 
   it('SPK-PAY-017: a card saved on the page is charged later; the bank’s question goes to the payer alone, and the answer is read', async () => {
