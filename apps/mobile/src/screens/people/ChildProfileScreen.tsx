@@ -37,7 +37,7 @@ import { usePermissions } from '../../api/permissions';
 import { useSupervisedPickup } from '../../api/supervised-pickup';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
-import { holds, useHousehold } from '../../features/home/household';
+import { holds, lacks, useHousehold } from '../../features/home/household';
 import { SignSheet } from '../../features/waivers/SignSheet';
 import { formatCalendarDate } from '../../features/waivers/waivers';
 import { PERSON_COLOURS_CAPABILITY } from '../../features/today/queries';
@@ -274,17 +274,20 @@ function Profile({ person }: { person: Person }) {
 
   return (
     <View testID="child-profile">
-      <View style={styles.editRow}>
-        <Pressable
-          onPress={() => setEditing(true)}
-          accessibilityRole="button"
-          accessibilityLabel={`Edit ${person.givenName}'s details`}
-          style={styles.link}
-          testID="child-edit"
-        >
-          <Text style={styles.linkText}>Edit</Text>
-        </Pressable>
-      </View>
+      {/* Changing the record needs `register` for the person (SPK-IAM-003): not offered without. */}
+      {lacks(me.data, person.id, 'register') ? null : (
+        <View style={styles.editRow}>
+          <Pressable
+            onPress={() => setEditing(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${person.givenName}'s details`}
+            style={styles.link}
+            testID="child-edit"
+          >
+            <Text style={styles.linkText}>Edit</Text>
+          </Pressable>
+        </View>
+      )}
       <View style={styles.head}>
         <Avatar
           name={`${person.givenName} ${person.familyName}`}

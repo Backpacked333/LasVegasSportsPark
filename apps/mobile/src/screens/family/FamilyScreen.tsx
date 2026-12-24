@@ -305,12 +305,14 @@ function ManagedPerson({
   const givable = (grants ?? []).filter(isCurrentGrant);
   // The API answers who else has access to a parent or guardian only (SPK-IAM-003).
   const guardian = mayViewCare && givable.some((g) => g.relationshipKind === 'guardian');
+  // Only a parent or guardian passes permissions on (SPK-IAM-004); offered until the grants say no.
+  const mayInvite = grants === undefined || givable.some((g) => g.relationshipKind === 'guardian');
   return (
     <View>
       <PersonAccessCard authority={authority} index={index} name={name} grants={grants}>
         {open === null || open === 'invite' ? (
           <View style={styles.action}>
-            {authority.permissions.length > 0 ? (
+            {authority.permissions.length > 0 && mayInvite ? (
               <View ref={inviteButton}>
                 <Button
                   label={`${INVITE_ADULT_TITLE} for ${subject}`}

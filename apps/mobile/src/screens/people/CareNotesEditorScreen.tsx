@@ -29,7 +29,7 @@ import { Pressable, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
-import { useHousehold } from '../../features/home/household';
+import { lacks, useHousehold } from '../../features/home/household';
 import { useApi, useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { LiveText } from '../../ui/announce';
@@ -91,7 +91,9 @@ function Editor({
   const queryClient = useQueryClient();
   const insets = useContext(SafeAreaInsetsContext);
   const offline = useConnectivity().reachable === false;
-  const { people } = useHousehold();
+  const { people, me } = useHousehold();
+  // Changing the notes needs `complete_forms` for the person (SPK-IAM-003); `view` only reads them.
+  const readOnly = lacks(me.data, personId, 'complete_forms');
   const member = people.find((p) => p.id === personId);
   const original = draftOf(notes.notes);
   const [draft, setDraft] = useState<CareDraft>(original);
@@ -195,19 +197,21 @@ function Editor({
         <Text style={styles.barTitle} accessibilityRole="header" numberOfLines={1}>
           {`${givenName}'s care notes`}
         </Text>
-        <Pressable
-          onPress={() => void save()}
-          disabled={!dirty || saving || offline}
-          accessibilityRole="button"
-          accessibilityLabel="Save"
-          accessibilityState={{ disabled: !dirty || saving || offline, busy: saving }}
-          style={styles.barButton}
-          testID="care-save"
-        >
-          <Text style={[styles.save, !dirty || offline ? styles.saveDisabled : null]}>
-            {saving ? 'Saving…' : 'Save'}
-          </Text>
-        </Pressable>
+        {readOnly ? null : (
+          <Pressable
+            onPress={() => void save()}
+            disabled={!dirty || saving || offline}
+            accessibilityRole="button"
+            accessibilityLabel="Save"
+            accessibilityState={{ disabled: !dirty || saving || offline, busy: saving }}
+            style={styles.barButton}
+            testID="care-save"
+          >
+            <Text style={[styles.save, !dirty || offline ? styles.saveDisabled : null]}>
+              {saving ? 'Saving…' : 'Save'}
+            </Text>
+          </Pressable>
+        )}
       </View>
 
       <View style={styles.body}>
@@ -223,6 +227,12 @@ function Editor({
           </Text>
         </View>
 
+        {readOnly ? (
+          <Text variant="footnote" tone="muted">
+            {`You can read these notes. Only someone who may complete forms for ${givenName} can change them.`}
+          </Text>
+        ) : null}
+
         <Text style={styles.label} accessibilityRole="header">
           Allergies
         </Text>
@@ -235,19 +245,27 @@ function Editor({
               <Text style={[styles.chipText, { color: theme.colors.danger }]}>
                 {`✕ ${a.name}${a.severity ? ` · ${a.severity}` : ''}`}
               </Text>
-              <Pressable
-                onPress={() =>
-                  setDraft((d) => ({ ...d, allergies: d.allergies.filter((_, i) => i !== index) }))
-                }
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${a.name}`}
-                hitSlop={10}
-              >
-                <Icon name="close" size={18} color={theme.colors.danger} />
-              </Pressable>
+              {readOnly ? null : (
+                <Pressable
+                  onPress={() =>
+                    setDraft((d) => ({
+                      ...d,
+                      allergies: d.allergies.filter((_, i) => i !== index),
+                    }))
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${a.name}`}
+                  hitSlop={10}
+                >
+                  <Icon name="close" size={18} color={theme.colors.danger} />
+                </Pressable>
+              )}
             </View>
           ))}
-          {adding ? null : (
+          {readOnly && draft.allergies.length === 0 ? (
+            <Text variant="body">None noted.</Text>
+          ) : null}
+          {adding || readOnly ? null : (
             <Pressable
               onPress={() => setAdding(true)}
               accessibilityRole="button"
@@ -284,6 +302,7 @@ function Editor({
             label="If it happens"
             value={draft.ifItHappens}
             onChangeText={(t) => setDraft((d) => ({ ...d, ifItHappens: t }))}
+            editable={!readOnly}
             multiline
             maxLength={500}
             testID="care-if-it-happens"
@@ -293,12 +312,13 @@ function Editor({
           label="Other notes for coaches"
           value={draft.other}
           onChangeText={(t) => setDraft((d) => ({ ...d, other: t }))}
+          editable={!readOnly}
           multiline
           maxLength={500}
           testID="care-other"
         />
 
-        {flagsOn ? (
+        {flagsOn && !readOnly ? (
           <View style={styles.flags} testID="care-flags">
             <Text style={styles.label} accessibilityRole="header">
               Flag at check-in

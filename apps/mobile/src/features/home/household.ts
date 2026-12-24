@@ -48,6 +48,16 @@ export function holds(person: HouseholdPerson | undefined, permission: GrantPerm
   return person.self || (person.permissions ?? []).includes(permission);
 }
 
+/**
+ * `GET /v1/me` was read and says this account does not hold `permission` for the person: what needs
+ * it is not offered (the API would refuse it). False while that is not known yet.
+ */
+export function lacks(me: Me | undefined, personId: string, permission: GrantPermission): boolean {
+  if (!me || me.principal.personId === personId) return false;
+  const authority = me.authorities.find((a) => a.subjectPersonId === personId);
+  return !(authority?.permissions ?? []).includes(permission);
+}
+
 function order(slot: PersonColorSlot | undefined): number {
   return slot === 'self' || slot === undefined ? Number.MAX_SAFE_INTEGER : slot;
 }

@@ -292,6 +292,8 @@ describe('SCR-C-31 FamilyScreen', () => {
       expect(screen.getByRole('button', { name: /^Give up a permission/ })).toBeOnTheScreen(),
     );
     expect(screen.queryByRole('button', { name: /^See who has access/ })).toBeNull();
+    // SPK-IAM-004: only a parent or guardian passes permissions on.
+    expect(screen.queryByRole('button', { name: /^Invite an adult/ })).toBeNull();
   });
 
   it('permission restriction: a permission the parent does not hold cannot be passed on', async () => {
