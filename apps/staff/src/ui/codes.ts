@@ -31,6 +31,9 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
   'finance.unknown_payment_outcome': 'Payment outcome unknown',
   'finance.unknown_refund_outcome': 'Refund outcome unknown',
   'finance.fulfillment_incomplete': 'Paid, not fulfilled',
+  'identity.privacy_request': 'Privacy request to answer',
+  'identity.privacy_erasure_due': 'Deletion to carry out',
+  'identity.access_review_asked': 'Family access to review',
   'workforce.uncovered_assignment': 'Shift not covered',
 };
 

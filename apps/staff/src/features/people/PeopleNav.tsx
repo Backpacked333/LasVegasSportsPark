@@ -1,7 +1,7 @@
 /**
  * Sub-navigation of the People and families area (SPK-UX-005): person search (SCR-S-20), the
- * organization's invitations (SCR-S-21, SPK-IAM-004), disputed access reviews (SCR-S-22) and
- * duplicate review (SCR-S-23). Household, relationships and grants (SCR-S-21) open from a
+ * organization's invitations (SCR-S-21, SPK-IAM-004), disputed access reviews (SCR-S-22),
+ * duplicate review (SCR-S-23) and requests to delete or copy data (§4.14). Household, relationships and grants (SCR-S-21) open from a
  * person's record.
  */
 import { NavLink } from 'react-router';
@@ -14,6 +14,7 @@ const SCREENS = [
   { to: '/people/invitations', label: 'Invitations' },
   { to: '/people/access-reviews', label: 'Access reviews' },
   { to: '/people/duplicates', label: 'Duplicate review' },
+  { to: '/people/privacy-requests', label: 'Privacy requests' },
 ] as const;
 
 export function PeopleNav() {

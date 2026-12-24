@@ -71,6 +71,7 @@ export const AREA_READS: Readonly<
     ['/people/invitations', ['identity.read_invitations']],
     ['/people/access-reviews', ['identity.read_access_review']],
     ['/people/duplicates', ['identity.read_duplicates']],
+    ['/people/privacy-requests', ['identity.handle_privacy_request']],
   ],
   registrations: [
     ['/registrations', ['enrollment.list_applications']],

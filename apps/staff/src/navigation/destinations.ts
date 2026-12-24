@@ -63,6 +63,7 @@ const AREA_SCREENS: Readonly<
     ['/people/invitations', 'Invitations', 'invite guardian family'],
     ['/people/access-reviews', 'Access reviews', 'disputed access custody'],
     ['/people/duplicates', 'Duplicate review', 'merge person'],
+    ['/people/privacy-requests', 'Privacy requests', 'delete account erase data copy export'],
   ],
   registrations: [
     ['/registrations/queue', 'Approvals', 'approve registration pending'],

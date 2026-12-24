@@ -23,6 +23,8 @@ import { AccessReviewScreen } from './screens/people/AccessReviewScreen';
 import { AccessReviewsScreen } from './screens/people/AccessReviewsScreen';
 import { DuplicateCandidateScreen } from './screens/people/DuplicateCandidateScreen';
 import { DuplicateReviewScreen } from './screens/people/DuplicateReviewScreen';
+import { PrivacyRequestScreen } from './screens/people/PrivacyRequestScreen';
+import { PrivacyRequestsScreen } from './screens/people/PrivacyRequestsScreen';
 import { InvitationsScreen } from './screens/people/InvitationsScreen';
 import { NewPersonScreen } from './screens/people/NewPersonScreen';
 import { OpenAccessReviewScreen } from './screens/people/OpenAccessReviewScreen';
@@ -90,6 +92,8 @@ export function AppRoutes() {
         <Route path="/people/access-reviews" element={<AccessReviewsScreen />} />
         <Route path="/people/access-reviews/new" element={<OpenAccessReviewScreen />} />
         <Route path="/people/access-reviews/:reviewId" element={<AccessReviewScreen />} />
+        <Route path="/people/privacy-requests" element={<PrivacyRequestsScreen />} />
+        <Route path="/people/privacy-requests/:requestId" element={<PrivacyRequestScreen />} />
         <Route path="/people/duplicates" element={<DuplicateReviewScreen />} />
         <Route path="/people/duplicates/:candidateId" element={<DuplicateCandidateScreen />} />
         <Route path="/people/invitations" element={<InvitationsScreen />} />

@@ -23,6 +23,8 @@
  * - Times are facility-local where the entry names a facility (`GET /v1/facilities`).
  * - Audit history of the person (`GET /v1/audit-records`) for roles that may read the audit log.
  * - Waivers (`WaiversCard`, SPK-REG-011 proposed): only while liability waivers are turned on.
+ * - A request to delete the account or copy the data, asked at the desk (`RecordPrivacyRequest`,
+ *   §4.14): for an adult with an active record.
  */
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -52,6 +54,7 @@ import './people.css';
 import { AuditHistory } from '../today/AuditHistory';
 import { CareNotesCard } from './CareNotesCard';
 import { AddContact, ConfirmContact, EditDetails } from './PersonEditing';
+import { RecordPrivacyRequest } from './RecordPrivacyRequest';
 import { WaiversCard } from './WaiversCard';
 import { ActivitiesCard } from './ActivitiesCard';
 import { useFacilityDirectory } from '../today/useFacilityDirectory';
@@ -862,6 +865,9 @@ function PersonRecord({ personId }: { personId: string }) {
             <CareNotesCard personId={personId} merged={data.status === 'merged'} />
             <WaiversCard personId={personId} merged={data.status === 'merged'} />
             <AccountSection person={data} />
+            {data.kind === 'adult' && data.status === 'active' ? (
+              <RecordPrivacyRequest personId={personId} name={displayName(data)} />
+            ) : null}
           </div>
           <CustomerTimelineSection personId={personId} />
           <AuditHistory targetType="person" targetId={personId} />

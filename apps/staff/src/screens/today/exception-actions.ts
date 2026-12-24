@@ -56,6 +56,8 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
   ],
   [/^\/v1\/fixtures\/([^/]+)(?:\/readiness)?$/, (id) => `/leagues/fixtures/${id}`],
   [/^\/v1\/fixtures\/([^/]+)\/disputes$/, (id) => `/leagues/fixtures/${id}/disputes`],
+  [/^\/v1\/privacy-requests\/([^/]+)$/, (id) => `/people/privacy-requests/${id}`],
+  [/^\/v1\/access-reviews\/([^/]+)$/, (id) => `/people/access-reviews/${id}`],
 ];
 
 export function staffScreenFor(action: NextAction): string | null {

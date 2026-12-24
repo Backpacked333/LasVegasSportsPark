@@ -77,6 +77,7 @@ export const RECORD_READS: Readonly<Record<string, RecordRead>> = {
   recommendation: read('/recommendations/{id}', 'Recommendation'),
   person: read('/people/{id}', 'Person'),
   access_review: read('/access-reviews/{id}', 'Access review'),
+  privacy_request: read('/privacy-requests/{id}', 'Privacy request'),
   duplicate_candidate: read('/duplicate-candidates/{id}', 'Duplicate candidate'),
   support_case: read('/cases/{id}', 'Support case'),
   operational_exception: read('/exceptions/{id}', 'Exception'),
