@@ -1,8 +1,13 @@
-import { newId } from '@sportspark/contracts';
+import { newId, type RecoveryStatus } from '@sportspark/contracts';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { staffPrincipal } from '../../testing/principals';
 import { createTestApp, type TestApp } from '../../testing/test-app';
-import { RECOVERY_EXCEPTION_CATEGORY, RecoveryMode } from '../recovery/recovery-mode.service';
+import {
+  RECOVERY_EXCEPTION_CATEGORY,
+  RecoveryChecks,
+  RecoveryMode,
+} from '../recovery/recovery-mode.service';
 
 /**
  * SPK-AT-028 / §5.8 (recovery runbook §5.3): what `db:restore` recorded about the restore travels
@@ -97,6 +102,51 @@ describe('recovery mode reads the restore record (§5.8, SPK-AT-028, runbook §5
       expect(await old.app.get(RecoveryMode).enterAll('backup-old')).toBe(1);
     } finally {
       await old.close();
+    }
+  });
+
+  it('SPK-AT-028 / §5.8: restored again from a copy taken during a recovery, normal operation resumes once, checked against the latest restore', async () => {
+    const app = await createTestApp({ clockStart: '2026-11-09T12:00:00.000Z' });
+    try {
+      const recovery = app.app.get(RecoveryMode);
+      const checkedSince: string[] = [];
+      let settled = false;
+      app.app.get(RecoveryChecks).register('test.facts', (_db, _organizationId, since) => {
+        checkedSince.push(since.toISOString());
+        return Promise.resolve(settled ? [] : [{ check: 'test.facts', code: 'x', message: 'x' }]);
+      });
+      expect(await recovery.enterAll('backup-first')).toBe(1);
+      app.clock.advance(60 * 60_000);
+      expect(await recovery.enterAll('backup-second')).toBe(1);
+      const manager = staffPrincipal(app.organizationId, ['general_manager']);
+      const entered = await recovery.status(manager);
+      expect(entered).toMatchObject({ active: true, restoreReference: 'backup-second' });
+
+      await expect(recovery.resume(manager, { reason: 'compared' }, null)).rejects.toMatchObject({
+        details: { code: 'recovery_reconciliation_incomplete' },
+      });
+      expect(await recovery.isActive(app.organizationId)).toBe(true);
+
+      settled = true;
+      const after: RecoveryStatus = await recovery.resume(manager, { reason: 'compared' }, null);
+      expect(after).toMatchObject({ active: false, exceptionId: null });
+      expect(await recovery.isActive(app.organizationId)).toBe(false);
+      // Facts settled between the two restores were lost with the second one.
+      expect(new Set(checkedSince)).toEqual(new Set(['2026-11-09T13:00:00.000Z']));
+      const resumed = await app.db
+        .selectFrom('audit_records')
+        .select('details')
+        .where('organization_id', '=', app.organizationId)
+        .where('action', '=', 'operations.resume_after_recovery')
+        .execute();
+      expect(resumed.map((r) => r.details)).toEqual(
+        expect.arrayContaining([
+          { restoreReference: 'backup-first' },
+          { restoreReference: 'backup-second' },
+        ]),
+      );
+    } finally {
+      await app.close();
     }
   });
 });

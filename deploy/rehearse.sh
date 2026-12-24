@@ -290,9 +290,9 @@ step 'the API stops: a person is told, and told again when it is back'
 for _ in $(seq 60); do told URGENT && break; sleep 2; done
 told URGENT || fail 'no alert arrived'
 ./stack.sh start api
-for _ in $(seq 60); do told 'back to normal' && break; sleep 2; done
+for _ in $(seq 60); do told '- Over: ' && break; sleep 2; done
 docker logs $name-inbox 2>&1 | tail -n 8
-told 'back to normal' || fail 'no message that it is over'
+told '- Over: ' || fail 'no message that it is over'
 
 step 'a backup is checked, then restored into a second database over TLS'
 # A rental in the price list: the constraint on its terms once stopped every restore.

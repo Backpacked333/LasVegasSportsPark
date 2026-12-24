@@ -20,6 +20,7 @@ import {
   PROBLEMS,
   readinessProblems,
   readSettings,
+  reasonProblem,
   sendMail,
   type Problem,
 } from '../../../../../scripts/watch.mjs';
@@ -184,6 +185,8 @@ describe('§5.11 the health watch tells a person', () => {
       'no database backups are configured': 'backup',
       'the last database backup succeeded 30h ago': 'backup',
       'the last test restore of a database backup failed': 'backup_check',
+      'the database backup failed 5 times in a row: the disk of the server is full':
+        'backup_failing',
       'migrations applied but missing from this build: 0030': 'newer_migrations',
       'something new': 'other',
     };
@@ -263,6 +266,83 @@ describe('§5.11 the health watch tells a person', () => {
     expect(book.update([release], 0).started).toEqual([]);
     expect(book.update([release], 10 * minute).started).toEqual([]);
     expect(book.update([release], 15 * minute).started).toEqual([release]);
+  });
+
+  it('§5.8: a failing backup is told once with its reason and what to do, and once when it works again', () => {
+    const why = (words: string, times = 4) => [
+      reasonProblem(`the database backup failed ${times} times in a row: ${words}`),
+    ];
+    expect(why('the disk of the server is full')[0]?.first).toContain('df -h');
+    expect(why('the backup folder cannot be written')[0]?.first).toContain('BACKUP_HOST_DIR');
+    expect(why('the storage for the copies refuses them')[0]?.first).toContain('is the key valid');
+    expect(why('the storage for the copies does not answer')[0]?.first).toContain('status page');
+    expect(why('a backup setting is missing or wrong')[0]?.first).toContain('BACKUP_');
+    expect(why('the log of the backup service says why')[0]?.first).toContain('logs --tail 50');
+
+    const book = new AlertBook();
+    const MINUTE = 60_000;
+    book.update(why('the disk of the server is full'), 0);
+    const start = book.update(why('the disk of the server is full'), MINUTE);
+    book.told(start, MINUTE);
+    const told = composeMessage('Park', start);
+    expect(told.title).toBe('Park: needs a look today');
+    expect(told.text).toContain('failed 4 times in a row: the disk of the server is full');
+    // It keeps failing for the rest of the day, and nobody hears it twice.
+    for (let minute = 2; minute < 20 * 60; minute += 1) {
+      const next = book.update(
+        why('the disk of the server is full', 4 + Math.floor(minute / 15)),
+        minute * MINUTE,
+      );
+      expect(next).toEqual({ started: [], lasting: [], over: [] });
+    }
+    const end = book.update([], 20 * 60 * MINUTE);
+    expect(composeMessage('Park', end).text).toBe(
+      'Park: back to normal\n- Over: the database backup works again.',
+    );
+  });
+
+  it('§5.11: what cannot be looked at is not called over', () => {
+    const MINUTE = 60_000;
+    const failing = reasonProblem('the database backup failed 4 times in a row: x');
+    const dead: Problem = { id: 'dead_letters', urgent: false, what: '3 events', first: 'y' };
+    const started = () => {
+      const book = new AlertBook();
+      book.update([failing, dead], 0);
+      book.told(book.update([failing, dead], MINUTE), MINUTE);
+      return book;
+    };
+    const problem = (id: string): Problem => ({ id, urgent: true, what: id, first: 'y' });
+    for (const away of [problem('site_down'), problem('not_ready')]) {
+      const book = started();
+      expect(book.update([away], 2 * MINUTE).over).toEqual([]);
+      book.told(book.update([away], 3 * MINUTE), 3 * MINUTE);
+      // It answers again: what is still wrong stays quiet, what is gone is over.
+      const back = book.update([dead], 4 * MINUTE);
+      expect(back.started).toEqual([]);
+      expect(back.over).toEqual([failing, away]);
+    }
+    // The counts cannot be read, the readiness reasons can.
+    expect(started().update([problem('metrics')], 2 * MINUTE).over).toEqual([failing]);
+    // The site answers again and says that it is not ready: that it was gone is over.
+    const book = new AlertBook();
+    book.update([problem('site_down')], 0);
+    book.told(book.update([problem('site_down')], MINUTE), MINUTE);
+    expect(book.update([problem('not_ready')], 2 * MINUTE).over).toEqual([problem('site_down')]);
+  });
+
+  it('§5.11: "back to normal" is said when nothing is left, not when one of several ends', () => {
+    const problem = (id: string): Problem => ({ id, urgent: true, what: id, first: 'y' });
+    const [queue, payments] = [problem('queue'), problem('unknown_payments')];
+    const book = new AlertBook();
+    book.update([queue, payments], 0);
+    book.told(book.update([queue, payments], 60_000), 60_000);
+    const one = book.update([payments], 120_000);
+    const better = composeMessage('Park', one, book.stillOpen(one));
+    expect(better.title).toBe('Park: better, 1 still open');
+    expect(better.text).toContain('- Over: queue.\n- Not over yet (alerts.md): unknown_payments.');
+    book.told(one, 120_000);
+    const all = book.update([], 180_000);
+    expect(composeMessage('Park', all, book.stillOpen(all)).title).toBe('Park: back to normal');
   });
 
   it('sends the message to a webhook and keeps trying when it is refused', async () => {

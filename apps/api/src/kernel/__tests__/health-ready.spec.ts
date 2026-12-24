@@ -355,6 +355,49 @@ describe('readiness probe (§5.11, §5.8, R3-OPERATIONS-10)', () => {
     });
   });
 
+  it('§5.8, §5.11: a backup that fails again and again is said after about an hour, not a day; it ends with the next copy', async () => {
+    const own = await createTestApp();
+    try {
+      const reasons = async () =>
+        (
+          await new HealthController(
+            own.db,
+            { ...own.config, NODE_ENV: 'production', BACKUP_DIR: '/backups' },
+            new ReadinessState(),
+            own.clock,
+          ).readinessReport()
+        ).reasons;
+      const failed = (ago: string, kind = 'disk_full') =>
+        sql`insert into database_backup_failures (id, kind, created_at)
+            values (${newId()}, ${kind}, now() - ${ago}::interval)`.execute(own.db);
+      const copy = (taken: string, recorded: string) => {
+        const id = newId();
+        return sql`
+          insert into database_backups
+            (id, backup_id, taken_at, created_at, file_name, size_bytes, sha256, encrypted, destinations, migrations_digest)
+          values (${id}, ${`backup-${id}`}, now() - ${taken}::interval, now() - ${recorded}::interval,
+                  'x', 1, ${'a'.repeat(64)}, true, '{directory}', 'digest')
+        `.execute(own.db);
+      };
+      // Failures from before the last copy are over.
+      for (const ago of ['30 hours', '29 hours', '28 hours']) await failed(ago);
+      await copy('25 hours', '25 hours');
+      await failed('45 minutes');
+      await failed('30 minutes', 'storage_away');
+      await failed('15 minutes', 'storage_away');
+      expect(await reasons()).toEqual([]);
+      await failed('1 minute');
+      expect(await reasons()).toEqual([
+        'the database backup failed 4 times in a row: the disk of the server is full',
+      ]);
+      // The copy taken before the failures and sent again after them: recorded now, so it is over.
+      await copy('1 hour', '0 seconds');
+      expect(await reasons()).toEqual([]);
+    } finally {
+      await own.close();
+    }
+  });
+
   it('§5.11: dead letters are counted in the report but do not change readiness (they are owned operational exceptions)', async () => {
     const outbox = newId();
     const inbox = newId();

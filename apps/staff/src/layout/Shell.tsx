@@ -23,7 +23,8 @@
  *   (`PhoneTabBar`, S 1d) with everything else in the Menu drawer. A choice made with the
  *   collapse button is remembered and wins over the automatic one;
  * - the facility switcher is hidden when the viewer works at a single facility;
- * - "Live · 8:46 AM" is the facility's local time (SPK-SCHED-008);
+ * - "Live · 8:46 AM" is the facility's local time (SPK-SCHED-008); it reads "Not current since
+ *   8:41 AM" while the service does not answer the reads of the page;
  * - G then T, S, R or A goes to Today, Schedule, Registrations or Arrival (`useGoShortcuts`);
  * - the rail foot is the account menu (`UserMenu`: Profile, the shared-tablet lock, Switch user,
  *   Sign out) and rail items carry badges, which screens on this device can feed
@@ -36,6 +37,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent 
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { useFacilityDirectory } from '../api/facility-directory';
 import { usePermissions } from '../api/permissions';
+import { useReadsFailing } from '../api/useReadsFailing';
 import { ConnectivityBanner } from '../connectivity/ConnectivityBanner';
 import { DemoBar, TourPanel } from '../demo';
 import { OfflineQueueProvider } from '../features/operations/offline/OfflineQueueProvider';
@@ -96,26 +98,39 @@ function useFacilityZone(): string | undefined {
   return directory.data?.items.find((f) => f.id === id)?.timezone;
 }
 
-/** Live with the facility's local time, or offline, as text and glyph (SPK-UX-009). */
+/**
+ * Live with the facility's local time, not current while the last reads got no answer, or offline:
+ * as text and glyph (SPK-UX-009). "Not current" is also announced; the ticking clock never is.
+ */
 function LiveIndicator() {
   const { online } = useApp();
+  const { failing, lastRead } = useReadsFailing();
   const now = useNow();
   const timeZone = useFacilityZone();
-  const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone });
+  const clock = (at: Date) =>
+    at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone });
+  const state = !online ? 'offline' : failing ? 'not-current' : 'live';
   return (
-    <span className="live-pill" data-online={online} data-testid="live-indicator">
-      {online ? (
+    <span className="live-pill" data-state={state} data-testid="live-indicator">
+      {state === 'live' ? (
         <span className="live-dot" aria-hidden="true" />
       ) : (
-        <Icon name="wifi_off" size={16} />
+        <Icon name={state === 'offline' ? 'wifi_off' : 'cloud_off'} size={16} />
       )}
-      {online ? (
+      {state === 'live' ? (
         <span>
-          Live<span className="live-time"> · {time}</span>
+          Live<span className="live-time"> · {clock(now)}</span>
         </span>
-      ) : (
-        'Offline'
-      )}
+      ) : null}
+      {state === 'offline' ? 'Offline' : null}
+      <span role="status">
+        {state === 'not-current' ? (
+          <>
+            Not current
+            {lastRead ? <span className="live-time"> since {clock(lastRead)}</span> : null}
+          </>
+        ) : null}
+      </span>
     </span>
   );
 }

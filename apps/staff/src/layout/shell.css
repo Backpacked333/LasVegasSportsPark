@@ -446,7 +446,11 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.live-pill[data-online='false'] {
+/* Empty while all is well, and always there: a hidden region would not be announced. */
+.live-pill > [role='status']:empty {
+  margin-left: -7px;
+}
+.live-pill:not([data-state='live']) {
   background: var(--tone-warning-bg);
   color: var(--tone-warning);
 }
@@ -644,6 +648,7 @@ p.facility-switcher > span {
   .jump-button kbd,
   .menu-button > span,
   .live-pill .live-time,
+  .live-pill > [role='status'],
   .shell-header .facility-switcher label {
     position: absolute;
     width: 1px;

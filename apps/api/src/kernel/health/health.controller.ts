@@ -4,6 +4,7 @@ import {
   loadMigrationFiles,
   migrationStatus,
   openToDataInterface,
+  type BackupFailureKind,
   type Db,
   type MigrationFile,
   type MigrationStatus,
@@ -25,6 +26,23 @@ interface QueueBacklog {
 
 type BackupActivity = NonNullable<ReadyResponseValue['backups']> & {
   lastCheckPassed: boolean | null;
+  /** Attempts that failed since the last copy, and what stood in the way of the newest one. */
+  failedInARow: number;
+  failureKind: BackupFailureKind | null;
+};
+
+/** The backup service tries again every 15 minutes, so this is about an hour (§5.11). */
+const BACKUP_FAILURES_TOLD = 4;
+
+/** The words the watch tells a person (scripts/watch.mjs has the first step for each). */
+const BACKUP_FAILURE_WORDS: Record<BackupFailureKind, string> = {
+  disk_full: 'the disk of the server is full',
+  folder: 'the backup folder cannot be written',
+  storage_refused: 'the storage for the copies refuses them',
+  storage_away: 'the storage for the copies does not answer',
+  database: 'the database could not be read to its end',
+  settings: 'a backup setting is missing or wrong',
+  other: 'the log of the backup service says why',
 };
 
 /**
@@ -37,7 +55,7 @@ type BackupActivity = NonNullable<ReadyResponseValue['backups']> & {
  *   migration status cannot be read, or while the process drains for a stop.
  * - 200 `degraded` while it serves but an operator should look: a backlog in the outbox or inbox,
  *   a worker that has not finished a periodic job recently (or never did since this process
- *   started), a missing or old backup, tables a database host's own data interface can open
+ *   started), a missing, failing or old backup, tables a database host's own data interface can open
  *   (§4.14), or migrations applied by a newer release. The last one is
  *   every release: migrations run before the new processes start, and every migration must keep
  *   working with the release before it (docs/deploy/production.md §2), so the running release must
@@ -223,18 +241,32 @@ export class HealthController {
   /** The scheduled backup's own records (migration 0027), written by the backup service. */
   private async backupActivity(): Promise<BackupActivity | null> {
     const arrangement = backupArrangement(this.config);
-    const none = { lastSucceededAt: null, secondsSinceSuccess: null, lastCheckPassed: null };
+    const none = {
+      lastSucceededAt: null,
+      secondsSinceSuccess: null,
+      lastCheckPassed: null,
+      failedInARow: 0,
+      failureKind: null,
+    };
     if (arrangement !== 'scheduled') return { arrangement, ...none };
     try {
       const { rows } = await sql<{
         last: Date | string | null;
         age: string | null;
         passed: boolean | null;
+        failed: string | number;
+        kind: BackupFailureKind | null;
       }>`
         select max(taken_at) as last,
                extract(epoch from now() - max(taken_at))::bigint as age,
                (select passed from database_backup_checks
-                order by checked_at desc, id desc limit 1) as passed
+                order by checked_at desc, id desc limit 1) as passed,
+               -- When it was recorded, not when it was taken: a copy whose upload failed is sent
+               -- again and then recorded with the time it was taken, before those failures.
+               (select count(*) from database_backup_failures
+                where created_at > coalesce(max(database_backups.created_at), '-infinity')) as failed,
+               (select kind from database_backup_failures
+                order by created_at desc, id desc limit 1) as kind
         from database_backups
       `.execute(this.db);
       const row = rows[0];
@@ -243,6 +275,8 @@ export class HealthController {
         lastSucceededAt: row?.last ? new Date(row.last).toISOString() : null,
         secondsSinceSuccess: seconds(row?.age),
         lastCheckPassed: row?.passed ?? null,
+        failedInARow: Number(row?.failed ?? 0),
+        failureKind: row?.kind ?? null,
       };
     } catch {
       return null;
@@ -256,6 +290,11 @@ export class HealthController {
       return this.config.NODE_ENV === 'production' ? ['no database backups are configured'] : [];
     }
     const reasons: string[] = [];
+    if (backups.failedInARow >= BACKUP_FAILURES_TOLD) {
+      reasons.push(
+        `the database backup failed ${backups.failedInARow} times in a row: ${BACKUP_FAILURE_WORDS[backups.failureKind ?? 'other']}`,
+      );
+    }
     const age = backups.secondsSinceSuccess;
     if (age === null) reasons.push('no database backup has succeeded yet');
     else if (age > this.config.BACKUP_MAX_AGE_HOURS * 3600) {

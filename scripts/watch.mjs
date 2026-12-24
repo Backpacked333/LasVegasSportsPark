@@ -37,7 +37,7 @@ const CERTIFICATE_DAYS = 14;
 const CODE_EMAIL_WAIT_SECONDS = 900;
 
 /**
- * @typedef {{ id: string, urgent: boolean, what: string, first: string, waitSeconds?: number }} Problem
+ * @typedef {{ id: string, urgent: boolean, what: string, first: string, waitSeconds?: number, over?: string }} Problem
  */
 
 export const PROBLEMS = {
@@ -61,6 +61,12 @@ export const PROBLEMS = {
   backup: {
     urgent: true,
     first: 'On the server run ./stack.sh logs --tail 50 backup, then take one by hand.',
+  },
+  // Before the last copy is too old, which is `backup`: said once, there is time to look today.
+  backup_failing: {
+    urgent: false,
+    first: 'On the server run ./stack.sh logs --tail 50 backup, which says why.',
+    over: 'the database backup works again',
   },
   backup_check: {
     urgent: true,
@@ -121,6 +127,35 @@ export const PROBLEMS = {
   other: { urgent: false, first: 'Open the readiness address and read the reasons.' },
 };
 
+/** The first step for each thing that stands in the way of a backup (health.controller.ts). */
+const BACKUP_FIRST = [
+  [/disk .* full/, 'On the server run df -h and make room. It tries again every 15 minutes.'],
+  [
+    /folder cannot be written/,
+    'On the server look at the folder named in BACKUP_HOST_DIR: is it there, is its disk connected?',
+  ],
+  [
+    /storage .* refuses/,
+    "Sign in to the storage provider's console: is the key valid, the bucket there, the bill paid?",
+  ],
+  [/storage .* does not answer/, "Look at the storage provider's status page."],
+  [
+    /setting is missing or wrong/,
+    'Correct the BACKUP_ lines in the environment file, then ./stack.sh up -d. ./stack.sh logs --tail 50 backup names the line.',
+  ],
+];
+
+/** Problems that only GET /v1/metrics can show: while it is not read, nobody knows about them. */
+const COUNTED = new Set([
+  'dead_letters',
+  'critical_exceptions',
+  'unknown_payments',
+  'failing_jobs',
+  'messages_refused',
+  'code_emails',
+  'app_failures',
+]);
+
 /** @returns {Problem} */
 function problem(id, what) {
   return { id, what, ...PROBLEMS[id] };
@@ -132,6 +167,10 @@ export function reasonProblem(reason) {
   if (/^(no periodic job)/.test(text)) return problem('worker', text);
   if (/^(outbox|inbox) backlog/.test(text)) return problem('queue', text);
   if (/test restore/.test(text)) return problem('backup_check', text);
+  if (/backup failed \d+ times/.test(text)) {
+    const step = BACKUP_FIRST.find(([why]) => why.test(text))?.[1];
+    return { ...problem('backup_failing', text), ...(step ? { first: step } : {}) };
+  }
   if (/backup/.test(text)) return problem('backup', text);
   if (/missing from this build/.test(text)) return problem('newer_migrations', text);
   if (/data interface/.test(text)) return problem('data_interface', text);
@@ -379,12 +418,25 @@ export class AlertBook {
         out.lasting.push(p);
       }
     }
+    // What could not be looked at is not over: the counts, or everything while the API is away.
+    const unseen = (id) =>
+      present.has('site_down') ||
+      (present.has('not_ready') && id !== 'site_down') ||
+      (present.has('metrics') && COUNTED.has(id));
     for (const [id, entry] of this.entries) {
-      if (present.has(id)) continue;
+      if (present.has(id) || unseen(id)) continue;
       if (entry.toldAt !== null) out.over.push(entry.problem);
       else this.entries.delete(id);
     }
     return out;
+  }
+
+  /** The checks a person was told about that are neither over nor in this message. */
+  stillOpen(update) {
+    const named = new Set([...update.started, ...update.lasting, ...update.over].map((p) => p.id));
+    return [...this.entries]
+      .filter(([id, e]) => e.toldAt !== null && !named.has(id))
+      .map(([id]) => id);
   }
 
   /** Call only after the message was delivered, so a lost message is sent again. */
@@ -397,18 +449,29 @@ export class AlertBook {
   }
 }
 
-/** One message: a first line that says how bad it is, then a line for each problem. */
-export function composeMessage(name, { started = [], lasting = [], over = [] }) {
+/**
+ * One message: a first line that says how bad it is, then a line for each problem. `stillOpen` names
+ * the others that go on (`AlertBook.stillOpen`), so that one that ends is not taken for all of them.
+ */
+export function composeMessage(name, { started = [], lasting = [], over = [] }, stillOpen = []) {
   const open = [...started, ...lasting];
   const urgent = open.some((p) => p.urgent);
-  const title =
-    open.length === 0
-      ? `${name}: back to normal`
-      : `${name}: ${urgent ? 'URGENT, someone must look now' : 'needs a look today'}`;
+  const state =
+    open.length > 0
+      ? urgent
+        ? 'URGENT, someone must look now'
+        : 'needs a look today'
+      : stillOpen.length > 0
+        ? `better, ${stillOpen.length} still open`
+        : 'back to normal';
+  const title = `${name}: ${state}`;
   const lines = [
     ...started.map((p) => `- ${p.what}.\n  First step: ${p.first} (alerts.md: ${p.id})`),
     ...lasting.map((p) => `- Still: ${p.what}.\n  First step: ${p.first} (alerts.md: ${p.id})`),
-    ...over.map((p) => `- Over: ${p.what}.`),
+    ...over.map((p) => `- Over: ${p.over ?? p.what}.`),
+    ...(over.length > 0 && stillOpen.length > 0
+      ? [`- Not over yet (alerts.md): ${stillOpen.join(', ')}.`]
+      : []),
   ];
   return { title, text: [title, ...lines].join('\n') };
 }
@@ -607,7 +670,7 @@ async function watchForever(settings) {
     const found = await look(settings, now, reports);
     const update = book.update(found, now);
     if (update.started.length + update.lasting.length + update.over.length > 0) {
-      const message = composeMessage(settings.name, update);
+      const message = composeMessage(settings.name, update, book.stillOpen(update));
       log(update.started.length + update.lasting.length > 0 ? 'error' : 'info', message.text);
       if (await deliver(settings, message)) book.told(update, now);
     }

@@ -68,6 +68,7 @@ const CONFIGURATION = [
 /** How the system itself runs. */
 const MACHINERY = [
   'database_backup_checks',
+  'database_backup_failures',
   'database_backups',
   'database_restores',
   'event_consumptions',

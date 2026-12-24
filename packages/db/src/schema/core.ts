@@ -322,6 +322,18 @@ export interface DatabaseBackupChecksTable {
   created_at: GeneratedTimestamp;
 }
 
+/** What stood in the way of a backup (migration 0045). */
+export type BackupFailureKind =
+  'disk_full' | 'folder' | 'storage_refused' | 'storage_away' | 'database' | 'settings' | 'other';
+
+/** Every attempt to back up the database that failed (migration 0045); append-only. */
+export interface DatabaseBackupFailuresTable {
+  id: string;
+  kind: BackupFailureKind;
+  app_version: string | null;
+  created_at: GeneratedTimestamp;
+}
+
 export interface CoreTables {
   organizations: OrganizationsTable;
   facilities: FacilitiesTable;
@@ -338,6 +350,7 @@ export interface CoreTables {
   database_restores: DatabaseRestoresTable;
   database_backups: DatabaseBackupsTable;
   database_backup_checks: DatabaseBackupChecksTable;
+  database_backup_failures: DatabaseBackupFailuresTable;
   organization_capabilities: OrganizationCapabilitiesTable;
   organization_capability_changes: OrganizationCapabilityChangesTable;
   schema_migrations: SchemaMigrationsTable;
