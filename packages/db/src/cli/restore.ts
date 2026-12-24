@@ -7,9 +7,9 @@ import {
   type BackupManifest,
 } from '../backup';
 import { parseBackupKey } from '../backup-crypto';
+import { describeDataInterfaceAccess } from '../migrate';
 import { createPgDatabase } from '../client';
 import { readDatabaseConnection } from '../connection-options';
-import { describeDataInterfaceAccess } from '../migrate';
 import { failCommand } from './fail';
 
 /**
