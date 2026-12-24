@@ -15,7 +15,8 @@
  * - any other published event: `POST /v1/events/{id}/cancel` (scheduling).
  *
  * The families' message is produced by the owning modules' notices; the reason and the added line
- * travel as the command's reason. "Pick a date now" names the make-up date in the reason; it does
+ * travel as the command's reason. A class session's reason stays with staff, so with one chosen the
+ * dialog says that its families do not see it (SPK-AT-009). "Pick a date now" names the make-up date in the reason; it does
  * not reschedule anything (Proposed).
  */
 import type { Schema } from '@sportspark/api-client';
@@ -105,6 +106,11 @@ function listTitle(title: string): string {
   return title.replace(/\s+vs\s+/i, ' v ');
 }
 
+/** A program's own session: catalog cancels it, and its reason stays with staff (§4.14). */
+function isClassSession(event: ScheduledEvent): boolean {
+  return event.kind === 'session' && event.sourceType === 'offering';
+}
+
 /** The design counts everything on a cancelled field as "games" (S 3b: "Cancel 4 games"). */
 function noun(events: readonly ScheduledEvent[]): string {
   return events.length === 1 ? 'game' : 'games';
@@ -163,6 +169,7 @@ export function CancelGamesDialog({
     0,
   );
   const bookings = chosen.filter((e) => e.sourceType === 'enrollment.booking').length;
+  const hasClassSession = chosen.some(isClassSession);
 
   const allOutdoor = outdoor.length > 0 && outdoor.every((c) => selected.has(c.event.id));
   const toggle = (id: string) =>
@@ -214,7 +221,7 @@ export function CancelGamesDialog({
             },
             { refresh: false },
           );
-        } else if (event.kind === 'session' && event.sourceType === 'offering') {
+        } else if (isClassSession(event)) {
           const list = (
             await api.request('get', '/sessions', {
               query: {
@@ -434,6 +441,12 @@ export function CancelGamesDialog({
                 </span>
               </div>
               <span className="push-note">Each family sees their own game's name</span>
+              {hasClassSession ? (
+                <span className="push-note">
+                  Families in class sessions are told only that it is canceled, not the reason or
+                  your line
+                </span>
+              ) : null}
             </div>
             <label className="cancel-field cancel-line">
               <span className="cancel-label">Add a line (optional)</span>

@@ -854,6 +854,33 @@ describe('S 3a session drawer and S 3b weather cancellation', () => {
     expect(app.fake.requests.some((r) => r.method === 'PATCH')).toBe(false);
   });
 
+  it('SPK-AT-009 (S 3b): with a class session chosen, the dialog says its families are not told the reason or the line', async () => {
+    const user = userEvent.setup();
+    const practice = {
+      ...scheduledEvent(PARTY, '2026-10-24T12:45:00.000Z', '2026-10-24T13:45:00.000Z'),
+      kind: 'session',
+      title: 'U10 Skills',
+      sourceType: 'offering',
+      sourceId: FIXTURE,
+      resourceIds: ['res-1'],
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /events': () => fakeResponse(200, { items: [game(), practice], nextCursor: null }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const { drawer } = await openDrawer(user);
+    await user.click(within(drawer).getByRole('button', { name: 'Cancel game' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel games' });
+    const note = /Families in class sessions are told only that it is canceled/;
+    const session = within(dialog).getByRole('checkbox', { name: /U10 Skills/ });
+    expect(session).toBeChecked();
+    expect(within(dialog).getByText(note)).toBeInTheDocument();
+    await user.click(session);
+    expect(within(dialog).queryByText(note)).toBeNull();
+  });
+
   it('S 3b: when the window closes, a game is cancelled through competition with its revision and the reason', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
