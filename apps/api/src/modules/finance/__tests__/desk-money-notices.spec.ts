@@ -611,7 +611,7 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
     });
     expect((await noticesOf(player.personId)).at(-1)).toMatchObject({
       title: 'Your check came back unpaid',
-      body: 'The bank returned your check of $200.00 for Fall league fee, so it no longer counts. You owe nothing because of this.',
+      body: 'The bank returned your check of $200.00 for Fall league fee (Sparks), so it no longer counts. You owe nothing because of this.',
       detailsAfter: { nothingToPay: true },
     });
     // A payment recorded by mistake too, and then nothing of the fee is left in the books.
