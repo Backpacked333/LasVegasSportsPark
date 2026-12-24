@@ -202,6 +202,28 @@ describe('what staff read about a publication (SPK-SCHED-006, SPK-UX-006)', () =
     );
   });
 
+  it('SPK-SCHED-006, §4.12: a big schedule entered by hand still fits in one notice', () => {
+    const { body } = describePublication(
+      {
+        changes: Array.from({ length: 200 }, (_, i) => change('create', i)),
+        remainingObligations: Array.from({ length: 200 }, (_, i) => ({
+          code: 'game_without_fixture',
+          message: `Change ${i} publishes a game that corresponds to no fixture.`,
+          owner: 'scheduler',
+          deadline: null,
+        })),
+      },
+      'UTC',
+    );
+    // A notice holds 4000 characters: a longer one was refused again and again, and told nobody.
+    expect(body.length).toBeLessThan(4_000);
+    expect(body).toContain(
+      'Change 19 publishes a game that corresponds to no fixture (Scheduler).',
+    );
+    expect(body).not.toContain('Change 20 ');
+    expect(body).toMatch(/\nAnd 180 more on the publication page\.$/);
+  });
+
   it('SPK-COMMS-005: changes made at different times keep their own reasons, one that is shared is said once', () => {
     const items = digestItems([canceled(7), moved(14, 15)]);
     const text = describeTogether(
