@@ -1007,6 +1007,8 @@ export class RefundsService {
       .selectFrom('refund_attempts')
       .select(['id', 'organization_id'])
       .where('status', 'in', ['processing', 'unknown'])
+      // One an earlier provider took cannot be asked about here, and would fill the page.
+      .where('provider', '=', this.provider.name)
       .where((eb) =>
         eb.or([
           eb('unknown_since', '<=', threshold),

@@ -975,6 +975,7 @@ export class PaymentMethodsService {
       .selectFrom('payment_methods')
       .selectAll()
       .where('status', '=', 'removed')
+      .where('provider', '=', this.provider.name)
       .where('provider_removed_at', 'is', null)
       .orderBy('updated_at')
       .orderBy('id')
