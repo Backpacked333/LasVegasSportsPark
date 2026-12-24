@@ -231,6 +231,9 @@ describe('SCR-C-32 participation records (stage-3 reads)', () => {
         });
       },
     });
+    // Each person shown reads the shared list again: look once every read has ended.
+    await screen.findByTestId('enrollments-recovery-unknown');
+    await waitFor(() => expect(app.queryClient.isFetching()).toBe(0));
     const section = await screen.findByTestId('enrollments-recovery-unknown');
     expect(
       within(section).getByText(

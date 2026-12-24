@@ -356,7 +356,9 @@ describe('family walkthrough issues 6 and 39: chips with something behind them, 
     const app = createRegistrationTestApp({ routes: exploreRoutes() });
     render(<DiscoverScreen />, { wrapper: app.wrapper });
     const chips = await screen.findByTestId('discover-categories');
-    await waitFor(() => expect(within(chips).queryByRole('button', { name: 'Trials' })).toBeNull());
+    await waitFor(() =>
+      expect(within(chips).queryAllByRole('button', { name: 'Trials' })).toHaveLength(0),
+    );
     expect(within(chips).getByRole('button', { name: 'Camps' })).toBeOnTheScreen();
     expect(within(chips).getByRole('button', { name: 'Classes' })).toBeOnTheScreen();
     expect(within(chips).queryByRole('button', { name: 'Leagues' })).toBeNull();
