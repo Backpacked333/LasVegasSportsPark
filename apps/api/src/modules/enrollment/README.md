@@ -1207,7 +1207,9 @@ amendments leave open are **Pending decision**.
   in `__tests__/uniform-orders-visibility.spec.ts`).
 - `SESSION_ROSTER_PORT` (`services/session-roster.ts`, for the entry module):
   `expectedAtSession(organizationId, offeringId, sessionId)` names the participants of confirmed
-  registrations whose selection includes the session, each with the add-ons bought for that day.
+  registrations whose selection includes the session, each with the add-ons bought for that day;
+  `bookedAtSession(organizationId, sessionId)` names the people with a confirmed booking of the one
+  session (the desk's printed list needs both).
   `SessionParticipants` (session notices, closure previews) applies the same selection.
 - The database refuses: a tier of another offering on a line or an enrollment; a day selection
   without a tier, empty, with a day listed twice, or with a session of another offering; a tier or

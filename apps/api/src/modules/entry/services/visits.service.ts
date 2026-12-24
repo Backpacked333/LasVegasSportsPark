@@ -29,6 +29,7 @@ import {
   assertExpectedRevision,
   AuditWriter,
   AuthorizationService,
+  CapabilityService,
   CLOCK,
   ensureUpdated,
   OperationalExceptions,
@@ -52,6 +53,7 @@ import {
 } from '../entry.shared';
 import { VisitMachine } from '../entry.state-machines';
 import { ActivityResolver } from './activity-resolver';
+import { settleLateCollection } from './late-collection-items';
 import { lockEntrySubjects, presenceLockKey } from './subject-locks';
 
 const VisitCursor = z.object({ arrivedAt: z.iso.datetime(), id: z.uuid() });
@@ -105,6 +107,7 @@ export class VisitsService {
     private readonly outbox: Outbox,
     private readonly exceptions: OperationalExceptions,
     private readonly resolver: ActivityResolver,
+    private readonly capabilities: CapabilityService,
   ) {}
 
   async record(
@@ -259,6 +262,9 @@ export class VisitsService {
       ensureUpdated(result.numUpdatedRows, () =>
         errors.staleRevision(body.expectedRevision, visit.revision + 1),
       );
+      if (visit.person_id) {
+        await settleLateCollection(this.exceptions, trx, organizationId, id, 'arrival_voided');
+      }
       let exceptionId: string | null = null;
       if (supervised) {
         const raised = await this.exceptions.raise(trx, {
@@ -413,9 +419,12 @@ export class VisitsService {
    * or at this facility for an activity that had not ended when the visit began. A turnstile
    * arrival (`unclassified`) or a desk arrival recorded as a spectator therefore never removes
    * the pickup check from a child admitted to a supervised session. Spectators, guardians and
-   * children with no live check-in leave by a plain departure (SPK-ENTRY-006). Whether supervised
-   * pickup applies at all is DEC-075 (pending); the facility policy flag keeps the conservative
-   * default (`childParticipantDepartureRequiresRelease: true`).
+   * children with no live check-in leave by a plain departure (SPK-ENTRY-006).
+   *
+   * Whether the organization checks who collects a child at all is its `supervised_pickup` switch
+   * (DEC-016, DEC-075; off until an administrator turns it on): while it is off no release can be
+   * recorded, so none is required and a child leaves by a plain departure. With it on, a facility
+   * may still opt out (`childParticipantDepartureRequiresRelease`, default true).
    */
   async releaseRequired(
     trx: Trx,
@@ -424,6 +433,9 @@ export class VisitsService {
     policy: EntryPolicy,
   ): Promise<boolean> {
     if (!policy.childParticipantDepartureRequiresRelease || !visit.person_id) return false;
+    if (!(await this.capabilities.isEnabled(organizationId, 'supervised_pickup', trx))) {
+      return false;
+    }
     const person = await this.people.findPerson(organizationId, visit.person_id, trx);
     if (person?.kind !== 'child') return false;
     if (visit.visitor_category === 'participant') return true;
@@ -577,6 +589,9 @@ export class VisitsService {
     ensureUpdated(result.numUpdatedRows, () =>
       errors.staleRevision(visit.revision, visit.revision + 1),
     );
+    if (visit.person_id) {
+      await settleLateCollection(this.exceptions, trx, organizationId, visit.id, 'departed');
+    }
     await this.audit.record(trx, {
       organizationId,
       actor: principal,

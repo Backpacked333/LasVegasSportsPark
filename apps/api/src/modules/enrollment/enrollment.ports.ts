@@ -273,6 +273,8 @@ export interface SessionRosterPort {
     sessionId: string,
     trx?: Trx,
   ): Promise<ExpectedAtSession[]>;
+  /** People with a confirmed booking of the one session (pickup, trial, makeup), in id order. */
+  bookedAtSession(organizationId: string, sessionId: string, trx?: Trx): Promise<string[]>;
 }
 export const SESSION_ROSTER_PORT = Symbol('SESSION_ROSTER_PORT');
 

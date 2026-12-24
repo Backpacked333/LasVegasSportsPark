@@ -12,9 +12,11 @@ import {
   type OperationalExceptionRow,
 } from '../../../kernel';
 import { CommunicationsActions } from '../../communications';
-import { MatchActions } from '../../competition';
+import { InjuryActions, MatchActions } from '../../competition';
+import { EntryActions } from '../../entry';
 import { FacilitiesActions } from '../../facilities';
 import { FinanceActions } from '../../finance';
+import { IdentityActions } from '../../identity';
 import { WorkforceActions } from '../../workforce';
 
 export type ExceptionRow = OperationalExceptionRow;
@@ -140,6 +142,43 @@ export class NextActions {
               },
             ];
       }
+      // SPK-IAM-005: somebody disputes who may act for a child; the item closes with the decision.
+      case 'identity.access_review_opened':
+        return row.affected_type === 'access_review' && affectedId
+          ? [
+              {
+                definition: IdentityActions.readAccessReview,
+                label: 'Open the dispute',
+                method: 'GET',
+                href: `/v1/access-reviews/${affectedId}`,
+                facilityId,
+              },
+            ]
+          : [];
+      // SPK-ENTRY-007: a child is still here; the item closes when their release is recorded.
+      case 'entry.child_still_on_site':
+        return [
+          {
+            definition: EntryActions.recordRelease,
+            label: 'Record who collected the child',
+            method: 'POST',
+            href: '/v1/releases',
+            facilityId,
+          },
+        ];
+      // SPK-DISC-001: the front desk phones the family; the item closes with an answered call.
+      case 'competition.incident_family_contact':
+        return row.affected_type === 'incident' && affectedId
+          ? [
+              {
+                definition: InjuryActions.readInjuryNotices,
+                label: 'Phone the family',
+                method: 'GET',
+                href: `/v1/injury-notices/${affectedId}`,
+                facilityId,
+              },
+            ]
+          : [];
       // SPK-UX-006: people a notice that should not wait cannot reach; the list has who and, for a
       // reader who may see it, their phone number.
       case 'communications.recipients_not_reachable':

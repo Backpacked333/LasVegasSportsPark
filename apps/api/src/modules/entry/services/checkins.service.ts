@@ -48,6 +48,7 @@ import {
   type ResolvedActivity,
 } from './activity-resolver';
 import { ArrivalChecks, hasBlocking, type ParticipationBasis } from './arrival-checks';
+import { settleLateCollection } from './late-collection-items';
 import { StaffScope, type ActivityAuthority } from './staff-scope';
 import { lockActivity, lockEntrySubjects, presenceLockKey } from './subject-locks';
 import { VisitsService } from './visits.service';
@@ -696,6 +697,20 @@ export class CheckinsService {
       },
       correlationId,
     });
+    // SPK-ENTRY-007: a child who stays for something later is not one who was left behind.
+    if (
+      row.status === 'admitted' &&
+      row.visit_id &&
+      new Date(row.activity_end).getTime() > this.clock.now().getTime()
+    ) {
+      await settleLateCollection(
+        this.exceptions,
+        trx,
+        organizationId,
+        row.visit_id,
+        'later_activity',
+      );
+    }
   }
 
   /**

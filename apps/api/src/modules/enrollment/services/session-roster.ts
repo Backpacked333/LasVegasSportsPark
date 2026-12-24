@@ -69,4 +69,17 @@ export class SessionRoster implements SessionRosterPort {
       };
     });
   }
+
+  async bookedAtSession(organizationId: string, sessionId: string, trx?: Trx): Promise<string[]> {
+    const rows = await (trx ?? executorFor(this.db))
+      .selectFrom('session_bookings')
+      .select('participant_person_id')
+      .distinct()
+      .where('organization_id', '=', organizationId)
+      .where('session_id', '=', sessionId)
+      .where('status', '=', 'confirmed')
+      .orderBy('participant_person_id')
+      .execute();
+    return rows.map((row) => row.participant_person_id);
+  }
 }

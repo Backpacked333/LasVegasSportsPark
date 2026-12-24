@@ -4,6 +4,7 @@ import { expect } from 'vitest';
 import { Inbox } from '../../../kernel';
 import {
   createTestApp,
+  DEFAULT_TEST_CAPABILITIES,
   type DrainOptions,
   drainOutboxChecked,
   type TestApp,
@@ -34,11 +35,21 @@ export const TODAY = '2027-01-16';
 
 export const key = (): string => `k-${newId()}`;
 
-export function entryTestApp(options: { clockStart?: string } = {}): Promise<TestApp> {
+/**
+ * The switch that makes staff check who collects a child is off until an organization turns it on
+ * (DEC-075); this module's tests exercise the check, so they run with it on unless they say so.
+ */
+export function entryTestApp(
+  options: { clockStart?: string; supervisedPickup?: boolean } = {},
+): Promise<TestApp> {
   return createTestApp({
     imports: [EntryModule],
     principalResolver: 'module',
     clockStart: options.clockStart ?? CLOCK_START,
+    capabilities:
+      (options.supervisedPickup ?? true)
+        ? [...DEFAULT_TEST_CAPABILITIES, 'supervised_pickup']
+        : DEFAULT_TEST_CAPABILITIES,
   });
 }
 

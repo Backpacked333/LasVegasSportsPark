@@ -7,6 +7,7 @@ import {
   type AttendanceQuery,
   type CorrectAttendanceObservationBody,
   type ExpectedParticipant,
+  type LatestRelease,
   type ObservedState,
   type PersonAttendance,
   type Principal,
@@ -45,6 +46,7 @@ import {
   currentHeads,
   effectiveState,
   headsConflict,
+  localDayWindow,
   observationLike,
   organizationOf,
   toObservation,
@@ -54,6 +56,7 @@ import {
 import { ActivityResolver, refOf, type ResolvedActivity } from './activity-resolver';
 import { ExpectedAbsencesService } from './expected-absences.service';
 import { StaffScope } from './staff-scope';
+import { standingReleases } from './standing-releases';
 import { attendanceLockKey, lockEntrySubjects } from './subject-locks';
 
 export interface NewObservation {
@@ -351,9 +354,16 @@ export class AttendanceService implements AttendancePort {
     // ENT-01, SPK-UX-002/007: names are read only after the read above was authorized, and only
     // the names (never date of birth or contacts, §4.14).
     const names = await this.people.displayNames(organizationId, [...byPerson.keys()]);
+    // SPK-ENTRY-007: staff and the assigned coach see who has already left and with whom, so one
+    // screen never offers a child another has released. A family reads its own release records.
+    const left =
+      audience === 'staff'
+        ? await this.latestReleases(organizationId, activity, [...byPerson.keys()])
+        : null;
     const people: PersonAttendance[] = [...byPerson.entries()].map(([personId, list]) => ({
       ...summarize(personId, list, audience),
       ...nameFields(names.get(personId)),
+      ...(left ? { latestRelease: left.get(personId) ?? null } : {}),
     }));
     return {
       activity: activity.detail,
@@ -365,6 +375,44 @@ export class AttendanceService implements AttendancePort {
           : null,
       expected: await this.expected(organizationId, activity.detail, audience, personFilter),
     };
+  }
+
+  /** The release each of these people left with and has not come back from (names for staff only). */
+  private async latestReleases(
+    organizationId: string,
+    activity: ResolvedActivity,
+    personIds: readonly string[],
+  ): Promise<Map<string, LatestRelease>> {
+    const standing = await standingReleases(
+      this.uow.reader(),
+      organizationId,
+      activity.facilityId,
+      personIds,
+      {
+        activityId: activity.detail.id,
+        ...localDayWindow(activity.timezone, activity.start),
+      },
+    );
+    const names = await this.people.displayNames(
+      organizationId,
+      [...standing.values()]
+        .flatMap((r) => [r.collectorPersonId, r.staffPersonId])
+        .filter((id): id is string => id !== null),
+    );
+    return new Map(
+      [...standing.values()].map((release) => [
+        release.childPersonId,
+        {
+          releasedAt: release.releasedAt.toISOString(),
+          collectorDisplayName:
+            (release.collectorPersonId && names.get(release.collectorPersonId)?.displayName) ||
+            release.collectorDescription,
+          staffDisplayName: release.staffPersonId
+            ? (names.get(release.staffPersonId)?.displayName ?? null)
+            : null,
+        },
+      ]),
+    );
   }
 
   /**
