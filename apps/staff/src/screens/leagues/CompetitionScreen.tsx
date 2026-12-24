@@ -1,21 +1,20 @@
 /**
- * SCR-S-08 Competition, season and division setup, part 2: one competition, its lifecycle, its
- * seasons and creating a season against a rule-set version of the competition's format
+ * SCR-S-08 Competition, season and division setup, part 2: one competition, its name and description,
+ * its lifecycle, its seasons and creating a season (`SeasonForm.tsx`) against a rule-set version of the competition's format
  * (SPK-COMP-001, SPK-COMP-002, SPK-UX-008). Status moves follow CompetitionMachine and carry
  * `expectedRevision` (§4.9); a STALE_REVISION or INVALID_TRANSITION answer offers "Reload".
- * "Copy a season as a draft" is shown as not available: the API has no copy command yet, and a
- * copy must carry no payments, attendance, enrollments, results or permissions.
+ * There is no "copy a season": the API has no such command, so nothing offers it.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
 import { ConfirmMove, keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
-import { SelectField, TextField } from '../../features/competition/fields';
-import { formatDateOnly, localInputToIso } from '../../features/competition/format';
+import { TextAreaField, TextField } from '../../features/competition/fields';
+import { formatDateOnly } from '../../features/competition/format';
 import {
   COMPETITION_KIND,
   COMPETITION_STATUS,
@@ -28,9 +27,8 @@ import { LeaguesNav } from '../../features/competition/nav';
 import { Button } from '../../ui/Button';
 import { PublicationPanel } from '../../features/competition/PublicationPanel';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
-import { inputZoneHint } from '../../ui/time';
+import { SeasonForm } from './SeasonForm';
 
 type Competition = Schema<'Competition'>;
 
@@ -99,137 +97,113 @@ function CompetitionLifecycle({ competition }: { competition: Competition }) {
   );
 }
 
-function CreateSeasonForm({ competition }: { competition: Competition }) {
-  const navigate = useNavigate();
-  const ruleSets = useApiQuery({
-    path: '/rule-sets',
-    request: { query: { format: competition.sportFormat, latestOnly: 'true' } },
+/** The competition's own name and description (§4.9): only what changed is sent. */
+function CompetitionForm({
+  competition,
+  onSaved,
+  onClose,
+}: {
+  competition: Competition;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
+  const update = useApiCommand('patch', '/competitions/{id}', {
+    invalidate: keys('/competitions', '/competitions/{id}', '/competitions/{id}/publication'),
   });
-  const create = useApiCommand('post', '/seasons', { invalidate: keys('/seasons') });
-  const [name, setName] = useState('');
-  const [ruleSetId, setRuleSetId] = useState('');
-  const [startsOn, setStartsOn] = useState('');
-  const [endsOn, setEndsOn] = useState('');
-  const [opensAt, setOpensAt] = useState('');
-  const [closesAt, setClosesAt] = useState('');
-  const [offeringRef, setOfferingRef] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const apiErrors = fieldErrorsOf(create.error);
-
+  const reload = useRefetch(['/competitions/{id}']);
+  const [name, setName] = useState(competition.name);
+  const [description, setDescription] = useState(competition.description ?? '');
+  const [problem, setProblem] = useState<string>();
+  const [unchanged, setUnchanged] = useState(false);
   const submit = () => {
-    const next: Record<string, string> = {};
-    if (!name.trim()) next.name = 'Enter the season name.';
-    if (!ruleSetId) next.ruleSetId = 'Choose the rule-set version this season uses.';
-    if (!startsOn) next.startsOn = 'Enter the first day.';
-    if (!endsOn) next.endsOn = 'Enter the last day.';
-    if (startsOn && endsOn && startsOn > endsOn) next.endsOn = 'The last day is before the first.';
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
-    const registrationOpensAt = localInputToIso(opensAt);
-    const registrationClosesAt = localInputToIso(closesAt);
-    void create
+    setProblem(name.trim() ? undefined : 'Enter the competition name.');
+    if (!name.trim()) return;
+    const changed = {
+      ...(name.trim() !== competition.name ? { name: name.trim() } : {}),
+      ...(description.trim() !== (competition.description ?? '')
+        ? { description: description.trim() || null }
+        : {}),
+    };
+    setUnchanged(Object.keys(changed).length === 0);
+    if (Object.keys(changed).length === 0) return;
+    void update
       .submit({
-        body: {
-          competitionId: competition.id,
-          name: name.trim(),
-          ruleSetId,
-          startsOn,
-          endsOn,
-          ...(registrationOpensAt ? { registrationOpensAt } : {}),
-          ...(registrationClosesAt ? { registrationClosesAt } : {}),
-          ...(offeringRef.trim() ? { registrationOfferingRef: offeringRef.trim() } : {}),
-        },
+        path: { id: competition.id },
+        body: { ...changed, expectedRevision: competition.revision },
       })
-      .then((season) => navigate(`/leagues/seasons/${season.id}`))
+      .then(onSaved)
       .catch(() => undefined);
   };
-
-  const options = (ruleSets.data ?? []).map((r) => ({
-    value: r.id,
-    label: `${r.name}, version ${r.version}`,
-  }));
   return (
     <form
       className="form"
       noValidate
-      aria-label="New season"
+      aria-label={`Edit ${competition.name}`}
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
       <TextField
-        label="Season name"
+        label="Competition name"
         required
         value={name}
         onChange={setName}
-        error={errors.name ?? apiErrors.name}
+        error={problem ?? fieldErrorsOf(update.error).name}
       />
-      {ruleSets.data && ruleSets.data.length === 0 ? (
-        <StateView
-          variant="empty"
-          title={`No rule set for ${SPORT_FORMAT[competition.sportFormat]}`}
-          description="A season needs a rule-set version of the competition's format. Create one under Rule sets first."
-        />
-      ) : null}
-      <SelectField
-        label="Rule-set version"
-        required
-        value={ruleSetId}
-        onChange={setRuleSetId}
-        options={options}
-        error={errors.ruleSetId ?? apiErrors.ruleSetId}
-        hint={
-          ruleSets.error
-            ? `Rule sets could not be loaded (${ruleSets.error.code}).`
-            : `Only the latest versions for ${SPORT_FORMAT[competition.sportFormat]} are listed.`
-        }
-      />
-      <div className="field-grid">
-        <TextField
-          label="First day"
-          type="date"
-          required
-          value={startsOn}
-          onChange={setStartsOn}
-          error={errors.startsOn ?? apiErrors.startsOn}
-        />
-        <TextField
-          label="Last day"
-          type="date"
-          required
-          value={endsOn}
-          onChange={setEndsOn}
-          error={errors.endsOn ?? apiErrors.endsOn}
-        />
-        <TextField
-          label="Registration opens"
-          type="datetime-local"
-          value={opensAt}
-          onChange={setOpensAt}
-          hint={inputZoneHint(null)}
-        />
-        <TextField
-          label="Registration closes"
-          type="datetime-local"
-          value={closesAt}
-          onChange={setClosesAt}
-          hint={inputZoneHint(null)}
-        />
-      </div>
-      <TextField
-        label="Registration offering reference"
-        value={offeringRef}
-        onChange={setOfferingRef}
-        hint="The catalog offering customers register through, when there is one."
-      />
+      <TextAreaField label="Description" value={description} onChange={setDescription} />
       <div className="actions">
-        <CommandButton type="submit" busy={create.isProcessing}>
-          Create season (draft)
+        <CommandButton type="submit" busy={update.isProcessing}>
+          Save the competition
         </CommandButton>
+        <Button variant="secondary" onClick={onClose}>
+          Close without saving
+        </Button>
       </div>
-      <CommandError error={create.error} onRetry={submit} />
+      {unchanged ? <p className="caption">Nothing has changed yet.</p> : null}
+      <CommandError
+        error={update.error}
+        onRetry={submit}
+        onReload={() => {
+          update.reset();
+          reload();
+        }}
+      />
     </form>
+  );
+}
+
+function CompetitionDetails({ competition }: { competition: Competition }) {
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  if (editing) {
+    return (
+      <CompetitionForm
+        key={competition.revision}
+        competition={competition}
+        onSaved={() => {
+          setEditing(false);
+          setSaved(true);
+        }}
+        onClose={() => setEditing(false)}
+      />
+    );
+  }
+  return (
+    <div className="actions">
+      {competition.status !== 'archived' ? (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setSaved(false);
+            setEditing(true);
+          }}
+        >
+          Edit name and description
+        </Button>
+      ) : null}
+      {saved ? <SuccessNote>Competition saved</SuccessNote> : null}
+    </div>
   );
 }
 
@@ -250,15 +224,8 @@ function Seasons({ competition }: { competition: Competition }) {
         >
           {creating ? 'Close the new season form' : 'New season'}
         </Button>
-        <Button variant="secondary" disabled aria-describedby="copy-season-unavailable">
-          Copy a season as a draft
-        </Button>
       </div>
-      <p className="caption" id="copy-season-unavailable">
-        Copying a season is not available yet: the system has no copy command. A copy will carry no
-        payments, attendance, enrollments, results or permissions.
-      </p>
-      {creating ? <CreateSeasonForm competition={competition} /> : null}
+      {creating ? <SeasonForm competition={competition} /> : null}
       <QueryBoundary
         query={seasons}
         label="seasons"
@@ -333,6 +300,7 @@ export function CompetitionScreen() {
                   </div>
                 </dl>
                 {data.description ? <p>{data.description}</p> : null}
+                <CompetitionDetails competition={data} />
                 <CompetitionLifecycle competition={data} />
               </div>
               <PublicationPanel competitionId={data.id} />

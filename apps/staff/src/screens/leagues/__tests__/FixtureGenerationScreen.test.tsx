@@ -3,10 +3,11 @@
  * obligations, SPK-FIX-003 hard constraints distinct from preferences, SPK-FIX-004 honest solver
  * outcomes, SPK-FIX-005 drafts only, SPK-AT-010, SPK-AT-011 no false optimality or feasibility).
  */
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, facilityDirectoryOf } from '../../../testing/test-app';
 import {
   ID,
   TEAM_ROUTES,
@@ -33,6 +34,7 @@ const specRoutes = {
   ...TEAM_ROUTES,
   'GET /fixture-specifications/{id}': ok(specification()),
   'GET /team-entries': ok(entries),
+  'GET /schedule-drafts/{id}': ok({ id: ID.draft, status: 'editing' }),
 };
 
 describe('SCR-S-09 FixtureGenerationScreen (SPK-FIX-001, SPK-FIX-003)', () => {
@@ -270,11 +272,11 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
       solverRun({ dryRun: false, scheduleDraftId: ID.draft, fixtureIds: [ID.fixture] }),
       false,
     );
-    expect(screen.getByText('Draft, not published')).toBeInTheDocument();
+    expect(await screen.findByText('Draft, not published')).toBeInTheDocument();
     const run = screen.getByRole('region', { name: /^Solver run/ });
-    expect(within(run).getByRole('link', { name: 'Schedule' })).toHaveAttribute(
+    expect(within(run).getByRole('link', { name: 'Review and publish the draft' })).toHaveAttribute(
       'href',
-      '/schedule',
+      `/schedule/drafts/${ID.draft}`,
     );
     const post = app.fake.requests.find((r) => r.method === 'POST');
     expect(post?.body).toEqual({ dryRun: false });
@@ -363,6 +365,155 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
     expect(patch?.headers['idempotency-key']).toBeTruthy();
   });
 
+  it('SPK-FIX-002 / SPK-FIX-005: a division with generated, never published games offers to replace them, and the second run says so', async () => {
+    const user = userEvent.setup();
+    const refused = fail(409, 'RESOURCE_CONFLICT', 'choose_another_time', {
+      message:
+        'The division already has 6 generated fixtures that were never published. Replace them, or cancel them first.',
+      details: {
+        code: 'DIVISION_HAS_FIXTURES',
+        divisionId: ID.division,
+        replaceable: true,
+        unpublishedCount: 6,
+        scheduledCount: 0,
+      },
+    });
+    const accepted = created(
+      solverRun({ dryRun: false, scheduleDraftId: ID.draft, fixtureIds: [ID.fixture] }),
+    );
+    let calls = 0;
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'POST /fixture-specifications/{id}/generate': (request) => {
+          calls += 1;
+          const handler = calls === 1 ? refused : accepted;
+          return typeof handler === 'function'
+            ? handler(request)
+            : new Response(JSON.stringify(handler.body), {
+                status: handler.status,
+                headers: { 'content-type': 'application/json' },
+              });
+        },
+      },
+    });
+    render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
+    await user.click(await screen.findByLabelText(/^Check only/));
+    await user.click(screen.getByRole('button', { name: 'Generate fixtures and a draft' }));
+    expect(
+      await screen.findByText(/The 6 generated games of this division were never published/),
+    ).toBeInTheDocument();
+    // one explanation, not a general failure above it
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    expect(getErrorCode(document.body, 'RESOURCE_CONFLICT')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Replace the unpublished schedule' }));
+    expect(await screen.findByText('Draft, not published')).toBeInTheDocument();
+    const posts = app.fake.requests.filter((r) => r.method === 'POST');
+    expect(posts.map((r) => r.body)).toEqual([
+      { dryRun: false },
+      { dryRun: false, replaceUnpublished: true },
+    ]);
+    expect(posts[0]?.headers['idempotency-key']).not.toBe(posts[1]?.headers['idempotency-key']);
+  });
+
+  it('SPK-FIX-005 / §4.9: "Try again" after a replacement whose answer never arrived sends the same replacement', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'POST /fixture-specifications/{id}/generate': () => {
+          calls += 1;
+          if (calls === 2) throw new TypeError('connection dropped');
+          return calls === 1
+            ? fakeResponse(
+                409,
+                apiErrorBody('RESOURCE_CONFLICT', {
+                  nextAction: 'choose_another_time',
+                  details: {
+                    code: 'DIVISION_HAS_FIXTURES',
+                    replaceable: true,
+                    unpublishedCount: 6,
+                    scheduledCount: 0,
+                  },
+                }),
+              )
+            : fakeResponse(
+                201,
+                solverRun({ dryRun: false, scheduleDraftId: ID.draft, fixtureIds: [ID.fixture] }),
+              );
+        },
+      },
+    });
+    render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
+    await user.click(await screen.findByLabelText(/^Check only/));
+    await user.click(screen.getByRole('button', { name: 'Generate fixtures and a draft' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Replace the unpublished schedule' }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Draft, not published')).toBeInTheDocument();
+    const [, replaced, again] = app.fake.requests.filter((r) => r.method === 'POST');
+    expect(again?.body).toEqual({ dryRun: false, replaceUnpublished: true });
+    expect(again?.headers['idempotency-key']).toBe(replaced?.headers['idempotency-key']);
+  });
+
+  it('SPK-FIX-005: a division whose games were published offers no replacement, only the way to its games', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'POST /fixture-specifications/{id}/generate': fail(
+          409,
+          'RESOURCE_CONFLICT',
+          'choose_another_time',
+          {
+            message: 'The division already has games that were published.',
+            details: {
+              code: 'DIVISION_HAS_FIXTURES',
+              divisionId: ID.division,
+              replaceable: false,
+              unpublishedCount: 0,
+              scheduledCount: 6,
+            },
+          },
+        ),
+      },
+    });
+    render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
+    await user.click(await screen.findByLabelText(/^Check only/));
+    await user.click(screen.getByRole('button', { name: 'Generate fixtures and a draft' }));
+    expect(await screen.findByText(/6 games of this division were published/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Replace the unpublished schedule' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: "the season's games" })).toHaveAttribute(
+      'href',
+      `/leagues/seasons/${ID.season}/fixtures`,
+    );
+  });
+
+  it('SPK-SCHED-008: proposed games are shown in the facility’s time, whatever zone the device is in', async () => {
+    const run = solverRun();
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'GET /fixture-specifications/{id}': ok(specification({ facilityId: FACILITY_A })),
+        'GET /solver-runs/{id}': ok(run),
+        'GET /facilities': facilityDirectoryOf([FACILITY_A], { timezone: 'Pacific/Honolulu' }),
+      },
+    });
+    render(app.at(`/leagues/solver-runs/${run.id}`));
+    // 18:00 UTC on November 7.
+    expect(await screen.findByText('Sat, Nov 7, 2026, 8:00 AM HST')).toBeInTheDocument();
+  });
+
+  it('SPK-FIX-001 / SPK-SCHED-002: a run says how many start times the calendar already holds', async () => {
+    const run = solverRun();
+    await generate({ ...run, explanation: { ...run.explanation, occupiedStartTimes: 4 } });
+    expect(screen.getByText('4 left out (other bookings, games or closures)')).toBeInTheDocument();
+  });
+
   it('disables generation offline and says it needs a connection (offline state)', async () => {
     const app = createTestApp({ routes: specRoutes });
     render(app.at(`/leagues/fixture-specifications/${ID.spec}`));
@@ -388,6 +539,23 @@ describe('SCR-S-09 FixtureSpecificationScreen and solver outcomes (SPK-FIX-004, 
     // The run keeps the rule-set version it ran under (SPK-FIX-004 input snapshot).
     expect(await screen.findByText('Indoor 6v6, version 1')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to the specification' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['published', 'Published'],
+    ['discarded', 'Draft discarded'],
+  ])('SPK-FIX-005: an old run says its draft was %s', async (status, label) => {
+    const app = createTestApp({
+      routes: {
+        ...specRoutes,
+        'GET /schedule-drafts/{id}': ok({ id: ID.draft, status }),
+        'GET /solver-runs/{id}': ok(solverRun({ dryRun: false, scheduleDraftId: ID.draft })),
+        'GET /rule-sets/{id}': ok(ruleSet()),
+      },
+    });
+    render(app.at(`/leagues/solver-runs/${ID.run}`));
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText('Draft, not published')).not.toBeInTheDocument();
   });
 });
 
@@ -426,7 +594,7 @@ describe('SCR-S-09 compressed play (CMP-15, §3.16 Tournaments, SPK-FIX-004)', (
     });
     render(app.at(`/leagues/divisions/${ID.division}/fixture-generation`));
     expect(await screen.findByLabelText(/^Most games per team on one day/)).toHaveValue('');
-    expect(screen.getByLabelText(/^Officials each game needs/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Referees each game needs/)).toHaveValue('');
     await fillRequired(user);
     await user.click(screen.getByRole('button', { name: 'Save specification' }));
     await screen.findByRole('heading', { name: 'Division A round robin' });
@@ -450,17 +618,17 @@ describe('SCR-S-09 compressed play (CMP-15, §3.16 Tournaments, SPK-FIX-004)', (
     render(app.at(`/leagues/divisions/${ID.division}/fixture-generation`));
     await fillRequired(user);
     await user.type(screen.getByLabelText(/^Most games per team on one day/), '30');
-    await user.type(screen.getByLabelText(/^Officials each game needs/), '0');
+    await user.type(screen.getByLabelText(/^Referees each game needs/), '0');
     await user.click(screen.getByRole('button', { name: 'Save specification' }));
     expect(
       screen.getByText('Enter 1 to 20 games, or leave empty for no daily cap.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Enter 1 to 10 officials, or leave empty.')).toBeInTheDocument();
+    expect(screen.getByText('Enter 1 to 10 referees, or leave empty.')).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
     await user.clear(screen.getByLabelText(/^Most games per team on one day/));
     await user.type(screen.getByLabelText(/^Most games per team on one day/), '2');
-    await user.clear(screen.getByLabelText(/^Officials each game needs/));
-    await user.type(screen.getByLabelText(/^Officials each game needs/), '3');
+    await user.clear(screen.getByLabelText(/^Referees each game needs/));
+    await user.type(screen.getByLabelText(/^Referees each game needs/), '3');
     await user.click(screen.getByRole('button', { name: 'Save specification' }));
     await screen.findByRole('heading', { name: 'Division A round robin' });
     expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toMatchObject({
@@ -499,7 +667,7 @@ describe('SCR-S-09 compressed play (CMP-15, §3.16 Tournaments, SPK-FIX-004)', (
     const hard = await screen.findByLabelText('Hard constraints');
     expect(within(hard).getByText('2 (facility-local day)')).toBeInTheDocument();
     expect(screen.getByTestId('officials-per-game')).toHaveTextContent(
-      'Officials each game needs: 3 (reported per day on each run)',
+      'Referees each game needs: 3',
     );
     await user.click(screen.getByRole('button', { name: 'Run a check' }));
     const table = await screen.findByRole('table', { name: 'Demand per facility-local day' });
@@ -592,6 +760,10 @@ describe('SCR-S-09 changing a saved specification (CMP-12, SPK-FIX-001)', () => 
     await user.click(within(form).getByRole('button', { name: 'Save the changes' }));
     expect(await within(form).findByTestId('specification-in-use')).toHaveTextContent(
       /Publish or discard that draft/,
+    );
+    expect(within(form).getByRole('link', { name: 'that draft' })).toHaveAttribute(
+      'href',
+      `/schedule/drafts/${ID.draft}`,
     );
     expect(within(form).queryByText('This record changed')).toBeNull();
   });

@@ -72,6 +72,9 @@ export const EventsChangedTogether = defineEvent(
           z.object({ partyType: z.enum(['team', 'person', 'equipment']), partyId: z.uuid() }),
         ),
         revision: z.number().int().positive(),
+        /** The record the event belongs to (a league game, a class session), as in `event_changed`. */
+        sourceType: z.string().nullable(),
+        sourceId: z.uuid().nullable(),
       }),
     ),
   }),

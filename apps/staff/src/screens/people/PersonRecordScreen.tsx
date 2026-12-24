@@ -20,6 +20,8 @@
  *   active login account represents the person, and each claim with its effective status, expiry
  *   and masked recipient, so a staff-entered person shows as claimable or claimed (SPK-IAM-002).
  *   "Give a claim code" makes one, shown once; an open code can be withdrawn (ClaimCode).
+ *   Staff who may recover login accounts re-link one to a new sign-in there (`RelinkSignIn.tsx`,
+ *   SPK-AT-025).
  * - Times are facility-local where the entry names a facility (`GET /v1/facilities`).
  * - Audit history of the person (`GET /v1/audit-records`) for roles that may read the audit log.
  * - Waivers (`WaiversCard`, SPK-REG-011 proposed): only while liability waivers are turned on.
@@ -54,6 +56,7 @@ import { CareNotesCard } from './CareNotesCard';
 import { AddContact, ConfirmContact, EditDetails } from './PersonEditing';
 import { WaiversCard } from './WaiversCard';
 import { ActivitiesCard } from './ActivitiesCard';
+import { RelinkSignIn } from './RelinkSignIn';
 import { useFacilityDirectory } from '../today/useFacilityDirectory';
 
 type PersonDetail = Schema<'PersonDetail'>;
@@ -323,6 +326,10 @@ function AccountAndClaims({
             confirmedEmail: confirmedEmailOf(person),
           }}
         />
+      ) : null}
+      {authority.account ? (
+        // Keyed by the account, not its revision: the confirmation stays after the record is read again.
+        <RelinkSignIn key={authority.account.id} account={authority.account} />
       ) : null}
       {authority.claims.length === 0 ? (
         <p className="caption">No claim has been issued for this person.</p>

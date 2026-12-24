@@ -5,8 +5,10 @@
  * numbers, playing status and team roles from the effective roster at kickoff, never a date of
  * birth, contact, eligibility reason or suspension detail. RSVP counts are shown per side and
  * labelled as RSVP: they are neither attendance nor eligibility, and a missing RSVP is never a
- * block. Times are in the venue's time zone when the fixture has one (SPK-SCHED-008). Results
- * (SCR-S-11) and disputes (SCR-S-12) of the fixture are linked.
+ * block. A game's date and field are set, moved, postponed or called off here
+ * (`FixtureScheduleForm.tsx`), and its referees are asked for and found (`FixtureOfficials.tsx`).
+ * Times are in the venue's time zone when the fixture has one (SPK-SCHED-008). Results (SCR-S-11)
+ * and disputes (SCR-S-12) of the fixture are linked.
  */
 import type { Schema } from '@sportspark/api-client';
 import { Link, useParams } from 'react-router';
@@ -16,7 +18,9 @@ import { FIXTURE_STATUS, ROSTER_STATUS, humanizeCode } from '../../features/comp
 import { LeaguesNav } from '../../features/competition/nav';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { ReadinessPanel } from './Readiness';
+import { FixtureOfficials } from './FixtureOfficials';
+import { FixtureCommands } from './FixtureScheduleForm';
+import { ReadinessPanel, nothingToPrepare } from './Readiness';
 
 type FixtureSide = Schema<'FixtureSide'>;
 type MatchSheet = Schema<'MatchSheet'>;
@@ -29,6 +33,7 @@ function Rsvp({ side }: { side: FixtureSide }) {
       <span className="caption">
         RSVP: {a.available} available, {a.tentative} tentative, {a.unavailable} unavailable,{' '}
         {a.noResponse} no response
+        {a.outdated ? ` (${a.outdated} answered before the time changed)` : ''}
       </span>
     </li>
   );
@@ -162,7 +167,9 @@ export function FixtureScreen() {
                             ? `, ${data.venue.resources.map((r) => r.name).join(', ')}`
                             : ''
                         }`
-                      : 'Not set'}
+                      : data.status === 'scheduled'
+                        ? 'Not recorded yet'
+                        : 'Not set'}
                   </dd>
                 </div>
                 <div>
@@ -183,7 +190,9 @@ export function FixtureScreen() {
                   </li>
                 </ul>
               </nav>
-              {data.away ? (
+              <FixtureCommands fixture={data} />
+              <FixtureOfficials fixture={data} title={fixtureTitle(data)} timeZone={zone} />
+              {nothingToPrepare(data.status) ? null : data.away ? (
                 <ReadinessPanel fixtureId={data.id} timeZone={zone} />
               ) : (
                 <p>This fixture is a bye: there is no match to prepare.</p>

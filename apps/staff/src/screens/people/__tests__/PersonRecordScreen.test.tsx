@@ -709,6 +709,135 @@ describe('SCR-S-20 account and claims', () => {
     expect(within(claims).getByText(/works for a\*\*\*@example\.test/)).toBeInTheDocument();
   });
 
+  it('SPK-AT-025: staff who may recover an account re-link it to a new sign-in, with a reason and a confirmation', async () => {
+    const user = userEvent.setup();
+    const ACCOUNT = '0192f1a0-0000-7000-8000-0000000acc01';
+    const linked = (revision: number) =>
+      authority({
+        accountLinked: true,
+        account: { id: ACCOUNT, issuer: 'https://login.example.test/', revision },
+      });
+    const app: ReturnType<typeof createTestApp> = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_authority', 'identity.manage_account'],
+        }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        // As the API answers: a re-linked account carries the next revision when it is read again.
+        'GET /people/{id}/authority': () =>
+          fakeResponse(200, linked(app.fake.requests.some((r) => r.method === 'POST') ? 4 : 3)),
+        'POST /accounts/{id}/relink': {
+          status: 200,
+          body: {
+            id: ACCOUNT,
+            issuer: 'https://login.example.test/',
+            subject: 'user-new',
+            personId: PERSON_ID,
+            status: 'active',
+            lastLoginAt: null,
+            revision: 4,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Relink sign-in' }));
+    const form = screen.getByRole('form', { name: 'Relink sign-in' });
+    expect(
+      within(form).getByText(/No family access, role or record is added or changed/),
+    ).toBeInTheDocument();
+    await user.type(within(form).getByLabelText(/^User ID of the new sign-in/), 'user-new');
+    await user.type(within(form).getByLabelText(/^Reason/), 'Lost phone, passport seen');
+    await user.click(within(form).getByRole('button', { name: 'Relink the account' }));
+    expect(within(form).getByText('Confirm that you checked who is asking.')).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+    await user.click(within(form).getByLabelText(/^I checked that this is the person/));
+    await user.click(within(form).getByRole('button', { name: 'Relink the account' }));
+    expect(await screen.findByText('The account opens with the new sign-in')).toBeInTheDocument();
+    const sent = app.fake.requests.find((r) => r.method === 'POST');
+    expect(sent?.params).toEqual({ id: ACCOUNT });
+    expect(sent?.body).toEqual({
+      issuer: 'https://login.example.test/',
+      subject: 'user-new',
+      reason: 'Lost phone, passport seen',
+      expectedRevision: 3,
+    });
+  });
+
+  it('SPK-AT-025 / §4.9: "Try again" after a re-link whose answer never arrived sends the same re-link', async () => {
+    const user = userEvent.setup();
+    const ACCOUNT = '0192f1a0-0000-7000-8000-0000000acc01';
+    let calls = 0;
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_authority', 'identity.manage_account'],
+        }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        // The re-link took effect: the account read again carries the next revision.
+        'GET /people/{id}/authority': () =>
+          fakeResponse(
+            200,
+            authority({
+              accountLinked: true,
+              account: {
+                id: ACCOUNT,
+                issuer: 'https://login.example.test/',
+                revision: calls === 0 ? 3 : 4,
+              },
+            }),
+          ),
+        'POST /accounts/{id}/relink': () => {
+          calls += 1;
+          if (calls === 1) throw new TypeError('connection dropped');
+          return fakeResponse(200, {
+            id: ACCOUNT,
+            issuer: 'https://login.example.test/',
+            subject: 'user-new',
+            personId: PERSON_ID,
+            status: 'active',
+            lastLoginAt: null,
+            revision: 4,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          });
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Relink sign-in' }));
+    const form = screen.getByRole('form', { name: 'Relink sign-in' });
+    await user.type(within(form).getByLabelText(/^User ID of the new sign-in/), 'user-new');
+    await user.type(within(form).getByLabelText(/^Reason/), 'Lost phone, passport seen');
+    await user.click(within(form).getByLabelText(/^I checked that this is the person/));
+    const reads = () => app.fake.requests.filter((r) => r.route === '/people/{id}/authority');
+    const before = reads().length;
+    await user.click(within(form).getByRole('button', { name: 'Relink the account' }));
+    const retry = await within(form).findByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(reads().length).toBeGreaterThan(before));
+    await user.click(retry);
+    expect(await screen.findByText('The account opens with the new sign-in')).toBeInTheDocument();
+    const [first, again] = app.fake.requests.filter((r) => r.method === 'POST');
+    expect(again?.body).toEqual(first?.body);
+    expect(again?.headers['idempotency-key']).toBe(first?.headers['idempotency-key']);
+  });
+
+  it('SPK-AT-025: without the authority to recover accounts the API names no account and nothing is offered', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['identity.read_authority'] }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/authority': { status: 200, body: authority({ accountLinked: true }) },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    expect(await screen.findByText('Account: linked')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Relink sign-in' })).toBeNull();
+  });
+
   it('says the account is not available to roles without the read, without asking', async () => {
     const app = createTestApp({
       routes: {

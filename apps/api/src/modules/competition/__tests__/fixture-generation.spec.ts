@@ -434,11 +434,18 @@ describe('fixture generation (SPK-FIX-001..005, SPK-AT-010, SPK-AT-011)', () => 
       teams.push(entry.teamEntryId);
     }
     teams.sort();
+    // a field of its own: the published games of Division 1 already hold Pitch 1
+    const pitch2 = await seedPitchWithHalves(t.db, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      name: 'Pitch 2',
+    });
     const spec = await post(
       `/divisions/${division2}/fixture-specifications`,
       leagueManager,
       specification({
         name: 'Division 2 with conflicting hard preferences',
+        requiredResourceIds: [pitch2.pitchId],
         gamesPerTeam: 3,
         opponentFrequency: 1,
         startsOn: '2027-01-16',
@@ -529,11 +536,18 @@ describe('fixture generation (SPK-FIX-001..005, SPK-AT-010, SPK-AT-011)', () => 
 
   it('SPK-FIX-003 / SPK-FIX-004 / SPK-AT-011: a real run whose best proposal breaks a hard constraint creates no fixtures and opens no scheduling draft', async () => {
     const division = await divisionWithTeams('Division hard rest', 6);
+    // a field of its own: the published games of Division 1 already hold Pitch 1
+    const pitchRest = await seedPitchWithHalves(t.db, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      name: 'Pitch hard rest',
+    });
     const spec = await post(
       `/divisions/${division}/fixture-specifications`,
       leagueManager,
       specification({
         name: 'Hard rest distribution',
+        requiredResourceIds: [pitchRest.pitchId],
         gamesPerTeam: 10,
         opponentFrequency: 2,
         startsOn: '2027-01-16',
@@ -578,6 +592,7 @@ describe('fixture generation (SPK-FIX-001..005, SPK-AT-010, SPK-AT-011)', () => 
       leagueManager,
       specification({
         name: 'Relaxed rest distribution',
+        requiredResourceIds: [pitchRest.pitchId],
         gamesPerTeam: 10,
         opponentFrequency: 2,
         startsOn: '2027-01-16',

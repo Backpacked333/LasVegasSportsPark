@@ -96,6 +96,17 @@ export const CompetitionEvents = {
       reason: z.string().nullable(),
     }),
   ),
+  /** SPK-COMP-004: an approved entry got its division, or moved from another one. */
+  teamEntryPlaced: defineEvent(
+    'competition.team_entry_placed',
+    z.object({
+      teamEntryId: z.uuid(),
+      seasonId: z.uuid(),
+      teamId: z.uuid(),
+      divisionId: z.uuid(),
+      previousDivisionId: z.uuid().nullable(),
+    }),
+  ),
   /**
    * SPK-COMP-006 (proposed amendment PA-10): a free division place was offered to a waiting entry.
    * Identifiers and instants only; a notice to the captain reads the rest through the ports.

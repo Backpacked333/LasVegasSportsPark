@@ -58,6 +58,12 @@ type Capability = Schema<'Capability'>;
 const CAPABILITIES_KEY = ['api', '/admin/capabilities'] as const;
 const MANAGE_ACTION = 'core.manage_capabilities';
 
+/** What an administrator should know before turning a switch on: a part staff cannot do yet. */
+const CAPABILITY_CAUTION: Partial<Record<string, string>> = {
+  // `/message-thread-reviews` has no screen (§2.5): remove this line with the screen that adds it.
+  coach_messaging: 'Reported conversations cannot be reviewed on a screen yet.',
+};
+
 export function capabilityLabel(capability: string): string {
   return isCapabilityId(capability) ? CAPABILITY_PRESENTATION[capability].label : capability;
 }
@@ -282,6 +288,12 @@ function CapabilityRow({ capability, names }: { capability: Capability; names: D
           label={capability.enabled ? `${label} turned on` : turnedOffLabel(label)}
         />
         <span>{withoutCodes(capability.description)}</span>
+        {CAPABILITY_CAUTION[capability.capability] ? (
+          <span data-testid="capability-caution">
+            <StatusBadge tone="warning" label="Before you turn it on" />{' '}
+            {CAPABILITY_CAUTION[capability.capability]}
+          </span>
+        ) : null}
         <span className="caption">{ENFORCEMENT_LABELS[capability.enforcement]}</span>
         <span
           className="caption"

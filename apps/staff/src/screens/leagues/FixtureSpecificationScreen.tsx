@@ -7,7 +7,8 @@
  * (the input snapshot) so it can be run again. Earlier runs are listed newest first
  * (`GET /v1/fixture-specifications/{id}/solver-runs`, CMP-05) with the outcome in the same honest
  * words: "feasible" never reads as optimal and "none found within the limit" never as impossible.
- * The solver run page shows a recorded run. A saved specification is changed in place
+ * A division whose generated games were never published can be generated again: the refusal offers
+ * to replace them. The solver run page shows a recorded run. A saved specification is changed in place
  * (`PATCH /v1/fixture-specifications/{id}`, CMP-12) with its `expectedRevision`; compressed play
  * (games per team per day, officials per game, CMP-15) is part of the summary.
  */
@@ -18,6 +19,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
+import { useFacilityDirectory } from '../../features/competition/facilities';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
 import { keys, SuccessNote } from '../../features/competition/feedback';
 import {
@@ -39,6 +41,7 @@ import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { ErrorReference } from '../../ui/ErrorReference';
 import { SpecificationForm } from './FixtureGenerationScreen';
 import { SolverRunView } from './SolverRunView';
 
@@ -157,9 +160,9 @@ function SpecificationSummary({
         </dl>
       </div>
       <p data-testid="officials-per-game">
-        Officials each game needs:{' '}
+        Referees each game needs:{' '}
         {spec.officialsPerGame !== null && spec.officialsPerGame !== undefined
-          ? `${spec.officialsPerGame} (reported per day on each run)`
+          ? spec.officialsPerGame
           : 'not stated'}
       </p>
       <div className="constraint-group" data-kind="preference">
@@ -233,6 +236,63 @@ function MatchTheTeams({
   );
 }
 
+/** The refusal that says the division has games; it is explained by `DivisionHasGames` alone. */
+function hasGames(error: ApiError | null): boolean {
+  return (error?.details as { code?: unknown } | undefined)?.code === 'DIVISION_HAS_FIXTURES';
+}
+
+/**
+ * SPK-FIX-002, SPK-FIX-005: the division already has games. Generated games that were never
+ * published can give way to a new schedule, on the person's word; games that were published,
+ * played or added by hand cannot.
+ */
+function DivisionHasGames({
+  spec,
+  error,
+  busy,
+  onReplace,
+}: {
+  spec: Specification;
+  error: ApiError | null;
+  busy: boolean;
+  onReplace: () => void;
+}) {
+  const details = (error?.details ?? {}) as {
+    code?: unknown;
+    replaceable?: unknown;
+    unpublishedCount?: unknown;
+    scheduledCount?: unknown;
+  };
+  if (!error || !hasGames(error)) return null;
+  if (details.replaceable !== true) {
+    return (
+      <div className="actions" data-code="DIVISION_HAS_FIXTURES" aria-live="polite">
+        <StatusBadge tone="warning" label="This division has games" />
+        <p className="caption">
+          {String(details.scheduledCount)} games of this division were published, played or added by
+          hand. A new schedule never replaces them. Move or cancel them one by one in{' '}
+          <Link to={`/leagues/seasons/${spec.seasonId}/fixtures`}>the season&apos;s games</Link>.
+        </p>
+        <ErrorReference error={error} />
+      </div>
+    );
+  }
+  return (
+    <div className="actions" data-code="DIVISION_HAS_FIXTURES" aria-live="polite">
+      <StatusBadge tone="warning" label="This division has games" />
+      <p className="caption">
+        The {String(details.unpublishedCount)} generated games of this division were never
+        published, so no team was told about them. If a new schedule is found, it replaces them and
+        their open schedule draft is discarded.
+      </p>
+      <CommandButton busy={busy} onClick={onReplace}>
+        Replace the unpublished schedule
+      </CommandButton>
+      <ErrorReference error={error} />
+    </div>
+  );
+}
+
 function GenerateForm({
   spec,
   entries,
@@ -240,8 +300,14 @@ function GenerateForm({
   spec: Specification;
   entries: ReadonlyMap<string, { teamId: string }>;
 }) {
+  const zone = useFacilityDirectory().timezone(spec.facilityId);
   const generate = useApiCommand('post', '/fixture-specifications/{id}/generate', {
-    invalidate: keys('/seasons/{id}/fixtures', '/fixture-specifications/{id}/solver-runs'),
+    invalidate: keys(
+      '/seasons/{id}/fixtures',
+      '/fixture-specifications/{id}/solver-runs',
+      '/schedule-drafts',
+      '/schedule-drafts/{id}',
+    ),
   });
   const [maxCandidates, setMaxCandidates] = useState('');
   const [seconds, setSeconds] = useState('');
@@ -257,7 +323,7 @@ function GenerateForm({
     secs !== null ? `${secs} seconds` : 'the default time limit'
   }`;
 
-  const submit = () => {
+  const submit = (replaceUnpublished = false) => {
     const next: Record<string, string> = {};
     if (maxCandidates.trim() && (candidates === null || candidates < 1 || candidates > 500))
       next.maxCandidates = 'Enter 1 to 500, or leave empty for the default.';
@@ -280,6 +346,7 @@ function GenerateForm({
         path: { id: spec.id },
         body: {
           dryRun,
+          ...(replaceUnpublished ? { replaceUnpublished } : {}),
           ...(searchSettings ? { searchSettings } : {}),
           ...(draftName.trim() ? { draftName: draftName.trim() } : {}),
         },
@@ -343,7 +410,18 @@ function GenerateForm({
             Searching for a proposal: up to {limitText}.
           </p>
         ) : null}
-        <CommandError error={generate.error} onRetry={submit} />
+        {hasGames(generate.error) ? null : (
+          <CommandError
+            error={generate.error}
+            onRetry={() => void generate.resend().catch(() => undefined)}
+          />
+        )}
+        <DivisionHasGames
+          spec={spec}
+          error={generate.error}
+          busy={generate.isProcessing}
+          onReplace={() => submit(true)}
+        />
         <MatchTheTeams spec={spec} error={generate.error} onFixed={() => generate.reset()} />
       </form>
       {generate.status === 'success' && generate.data ? (
@@ -351,7 +429,7 @@ function GenerateForm({
           <p role="status">
             Run recorded. <Link to={`/leagues/solver-runs/${generate.data.id}`}>Open this run</Link>
           </p>
-          <SolverRunView run={generate.data} entries={entries} />
+          <SolverRunView run={generate.data} entries={entries} timeZone={zone} />
         </>
       ) : null}
     </section>
@@ -522,6 +600,7 @@ export function SolverRunScreen() {
     request: { path: { id: run.data?.specificationId ?? '' } },
     enabled: !!run.data,
   });
+  const zone = useFacilityDirectory().timezone(spec.data?.facilityId);
   const { byId } = useSeasonEntries(spec.data?.seasonId);
   return (
     <section aria-labelledby="solver-run-title" className="compete">
@@ -536,7 +615,7 @@ export function SolverRunScreen() {
                 Back to the specification
               </Link>
             </p>
-            <SolverRunView run={data} entries={byId} />
+            <SolverRunView run={data} entries={byId} timeZone={zone} />
           </>
         )}
       </QueryBoundary>

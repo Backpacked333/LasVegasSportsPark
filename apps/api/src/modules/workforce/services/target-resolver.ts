@@ -165,6 +165,15 @@ export class TargetResolver {
     return this.fixtures.findFixture(organizationId, fixtureId, trx);
   }
 
+  /** How many officials the league's schedule plan asks for on this game (SPK-STAFF-002). */
+  async officialsRequired(
+    trx: Trx,
+    organizationId: string,
+    fixtureId: string,
+  ): Promise<number | null> {
+    return this.fixtures.officialsRequired(organizationId, fixtureId, trx);
+  }
+
   /**
    * R2-JOURNEYS-03: the catalog session's latest committed times, read through the handler's
    * transaction from the sessions of its scheduling event, or null when the session is not linked

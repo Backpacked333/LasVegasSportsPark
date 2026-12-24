@@ -34,10 +34,16 @@ import {
   executorFor,
   snapshotActor,
   type Clock,
+  type Trx,
   afterKeyset,
   KeysetInstant,
 } from '../../../kernel';
-import { ResourcesService, ScheduleDraftsService, resolveLocal } from '../../scheduling';
+import {
+  ResourcesService,
+  ScheduleDraftsService,
+  SpaceOccupancyService,
+  resolveLocal,
+} from '../../scheduling';
 import { MatchActions } from '../competition-matches.actions';
 import { MatchEvents } from '../competition-matches.events';
 import { solverDraftName, unscheduledFixtureDeadline } from '../competition-matches.policy';
@@ -59,6 +65,7 @@ import {
 } from '../competition.shared';
 import { addDays, generateFixtures, type ProposedGame } from '../matches/fixture-generator';
 import { nextCursorOf } from './discipline.service';
+import { FixturesService } from './fixtures.service';
 
 const RunCursor = z.object({ at: KeysetInstant, id: z.uuid() });
 
@@ -74,6 +81,16 @@ interface GenerationProgress {
   step: GenerationStep;
 }
 
+/** The live games a division already has when a new run starts (`earlierGeneration`). */
+interface EarlierGeneration {
+  /** Games of earlier runs that never had a time. */
+  fixtureIds: string[];
+  /** Live games a new run must not touch: published, played, or added by hand. */
+  keptCount: number;
+  replaceable: boolean;
+  openDrafts: Array<{ id: string; revision: number }>;
+}
+
 /**
  * Fixture generation (SPK-FIX-001..005, SPK-AT-010/011). A specification names the division's
  * teams (its approved entries), games per team, opponent frequency, dates, blackouts, byes,
@@ -82,6 +99,9 @@ interface GenerationProgress {
  * settings and an honest outcome (SPK-FIX-004); the fixtures it creates are the season's
  * obligations, and the scheduled games become a scheduling draft through the scheduling module's
  * draft API (SPK-FIX-005) — publication is the scheduler's normal command, never done here.
+ * Start times the calendar already holds (rentals, other divisions, closures) are never proposed.
+ * Until a game of the division was published, a new run may replace the generated ones
+ * (`replaceUnpublished`): their open draft is discarded and they are canceled with the new run.
  * The fixtures, the run, the draft and the operation's outcome commit in one transaction (the
  * scheduling command joins it), so an interrupted generation leaves nothing half done
  * (R4-REPLAY-IDEMPOTENCY-01, §4.12).
@@ -101,6 +121,8 @@ export class FixtureGenerationService {
     private readonly resources: ResourcesService,
     private readonly drafts: ScheduleDraftsService,
     private readonly facilities: FacilityDirectory,
+    private readonly occupancy: SpaceOccupancyService,
+    private readonly fixtures: FixturesService,
   ) {}
 
   /** Solver runs with the proposed games' team names (CMP-01: one join per page). */
@@ -476,6 +498,7 @@ export class FixtureGenerationService {
       };
       resourceConflictUnits[resource.id] = [...resource.conflictUnitIds];
     }
+    const alreadyOccupied = await this.calendarOf(principal, requested);
     // R4-REPLAY-IDEMPOTENCY-01 (§4.12, §4.7 invariant 12, SPK-FIX-005): the fixtures, the solver
     // run, the scheduling draft that holds the proposed times and the operation's outcome commit
     // in ONE transaction (the scheduling command joins it; `UnitOfWork.run` is reentrant). An
@@ -545,19 +568,21 @@ export class FixtureGenerationService {
           teamEntryIds,
           { requireTeams: true },
         );
+        let earlier: EarlierGeneration | null = null;
         if (!input.dryRun) {
-          const existing = await trx
-            .selectFrom('fixtures')
-            .select('id')
-            .where('organization_id', '=', organizationId)
-            .where('division_id', '=', spec.division_id)
-            .where('status', '<>', 'canceled')
-            .limit(1)
-            .executeTakeFirst();
-          if (existing) {
+          earlier = await this.earlierGeneration(trx, organizationId, spec.division_id);
+          if (earlier && !(input.replaceUnpublished && earlier.replaceable)) {
             throw errors.resourceConflict(
-              'The division already has fixtures. Run with dryRun to preview, or cancel them first.',
-              { divisionId: spec.division_id },
+              earlier.replaceable
+                ? `The division already has ${earlier.fixtureIds.length} generated fixtures that were never published. Replace them, or cancel them first.`
+                : 'The division already has games that were published, played or added by hand, so a new schedule cannot replace them. Cancel those games first, or run a check only.',
+              {
+                code: 'DIVISION_HAS_FIXTURES',
+                divisionId: spec.division_id,
+                replaceable: earlier.replaceable,
+                unpublishedCount: earlier.fixtureIds.length,
+                scheduledCount: earlier.keptCount,
+              },
             );
           }
         }
@@ -578,6 +603,7 @@ export class FixtureGenerationService {
             resourceIds: spec.required_resource_ids,
             resourceBuffers,
             resourceConflictUnits,
+            alreadyOccupied,
             fairnessPreferences: snapshot.fairnessPreferences,
             playoffStructure: snapshot.playoffStructure,
             maxGamesPerTeamPerDay: spec.max_games_per_team_per_day ?? null,
@@ -615,6 +641,12 @@ export class FixtureGenerationService {
           result.outcome !== 'proven_infeasible' &&
           result.explanation.hardViolations.length === 0 &&
           games.length > 0;
+        // SPK-FIX-002: one live set of games per division. The earlier, never-published set goes
+        // only when a new one takes its place, in this same transaction.
+        const replacedFixtureIds = materialize ? (earlier?.fixtureIds ?? []) : [];
+        if (earlier && replacedFixtureIds.length > 0) {
+          await this.withdrawEarlier(principal, trx, earlier, runId, correlationId, operationId);
+        }
         if (materialize) {
           for (const game of games) {
             const fixtureId = newId();
@@ -749,6 +781,7 @@ export class FixtureGenerationService {
             dryRun: input.dryRun,
             complete: result.completeness.complete,
             fixtureCount: fixtureIds.length,
+            replacedFixtureCount: replacedFixtureIds.length,
             candidatesTried: result.explanation.candidatesTried,
             scheduleDraftId,
           },
@@ -791,6 +824,143 @@ export class FixtureGenerationService {
       }
       throw error;
     }
+  }
+
+  /**
+   * SPK-FIX-001, SPK-SCHED-002, SPK-SCHED-009: what the calendar already holds on the
+   * specification's spaces over its dates, by conflict unit, read before the transaction like the
+   * buffers (§4.11). Games of the division itself are left out: a check of a published division
+   * asks how it would look afresh. A booking made after this read is caught by the draft's own
+   * conflict check, as for any scheduler.
+   */
+  private async calendarOf(
+    principal: Principal,
+    spec: SpecificationRow,
+  ): Promise<Record<string, Array<[number, number]>>> {
+    const organizationId = organizationOf(principal);
+    const zone = (await this.facilities.describe(organizationId, [spec.facility_id], this.db)).get(
+      spec.facility_id,
+    )?.timezone;
+    if (!zone) throw errors.notFound('facility', spec.facility_id);
+    // One day of margin on both sides: turnover before the first and after the last game.
+    const start = resolveLocal(addDays(spec.starts_on, -1), '00:00', zone)?.instant;
+    const end = resolveLocal(addDays(spec.ends_on, 2), '00:00', zone)?.instant;
+    const occupied: Record<string, Array<[number, number]>> = {};
+    if (!start || !end) return occupied;
+    const own = new Set(
+      (
+        await this.db
+          .selectFrom('fixtures')
+          .select('id')
+          .where('organization_id', '=', organizationId)
+          .where('division_id', '=', spec.division_id)
+          .execute()
+      ).map((row) => row.id),
+    );
+    const held = await this.occupancy.occupiedIntervals(principal, {
+      facilityId: spec.facility_id,
+      resourceIds: spec.required_resource_ids,
+      interval: { start: start.toISOString(), end: end.toISOString() },
+    });
+    for (const interval of held) {
+      if (interval.sourceType === 'fixture' && interval.sourceId && own.has(interval.sourceId)) {
+        continue;
+      }
+      (occupied[interval.conflictUnitId] ??= []).push([
+        interval.start.getTime(),
+        interval.end.getTime(),
+      ]);
+    }
+    return occupied;
+  }
+
+  /**
+   * The division's live games and whether a new run may replace them (SPK-FIX-002, SPK-FIX-005):
+   * only when every one of them came from an earlier run, never had a time and is in no published
+   * draft (a publication reaches the fixtures a moment later, §4.12). A game that was published,
+   * played or added by hand keeps the whole division as it is. Null without a live game.
+   */
+  private async earlierGeneration(
+    trx: Trx,
+    organizationId: string,
+    divisionId: string,
+  ): Promise<EarlierGeneration | null> {
+    const live = await trx
+      .selectFrom('fixtures')
+      .select(['id', 'status', 'scheduling_event_id', 'first_scheduled_start'])
+      .where('organization_id', '=', organizationId)
+      .where('division_id', '=', divisionId)
+      .where('status', '<>', 'canceled')
+      .orderBy('id')
+      .execute();
+    if (live.length === 0) return null;
+    const runs = await trx
+      .selectFrom('solver_runs')
+      .innerJoin('fixture_specifications', (join) =>
+        join
+          .onRef('fixture_specifications.organization_id', '=', 'solver_runs.organization_id')
+          .onRef('fixture_specifications.id', '=', 'solver_runs.specification_id'),
+      )
+      .select(['solver_runs.fixture_ids', 'solver_runs.schedule_draft_id'])
+      .where('solver_runs.organization_id', '=', organizationId)
+      .where('fixture_specifications.division_id', '=', divisionId)
+      .where('solver_runs.dry_run', '=', false)
+      .execute();
+    const liveIds = new Set(live.map((f) => f.id));
+    const generated = new Set<string>();
+    const openDrafts: EarlierGeneration['openDrafts'] = [];
+    const reader = systemPrincipal(organizationId, 'competition.earlier_generation');
+    for (const run of runs) {
+      if (!run.fixture_ids.some((id) => liveIds.has(id))) continue;
+      if (run.schedule_draft_id) {
+        const draft = await this.drafts.get(reader, run.schedule_draft_id);
+        if (draft.status === 'published') continue;
+        if (OPEN_DRAFT_STATUSES.has(draft.status)) {
+          openDrafts.push({ id: draft.id, revision: draft.revision });
+        }
+      }
+      for (const id of run.fixture_ids) generated.add(id);
+    }
+    const replaceable = live.filter(
+      (f) =>
+        generated.has(f.id) &&
+        f.status === 'unscheduled' &&
+        f.scheduling_event_id === null &&
+        f.first_scheduled_start === null,
+    );
+    return {
+      fixtureIds: replaceable.map((f) => f.id),
+      keptCount: live.length - replaceable.length,
+      replaceable: replaceable.length === live.length,
+      openDrafts,
+    };
+  }
+
+  /** Discards the earlier run's open drafts and cancels its never-published games (SPK-FIX-002). */
+  private async withdrawEarlier(
+    principal: Principal,
+    trx: Trx,
+    earlier: EarlierGeneration,
+    runId: string,
+    correlationId: string | null,
+    operationId: string,
+  ): Promise<void> {
+    for (const draft of earlier.openDrafts) {
+      await this.drafts.discard(
+        principal,
+        draft.id,
+        { expectedRevision: draft.revision, reason: `replaced by fixture generation run ${runId}` },
+        correlationId ?? undefined,
+      );
+    }
+    await this.fixtures.cancelNeverScheduled(
+      trx,
+      principal,
+      earlier.fixtureIds,
+      'Replaced by a new generated schedule before it was published.',
+      correlationId,
+      operationId,
+    );
   }
 
   /**

@@ -10662,73 +10662,6 @@
           "policyKeys"
         ]
       },
-      "ClientReport": {
-        "type": "object",
-        "properties": {
-          "app": {
-            "type": "string",
-            "enum": [
-              "customer",
-              "staff"
-            ]
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "render",
-              "global",
-              "window_error",
-              "unhandled_rejection"
-            ]
-          },
-          "message": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "route": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "appVersion": {
-            "type": "string",
-            "pattern": "^[0-9A-Za-z.+-]{1,40}$/u"
-          },
-          "platform": {
-            "type": "string",
-            "enum": [
-              "ios",
-              "android",
-              "web"
-            ]
-          },
-          "correlationId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "pattern": "^[A-Za-z0-9._:-]{8,128}$/u"
-          },
-          "fatal": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "app",
-          "source",
-          "message",
-          "route",
-          "appVersion",
-          "platform",
-          "correlationId",
-          "fatal"
-        ],
-        "additionalProperties": false
-      },
       "NotificationKind": {
         "type": "string",
         "enum": [
@@ -11323,13 +11256,6 @@
           "noProvider": {
             "type": "integer",
             "minimum": 0
-          },
-          "noAddress": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "available": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -11337,9 +11263,7 @@
           "reachable",
           "optedOut",
           "offByDefault",
-          "noProvider",
-          "noAddress",
-          "available"
+          "noProvider"
         ]
       },
       "AudienceCount": {
@@ -11357,10 +11281,6 @@
             "minimum": 0
           },
           "unreachable": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "noAccount": {
             "type": "integer",
             "minimum": 0
           },
@@ -11382,80 +11302,8 @@
           "category",
           "count",
           "unreachable",
-          "noAccount",
           "channels",
           "pendingDecisions"
-        ]
-      },
-      "NotSeenPerson": {
-        "type": "object",
-        "properties": {
-          "recipientId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "personId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "displayName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "no_account",
-              "not_opened",
-              "on_its_way"
-            ]
-          },
-          "phones": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "recipientId",
-          "personId",
-          "displayName",
-          "reason",
-          "phones"
-        ]
-      },
-      "NotSeenList": {
-        "type": "object",
-        "properties": {
-          "notificationId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "worthACall": {
-            "type": "boolean"
-          },
-          "total": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "people": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NotSeenPerson"
-            }
-          }
-        },
-        "required": [
-          "notificationId",
-          "worthACall",
-          "total",
-          "people"
         ]
       },
       "NotificationRecipient": {
@@ -12093,9 +11941,6 @@
           "locked": {
             "type": "boolean"
           },
-          "available": {
-            "type": "boolean"
-          },
           "updatedAt": {
             "type": [
               "string",
@@ -12110,7 +11955,6 @@
           "enabled",
           "stored",
           "locked",
-          "available",
           "updatedAt"
         ]
       },
@@ -12557,14 +12401,6 @@
           "occurredAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "addressProblem": {
-            "type": "string",
-            "enum": [
-              "bounced",
-              "suppressed",
-              "complained"
-            ]
           }
         },
         "required": [
@@ -12602,10 +12438,7 @@
         "type": "object",
         "properties": {
           "inboxEventId": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "format": "uuid"
           },
           "duplicate": {
@@ -14265,11 +14098,6 @@
           },
           "colour": {
             "$ref": "#/components/schemas/PersonColour"
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
           }
         },
         "required": [
@@ -14356,11 +14184,6 @@
           "verified": {
             "type": "boolean",
             "default": false
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
           }
         },
         "required": [
@@ -14517,63 +14340,6 @@
           "issuer",
           "subject"
         ]
-      },
-      "RegisterAccountRequest": {
-        "type": "object",
-        "properties": {
-          "organizationSlug": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          }
-        },
-        "required": [
-          "organizationSlug"
-        ],
-        "additionalProperties": false
-      },
-      "CreateOwnPersonRequest": {
-        "type": "object",
-        "properties": {
-          "givenName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "familyName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "dateOfBirth": {
-            "type": "string",
-            "format": "date"
-          },
-          "expectedRevision": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
-          },
-          "policyReferences": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "maxItems": 20
-          }
-        },
-        "required": [
-          "givenName",
-          "familyName",
-          "dateOfBirth"
-        ],
-        "additionalProperties": false
       },
       "RelinkAccountRequest": {
         "type": "object",
@@ -15198,57 +14964,6 @@
           "reason"
         ]
       },
-      "EmailDelivery": {
-        "type": "string",
-        "enum": [
-          "not_sent",
-          "queued",
-          "sent",
-          "failed",
-          "unknown"
-        ]
-      },
-      "SendCodeEmailRequest": {
-        "type": "object",
-        "properties": {
-          "expectedRevision": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
-          },
-          "policyReferences": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "maxItems": 20
-          }
-        }
-      },
-      "CodeEmail": {
-        "type": "object",
-        "properties": {
-          "emailDelivery": {
-            "$ref": "#/components/schemas/EmailDelivery"
-          },
-          "emailedTo": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "emailDelivery",
-          "emailedTo"
-        ]
-      },
       "Invitation": {
         "type": "object",
         "properties": {
@@ -15536,21 +15251,10 @@
             "properties": {
               "token": {
                 "type": "string"
-              },
-              "emailDelivery": {
-                "$ref": "#/components/schemas/EmailDelivery"
-              },
-              "emailedTo": {
-                "type": [
-                  "string",
-                  "null"
-                ]
               }
             },
             "required": [
-              "token",
-              "emailDelivery",
-              "emailedTo"
+              "token"
             ]
           }
         ]
@@ -15563,7 +15267,10 @@
             "minLength": 16,
             "maxLength": 512
           }
-        }
+        },
+        "required": [
+          "token"
+        ]
       },
       "InvitationAccepted": {
         "type": "object",
@@ -15744,9 +15451,6 @@
               "value"
             ]
           },
-          "emailCode": {
-            "type": "boolean"
-          },
           "expiresInHours": {
             "type": "integer",
             "minimum": 1,
@@ -15786,21 +15490,10 @@
             "properties": {
               "token": {
                 "type": "string"
-              },
-              "emailDelivery": {
-                "$ref": "#/components/schemas/EmailDelivery"
-              },
-              "emailedTo": {
-                "type": [
-                  "string",
-                  "null"
-                ]
               }
             },
             "required": [
-              "token",
-              "emailDelivery",
-              "emailedTo"
+              "token"
             ]
           }
         ]
@@ -17033,7 +16726,10 @@
             },
             "maxItems": 20
           }
-        }
+        },
+        "required": [
+          "token"
+        ]
       },
       "GrantStatus": {
         "type": "string",
@@ -17190,44 +16886,6 @@
               "string",
               "null"
             ]
-          },
-          "requestedPermissions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/GrantPermission"
-            }
-          },
-          "issuedBy": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "properties": {
-              "personId": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "displayName": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "personId",
-              "displayName"
-            ]
-          },
-          "emailDelivery": {
-            "$ref": "#/components/schemas/EmailDelivery"
-          },
-          "emailedTo": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 1
           }
         },
         "required": [
@@ -17237,12 +16895,7 @@
           "effectiveStatus",
           "expiresAt",
           "createdAt",
-          "recipientHint",
-          "requestedPermissions",
-          "issuedBy",
-          "emailDelivery",
-          "emailedTo",
-          "revision"
+          "recipientHint"
         ]
       },
       "HouseholdSummary": {
@@ -17298,6 +16951,27 @@
           },
           "accountLinked": {
             "type": "boolean"
+          },
+          "account": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "issuer": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "issuer",
+              "revision"
+            ]
           },
           "claims": {
             "type": "array",
@@ -19972,6 +19646,37 @@
           "expectedRevision"
         ]
       },
+      "PlaceTeamEntryRequest": {
+        "type": "object",
+        "properties": {
+          "divisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "policyReferences": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "divisionId",
+          "expectedRevision"
+        ]
+      },
       "RejectTeamEntryRequest": {
         "type": "object",
         "properties": {
@@ -20496,15 +20201,6 @@
               "token": {
                 "type": "string"
               },
-              "emailDelivery": {
-                "$ref": "#/components/schemas/EmailDelivery"
-              },
-              "emailedTo": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
               "eligibilityPreview": {
                 "anyOf": [
                   {
@@ -20518,8 +20214,6 @@
             },
             "required": [
               "token",
-              "emailDelivery",
-              "emailedTo",
               "eligibilityPreview"
             ]
           }
@@ -21246,6 +20940,9 @@
           },
           "noResponse": {
             "type": "integer"
+          },
+          "outdated": {
+            "type": "integer"
           }
         },
         "required": [
@@ -21343,7 +21040,7 @@
             ],
             "format": "date-time"
           },
-          "suspended": {
+          "outdated": {
             "type": "boolean"
           }
         },
@@ -21415,6 +21112,21 @@
                 "type": [
                   "integer",
                   "null"
+                ]
+              },
+              "forfeitScore": {
+                "type": "object",
+                "properties": {
+                  "scoreFor": {
+                    "type": "integer"
+                  },
+                  "scoreAgainst": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "scoreFor",
+                  "scoreAgainst"
                 ]
               }
             },
@@ -21574,12 +21286,6 @@
           "revision": {
             "type": "integer",
             "minimum": 1
-          },
-          "warning": {
-            "type": "string",
-            "enum": [
-              "suspended"
-            ]
           }
         },
         "required": [
@@ -23207,9 +22913,6 @@
               "null"
             ],
             "format": "date-time"
-          },
-          "acceptedOfficials": {
-            "type": "integer"
           }
         },
         "required": [
@@ -23221,8 +22924,7 @@
           "minimumPlayersToStart",
           "suggestedForfeit",
           "reminderCount",
-          "lastReminderAt",
-          "acceptedOfficials"
+          "lastReminderAt"
         ]
       },
       "ResultsAwaiting": {
@@ -23307,9 +23009,6 @@
           },
           "recipientCount": {
             "type": "integer"
-          },
-          "officialCount": {
-            "type": "integer"
           }
         },
         "required": [
@@ -23318,8 +23017,7 @@
           "requestedBy",
           "message",
           "requestedAt",
-          "recipientCount",
-          "officialCount"
+          "recipientCount"
         ]
       },
       "Formation": {
@@ -23584,6 +23282,9 @@
           },
           "availability": {
             "$ref": "#/components/schemas/AvailabilityState"
+          },
+          "answerOutdated": {
+            "type": "boolean"
           },
           "minutesThisSeason": {
             "type": "integer"
@@ -25830,6 +25531,9 @@
             "type": "boolean",
             "default": false
           },
+          "replaceUnpublished": {
+            "type": "boolean"
+          },
           "draftName": {
             "type": "string",
             "minLength": 1,
@@ -26142,6 +25846,9 @@
           },
           "summary": {
             "type": "string"
+          },
+          "occupiedStartTimes": {
+            "type": "integer"
           },
           "dailyDemand": {
             "type": "array",
@@ -26728,12 +26435,6 @@
                           "absent",
                           null
                         ]
-                      },
-                      "mayPlay": {
-                        "type": [
-                          "boolean",
-                          "null"
-                        ]
                       }
                     },
                     "required": [
@@ -26742,8 +26443,7 @@
                       "jerseyNumber",
                       "playingStatus",
                       "roles",
-                      "attendance",
-                      "mayPlay"
+                      "attendance"
                     ]
                   }
                 },
@@ -28889,6 +28589,20 @@
               "null"
             ]
           },
+          "seasonId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "divisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "message": {
             "type": "string"
           }
@@ -28898,6 +28612,8 @@
           "reason",
           "seasonName",
           "divisionName",
+          "seasonId",
+          "divisionId",
           "message"
         ]
       },
@@ -28947,6 +28663,9 @@
                 "name": {
                   "type": "string"
                 },
+                "status": {
+                  "$ref": "#/components/schemas/SeasonStatus"
+                },
                 "publicCode": {
                   "anyOf": [
                     {
@@ -28959,13 +28678,18 @@
                 },
                 "hasDivisions": {
                   "type": "boolean"
+                },
+                "shown": {
+                  "type": "boolean"
                 }
               },
               "required": [
                 "seasonId",
                 "name",
+                "status",
                 "publicCode",
-                "hasDivisions"
+                "hasDivisions",
+                "shown"
               ]
             }
           },
@@ -29494,30 +29218,11 @@
             "items": {
               "$ref": "#/components/schemas/AdminFacilitySettings"
             }
-          },
-          "unsetSettings": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "effect": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name",
-                "effect"
-              ]
-            }
           }
         },
         "required": [
           "organization",
-          "facilities",
-          "unsetSettings"
+          "facilities"
         ]
       },
       "OrganizationProfile": {
@@ -32094,82 +31799,6 @@
           "revision"
         ]
       },
-      "DeskReservationStatus": {
-        "type": "string",
-        "enum": [
-          "waiting",
-          "paid",
-          "released",
-          "expired"
-        ]
-      },
-      "DeskReservationFacility": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "timezone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "timezone"
-        ]
-      },
-      "DeskReservation": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "basketId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/DeskReservationStatus"
-          },
-          "reservedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "payBy": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "facility": {
-            "$ref": "#/components/schemas/DeskReservationFacility"
-          },
-          "closedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "basketId",
-          "code",
-          "status",
-          "reservedAt",
-          "payBy",
-          "facility",
-          "closedAt"
-        ]
-      },
       "Basket": {
         "type": "object",
         "properties": {
@@ -32257,16 +31886,6 @@
             "items": {
               "$ref": "#/components/schemas/Hold"
             }
-          },
-          "deskReservation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeskReservation"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "revision": {
             "type": "integer",
@@ -32487,185 +32106,6 @@
         },
         "required": [
           "reason"
-        ]
-      },
-      "ReserveBasketForDeskRequest": {
-        "type": "object",
-        "properties": {
-          "expectedRevision": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
-          },
-          "policyReferences": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "maxItems": 20
-          }
-        }
-      },
-      "DeskReservationRefusal": {
-        "type": "string",
-        "enum": [
-          "turned_off",
-          "not_held",
-          "nothing_due",
-          "approval_pending",
-          "booking",
-          "too_many_unpaid",
-          "already_reserved"
-        ]
-      },
-      "DeskReservationOption": {
-        "type": "object",
-        "properties": {
-          "available": {
-            "type": "boolean"
-          },
-          "refusal": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeskReservationRefusal"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "message": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "payBy": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "facility": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeskReservationFacility"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "reservation": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeskReservation"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "cardPaymentAvailable": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "available",
-          "refusal",
-          "message",
-          "payBy",
-          "facility",
-          "reservation",
-          "cardPaymentAvailable"
-        ]
-      },
-      "DeskReservationListItem": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/DeskReservation"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "basketStatus": {
-                "$ref": "#/components/schemas/BasketStatus"
-              },
-              "payer": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "personId": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "displayName": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "personId",
-                  "displayName"
-                ]
-              },
-              "participants": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "personId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "displayName": {
-                      "type": "string"
-                    },
-                    "offeringId": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "offeringName": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "personId",
-                    "displayName",
-                    "offeringId",
-                    "offeringName"
-                  ]
-                }
-              },
-              "subtotalMinor": {
-                "type": "integer"
-              },
-              "currency": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "minLength": 3,
-                "maxLength": 3,
-                "pattern": "^[A-Z]{3}$"
-              }
-            },
-            "required": [
-              "basketStatus",
-              "payer",
-              "participants",
-              "subtotalMinor",
-              "currency"
-            ]
-          }
         ]
       },
       "CompleteBasketRequest": {
@@ -35972,25 +35412,6 @@
           "overlaps"
         ]
       },
-      "SessionCancelPreview": {
-        "type": "object",
-        "properties": {
-          "participants": {
-            "type": "integer"
-          },
-          "people": {
-            "type": "integer"
-          },
-          "withoutAccount": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "participants",
-          "people",
-          "withoutAccount"
-        ]
-      },
       "CareNoteKind": {
         "type": "string",
         "enum": [
@@ -36439,9 +35860,6 @@
               "null"
             ]
           },
-          "emailDelivery": {
-            "$ref": "#/components/schemas/EmailDelivery"
-          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
@@ -36491,7 +35909,6 @@
           "status",
           "invitedByPersonId",
           "invitedByDisplayName",
-          "emailDelivery",
           "expiresAt",
           "acceptedAt",
           "acceptedByPersonId",
@@ -38920,11 +38337,18 @@
                       "care_instruction"
                     ]
                   }
+                },
+                "missingForms": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [
                 "personId",
-                "kinds"
+                "kinds",
+                "missingForms"
               ]
             }
           }
@@ -42430,21 +41854,10 @@
             "properties": {
               "token": {
                 "type": "string"
-              },
-              "emailDelivery": {
-                "$ref": "#/components/schemas/EmailDelivery"
-              },
-              "emailedTo": {
-                "type": [
-                  "string",
-                  "null"
-                ]
               }
             },
             "required": [
-              "token",
-              "emailDelivery",
-              "emailedTo"
+              "token"
             ]
           }
         ]
@@ -45654,12 +45067,6 @@
           "receivedAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "reversedMinor": {
-            "type": "integer"
-          },
-          "returnedMinor": {
-            "type": "integer"
           }
         },
         "required": [
@@ -45807,42 +45214,6 @@
           "paymentMethodId": {
             "type": "string",
             "format": "uuid"
-          },
-          "tender": {
-            "type": "object",
-            "properties": {
-              "tenderKind": {
-                "$ref": "#/components/schemas/CashTenderKind"
-              },
-              "facilityId": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "evidence": {
-                "type": "object",
-                "properties": {
-                  "reference": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "notes": {
-                    "type": "string",
-                    "maxLength": 2000
-                  }
-                },
-                "required": [
-                  "reference"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "tenderKind",
-              "facilityId",
-              "evidence"
-            ],
-            "additionalProperties": false
           },
           "expectedRevision": {
             "type": "integer",
@@ -46320,10 +45691,6 @@
               "null"
             ],
             "format": "uuid"
-          },
-          "owedAgainMinor": {
-            "type": "integer",
-            "exclusiveMinimum": 0
           },
           "paidAt": {
             "type": [
@@ -47696,75 +47063,6 @@
         ],
         "additionalProperties": false
       },
-      "CashTenderReversalKind": {
-        "type": "string",
-        "enum": [
-          "void",
-          "returned_check",
-          "refund"
-        ]
-      },
-      "CashTenderReversal": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/CashTenderReversalKind"
-          },
-          "amountMinor": {
-            "type": "integer"
-          },
-          "reopenedMinor": {
-            "type": "integer"
-          },
-          "creditMinor": {
-            "type": "integer"
-          },
-          "currency": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 3,
-            "pattern": "^[A-Z]{3}$"
-          },
-          "facilityId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "reference": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "reason": {
-            "type": "string"
-          },
-          "reversedByPersonId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "reversedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "amountMinor",
-          "reopenedMinor",
-          "creditMinor",
-          "currency",
-          "facilityId",
-          "reference",
-          "reason",
-          "reversedByPersonId",
-          "reversedAt"
-        ]
-      },
       "CashTender": {
         "type": "object",
         "properties": {
@@ -47848,21 +47146,6 @@
               "null"
             ],
             "format": "uuid"
-          },
-          "reversals": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashTenderReversal"
-            }
-          },
-          "refundableMinor": {
-            "type": "integer"
-          },
-          "heldCreditMinor": {
-            "type": "integer"
-          },
-          "canVoid": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -47929,14 +47212,6 @@
             ],
             "additionalProperties": false
           },
-          "contributionRequestId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "acceptExcess": {
-            "type": "boolean",
-            "default": false
-          },
           "expectedRevision": {
             "type": "integer",
             "minimum": 1
@@ -47965,139 +47240,6 @@
           "evidence"
         ],
         "additionalProperties": false
-      },
-      "VoidCashTenderRequest": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "void",
-              "returned_check"
-            ],
-            "default": "void"
-          },
-          "expectedRevision": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
-          },
-          "policyReferences": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "maxItems": 20
-          }
-        },
-        "required": [
-          "reason"
-        ],
-        "additionalProperties": false
-      },
-      "RefundCashTenderRequest": {
-        "type": "object",
-        "properties": {
-          "amountMinor": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "from": {
-            "type": "string",
-            "enum": [
-              "payment",
-              "held_credit"
-            ],
-            "default": "payment"
-          },
-          "facilityId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "evidence": {
-            "type": "object",
-            "properties": {
-              "reference": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
-              },
-              "notes": {
-                "type": "string",
-                "maxLength": 2000
-              }
-            },
-            "required": [
-              "reference"
-            ],
-            "additionalProperties": false
-          },
-          "settlesEnrollmentId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "expectedRevision": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
-          },
-          "policyReferences": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            },
-            "maxItems": 20
-          }
-        },
-        "required": [
-          "amountMinor",
-          "evidence",
-          "reason"
-        ],
-        "additionalProperties": false
-      },
-      "DrawerCountKind": {
-        "type": "object",
-        "properties": {
-          "tenderKind": {
-            "$ref": "#/components/schemas/CashTenderKind"
-          },
-          "tenderCount": {
-            "type": "integer"
-          },
-          "expectedMinor": {
-            "type": "integer"
-          },
-          "takenBackMinor": {
-            "type": "integer"
-          },
-          "countedMinor": {
-            "type": "integer"
-          },
-          "differenceMinor": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "tenderKind",
-          "tenderCount",
-          "expectedMinor",
-          "takenBackMinor",
-          "countedMinor",
-          "differenceMinor"
-        ]
       },
       "SettlementReconciliation": {
         "type": "object",
@@ -48169,35 +47311,6 @@
           "performedAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "kinds": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/DrawerCountKind"
-            }
-          },
-          "supersedesId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "acceptedReason": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "supersededById": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
           }
         },
         "required": [
@@ -48253,30 +47366,6 @@
           "reportedMinor": {
             "type": "integer"
           },
-          "counted": {
-            "type": "object",
-            "properties": {
-              "cash": {
-                "type": "integer"
-              },
-              "check": {
-                "type": "integer"
-              },
-              "external_terminal": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "cash",
-              "check",
-              "external_terminal"
-            ],
-            "additionalProperties": false
-          },
-          "acceptDifference": {
-            "type": "boolean",
-            "default": false
-          },
           "externalReference": {
             "type": "string",
             "minLength": 1,
@@ -48309,7 +47398,8 @@
           "kind",
           "periodStart",
           "periodEnd",
-          "currency"
+          "currency",
+          "reportedMinor"
         ],
         "additionalProperties": false
       },
@@ -48484,35 +47574,6 @@
               },
               "unreconciledMinor": {
                 "type": "integer"
-              },
-              "takenBackMinor": {
-                "type": "integer"
-              },
-              "kinds": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "tenderKind": {
-                      "$ref": "#/components/schemas/CashTenderKind"
-                    },
-                    "recordedMinor": {
-                      "type": "integer"
-                    },
-                    "takenBackMinor": {
-                      "type": "integer"
-                    },
-                    "unreconciledMinor": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "tenderKind",
-                    "recordedMinor",
-                    "takenBackMinor",
-                    "unreconciledMinor"
-                  ]
-                }
               }
             },
             "required": [
@@ -53703,41 +52764,6 @@
               "oldestDueSeconds"
             ]
           },
-          "backups": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "properties": {
-              "arrangement": {
-                "type": "string",
-                "enum": [
-                  "scheduled",
-                  "managed",
-                  "none"
-                ]
-              },
-              "lastSucceededAt": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "date-time"
-              },
-              "secondsSinceSuccess": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              }
-            },
-            "required": [
-              "arrangement",
-              "lastSucceededAt",
-              "secondsSinceSuccess"
-            ]
-          },
           "worker": {
             "type": [
               "object",
@@ -53781,7 +52807,6 @@
           "migrations",
           "outbox",
           "inbox",
-          "backups",
           "worker",
           "draining",
           "reasons"
@@ -53926,14 +52951,6 @@
                 "count"
               ]
             }
-          },
-          "criticalExceptionsUnacknowledged": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "databaseConnectionsLost": {
-            "type": "integer",
-            "minimum": 0
           }
         },
         "required": [
@@ -53943,9 +52960,7 @@
           "inbox",
           "periodicJobs",
           "failedHandlerAttemptsLastHour",
-          "openExceptions",
-          "criticalExceptionsUnacknowledged",
-          "databaseConnectionsLost"
+          "openExceptions"
         ]
       },
       "RecoveryBlocker": {
@@ -72199,54 +71214,6 @@
         }
       }
     },
-    "/client-reports": {
-      "post": {
-        "summary": "Report a failure in the customer app or the staff site (no sign-in; nothing personal; rate limited per address; one log line and a count, nothing stored) (§5.11)",
-        "tags": [
-          "Operations"
-        ],
-        "security": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ClientReport"
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Noted"
-          },
-          "400": {
-            "description": "Not a client report, or larger than one may be",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many reports from this address",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ]
-      }
-    },
     "/notifications": {
       "post": {
         "summary": "Compose a notification against an authorized audience (staff)",
@@ -73410,101 +72377,6 @@
             "$ref": "#/components/parameters/ClientInfo"
           }
         ]
-      }
-    },
-    "/notifications/{id}/not-seen": {
-      "get": {
-        "summary": "People a sent notice has not reached yet, with a phone number for readers who may see it",
-        "description": "Implements SPK-COMMS-004, SPK-UX-006, SPK-IAM-003.",
-        "tags": [
-          "Communications"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotSeenList"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied or participant authority required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (stale revision, invalid transition, idempotency)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/me/inbox/{id}/read": {
@@ -74679,177 +73551,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/open": {
-      "get": {
-        "summary": "The web page behind a link in a message: hands over to the customer app",
-        "description": "Implements SPK-COMMS-001 (§4.13). Signed out; shows nothing about a person and changes nothing. `to` is one of a closed list of places, `id` a UUID where the place needs one.",
-        "tags": [
-          "Communications"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": false,
-            "name": "to",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": false,
-            "name": "id",
-            "in": "query"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "A web page",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not a link of ours",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/unsubscribe": {
-      "get": {
-        "summary": "The web page behind the unsubscribe link of a promotional email; changes nothing",
-        "description": "Implements SPK-COMMS-007. Signed out: the token in the link is signed and names the email it came with. Essential notices are not affected.",
-        "tags": [
-          "Communications"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": false,
-            "name": "t",
-            "in": "query"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "A web page",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not a link of ours",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "summary": "Turn promotional email off for the person the email was sent to (one-click unsubscribe)",
-        "description": "Implements SPK-COMMS-007. Signed out: the token in the link is signed and names the email it came with. Essential notices are not affected.",
-        "tags": [
-          "Communications"
-        ],
-        "security": [],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string"
-            },
-            "required": false,
-            "name": "t",
-            "in": "query"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "A web page",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not a link of ours",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
                 }
               }
             }
@@ -77847,121 +76548,6 @@
         }
       }
     },
-    "/claims/{id}/email": {
-      "post": {
-        "summary": "Email a pending claim a new code (again); the code of an earlier email stops working, the one handed over does not",
-        "description": "Implements SPK-IAM-002, §4.11, §4.14. Requires an Idempotency-Key header (§4.9).",
-        "tags": [
-          "Identity"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
-            "schema": {
-              "type": "string",
-              "minLength": 8,
-              "maxLength": 128
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SendCodeEmailRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeEmail"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied or participant authority required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (stale revision, invalid transition, idempotency)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/claims/{id}/revoke": {
       "post": {
         "summary": "Revoke a pending claim (a leaked or misdelivered token can no longer be accepted)",
@@ -78100,208 +76686,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Account"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied or participant authority required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (stale revision, invalid transition, idempotency)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
-            "schema": {
-              "type": "string",
-              "minLength": 8,
-              "maxLength": 128
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ]
-      }
-    },
-    "/accounts/register": {
-      "post": {
-        "summary": "Register a login account for the verified identity of the bearer token (no person, no access)",
-        "description": "Implements SPK-IAM-001, SPK-IAM-002, SPK-UX-001.",
-        "tags": [
-          "Identity"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterAccountRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Account"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied or participant authority required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (stale revision, invalid transition, idempotency)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "security": []
-      }
-    },
-    "/me/person": {
-      "post": {
-        "summary": "Create the adult record of the signed-in person and link the account to it",
-        "description": "Implements SPK-IAM-001, SPK-IAM-002, SPK-IAM-007. Requires an Idempotency-Key header (§4.9).",
-        "tags": [
-          "Identity"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateOwnPersonRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PersonDetail"
                 }
               }
             }
@@ -81753,7 +80137,7 @@
     },
     "/invitations/{id}/decline": {
       "post": {
-        "summary": "Decline an invitation as its recipient (a token is sent in the body)",
+        "summary": "Decline an invitation as its recipient (the token is sent in the body)",
         "description": "Implements SPK-IAM-004, §4.6. Requires an Idempotency-Key header (§4.9).",
         "tags": [
           "Identity"
@@ -83449,6 +81833,17 @@
           {
             "schema": {
               "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "required": false,
+            "name": "needsDate",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
               "format": "date-time"
             },
             "required": false,
@@ -84339,6 +82734,120 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ApproveTeamEntryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command outcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (CAPACITY_UNAVAILABLE, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Eligibility failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team-entries/{id}/division": {
+      "post": {
+        "summary": "Place an approved entry in a division, or move it to another one (SPK-COMP-004)",
+        "tags": [
+          "Competition"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceTeamEntryRequest"
               }
             }
           }
@@ -87786,7 +86295,7 @@
     },
     "/fixtures/{id}/result-reminders": {
       "post": {
-        "summary": "Remind the accepted officials to submit the fixture’s result, and the captains to send the score to the league office (SPK-RESULT-001)",
+        "summary": "Remind the captains of both sides that the fixture’s result is missing (SPK-RESULT-001)",
         "tags": [
           "Competition"
         ],
@@ -95921,79 +94430,6 @@
         }
       }
     },
-    "/offerings/{id}/sessions/{sessionId}/cancel-preview": {
-      "get": {
-        "summary": "How many people are told when this session is canceled (SPK-AT-009, SPK-COMMS-004)",
-        "tags": [
-          "Enrollment"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "sessionId",
-            "in": "path"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Counts only: no name or contact detail",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionCancelPreview"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/applications": {
       "post": {
         "summary": "Submit a registration application with explainable eligibility (SPK-REG-001/002)",
@@ -97349,300 +95785,6 @@
           },
           "422": {
             "description": "Eligibility failed or acknowledgment missing",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/baskets/{id}/desk-reservation": {
-      "get": {
-        "summary": "Whether the basket can be reserved and paid at the front desk, and until when (SPK-REG-006)",
-        "tags": [
-          "Enrollment"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Result",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeskReservationOption"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/baskets/{id}/reserve-for-desk": {
-      "post": {
-        "summary": "Keep a held basket until a deadline, to be paid at the front desk (SPK-REG-006, SPK-PAY-012)",
-        "tags": [
-          "Enrollment"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
-            "schema": {
-              "type": "string",
-              "minLength": 8,
-              "maxLength": 128
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReserveBasketForDeskRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Command outcome",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Basket"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied or participant authority required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible (protected records never reveal existence)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Eligibility failed or acknowledgment missing",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/desk-reservations": {
-      "get": {
-        "summary": "Families waiting to pay at the front desk, by name or code (staff; SPK-PAY-012)",
-        "tags": [
-          "Enrollment"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200,
-              "default": 50
-            },
-            "required": false,
-            "name": "limit",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 2048
-            },
-            "required": false,
-            "name": "cursor",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": false,
-            "name": "facilityId",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
-            },
-            "required": false,
-            "name": "q",
-            "in": "query"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Result",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/DeskReservationListItem"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "waitingCount": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "items",
-                    "nextCursor",
-                    "waitingCount"
-                  ]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
             "content": {
               "application/json": {
                 "schema": {
@@ -104126,121 +102268,6 @@
         }
       }
     },
-    "/staff-invitations/{id}/email": {
-      "post": {
-        "summary": "Email a pending staff invitation a new link (again); the link of an earlier email stops working, the one handed over does not",
-        "description": "Implements §2.1, §4.11, §4.14, SPK-IAM-004. Requires an Idempotency-Key header (§4.9).",
-        "tags": [
-          "Identity"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
-            "schema": {
-              "type": "string",
-              "minLength": 8,
-              "maxLength": 128
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SendCodeEmailRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CodeEmail"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (stale revision, invalid transition, idempotency)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/staff-invitations/{id}/revoke": {
       "post": {
         "summary": "Revoke a pending staff invitation with a reason",
@@ -105773,7 +103800,7 @@
     },
     "/attendance/care-flags": {
       "get": {
-        "summary": "Which participants of an activity have operational care notes, by kind only (the assigned coach's tiles, S 2d; SPK-ENTRY-004)",
+        "summary": "Which participants of an activity have operational care notes, by kind only, or miss a waiver it requires, by title (the assigned coach's tiles, S 2d; SPK-ENTRY-004, SPK-REG-011)",
         "tags": [
           "Entry"
         ],
@@ -116131,15 +114158,6 @@
           },
           {
             "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": false,
-            "name": "payablePersonId",
-            "in": "query"
-          },
-          {
-            "schema": {
               "$ref": "#/components/schemas/ObligationStatus"
             },
             "required": false,
@@ -117574,456 +115592,11 @@
             }
           }
         }
-      },
-      "get": {
-        "summary": "Payments taken at the desk with what was taken back (desk and finance staff, SPK-PAY-012)",
-        "tags": [
-          "Finance"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 200,
-              "default": 50
-            },
-            "required": false,
-            "name": "limit",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 2048
-            },
-            "required": false,
-            "name": "cursor",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": false,
-            "name": "obligationId",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": false,
-            "name": "orderId",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": false,
-            "name": "payerPersonId",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": false,
-            "name": "facilityId",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "$ref": "#/components/schemas/CashTenderKind"
-            },
-            "required": false,
-            "name": "tenderKind",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            },
-            "required": false,
-            "name": "from",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            },
-            "required": false,
-            "name": "to",
-            "in": "query"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Result",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/CashTender"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "items",
-                    "nextCursor"
-                  ]
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/cash-tenders/{id}": {
-      "get": {
-        "summary": "Read a payment taken at the desk",
-        "tags": [
-          "Finance"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Result",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CashTender"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/cash-tenders/{id}/void": {
-      "post": {
-        "summary": "Take back a desk payment recorded by mistake, or a returned check: the balance is owed again (SPK-PAY-010, SPK-PAY-012)",
-        "tags": [
-          "Finance"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
-            "schema": {
-              "type": "string",
-              "minLength": 8,
-              "maxLength": 128
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VoidCashTenderRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Command outcome",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CashTender"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed (client-submitted prices and card data are rejected)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied or participant authority required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible (protected records never reveal existence)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Integration unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/cash-tenders/{id}/refunds": {
-      "post": {
-        "summary": "Hand back money of a desk payment the way it came (SPK-PAY-008, SPK-PAY-012)",
-        "tags": [
-          "Finance"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "required": true,
-            "name": "id",
-            "in": "path"
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "description": "Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window.",
-            "schema": {
-              "type": "string",
-              "minLength": 8,
-              "maxLength": 128
-            }
-          },
-          {
-            "$ref": "#/components/parameters/ClientInfo"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefundCashTenderRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Command outcome",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CashTender"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed (client-submitted prices and card data are rejected)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Access denied or participant authority required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or not visible (protected records never reveal existence)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "426": {
-            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Integration unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/settlement-reconciliations": {
       "post": {
-        "summary": "Reconcile a processor settlement or count a desk drawer by kind of tender (SPK-PAY-011)",
+        "summary": "Reconcile a processor settlement or cash drawer (SPK-PAY-011)",
         "tags": [
           "Finance"
         ],
@@ -125801,14 +123374,14 @@
     },
     "/ready": {
       "get": {
-        "summary": "Deployment readiness: database, schema against this build, queue backlog, worker activity, backups (§5.11)",
+        "summary": "Deployment readiness: database, schema against this build, queue backlog, worker activity (§5.11)",
         "tags": [
           "Operations"
         ],
         "security": [],
         "responses": {
           "200": {
-            "description": "Ready, or degraded: serving while an operator looks (background work behind, no recent backup, or migrations of a newer release already applied)",
+            "description": "Ready (or degraded: serving, background work behind)",
             "content": {
               "application/json": {
                 "schema": {
@@ -125818,7 +123391,7 @@
             }
           },
           "503": {
-            "description": "Not ready: database unavailable, migrations of this build pending or changed, or draining",
+            "description": "Not ready: database unavailable, schema not current for this build, or draining",
             "content": {
               "application/json": {
                 "schema": {

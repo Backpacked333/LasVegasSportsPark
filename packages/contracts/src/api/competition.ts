@@ -298,48 +298,52 @@ export const RuleSetContentSchema = z
   })
   .superRefine((c, ctx) => {
     if (c.rosterMin > c.rosterMax) {
-      ctx.addIssue({ code: 'custom', path: ['rosterMin'], message: 'rosterMin exceeds rosterMax' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['rosterMin'],
+        message: 'The roster minimum cannot be more than the roster maximum',
+      });
     }
     if (c.minimumPlayers > c.playersOnField) {
       ctx.addIssue({
         code: 'custom',
         path: ['minimumPlayers'],
-        message: 'minimumPlayers cannot exceed playersOnField',
+        message: 'The minimum to play cannot be more than the players on the field',
       });
     }
     if (c.rosterMin < c.minimumPlayers) {
       ctx.addIssue({
         code: 'custom',
         path: ['rosterMin'],
-        message: 'rosterMin cannot be below minimumPlayers',
+        message: 'The roster minimum cannot be less than the minimum players to play',
       });
     }
     if (c.forfeit.minimumPlayersToStart > c.playersOnField) {
       ctx.addIssue({
         code: 'custom',
         path: ['forfeit', 'minimumPlayersToStart'],
-        message: 'minimumPlayersToStart cannot exceed playersOnField',
+        message: 'The players needed to start cannot be more than the players on the field',
       });
     }
     if (!c.drawsAllowed && !c.overtime.enabled && !c.shootout.enabled) {
       ctx.addIssue({
         code: 'custom',
         path: ['drawsAllowed'],
-        message: 'when draws are not allowed, overtime or a shootout must decide the match',
+        message: 'When draws are not allowed, overtime or a shootout must decide the match',
       });
     }
     if (c.tiebreak?.playoff === 'shootout' && !c.shootout.enabled) {
       ctx.addIssue({
         code: 'custom',
         path: ['tiebreak', 'playoff'],
-        message: 'a shootout decides drawn playoff games only when shootouts are enabled',
+        message: 'A shootout decides drawn playoff games only when shootouts are allowed',
       });
     }
     if (new Set(c.tiebreakers).size !== c.tiebreakers.length) {
       ctx.addIssue({
         code: 'custom',
         path: ['tiebreakers'],
-        message: 'tiebreakers must be unique',
+        message: 'Each tiebreaker can be used once',
       });
     }
   })
@@ -799,6 +803,15 @@ export const ApproveTeamEntryBody = withCommandMeta({
   .openapi('ApproveTeamEntryRequest');
 export type ApproveTeamEntryInput = z.infer<typeof ApproveTeamEntryBody>;
 
+/**
+ * `POST /v1/team-entries/{id}/division`: an approved team gets its division, or moves to another
+ * one (SPK-COMP-004). A move says why.
+ */
+export const PlaceTeamEntryBody = withCommandMeta({ divisionId: z.uuid() })
+  .extend({ expectedRevision: Revision })
+  .openapi('PlaceTeamEntryRequest');
+export type PlaceTeamEntryInput = z.infer<typeof PlaceTeamEntryBody>;
+
 export const RejectTeamEntryBody = withCommandMeta({})
   .extend({ expectedRevision: Revision, reason: Reason })
   .openapi('RejectTeamEntryRequest');
@@ -1179,7 +1192,13 @@ export const AvailabilitySummarySchema = z
     available: z.number().int(),
     unavailable: z.number().int(),
     tentative: z.number().int(),
+    /** Players without a current answer, the ones who answered for another time included. */
     noResponse: z.number().int(),
+    /**
+     * SPK-CAP-003: how many of `noResponse` did answer, but before the game's time changed. Absent
+     * when there are none.
+     */
+    outdated: z.number().int().optional(),
   })
   .openapi('AvailabilitySummary');
 export type AvailabilitySummary = z.infer<typeof AvailabilitySummarySchema>;
@@ -1222,6 +1241,11 @@ export const FixtureResponseSchema = z
      * and does not count as available. Absent otherwise. Never the reason.
      */
     suspended: z.boolean().optional(),
+    /**
+     * SPK-CAP-003: true when the person answered before the game's time changed; `state` is then
+     * `no_response`, because that answer was about another time. Absent otherwise.
+     */
+    outdated: z.boolean().optional(),
   })
   .openapi('FixtureResponse');
 export type FixtureResponse = z.infer<typeof FixtureResponseSchema>;
@@ -1244,6 +1268,11 @@ export const FixtureDetailSchema = FixtureSchema.extend({
    * count; an answer is neither attendance nor eligibility (SPK-CAP-003).
    */
   playersNeeded: z.number().int().nullable(),
+  /**
+   * SPK-RESULT-002: the score a forfeit of this game is recorded with, from the season's rule-set
+   * version (`forfeit`): `scoreFor` for the side that showed up. Only on `GET /v1/fixtures/{id}`.
+   */
+  forfeitScore: z.object({ scoreFor: z.number().int(), scoreAgainst: z.number().int() }).optional(),
 }).openapi('FixtureDetail');
 export type FixtureDetail = z.infer<typeof FixtureDetailSchema>;
 
@@ -1312,8 +1341,16 @@ export const ListSeasonFixturesQuery = PageRequestSchema.extend({
   divisionId: z.uuid().optional(),
   teamEntryId: z.uuid().optional(),
   status: FixtureStatusSchema.optional(),
+  /**
+   * SPK-FIX-002: only the games that still need a date: unscheduled or postponed, byes left out
+   * (the same games the incomplete-season follow-up counts). Without `status`.
+   */
+  needsDate: z.enum(['true']).optional(),
   from: Instant.optional(),
   to: Instant.optional(),
+}).refine((q) => !(q.needsDate && q.status), {
+  message: 'needsDate cannot be combined with status',
+  path: ['needsDate'],
 });
 export type ListSeasonFixturesQuery = z.infer<typeof ListSeasonFixturesQuery>;
 
@@ -1609,6 +1646,14 @@ command(
   '/team-entries/{id}/approve',
   'Approve an entry and place it (SPK-COMP-004)',
   ApproveTeamEntryBody,
+  TeamEntrySchema,
+  200,
+);
+command(
+  'post',
+  '/team-entries/{id}/division',
+  'Place an approved entry in a division, or move it to another one (SPK-COMP-004)',
+  PlaceTeamEntryBody,
   TeamEntrySchema,
   200,
 );

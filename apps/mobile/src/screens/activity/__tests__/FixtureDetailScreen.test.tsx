@@ -438,6 +438,48 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     expect(screen.queryByText(/Error code: INVALID_TRANSITION/)).toBeNull();
   });
 
+  it('SPK-CAP-003: an answer from before the game moved reads as no answer with the reason, until the person answers again', async () => {
+    const app = renderFixture({
+      'GET /fixtures/{id}': ok(
+        fixtureDetail({
+          myResponse: 'no_response',
+          responses: [
+            {
+              personId: SELF,
+              state: 'no_response',
+              revision: 4,
+              respondedAt: '2026-10-20T12:00:00.000Z',
+              outdated: true,
+            },
+          ],
+        }),
+      ),
+      'POST /fixtures/{id}/availability': ok({
+        id: '0192f1a0-0000-7000-8000-00000000a777',
+        fixtureId: FIXTURE,
+        teamEntryId: HOME_ENTRY,
+        personId: SELF,
+        state: 'available',
+        respondedAt: '2026-10-24T12:00:00.000Z',
+        note: null,
+        revision: 5,
+      }),
+    });
+    expect(await screen.findByTestId('rsvp-outdated')).toHaveTextContent(
+      'You answered before the time changed. Please answer again.',
+    );
+    expect(screen.getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'No answer');
+    fireEvent.press(screen.getByRole('radio', { name: 'Going' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Going'),
+    );
+    expect(screen.queryByTestId('rsvp-outdated')).toBeNull();
+    expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
+      state: 'available',
+      expectedRevision: 4,
+    });
+  });
+
   it('a played fixture takes no answers; offline, answering is disabled and nothing is queued', async () => {
     renderFixture({
       'GET /fixtures/{id}': ok(fixtureDetail({ status: 'played', myResponse: 'available' })),

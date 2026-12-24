@@ -65,6 +65,17 @@ export interface PermissionsState {
   isCapabilityEnabled(capability: CapabilityId): boolean | undefined;
 }
 
+/**
+ * Whether to send a list that only staff roles holding `actionId` may read: `undefined` until the
+ * permissions have loaded (send nothing yet), and true when they could not be loaded, so the API's
+ * own answer decides. A list sent without the right would answer with a validation error meant for
+ * a customer, not with "not available" (SPK-UX-005, SPK-UX-008).
+ */
+export function useMayList(actionId: string): boolean | undefined {
+  const permissions = usePermissions();
+  return permissions.isPermitted(actionId) ?? (permissions.query.error ? true : undefined);
+}
+
 export function usePermissions(): PermissionsState {
   const { session } = useApp();
   const query = useApiQuery({

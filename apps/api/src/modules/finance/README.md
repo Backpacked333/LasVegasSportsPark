@@ -195,7 +195,7 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
 
 ## Durable work
 
-- Outbox handlers (all thirteen registered in `finance.module.ts`; the cross-module consumer
+- Outbox handlers (all fifteen registered in `finance.module.ts`; the cross-module consumer
   inventory is `docs/architecture/overview.md` §7.1; R3-DOCS-TRUTH-3-08):
   - `finance.finalize_checkout` on `finance.checkout_payment_received` (§4.11 step 8, SPK-AT-023);
   - `finance.abort_expired_checkout` on its timer `finance.checkout_expiry_due`;
@@ -204,7 +204,10 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     point-of-sale return is owned by the finance operator, FIN-06);
   - `finance.record_installment_notice` on its timer `finance.installment_notice_due`;
   - finance notices (FIN-05, R2-JOURNEYS-04): `finance.notify_contribution_requested` on
-    `finance.contribution_requested`, `finance.notify_payment_reminder` on
+    `finance.contribution_requested`, `finance.notify_obligation_created` on
+    `finance.obligation_created` (a team fee or a charge staff recorded, to its responsible payer,
+    the person charged, or the captain of a team that shares the fee; not for a checkout or
+    installment obligation, nor an imported opening balance), `finance.notify_payment_reminder` on
     `finance.payment_reminder_requested` (park UI redesign payment reminders), `finance.notify_checkout_recovery` on
     `finance.checkout_recovery_required`, `finance.notify_checkout_compensated` on
     `finance.checkout_compensated`, `finance.notify_payment_failed` on `finance.payment_failed`,

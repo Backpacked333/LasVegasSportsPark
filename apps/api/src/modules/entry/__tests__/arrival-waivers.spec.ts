@@ -8,6 +8,7 @@ import {
   requireWaiverFixture,
 } from '../../catalog';
 import { createPersonFixture, createRelationshipFixture } from '../../identity';
+import { createAssignmentFixture } from '../../workforce';
 import {
   enroll,
   entryTestApp,
@@ -186,6 +187,56 @@ describe('arrival checks with required waivers (SPK-REG-011, proposed)', () => {
           '"Liability waiver" has not been accepted for this participant; staff recorded an override.',
       }),
     ]);
+  });
+
+  it('SPK-REG-011 / SPK-UX-007: the assigned coach sees which children of the session miss a required waiver, by title only; nobody else learns it there, and the waiver history is not theirs to read', async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey);
+    const p = await programRequiring(policyKey);
+    const unsigned = await participant(p);
+    const signed = await participant(p);
+    const outside = await createPersonFixture(t, { kind: 'child' });
+    const paper = await post(t, '/v1/waiver-acceptances', desk, {
+      subjectPersonId: signed,
+      policyKey,
+      method: 'paper',
+      paperDatedOn: '2027-01-15',
+      signedByPersonId: fam.guardian.personId,
+    });
+    expect(paper.status, JSON.stringify(paper.body)).toBe(201);
+    const coach = await staffMember(t, ['coach']);
+    await createAssignmentFixture(t, {
+      targetType: 'session',
+      targetId: p.sessionId,
+      offeringId: p.offering.offeringId,
+      personId: coach.personId,
+      kind: 'coach',
+      status: 'accepted',
+      scheduledStart: p.start,
+      scheduledEnd: p.end,
+    });
+    const flags = (actor: Actor) =>
+      t.http
+        .get('/v1/attendance/care-flags')
+        .set(actor.header)
+        .query({
+          activityType: 'session',
+          activityId: p.sessionId,
+          offeringId: p.offering.offeringId,
+          personIds: [unsigned, signed, outside].join(','),
+        });
+    const seen = await flags(coach);
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+    expect(seen.body).toEqual({
+      items: [{ personId: unsigned, kinds: [], missingForms: ['Liability waiver'] }],
+    });
+    expect((await flags(await staffMember(t, ['coach']))).status).toBe(403);
+    // The whole waiver record stays with the people who register and admit.
+    const record = `/v1/people/${unsigned}/waivers`;
+    expect((await t.http.get(record).set(coach.header)).status).toBe(404);
+    const crew = await staffMember(t, ['facilities_operator']);
+    expect((await t.http.get(record).set(crew.header)).status).toBe(404);
+    expect((await t.http.get(record).set(desk.header)).status).toBe(200);
   });
 
   it("S 2a SPK-ENTRY-004 / SPK-ENTRY-003: the pass scan answers each activity's arrival checks (a blocking missing waiver) before anyone is checked in, and records nothing", async () => {

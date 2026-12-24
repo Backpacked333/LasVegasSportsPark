@@ -48,6 +48,23 @@ export function keys(...paths: string[]): (readonly unknown[])[] {
 }
 
 /**
+ * Every read a result changes (SPK-RESULT-001, SPK-RESULT-004): the game's own revisions and state,
+ * the season's table, its revisions (the recent form is drawn from them), the games still waiting
+ * for a result, the bracket and the review tasks.
+ */
+export const RESULT_READS = keys(
+  '/fixtures/{id}/results',
+  '/results/{id}',
+  '/fixtures/{id}',
+  '/seasons/{id}/fixtures',
+  '/seasons/{id}/standings',
+  '/seasons/{id}/result-revisions',
+  '/seasons/{id}/results-awaiting',
+  '/seasons/{id}/bracket-nodes',
+  '/exceptions',
+);
+
+/**
  * The confirm step of an irreversible lifecycle move (archive, complete): names the consequence
  * and takes an optional reason for the audit record (SPK-UX-008, §4.9 command meta).
  */

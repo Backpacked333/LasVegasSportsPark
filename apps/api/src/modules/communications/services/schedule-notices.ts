@@ -9,6 +9,7 @@ import type {
   ImpactedEventRef,
   SchedulePublished,
 } from '../../scheduling';
+import { FIXTURE_PORT, type FixturePort } from '../../competition';
 import { SESSION_AUDIENCE_PORT, type SessionAudiencePort } from '../ports';
 import { uniqueStrings } from '../communications.shared';
 import { AudienceResolver } from './audience-resolver';
@@ -21,7 +22,7 @@ import {
   digestKind,
   type DigestItem,
 } from './schedule-digest';
-import { describe, describePublication, noticeKindFor } from './schedule-text';
+import { describe, describePublication, noticeKindFor, type GameFacts } from './schedule-text';
 
 type EventChangedPayload = EventPayload<typeof EventChanged>;
 type GroupPayload = EventPayload<typeof EventsChangedTogether>;
@@ -46,6 +47,12 @@ interface DigestMessage {
   recipientPersonIds: string[];
   parties: Party[];
 }
+/**
+ * SPK-FIX-002: a game without its event that is still to be played. The notice is written after
+ * the change, so the game can read `scheduled` here: it already has its new date, or the league has
+ * not marked it yet. A game that is called off is `canceled` in the same transaction as its event.
+ */
+const WAITS_FOR_DATE: ReadonlySet<string> = new Set(['postponed', 'unscheduled', 'scheduled']);
 
 /**
  * Outbox consumers for scheduling facts (SPK-COMMS-002 "schedule publication or change",
@@ -63,7 +70,30 @@ export class ScheduleNotices {
     private readonly resolver: AudienceResolver,
     private readonly facilities: FacilityDirectory,
     @Inject(SESSION_AUDIENCE_PORT) private readonly sessionAudience: SessionAudiencePort,
+    @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
   ) {}
+
+  /** What the notice says beyond the event itself, when the event is a league game. */
+  private async gameFacts(
+    trx: Trx,
+    organizationId: string,
+    {
+      change,
+      sourceType,
+      sourceId,
+      after,
+    }: Pick<EventChangedPayload, 'change' | 'sourceType' | 'sourceId' | 'after'>,
+  ): Promise<GameFacts> {
+    if (sourceType !== 'fixture' || !sourceId) return {};
+    const fixture = await this.fixtures.findFixture(organizationId, sourceId, trx);
+    if (!fixture) return {};
+    if (change === 'canceled') return { waitsForDate: WAITS_FOR_DATE.has(fixture.status) };
+    const first = fixture.firstScheduledStart?.getTime();
+    return {
+      hasNewDate:
+        first !== undefined && !!after && first !== new Date(after.scheduledStart).getTime(),
+    };
+  }
 
   async onEventChanged(trx: Trx, event: DomainEvent<EventChangedPayload>): Promise<void> {
     // SPK-COMMS-005 / §4.12: a newer change of this event was already projected and noticed, and
@@ -90,7 +120,7 @@ export class ScheduleNotices {
       payload.commitments.filter((c) => c.partyType === 'team').map((c) => c.partyId),
     );
     if (subjectPersonIds.length === 0 && teamEntryIds.length === 0) return;
-    const text = describe(kind, payload);
+    const text = describe(kind, payload, await this.gameFacts(trx, event.organizationId, payload));
     await this.notifications.composeAndQueueIn(
       trx,
       systemPrincipal(event.organizationId, 'scheduling.notices'),
@@ -132,6 +162,7 @@ export class ScheduleNotices {
       (item) => item.revision >= (known.get(item.eventId) ?? 0),
     );
     if (items.length === 0) return;
+    for (const item of items) item.facts = await this.gameFacts(trx, organizationId, item);
     const parties = await this.partiesOf(trx, organizationId, items);
     const system = systemPrincipal(organizationId, 'scheduling.notices');
     for (const [part, message] of (

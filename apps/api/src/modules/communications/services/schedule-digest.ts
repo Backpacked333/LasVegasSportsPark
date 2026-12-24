@@ -1,7 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { EventDetails, EventPayload } from '@sportspark/contracts';
 import type { EventsChangedTogether } from '../../scheduling';
-import { describe, noticeKindFor, when, where, type ScheduleNoticeKind } from './schedule-text';
+import {
+  ANSWER_AGAIN,
+  asksAgain,
+  describe,
+  noticeKindFor,
+  when,
+  where,
+  type GameFacts,
+  type ScheduleNoticeKind,
+} from './schedule-text';
 
 /** Engineering defaults: a season for one player fits; the rest is in the app. */
 export const DIGEST_LINES = 20;
@@ -12,6 +21,8 @@ type GroupChange = EventPayload<typeof EventsChangedTogether>['changes'][number]
 /** One event of a group, with the notice it would have been on its own. */
 export interface DigestItem extends GroupChange {
   kind: ScheduleNoticeKind;
+  /** What the league knows about the game behind the event (SPK-FIX-002, SPK-CAP-003). */
+  facts?: GameFacts;
 }
 
 /** The changes people are told about; one that never left the draft is nobody's news. */
@@ -40,22 +51,22 @@ export function describeTogether(
   reason: string | null,
 ): { title: string; body: string } {
   const [only] = items;
-  if (items.length === 1 && only) return describe(only.kind, { ...only, reason });
+  if (items.length === 1 && only) return describe(only.kind, { ...only, reason }, only.facts);
   const kind = digestKind(items);
   const first = detailsOf(items[0] as DigestItem);
   const what = `${items.length} ${noun(items)}`;
   const title =
     kind === 'schedule_published'
       ? `New on your schedule: ${what}, first ${startWords(first)}`
-      : kind === 'cancellation'
-        ? `Canceled: ${what}, first ${startWords(first)}`
+      : kind === 'cancellation' && new Set(items.map(wordOf)).size === 1
+        ? `${wordOf(items[0] as DigestItem)}: ${what}, first ${startWords(first)}`
         : `Schedule changed: ${counts(items)}`;
   const order: readonly ScheduleNoticeKind[] = [
     'cancellation',
     'schedule_changed',
     'schedule_published',
   ];
-  const mixed = new Set(items.map((i) => i.kind)).size > 1;
+  const mixed = new Set(items.map(wordOf)).size > 1;
   const sorted = order.flatMap((k) => items.filter((i) => i.kind === k));
   const lines: string[] = [];
   let length = 0;
@@ -68,6 +79,8 @@ export function describeTogether(
   const left = sorted.length - lines.length;
   if (left > 0) lines.push(`And ${left} more in the app.`);
   const after = [
+    ...(items.some(waits) ? ['You will be told when a postponed game has a new date.'] : []),
+    ...(items.some((i) => asksAgain(i, i.facts ?? {})) ? [ANSWER_AGAIN] : []),
     ...(reason ? [`Reason: ${reason}`] : []),
     'Times can still change. The app always shows the current schedule.',
   ];
@@ -99,13 +112,8 @@ function noun(items: readonly DigestItem[]): string {
 }
 
 function counts(items: readonly DigestItem[]): string {
-  const words: ReadonlyArray<[ScheduleNoticeKind, string]> = [
-    ['cancellation', 'canceled'],
-    ['schedule_changed', 'changed'],
-    ['schedule_published', 'added'],
-  ];
-  return words
-    .map(([kind, word]) => [items.filter((i) => i.kind === kind).length, word] as const)
+  return (['Postponed', 'Canceled', 'Changed', 'Added'] as const)
+    .map((word) => [items.filter((i) => wordOf(i) === word).length, word.toLowerCase()] as const)
     .filter(([count]) => count > 0)
     .map(([count, word]) => `${count} ${word}`)
     .join(', ');
@@ -124,14 +132,24 @@ function startWords(details: EventDetails | null): string {
   }).format(new Date(details.scheduledStart));
 }
 
+/** A game that lost its event and is still to be played (SPK-FIX-002). */
+const waits = (item: DigestItem): boolean =>
+  item.kind === 'cancellation' && item.facts?.waitsForDate === true;
+
+function wordOf(item: DigestItem): 'Postponed' | 'Canceled' | 'Changed' | 'Added' {
+  if (item.kind === 'cancellation') return waits(item) ? 'Postponed' : 'Canceled';
+  return item.kind === 'schedule_changed' ? 'Changed' : 'Added';
+}
+
 function lineOf(item: DigestItem, mixed: boolean): string {
   const name = detailsOf(item)?.title ?? 'Activity';
+  const word = mixed ? `${wordOf(item)}: ` : '';
   switch (item.kind) {
     case 'cancellation':
-      return `${mixed ? 'Canceled: ' : ''}${name}, ${when(item.before)} at ${where(item.before)}`;
+      return `${word}${name}, ${when(item.before)} at ${where(item.before)}`;
     case 'schedule_changed':
-      return `${mixed ? 'Changed: ' : ''}${name}. Was ${when(item.before)} at ${where(item.before)}. Now ${when(item.after)} at ${where(item.after)}`;
+      return `${word}${name}. Was ${when(item.before)} at ${where(item.before)}. Now ${when(item.after)} at ${where(item.after)}`;
     case 'schedule_published':
-      return `${mixed ? 'Added: ' : ''}${name}, ${when(item.after)} at ${where(item.after)}`;
+      return `${word}${name}, ${when(item.after)} at ${where(item.after)}`;
   }
 }

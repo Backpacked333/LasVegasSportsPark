@@ -5,12 +5,14 @@
  * scheduled fixture may still be blocked. Readiness for the page comes from one season summary
  * read (`GET /v1/seasons/{id}/readiness`, CMP-01), never one read per row; until it answers, or
  * when it cannot, a row says unknown, never ready. Team names come with each fixture (CMP-01);
- * start times are in the division facility's time zone when known (SPK-SCHED-008). Pages follow
- * the API's cursor (§4.5).
+ * start times are in the division facility's time zone when known (SPK-SCHED-008). "Needs a date"
+ * lists the unscheduled and postponed games (`needsDate`, SPK-FIX-002); the season's follow-up task
+ * opens it with `?show=needs-date`. "Add a game" (`AddGameForm.tsx`) adds one by hand. Pages follow the API's cursor (§4.5).
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useDivisionZones } from '../../features/competition/facilities';
 import { SelectField } from '../../features/competition/fields';
@@ -22,25 +24,42 @@ import { SeasonEyebrow } from '../../features/competition/season-context';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { SeasonReadinessStatus, SummaryReadinessBadge, useSeasonReadiness } from './Readiness';
+import { AddGameForm } from './AddGameForm';
+import {
+  SeasonReadinessStatus,
+  SummaryReadinessBadge,
+  nothingToPrepare,
+  useSeasonReadiness,
+} from './Readiness';
 import { Toolbar } from '../../ui/glass/GlassCard';
 
 type FixtureStatus = Schema<'FixtureStatus'>;
 
 const PAGE_SIZE = 25;
-const STATUS_OPTIONS = Object.entries(FIXTURE_STATUS).map(([value, badge]) => ({
-  value,
-  label: badge.label,
-}));
+/** The filter for games without a date; the rest of the choices are the states themselves. */
+const NEEDS_DATE = 'needs-date';
+const STATUS_OPTIONS = [
+  { value: NEEDS_DATE, label: 'Needs a date' },
+  ...Object.entries(FIXTURE_STATUS).map(([value, badge]) => ({ value, label: badge.label })),
+];
+
+/** The season's games that still need a date. */
+export const needsDatePath = (seasonId: string): string =>
+  `/leagues/seasons/${seasonId}/fixtures?show=${NEEDS_DATE}`;
 
 export function FixturesScreen() {
   const { seasonId = '' } = useParams();
   const [divisionId, setDivisionId] = useState('');
-  const [status, setStatus] = useState('');
+  const [params, setParams] = useSearchParams();
+  const [status, setStatus] = useState(params.get('show') === NEEDS_DATE ? NEEDS_DATE : '');
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors[cursors.length - 1];
   const divisions = useApiQuery({ path: '/divisions', request: { query: { seasonId } } });
   const zoneOf = useDivisionZones(divisions.data);
+  const season = useApiQuery({ path: '/seasons/{id}', request: { path: { id: seasonId } } });
+  const over = season.data?.status === 'completed' || season.data?.status === 'archived';
+  const adds = usePermissions().isPermitted('competition.manage_fixtures') !== false && !over;
+  const [adding, setAdding] = useState(false);
   const fixtures = useApiQuery({
     path: '/seasons/{id}/fixtures',
     request: {
@@ -49,7 +68,11 @@ export function FixturesScreen() {
         limit: PAGE_SIZE,
         ...(cursor ? { cursor } : {}),
         ...(divisionId ? { divisionId } : {}),
-        ...(status ? { status: status as FixtureStatus } : {}),
+        ...(status === NEEDS_DATE
+          ? { needsDate: 'true' as const }
+          : status
+            ? { status: status as FixtureStatus }
+            : {}),
       },
     },
   });
@@ -64,8 +87,19 @@ export function FixturesScreen() {
         title="Fixtures and readiness"
         titleId="fixtures-title"
         intro="A fixture's state and its readiness are shown apart: a scheduled game can still be blocked. Readiness is derived from rosters, fees and officials on every evaluation."
+        actions={
+          adds && !adding ? <Button onClick={() => setAdding(true)}>Add a game</Button> : null
+        }
       />
       <SeasonLinks seasonId={seasonId} />
+      {adding && adds && divisions.data ? (
+        <AddGameForm
+          seasonId={seasonId}
+          divisions={divisions.data}
+          divisionId={divisionId}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
       <Toolbar>
         <SelectField
           label="Division"
@@ -83,6 +117,8 @@ export function FixturesScreen() {
           onChange={(v) => {
             setStatus(v);
             setCursors([]);
+            // The address keeps only the filter it can open with.
+            setParams(v === NEEDS_DATE ? { show: NEEDS_DATE } : {}, { replace: true });
           }}
           options={STATUS_OPTIONS}
           placeholder="All states"
@@ -92,11 +128,18 @@ export function FixturesScreen() {
         query={fixtures}
         label="fixtures"
         isEmpty={(data) => data.items.length === 0 && cursors.length === 0}
-        empty={{
-          title: 'No fixtures',
-          description:
-            'Fixtures of this season appear here once created or generated from a division’s fixture specification.',
-        }}
+        empty={
+          status === NEEDS_DATE
+            ? {
+                title: 'Every game has a date',
+                description: 'Postponed games and games without a time appear here.',
+              }
+            : {
+                title: 'No fixtures',
+                description:
+                  'Fixtures of this season appear here once created or generated from a division’s fixture specification.',
+              }
+        }
         unavailableOffline={['re-evaluating readiness']}
       >
         {(data) => (
@@ -140,7 +183,9 @@ export function FixturesScreen() {
                           <StatusBadge tone={state.tone} label={state.label} />
                         </td>
                         <td>
-                          {fixture.awayEntryId ? (
+                          {nothingToPrepare(fixture.status) ? (
+                            <span className="caption">{nothingToPrepare(fixture.status)}</span>
+                          ) : fixture.awayEntryId ? (
                             <SummaryReadinessBadge
                               fixtureId={fixture.id}
                               scheduled={fixture.scheduledStart !== null}

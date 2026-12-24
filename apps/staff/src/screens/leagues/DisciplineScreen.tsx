@@ -14,6 +14,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { useMayList } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
@@ -41,6 +42,7 @@ import { PersonSearchField } from '../../features/competition/PersonSearchField'
 import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
+import { StateView } from '../../ui/StateView';
 import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 import { Appeals, Decisions } from './DisciplineRecords';
@@ -476,6 +478,30 @@ function Suspensions() {
   );
 }
 
+/** The four restricted lists, only asked for by a role that reads them (SPK-DISC-004). */
+function DisciplineLists() {
+  const reads = useMayList('competition.read_discipline');
+  if (reads === undefined) return <StateView variant="loading" label="discipline records" />;
+  if (!reads) {
+    return (
+      <StateView
+        variant="unavailable"
+        title="Not available to you"
+        description="Discipline records are not available to your role. Ask a league manager if you need one."
+      />
+    );
+  }
+  return (
+    <>
+      <PendingNote decision={PENDING.discipline} />
+      <Incidents />
+      <Suspensions />
+      <Decisions />
+      <Appeals />
+    </>
+  );
+}
+
 export function DisciplineScreen() {
   return (
     <section aria-labelledby="discipline-title" className="compete">
@@ -486,11 +512,7 @@ export function DisciplineScreen() {
         Restricted records: narratives never appear in public results, team views or customer
         exports. Disputes are reviewed under Disputes or from each fixture.
       </p>
-      <PendingNote decision={PENDING.discipline} />
-      <Incidents />
-      <Suspensions />
-      <Decisions />
-      <Appeals />
+      <DisciplineLists />
     </section>
   );
 }

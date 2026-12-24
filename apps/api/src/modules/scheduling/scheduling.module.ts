@@ -38,6 +38,7 @@ import { ResourcesService } from './services/resources.service';
 import { ScheduleDraftsService } from './services/schedule-drafts.service';
 import { ScheduleInsightsService } from './services/schedule-insights.service';
 import { SlotHoldsService } from './services/slot-holds.service';
+import { SpaceOccupancyService } from './services/space-occupancy.service';
 
 /**
  * Resolves the competition module's fixture-obligation implementation lazily (no import cycle);
@@ -88,6 +89,7 @@ const providers: Provider[] = [
   ClosuresService,
   ScheduleDraftsService,
   ScheduleInsightsService,
+  SpaceOccupancyService,
   // SPK-SCHED-011 (proposed amendment PA-18): slot holds kept by the server.
   SlotHoldsService,
   // SPK-SCHED-010 (proposed amendment PA-06): the public day schedule and its title registry.
@@ -130,6 +132,8 @@ const providers: Provider[] = [
     EventSeriesService,
     ScheduleDraftsService,
     ScheduleInsightsService,
+    // SPK-FIX-001: what the calendar already holds, read by the fixture generator.
+    SpaceOccupancyService,
     // A booking takes the slot of a hold inside its own unit of work (`SlotHoldsService.consume`).
     SlotHoldsService,
     EVENT_SCHEDULING_PORT,

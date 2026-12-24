@@ -7198,7 +7198,7 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Which participants of an activity have operational care notes, by kind only (the assigned coach's tiles, S 2d; SPK-ENTRY-004) */
+        /** Which participants of an activity have operational care notes, by kind only, or miss a waiver it requires, by title (the assigned coach's tiles, S 2d; SPK-ENTRY-004, SPK-REG-011) */
         get: {
             parameters: {
                 query: {
@@ -56486,6 +56486,7 @@ export type paths = {
                     divisionId?: string;
                     from?: string;
                     limit?: number;
+                    needsDate?: "true";
                     status?: components["schemas"]["FixtureStatus"];
                     teamEntryId?: string;
                     to?: string;
@@ -60456,6 +60457,107 @@ export type paths = {
             requestBody?: {
                 content: {
                     "application/json": components["schemas"]["ApproveTeamEntryRequest"];
+                };
+            };
+            responses: {
+                /** @description Command outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamEntry"];
+                    };
+                };
+                /** @description Validation failed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict (CAPACITY_UNAVAILABLE, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Eligibility failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team-entries/{id}/division": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Place an approved entry in a division, or move it to another one (SPK-COMP-004) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["PlaceTeamEntryRequest"];
                 };
             };
             responses: {
@@ -66335,6 +66437,7 @@ export type components = {
         AvailabilitySummary: {
             available: number;
             noResponse: number;
+            outdated?: number;
             tentative: number;
             unavailable: number;
         };
@@ -67448,6 +67551,8 @@ export type components = {
                 publicCode: components["schemas"]["PublicCode"] | null;
                 /** Format: uuid */
                 seasonId: string;
+                shown: boolean;
+                status: components["schemas"]["SeasonStatus"];
             }[];
             /** @enum {string} */
             visibility: "private" | "public";
@@ -70660,6 +70765,10 @@ export type components = {
         };
         FixtureDetail: components["schemas"]["Fixture"] & {
             away: components["schemas"]["FixtureSide"] | null;
+            forfeitScore?: {
+                scoreAgainst: number;
+                scoreFor: number;
+            };
             home: components["schemas"]["FixtureSide"];
             myResponse: components["schemas"]["AvailabilityState"] | null;
             playersNeeded: number | null;
@@ -70718,6 +70827,7 @@ export type components = {
             };
         };
         FixtureResponse: {
+            outdated?: boolean;
             /** Format: uuid */
             personId: string;
             /** Format: date-time */
@@ -70880,6 +70990,7 @@ export type components = {
             expectedRevision?: number;
             policyReferences?: string[];
             reason?: string;
+            replaceUnpublished?: boolean;
             searchSettings?: components["schemas"]["SearchSettings"];
         };
         GenerateMessageScheduleRequest: {
@@ -73187,6 +73298,7 @@ export type components = {
         ParticipantCareFlags: {
             items: {
                 kinds: ("allergy" | "care_instruction")[];
+                missingForms: string[];
                 /** Format: uuid */
                 personId: string;
             }[];
@@ -73435,6 +73547,12 @@ export type components = {
             status: "recorded" | "conflict";
         };
         PersonAuthority: {
+            account?: {
+                /** Format: uuid */
+                id: string;
+                issuer: string;
+                revision: number;
+            };
             accountLinked: boolean;
             claims: components["schemas"]["ClaimSummary"][];
             grants: components["schemas"]["GrantView"][];
@@ -73617,6 +73735,13 @@ export type components = {
         };
         /** @enum {string} */
         PlacementStatus: "unassigned" | "proposed" | "assigned" | "released";
+        PlaceTeamEntryRequest: {
+            /** Format: uuid */
+            divisionId: string;
+            expectedRevision: number;
+            policyReferences?: string[];
+            reason?: string;
+        };
         PlayerMinutes: {
             minutes: number;
             /** Format: uuid */
@@ -74344,12 +74469,16 @@ export type components = {
             };
         };
         PublicationBlocker: {
+            /** Format: uuid */
+            divisionId: string | null;
             divisionName: string | null;
             message: string;
             /** @enum {string} */
             reason: "no_divisions" | "age_not_stated" | "under_18" | "name_suggests_minors";
             /** @enum {string} */
             scope: "competition" | "season" | "division";
+            /** Format: uuid */
+            seasonId: string | null;
             seasonName: string | null;
         };
         PublicationCheck: {
@@ -77220,6 +77349,7 @@ export type components = {
                 peakConcurrentOfficials: number | null;
             }[];
             hardViolations: components["schemas"]["ConstraintViolation"][];
+            occupiedStartTimes?: number;
             preferenceScores: components["schemas"]["PreferenceScore"][];
             /** @enum {string} */
             stoppedBy: "exhausted" | "candidate_limit" | "time_limit" | "proof";
@@ -77876,6 +78006,7 @@ export type components = {
             venueName: string | null;
         };
         TeamSheetPlayer: {
+            answerOutdated?: boolean;
             availability: components["schemas"]["AvailabilityState"];
             displayName: string;
             gamesThisSeason: number;

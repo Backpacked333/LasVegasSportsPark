@@ -20,7 +20,7 @@ const details = (day: number, over: Partial<EventDetails> = {}): EventDetails =>
   status: 'published',
   ...over,
 });
-const base = { commitments: [], revision: 1 };
+const base = { commitments: [], revision: 1, sourceType: null, sourceId: null };
 const added = (day: number, over: Partial<EventDetails> = {}) =>
   ({
     ...base,
@@ -86,6 +86,35 @@ describe('one message for a published schedule (SPK-COMMS-002, SPK-COMMS-005)', 
     expect(read([canceled(7), canceled(14)]).title).toBe(
       'Canceled: 2 games, first Sat, Nov 7, 10:00 AM',
     );
+  });
+
+  it('SPK-FIX-002: games that wait for a new date are postponed, not canceled', () => {
+    const waiting = (day: number) => ({
+      ...digestItems([{ ...canceled(day), sourceType: 'fixture', sourceId: newId() }])[0]!,
+      facts: { waitsForDate: true },
+    });
+    const all = describeTogether([waiting(7), waiting(14)], 'Rain');
+    expect(all.title).toBe('Postponed: 2 games, first Sat, Nov 7, 10:00 AM');
+    expect(all.body).toContain('You will be told when a postponed game has a new date.');
+    expect(all.body).not.toContain('Canceled');
+
+    const mixed = describeTogether([waiting(7), ...digestItems([canceled(14)])], null);
+    expect(mixed.title).toBe('Schedule changed: 1 postponed, 1 canceled');
+    expect(mixed.body.split('\n').slice(0, 2)).toEqual([
+      'Postponed: Lions vs Tigers, Sat, Nov 7, 10:00 AM to 11:00 AM at Field 2',
+      'Canceled: Lions vs Tigers, Sat, Nov 14, 10:00 AM to 11:00 AM at Field 2',
+    ]);
+  });
+
+  it('SPK-CAP-003: moved games ask their players once to answer again', () => {
+    const game = { sourceType: 'fixture', sourceId: newId() };
+    const { body } = read([
+      { ...moved(7, 8), ...game },
+      { ...moved(14, 15), ...game },
+    ]);
+    expect(body.match(/please answer again/g)).toHaveLength(1);
+    // A practice has no answers to give again.
+    expect(read([moved(7, 8), moved(14, 15)]).body).not.toContain('answer again');
   });
 
   it('stays short: a long schedule names the first ones and says how many more there are', () => {

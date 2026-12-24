@@ -18,7 +18,7 @@
  * pending DEC-066 (the API decides; ACCESS_DENIED names the missing permission).
  */
 import { useSearchParams, Link } from 'react-router';
-import { usePermissions } from '../../api/permissions';
+import { useMayList, usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { APPLICATION_STATUS } from '../../features/registration-finance/labels';
@@ -32,7 +32,12 @@ import { PageHeader } from '../../ui/Page';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { TriageQueue, useDecisionPages } from './TriageQueue';
+import {
+  ApplicationsUnavailable,
+  LIST_APPLICATIONS_ACTION,
+  TriageQueue,
+  useDecisionPages,
+} from './TriageQueue';
 import { WaitlistOffersTab } from './WaitlistOffersTab';
 import { waitingLabel } from './triage-model';
 import './registrations.css';
@@ -129,7 +134,13 @@ function FormsMissingTab({ facilityId }: { facilityId: string | null }) {
 
 function AllTab() {
   const now = useNow();
-  const pages = useApiPages({ path: '/applications', request: { query: { limit: 50 } } });
+  const lists = useMayList(LIST_APPLICATIONS_ACTION);
+  const pages = useApiPages({
+    path: '/applications',
+    request: { query: { limit: 50 } },
+    enabled: lists === true,
+  });
+  if (lists === false) return <ApplicationsUnavailable />;
   return (
     <section className="card card-flush wl-card" aria-label="All applications">
       <QueryBoundary

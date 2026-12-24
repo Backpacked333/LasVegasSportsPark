@@ -3,19 +3,24 @@
  * expectedRevision, STALE_REVISION with "Reload", divisions with documented criteria and the
  * pending DEC-048 note.
  */
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ID,
+  competition,
   created,
   division,
   facilities,
   fail,
+  fixture,
   ok,
+  page,
   ruleSet,
   season,
+  teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
 import { describeCriteria } from '../SeasonScreen';
 import { expectDecisions } from '../../../testing/decisions';
@@ -98,6 +103,28 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     );
   });
 
+  it('SPK-FIX-002: completing the season says which games have no result or no date', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /seasons/{id}': ok(season({ status: 'active' })),
+        'GET /seasons/{id}/fixtures': (req) => {
+          const games = req.query.needsDate
+            ? [fixture()]
+            : [fixture(), fixture({ id: ID.fixture2 })];
+          return new Response(JSON.stringify(page(games)), { status: 200 });
+        },
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    await user.click(await screen.findByRole('button', { name: 'Complete the season' }));
+    const confirm = screen.getByRole('group', { name: 'Confirm: Complete the season' });
+    expect(
+      await within(confirm).findByText(/2 games have no official result\. 1 game has no date\./),
+    ).toBeInTheDocument();
+  });
+
   it('reports STALE_REVISION with "Reload", which fetches the current season', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -160,7 +187,7 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     await user.clear(within(form).getByLabelText('Maximum age'));
     await user.type(within(form).getByLabelText('Playing level'), 'Recreational');
     await user.click(within(form).getByRole('button', { name: 'Create division' }));
-    expect(await within(form).findByText('Division Division B created')).toBeInTheDocument();
+    expect(await within(form).findByText('Division B created')).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.route === '/divisions' && r.method === 'POST');
     expect(post?.body).toEqual({
       seasonId: ID.season,
@@ -174,6 +201,142 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     });
   });
 
+  it('SPK-COMP-003 / §4.9: a division is corrected with only the changed fields and its revision; a capacity below the placed teams is refused in the API’s words', async () => {
+    const user = userEvent.setup();
+    const refusal = apiErrorBody('VALIDATION_FAILED', {
+      nextAction: 'correct_input',
+      message: 'Capacity 1 is below the 2 entries already placed in this division.',
+    });
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /facilities': ok(facilities()),
+        'PATCH /divisions/{id}': (request) =>
+          (request.body as { capacityTeamEntries?: number }).capacityTeamEntries === 1
+            ? fakeResponse(400, refusal)
+            : fakeResponse(
+                200,
+                division({ capacityTeamEntries: 6, facilityId: ID.facility, revision: 2 }),
+              ),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    await user.click(await screen.findByRole('button', { name: 'Edit Division A' }));
+    const form = screen.getByRole('form', { name: 'Edit Division A' });
+    expect(within(form).getByLabelText('Minimum age')).toHaveValue('18');
+    expect(
+      within(form).getByText('Adult leagues need 18 or more to appear on the public page.'),
+    ).toBeInTheDocument();
+    // Saving without a change sends nothing.
+    await user.click(within(form).getByRole('button', { name: 'Save the division' }));
+    expect(within(form).getByText('Nothing has changed yet.')).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.method === 'PATCH')).toBe(false);
+
+    const capacity = within(form).getByLabelText('Team capacity');
+    await user.clear(capacity);
+    await user.type(capacity, '1');
+    await user.click(within(form).getByRole('button', { name: 'Save the division' }));
+    expect(
+      await within(form).findByText(/Capacity 1 is below the 2 entries already placed/),
+    ).toBeInTheDocument();
+
+    await user.clear(capacity);
+    await user.type(capacity, '6');
+    await user.selectOptions(within(form).getByLabelText('Facility'), ID.facility);
+    await user.click(within(form).getByRole('button', { name: 'Save the division' }));
+    expect(await screen.findByText('Division A saved')).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Edit Division A' })).toBeNull();
+    const last = app.fake.requests.filter((r) => r.method === 'PATCH').at(-1);
+    expect(last?.route).toBe('/divisions/{id}');
+    expect(last?.body).toEqual({
+      capacityTeamEntries: 6,
+      facilityId: ID.facility,
+      expectedRevision: 1,
+    });
+  });
+
+  it('SPK-SCHED-010: while the competition is public, a new division without a minimum age of 18 warns that its season is not shown', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': mePermissions({ enabled: ['public_schedule'] }),
+        'GET /competitions/{id}/publication': ok({
+          competitionId: ID.competition,
+          visibility: 'public',
+          organizationSlug: 'desert-park',
+          publicCode: 'code0123456789abcdef',
+          changedAt: null,
+          seasons: [],
+          blockers: [],
+          minorDivisions: [],
+          revision: 5,
+        }),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    await user.click(await screen.findByRole('button', { name: 'New division' }));
+    const form = screen.getByRole('form', { name: 'New division' });
+    expect(await within(form).findByText('Not shown publicly')).toBeInTheDocument();
+    await user.type(within(form).getByLabelText('Minimum age'), '18');
+    expect(within(form).queryByText('Not shown publicly')).toBeNull();
+    await user.clear(within(form).getByLabelText('Minimum age'));
+    await user.type(within(form).getByLabelText('Minimum age'), '16');
+    expect(within(form).getByText('Not shown publicly')).toBeInTheDocument();
+  });
+
+  it('SPK-COMP-001 / §4.9: the season’s name and dates are corrected with its revision; its rule set only while it is a draft', async () => {
+    const user = userEvent.setup();
+    const running = season({ status: 'open', revision: 6 });
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /seasons/{id}': ok(running),
+        'GET /competitions/{id}': ok(competition()),
+        'PATCH /seasons/{id}': ok({ ...running, endsOn: '2026-12-27', revision: 7 }),
+      },
+    });
+    const first = render(app.at(`/leagues/seasons/${ID.season}`));
+    await user.click(await screen.findByRole('button', { name: 'Edit season details' }));
+    const form = screen.getByRole('form', { name: 'Edit Autumn 2026' });
+    expect(within(form).queryByLabelText(/^Rule-set version/)).toBeNull();
+    await user.clear(within(form).getByLabelText(/^Last day/));
+    await user.type(within(form).getByLabelText(/^Last day/), '2026-10-01');
+    await user.click(within(form).getByRole('button', { name: 'Save the season' }));
+    expect(within(form).getByText('The last day is before the first.')).toBeInTheDocument();
+    await user.clear(within(form).getByLabelText(/^Last day/));
+    await user.type(within(form).getByLabelText(/^Last day/), '2026-12-27');
+    await user.click(within(form).getByRole('button', { name: 'Save the season' }));
+    expect(await screen.findByText('Season saved')).toBeInTheDocument();
+    const patch = app.fake.requests.find((r) => r.method === 'PATCH');
+    expect(patch?.body).toEqual({ endsOn: '2026-12-27', expectedRevision: 6 });
+    first.unmount();
+
+    const draft = createTestApp({
+      routes: {
+        ...routes,
+        'GET /competitions/{id}': ok(competition()),
+        'GET /rule-sets': ok([ruleSet()]),
+      },
+    });
+    render(draft.at(`/leagues/seasons/${ID.season}?edit=season`));
+    const drafted = await screen.findByRole('form', { name: 'Edit Autumn 2026' });
+    await waitFor(() =>
+      expect(within(drafted).getByLabelText(/^Rule-set version/)).toHaveValue(ID.ruleSet),
+    );
+  });
+
+  it('§4.6: no division is added to a season that is over, and an archived one is not edited', async () => {
+    const app = createTestApp({
+      routes: { ...routes, 'GET /seasons/{id}': ok(season({ status: 'archived' })) },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    await screen.findByRole('list', { name: 'Divisions' });
+    expect(screen.queryByRole('button', { name: 'New division' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit Division A' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit season details' })).toBeNull();
+  });
+
   it('shows a season the viewer may not read as not available', async () => {
     const app = createTestApp({
       routes: {
@@ -182,6 +345,23 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     });
     render(app.at(`/leagues/seasons/${ID.season}`));
     expect(await screen.findByText('Not available')).toBeInTheDocument();
+  });
+
+  it('SPK-COMP-004: teams that applied wait in "Needs your call" and open the entries to decide', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': mePermissions({ actions: ['competition.approve_team_entry'] }),
+        'GET /team-entries': ok([teamEntry()]),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    expect(await screen.findByText('1 team applied')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review the teams' })).toHaveAttribute(
+      'href',
+      `/teams/seasons/${ID.season}/entries?show=applied`,
+    );
+    expect(screen.queryByText('Nothing waiting')).toBeNull();
   });
 
   it('describes criteria in words and says when none are documented', () => {

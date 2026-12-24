@@ -58,6 +58,7 @@ import {
   InstallmentFailed,
   InstallmentNotice,
   InstallmentNoticeDue,
+  ObligationCreated,
   PaymentFailed,
   PaymentReminderRequested,
   RefundReversed,
@@ -449,6 +450,14 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       'finance.notify_contribution_requested',
       (event, ctx) =>
         runWithTransaction(ctx.trx, () => this.notices.contributionRequested(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    // SPK-COMMS-002, SPK-PAY-004: a team fee or a charge staff recorded is told to its payer.
+    this.registry.on<EventPayload<typeof ObligationCreated>>(
+      ObligationCreated.type,
+      'finance.notify_obligation_created',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.obligationCreated(ctx.trx, event)),
       { failureOwner: 'finance_operator' },
     );
     // Park UI redesign (SPK-COMMS-002 payment attention): a reminder finance staff requested.

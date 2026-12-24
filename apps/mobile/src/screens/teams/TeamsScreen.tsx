@@ -237,6 +237,7 @@ function NextGameAnswer({
       fixtureStatus={detail.status}
       myResponse={(own?.state ?? detail.myResponse ?? null) as RsvpState | null}
       responseRevision={own?.revision ?? null}
+      outdated={own?.outdated}
       onRoster={onRoster}
       onReload={() => void fixture.refetch()}
       // Each team card has its own group: its name says whose game it is.

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import {
+  DomainError,
   errors,
   staffFacilityScope,
   type AccessGrant,
@@ -262,6 +263,19 @@ export async function requireStaffLoginAuthority(
     organizationId,
   });
   requireStaffAssignmentScope(principal, memberships);
+}
+
+/** Whether `requireStaffLoginAuthority` passes, for a read that says which command is open. */
+export async function hasStaffLoginAuthority(
+  ...check: Parameters<typeof requireStaffLoginAuthority>
+): Promise<boolean> {
+  try {
+    await requireStaffLoginAuthority(...check);
+    return true;
+  } catch (error) {
+    if (DomainError.is(error) && error.code === 'ACCESS_DENIED') return false;
+    throw error;
+  }
 }
 
 /**

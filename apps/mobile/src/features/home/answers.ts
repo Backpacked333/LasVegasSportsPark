@@ -93,15 +93,24 @@ export function sideOf(
   return null;
 }
 
+/**
+ * An answer given before the game's time changed (`FixtureResponse.outdated`): it was about another
+ * time, so it counts as no answer and the person is asked again (SPK-CAP-003).
+ */
+export const answeredBeforeChange = (name: string | null): string =>
+  `${name ?? 'You'} answered before the time changed. Please answer again.`;
+
 export function recordedAnswer(
   fixture: FixtureDetail,
   personId: string,
   selfId: string | null,
-): { state: RsvpState | null; revision: number | null } {
+): { state: RsvpState | null; revision: number | null; outdated: boolean } {
   const listed = (fixture.responses ?? []).find((r) => r.personId === personId);
-  if (listed) return { state: listed.state, revision: listed.revision };
-  if (personId === selfId) return { state: fixture.myResponse ?? null, revision: null };
-  return { state: null, revision: null };
+  if (listed) {
+    return { state: listed.state, revision: listed.revision, outdated: listed.outdated === true };
+  }
+  const state = personId === selfId ? (fixture.myResponse ?? null) : null;
+  return { state, revision: null, outdated: false };
 }
 
 export function useGameAnswer({
@@ -118,7 +127,14 @@ export function useGameAnswer({
   selfId: string | null;
 }) {
   const recorded = recordedAnswer(fixture, personId, selfId);
-  const [override, setOverride] = useState<{ state: RsvpState | null } | null>(null);
+  // An answer given here is about the game's time as it is now: once the game moves, what the
+  // read says is shown again.
+  const start = fixture.scheduledStart;
+  const [given, setGiven] = useState<{ state: RsvpState | null; start: string | null } | null>(
+    null,
+  );
+  const override = given && given.start === start ? given : null;
+  const setOverride = ({ state }: { state: RsvpState | null }) => setGiven({ state, start });
   const revision = useRef<number | null>(recorded.revision);
   if (override === null) revision.current = recorded.revision ?? revision.current;
   const command = useApiCommand('post', '/fixtures/{id}/availability', {
@@ -156,5 +172,12 @@ export function useGameAnswer({
     });
   };
 
-  return { shown, recorded: recorded.state, answer, busy: command.isProcessing };
+  return {
+    shown,
+    recorded: recorded.state,
+    /** The recorded answer was about another time, and no new one was given yet. */
+    outdated: override === null && recorded.outdated,
+    answer,
+    busy: command.isProcessing,
+  };
 }

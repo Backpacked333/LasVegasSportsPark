@@ -41,6 +41,7 @@ import { AvailabilityService } from './services/availability.service';
 import { CommitmentChecker } from './services/commitment-checker';
 import { CoverageService } from './services/coverage.service';
 import { FeesService } from './services/fees.service';
+import { FixtureStaffingFollowUp } from './services/fixture-staffing-follow-up';
 import { MergedPersons } from './services/merged-persons';
 import { OfferingCoachesService } from './services/offering-coaches.service';
 import { PersonMergeFollowUp } from './services/person-merge-follow-up';
@@ -87,6 +88,7 @@ const providers: Provider[] = [
   OfferingCoachesService,
   AssignmentNotices,
   PersonMergeFollowUp,
+  FixtureStaffingFollowUp,
   // Competition resolves these lazily by token (results by accepted officials, SPK-STAFF-005).
   { provide: ASSIGNMENT_CHECK_IMPL, useExisting: CoverageService },
   { provide: ASSIGNMENT_COVERAGE_PORT, useExisting: CoverageService },
@@ -167,6 +169,7 @@ export class WorkforceModule implements OnModuleInit {
     private readonly notices: AssignmentNotices,
     private readonly mergeFollowUp: PersonMergeFollowUp,
     private readonly impactContributors: ClosureImpactContributors,
+    private readonly fixtureStaffing: FixtureStaffingFollowUp,
   ) {}
 
   onModuleInit(): void {
@@ -220,6 +223,16 @@ export class WorkforceModule implements OnModuleInit {
       'workforce.follow_fixture',
       async (event, ctx) => {
         await this.assignments.onFixtureChanged(event, ctx);
+      },
+      { failureOwner: 'league_manager' },
+    );
+    // SPK-STAFF-002, SPK-READY-001: a game of a schedule plan that names officials per game asks
+    // for them, so a missing referee is seen.
+    this.registry.on<EventPayload<typeof CompetitionEvents.fixtureChanged>>(
+      CompetitionEvents.fixtureChanged.type,
+      'workforce.declare_fixture_officials',
+      async (event, ctx) => {
+        await this.fixtureStaffing.onFixtureChanged(event, ctx);
       },
       { failureOwner: 'league_manager' },
     );

@@ -3,6 +3,7 @@ import {
   ApproveTeamEntryBody,
   CreateTeamEntryBody,
   ListTeamEntriesQuery,
+  PlaceTeamEntryBody,
   RejectTeamEntryBody,
   WithdrawTeamEntryBody,
   z,
@@ -60,6 +61,19 @@ export class TeamEntriesController {
     @CorrelationId() correlationId: string | null,
   ): Promise<TeamEntry> {
     return this.entries.approve(principal, params.id, body, correlationId);
+  }
+
+  /** The division of an approved entry: placed after the approval, or moved (SPK-COMP-004). */
+  @Post('team-entries/:id/division')
+  @HttpCode(200)
+  @Idempotent()
+  place(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(PlaceTeamEntryBody) body: z.infer<typeof PlaceTeamEntryBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<TeamEntry> {
+    return this.entries.place(principal, params.id, body, correlationId);
   }
 
   @Post('team-entries/:id/reject')

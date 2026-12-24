@@ -28,7 +28,7 @@ const issue = (
 ): ArrivalIssue => ({ code, severity, message, nextAction, reference });
 
 /** The references a waiver override may have been recorded against for this activity. */
-function waiverActivities(activity: ResolvedActivity): WaiverActivityRef[] {
+export function waiverActivities(activity: ResolvedActivity): WaiverActivityRef[] {
   const refs: WaiverActivityRef[] = [];
   if (activity.detail.type === 'session' && activity.detail.sessionId) {
     refs.push({ type: 'offering_session', id: activity.detail.sessionId });

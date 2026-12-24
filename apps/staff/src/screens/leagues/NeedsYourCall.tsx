@@ -15,6 +15,8 @@
  *   players marked present per side and, when the API suggests one from the rule set and the
  *   attendance, the forfeit to record.
  *
+ * - with `seasonId`, how many teams applied and wait to be accepted or declined (SPK-COMP-004).
+ *
  * Inline decisions use the ordinary commands, each with its own idempotency key: "Accept the
  * report" publishes a submitted result (`POST /v1/results/{id}/publish` with its revision; a
  * correction that needs management review says so and publishes nothing); "Record the forfeit"
@@ -39,28 +41,22 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
+import { AppliedTeamsCall, useAppliedTeams } from '../../features/competition/AppliedTeams';
 import { CommandError } from '../../features/competition/CommandError';
-import { keys } from '../../features/competition/feedback';
+import { RESULT_READS } from '../../features/competition/feedback';
 import { CardHead } from '../../ui/Page';
 import { useApi, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
 import { RESULT_CLASSIFICATION } from '../../features/competition/labels';
 import { RESULT_REVIEW_CATEGORY } from './ResultsReviewScreen';
+import { needsDatePath } from './FixturesScreen';
 import { INCOMPLETE_SEASON_CATEGORY } from './ResultsReviewQueueScreen';
 import { actorWords, queueLabel } from '../../ui/codes';
 
 type OperationalException = Schema<'OperationalException'>;
 type Revision = Schema<'ResultRevision'>;
 type Awaiting = Schema<'ResultAwaiting'>;
-
-const CALL_KEYS = keys(
-  '/seasons/{id}/result-revisions',
-  '/seasons/{id}/results-awaiting',
-  '/seasons/{id}/standings',
-  '/fixtures/{id}/results',
-  '/exceptions',
-);
 
 const CALL_LIMIT = 5;
 
@@ -105,19 +101,17 @@ function TaskCall({ task, now }: { task: OperationalException; now: Date }) {
       <span className="caption">
         Opened {formatAge(new Date(task.openedAt), now)} · Owner: {queueLabel(task.ownerQueue)}
       </span>
-      {fixtureId ? (
+      {/* A season's follow-up may name the game that lost its date: it is no correction. */}
+      {task.category === INCOMPLETE_SEASON_CATEGORY && seasonId ? (
+        <Link className="button button-secondary button-sm" to={needsDatePath(seasonId)}>
+          Open the games that need a date
+        </Link>
+      ) : fixtureId ? (
         <Link
           className="button button-primary button-sm"
           to={`/leagues/fixtures/${fixtureId}/results`}
         >
           Review the correction
-        </Link>
-      ) : seasonId ? (
-        <Link
-          className="button button-secondary button-sm"
-          to={`/leagues/seasons/${seasonId}/fixtures`}
-        >
-          Open the season&apos;s fixtures
         </Link>
       ) : null}
     </li>
@@ -166,7 +160,7 @@ function SubmittedCall({ revision }: { revision: Revision }) {
 
 /** Publishes the submitted result as it stands (SPK-RESULT-001: the only path to official). */
 function AcceptReport({ revision, match }: { revision: Revision; match: string }) {
-  const publish = useApiCommand('post', '/results/{id}/publish', { invalidate: CALL_KEYS });
+  const publish = useApiCommand('post', '/results/{id}/publish', { invalidate: RESULT_READS });
   const send = () =>
     void publish
       .submit({ path: { id: revision.id }, body: { expectedRevision: revision.revision } })
@@ -210,10 +204,10 @@ function AwaitingCall({ item }: { item: Awaiting }) {
   const now = useNow();
   const [home, away] = item.sides;
   const match = `${home?.teamName ?? 'Home'} v ${away?.teamName ?? 'Away'}`;
-  const submit = useApiCommand('post', '/fixtures/{id}/results', { invalidate: CALL_KEYS });
-  const publish = useApiCommand('post', '/results/{id}/publish', { invalidate: CALL_KEYS });
+  const submit = useApiCommand('post', '/fixtures/{id}/results', { invalidate: RESULT_READS });
+  const publish = useApiCommand('post', '/results/{id}/publish', { invalidate: RESULT_READS });
   const remind = useApiCommand('post', '/fixtures/{id}/result-reminders', {
-    invalidate: CALL_KEYS,
+    invalidate: RESULT_READS,
   });
   const [step, setStep] = useState<'idle' | 'submitted' | 'published'>('idle');
   const forfeit = item.suggestedForfeit;
@@ -424,7 +418,8 @@ export function NeedsYourCall({
     (readsTasks && !tasks.data && !tasks.error) ||
     (readsResults && !submitted.data && !submitted.error) ||
     (!!seasonId && !awaiting.data && !awaiting.error);
-  const total = open.length + results.length + waiting.length;
+  const applied = useAppliedTeams(seasonId) ?? 0;
+  const total = open.length + results.length + waiting.length + applied;
   return (
     <section className="card card-flush" aria-labelledby="calls-title">
       <CardHead aside={<span className="caption">Results review</span>}>
@@ -448,6 +443,7 @@ export function NeedsYourCall({
             onRetry={() => void awaiting.refetch()}
           />
         ) : null}
+        {seasonId && applied > 0 ? <AppliedTeamsCall seasonId={seasonId} count={applied} /> : null}
         {results.map((revision) => (
           <SubmittedCall key={revision.id} revision={revision} />
         ))}

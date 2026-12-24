@@ -142,6 +142,21 @@ describe('SCR-S-10 FixturesScreen (SPK-READY-001, SPK-READY-004)', () => {
     expect(screen.queryByRole('button', { name: /mark.*ready/i })).toBeNull();
   });
 
+  it('SPK-READY-001: a game that was played or called off has nothing to prepare, never a blocked state', async () => {
+    const app = createTestApp({
+      routes: {
+        ...listRoutes,
+        'GET /seasons/{id}/fixtures': ok(
+          page([fixture({ status: 'played' }), fixture({ id: ID.fixture2, status: 'canceled' })]),
+        ),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}/fixtures`));
+    expect(await screen.findByText('Over: nothing to prepare')).toBeInTheDocument();
+    expect(screen.getByText('Called off: nothing to prepare')).toBeInTheDocument();
+    expect(screen.queryByText('Blocked')).not.toBeInTheDocument();
+  });
+
   it('never shows ready while any evidence is unknown, and re-evaluates on request', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -419,6 +434,33 @@ describe('SCR-S-10 FixtureScreen (SPK-READY-003, SPK-CAP-003)', () => {
     // RSVP is shown as RSVP, never as attendance or eligibility.
     expect(screen.getByText(/RSVP is neither attendance nor eligibility/)).toBeInTheDocument();
     expect(screen.getAllByText(/RSVP: 6 available/)).toHaveLength(2);
+  });
+
+  it('SPK-CAP-003: says how many players answered before the game’s time changed, among those without an answer', async () => {
+    const detail = fixtureDetail();
+    const app = createTestApp({
+      routes: {
+        'GET /fixtures/{id}': ok({
+          ...detail,
+          home: {
+            ...detail.home,
+            availability: {
+              available: 0,
+              unavailable: 0,
+              tentative: 0,
+              noResponse: 9,
+              outdated: 7,
+            },
+          },
+        }),
+        'GET /fixtures/{id}/readiness': ok(readiness()),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    expect(
+      await screen.findByText(/9 no response \(7 answered before the time changed\)/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/answered before the time changed/)).toHaveLength(1);
   });
 
   it('SPK-UX-010 (tour issue 4-4): a readiness check is named in words, never by its machine code', async () => {

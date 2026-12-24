@@ -265,8 +265,10 @@ Verified by `__tests__/redesign-reports.spec.ts`:
   owning module's exported list read with the viewer's principal: open exceptions (support),
   applications awaiting review (enrollment), unknown payment and refund outcomes (finance),
   composed unsent notices (communications), open cases the viewer owns (support). An area whose
-  list the viewer may not read is omitted. Facilities, schedule, competition and workforce areas
-  have no count yet (their modules export no suitable list here).
+  list the viewer may not read is omitted. Team applications waiting for a decision (competition,
+  SPK-COMP-004) are counted under `teams`, by the facilities the viewer decides for. Facilities,
+  schedule, leagues and workforce areas have no count yet (their modules export no suitable list
+  here).
 
 ## Open-amount register lines in the sales report (PA-08)
 

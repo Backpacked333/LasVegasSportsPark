@@ -362,6 +362,28 @@ describe('Today workspace (SPK-UX-006)', () => {
       ],
     ]);
 
+    // SPK-FIX-002: a season's games without a date are settled by giving them one.
+    const seasonId = '01890000-0000-7000-8000-000000000031';
+    const incomplete = await raise({
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      category: 'competition.incomplete_season',
+      severity: 'warning',
+      title: 'Season fixture lost its scheduled game',
+      affectedType: 'season',
+      affectedId: seasonId,
+      ownerQueue: 'league_manager',
+      dedupeKey: `incomplete_season:${seasonId}`,
+      details: { unscheduledFixtures: 1 },
+    });
+    expect(
+      byId(await feedOf(manager), `exception:${incomplete.id}`)!
+        .nextActions.filter((a) => !a.action.startsWith('exceptions.'))
+        .map((a) => [a.action, a.verb, a.href]),
+    ).toEqual([
+      ['competition.manage_fixtures', 'view', `/v1/seasons/${seasonId}/fixtures?needsDate=true`],
+    ]);
+
     const managerItem = byId(await feedOf(manager), `exception:${unreleased.id}`);
     expect(
       managerItem!.nextActions

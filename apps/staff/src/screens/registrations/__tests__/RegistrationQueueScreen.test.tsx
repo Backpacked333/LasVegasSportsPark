@@ -435,12 +435,30 @@ describe('S 1c registrations triage', () => {
   });
 
   it('a role that may not decide sees the facts, with the decision disabled and why', async () => {
-    await open({ 'GET /me/permissions': mePermissions({ actions: [] }) });
+    await open({
+      'GET /me/permissions': mePermissions({ actions: ['enrollment.list_applications'] }),
+    });
     const rail = screen.getByRole('complementary', { name: 'Decision for Noah Birch' });
     await waitFor(() =>
       expect(within(rail).getByRole('button', { name: /Approve as an exception/ })).toBeDisabled(),
     );
     expect(rail).toHaveTextContent('Deciding needs a program, league or general manager');
+  });
+
+  it('SPK-UX-008 (§4.14): a coach may not list applications: "not available" in both lists, and nothing is requested', async () => {
+    const app = createTestApp({
+      routes: routes({ 'GET /me/permissions': mePermissions({ actions: [] }) }),
+    });
+    render(app.at('/registrations'));
+    expect(
+      await screen.findByText(/The list of applications is not available to your role/),
+    ).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('tab', { name: /^All/ }));
+    expect(
+      await screen.findByText(/The list of applications is not available to your role/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Something went wrong')).toBeNull();
+    expect(app.fake.requests.filter((r) => r.route === '/applications')).toHaveLength(0);
   });
 });
 

@@ -21,6 +21,7 @@ import {
   type Principal,
   type RecordAvailabilityInput,
   type RosterPlayingStatus,
+  type RuleSetContent,
   type SeasonFixture,
   type UpdateFixtureInput,
 } from '@sportspark/contracts';
@@ -70,7 +71,9 @@ import {
 } from '../competition.queries';
 import {
   criteriaOf,
-  emptySummary,
+  ANSWERED_FOR,
+  isOutdatedAnswer,
+  summarizeAnswers,
   fixtureTitle,
   organizationOf,
   staffAuthority,
@@ -647,6 +650,9 @@ export class FixturesService implements FixturePort {
         responded_at: respondedAt,
         responded_by: json(snapshotActor(principal)),
         note: input.note ?? null,
+        // The time the answer is about: it stops counting when the game moves (SPK-CAP-003).
+        answered_for_start: input.state === 'no_response' ? null : fixture.scheduled_start,
+        answered_without_date: input.state !== 'no_response' && fixture.scheduled_start === null,
       };
       // CMP-04 (§4.9): the answer is changed only from the revision the caller saw.
       const existing = await trx
@@ -734,7 +740,23 @@ export class FixturesService implements FixturePort {
     const now = this.clock.now();
     const at = fixture.scheduled_start ? new Date(fixture.scheduled_start) : now;
     await this.authorizeRead(principal, fixture, at);
-    return this.detail(executorFor(this.db), principal, fixture);
+    const db = executorFor(this.db);
+    const detail = await this.detail(db, principal, fixture);
+    const forfeit = (await this.rulesOf(db, fixture))?.forfeit;
+    if (!forfeit) return detail;
+    const { scoreFor, scoreAgainst } = forfeit;
+    return { ...detail, forfeitScore: { scoreFor, scoreAgainst } };
+  }
+
+  /** The content of the season's rule-set version (SPK-COMP-002). */
+  private async rulesOf(
+    db: Reader,
+    fixture: Pick<FixtureRow, 'organization_id' | 'season_id'>,
+  ): Promise<RuleSetContent | null> {
+    const season = await loadSeasonRow(db, fixture.organization_id, fixture.season_id);
+    if (!season) return null;
+    const ruleSet = await loadRuleSetRow(db, fixture.organization_id, season.rule_set_id);
+    return ruleSet ? ruleSetContentOf(ruleSet) : null;
   }
 
   /** CMP-01: the season's fixtures with both teams' names (one join per page). */
@@ -762,6 +784,17 @@ export class FixturesService implements FixturePort {
       .limit(query.limit + 1);
     if (query.divisionId) q = q.where('division_id', '=', query.divisionId);
     if (query.status) q = q.where('status', '=', query.status);
+    else if (query.needsDate) {
+      q = q
+        .where('status', 'in', ['unscheduled', 'postponed'])
+        .where('away_entry_id', 'is not', null);
+    } else {
+      // SPK-FIX-002: a generated game that was replaced before it ever had a time is no game of
+      // the season; it is listed only when canceled games are asked for.
+      q = q.where((eb) =>
+        eb.or([eb('status', '<>', 'canceled'), eb('first_scheduled_start', 'is not', null)]),
+      );
+    }
     if (query.teamEntryId) {
       const teamEntryId = query.teamEntryId;
       q = q.where((eb) =>
@@ -1076,6 +1109,27 @@ export class FixturesService implements FixturePort {
     return (await q.execute()).map(toFixtureSummary);
   }
 
+  async officialsRequired(
+    organizationId: string,
+    fixtureId: string,
+    trx?: Trx,
+  ): Promise<number | null> {
+    const row = await (trx ?? executorFor(this.db))
+      .selectFrom('solver_runs as r')
+      .innerJoin('fixture_specifications as s', (j) =>
+        j
+          .onRef('s.organization_id', '=', 'r.organization_id')
+          .onRef('s.id', '=', 'r.specification_id'),
+      )
+      .select('s.officials_per_game')
+      .where('r.organization_id', '=', organizationId)
+      .where('r.dry_run', '=', false)
+      .where(sql<boolean>`${fixtureId}::uuid = any(r.fixture_ids)`)
+      .orderBy('r.created_at', 'desc')
+      .executeTakeFirst();
+    return row?.officials_per_game ?? null;
+  }
+
   async recordOutcome(
     trx: Trx,
     principal: Principal,
@@ -1121,6 +1175,50 @@ export class FixturesService implements FixturePort {
       });
     }
     return toFixtureSummary(updated);
+  }
+
+  /**
+   * SPK-FIX-002, SPK-FIX-005: cancels generated games nobody was told about, inside the caller's
+   * transaction (a new generation run that replaces them; the caller has authorized it). A fixture
+   * that ever had a time, or whose state changed meanwhile, refuses the whole command.
+   */
+  async cancelNeverScheduled(
+    trx: Trx,
+    principal: Principal,
+    fixtureIds: readonly string[],
+    reason: string,
+    correlationId: string | null,
+    operationId: string | null,
+  ): Promise<void> {
+    const organizationId = organizationOf(principal);
+    for (const id of [...fixtureIds].sort()) {
+      const fixture = await this.loadFixture(trx, organizationId, id, { forUpdate: true });
+      if (!fixture) throw errors.notFound('fixture', id);
+      if (fixture.first_scheduled_start !== null || fixture.scheduling_event_id !== null) {
+        throw errors.invalidTransition('Fixture', fixture.status, 'replace');
+      }
+      const updated = await trx
+        .updateTable('fixtures')
+        .set({
+          status: FixtureMachine.next(fixture.status, 'cancel'),
+          revision: fixture.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .where('revision', '=', fixture.revision)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.recordChange(
+        trx,
+        principal,
+        fixture,
+        updated,
+        'canceled',
+        reason,
+        correlationId,
+        operationId,
+      );
+    }
   }
 
   // -------------------------------------------------------------------------------------------
@@ -1359,8 +1457,7 @@ export class FixturesService implements FixturePort {
       for (const id of out) suspended.add(id);
       const { summary, mine } = await this.summaryOf(
         db,
-        organizationId,
-        fixture.id,
+        fixture,
         entryId,
         roster.length,
         personId,
@@ -1397,12 +1494,9 @@ export class FixturesService implements FixturePort {
     db: Reader,
     fixture: Pick<FixtureRow, 'organization_id' | 'season_id'>,
   ): Promise<number | null> {
-    const organizationId = fixture.organization_id;
-    if (!(await this.capabilities.isEnabled(organizationId, 'enough_to_play', db))) return null;
-    const season = await loadSeasonRow(db, organizationId, fixture.season_id);
-    if (!season) return null;
-    const ruleSet = await loadRuleSetRow(db, organizationId, season.rule_set_id);
-    return ruleSet ? ruleSetContentOf(ruleSet).forfeit.minimumPlayersToStart : null;
+    const { organization_id } = fixture;
+    if (!(await this.capabilities.isEnabled(organization_id, 'enough_to_play', db))) return null;
+    return (await this.rulesOf(db, fixture))?.forfeit.minimumPlayersToStart ?? null;
   }
 
   /** CMP-04: the copied venue with the facility's current name (FacilityDirectory, IF-03). */
@@ -1442,7 +1536,7 @@ export class FixturesService implements FixturePort {
     if (subjects.length === 0) return [];
     const rows = await db
       .selectFrom('availability_responses')
-      .select(['person_id', 'state', 'revision', 'responded_at'])
+      .select(['person_id', 'state', 'revision', 'responded_at', ...ANSWERED_FOR])
       .where('organization_id', '=', fixture.organization_id)
       .where('fixture_id', '=', fixture.id)
       .where('person_id', 'in', subjects)
@@ -1450,48 +1544,37 @@ export class FixturesService implements FixturePort {
     const byPerson = new Map(rows.map((r) => [r.person_id, r]));
     return subjects.map((personId) => {
       const row = byPerson.get(personId);
-      return row
-        ? {
-            personId,
-            state: row.state,
-            revision: row.revision,
-            respondedAt: row.responded_at ? new Date(row.responded_at).toISOString() : null,
-          }
-        : { personId, state: 'no_response' as const, revision: null, respondedAt: null };
+      if (row) {
+        const outdated = isOutdatedAnswer(row, fixture.scheduled_start);
+        return {
+          personId,
+          state: outdated ? ('no_response' as const) : row.state,
+          revision: row.revision,
+          respondedAt: row.responded_at ? new Date(row.responded_at).toISOString() : null,
+          ...(outdated ? { outdated } : {}),
+        };
+      }
+      return { personId, state: 'no_response' as const, revision: null, respondedAt: null };
     });
   }
 
   private async summaryOf(
     db: Reader,
-    organizationId: string,
-    fixtureId: string,
+    fixture: Pick<FixtureRow, 'id' | 'organization_id' | 'scheduled_start'>,
     teamEntryId: string,
     rosterSize: number,
     personId: string | null,
     /** Players a suspension keeps out of the game: counted as not available, whatever they said. */
     suspended: ReadonlySet<string>,
   ): Promise<{ summary: AvailabilitySummary; mine: FixtureDetail['myResponse'] }> {
-    const responses = await db
+    const answers = await db
       .selectFrom('availability_responses')
-      .select(['person_id', 'state'])
-      .where('organization_id', '=', organizationId)
-      .where('fixture_id', '=', fixtureId)
+      .select(['person_id', 'state', ...ANSWERED_FOR])
+      .where('organization_id', '=', fixture.organization_id)
+      .where('fixture_id', '=', fixture.id)
       .where('team_entry_id', '=', teamEntryId)
       .execute();
-    const summary = emptySummary();
-    let mine: FixtureDetail['myResponse'] = null;
-    for (const r of responses) {
-      if (suspended.has(r.person_id) && r.state !== 'no_response') summary.unavailable += 1;
-      else if (r.state === 'available') summary.available += 1;
-      else if (r.state === 'unavailable') summary.unavailable += 1;
-      else if (r.state === 'tentative') summary.tentative += 1;
-      if (personId && r.person_id === personId) mine = r.state;
-    }
-    summary.noResponse = Math.max(
-      0,
-      rosterSize - (summary.available + summary.unavailable + summary.tentative),
-    );
-    return { summary, mine };
+    return summarizeAnswers(answers, fixture.scheduled_start, rosterSize, personId, suspended);
   }
 }
 

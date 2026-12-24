@@ -182,6 +182,103 @@ describe('SCR-S-16 TeamEntryReviewScreen (SPK-COMP-004)', () => {
     });
   });
 
+  it('SPK-COMP-004: a team accepted without a division is placed in one later', async () => {
+    const approved = teamEntry({ status: 'approved', revision: 2, divisionId: null });
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': mePermissions({ actions: ['competition.approve_team_entry'] }),
+        'GET /team-entries': ok([approved]),
+        'POST /team-entries/{id}/division': ok({ ...approved, divisionId: ID.division }),
+      },
+    });
+    render(app.at(`/teams/seasons/${ID.season}/entries`));
+    await userEvent.click(await screen.findByRole('button', { name: 'Place in a division: Red' }));
+    const form = screen.getByRole('form', { name: 'Place in a division: Red' });
+    await userEvent.click(within(form).getByRole('button', { name: 'Place the team' }));
+    expect(within(form).getByText('Choose the division.')).toBeInTheDocument();
+    expect(within(form).queryByLabelText(/^Reason/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(within(form).getByLabelText(/^Division/), ID.division);
+    await userEvent.click(within(form).getByRole('button', { name: 'Place the team' }));
+    expect(await screen.findByText(`Red is now in ${division().name}`)).toBeInTheDocument();
+    const sent = app.fake.requests.find((r) => r.route === '/team-entries/{id}/division');
+    expect(sent?.body).toEqual({ divisionId: ID.division, expectedRevision: 2 });
+  });
+
+  it('SPK-COMP-004 / §4.9: "Try again" after a placement whose answer never arrived sends the same placement', async () => {
+    const approved = teamEntry({ status: 'approved', revision: 2, divisionId: null });
+    const placed = { ...approved, divisionId: ID.division, revision: 3 };
+    let calls = 0;
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': mePermissions({ actions: ['competition.approve_team_entry'] }),
+        'GET /divisions': ok([
+          division(),
+          division({ id: '0190a000-0000-7000-8000-00000000d002', name: 'Silver' }),
+        ]),
+        // The placement took effect, so the list read again shows the team in its division.
+        'GET /team-entries': () => fakeResponse(200, [calls === 0 ? approved : placed]),
+        'POST /team-entries/{id}/division': () => {
+          calls += 1;
+          if (calls === 1) throw new TypeError('connection dropped');
+          return fakeResponse(200, placed);
+        },
+      },
+    });
+    render(app.at(`/teams/seasons/${ID.season}/entries`));
+    await userEvent.click(await screen.findByRole('button', { name: 'Place in a division: Red' }));
+    const form = screen.getByRole('form', { name: 'Place in a division: Red' });
+    await userEvent.selectOptions(within(form).getByLabelText(/^Division/), ID.division);
+    await userEvent.click(within(form).getByRole('button', { name: 'Place the team' }));
+    await screen.findByRole('form', { name: 'Move to another division: Red' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(`Red is now in ${division().name}`)).toBeInTheDocument();
+    const [first, again] = app.fake.requests.filter((r) => r.method === 'POST');
+    expect(again?.body).toEqual({ divisionId: ID.division, expectedRevision: 2 });
+    expect(again?.headers['idempotency-key']).toBe(first?.headers['idempotency-key']);
+  });
+
+  it('SPK-COMP-004: a team moves to another division with a reason, and not while it has games', async () => {
+    const approved = teamEntry({ status: 'approved', revision: 3, divisionId: ID.division });
+    const other = division({ id: '0190a000-0000-7000-8000-00000000d002', name: 'Silver' });
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /divisions': ok([division(), other]),
+        'GET /me/permissions': mePermissions({ actions: ['competition.approve_team_entry'] }),
+        'GET /team-entries': ok([approved]),
+        'POST /team-entries/{id}/division': fail(
+          409,
+          'INVALID_TRANSITION',
+          'Call them off or replace them before moving it.',
+          {
+            message: 'The team has games in its division.',
+            details: { code: 'ENTRY_HAS_GAMES', games: 3 },
+          },
+        ),
+      },
+    });
+    render(app.at(`/teams/seasons/${ID.season}/entries`));
+    const open = await screen.findByRole('button', { name: 'Move to another division: Red' });
+    await userEvent.click(open);
+    const form = screen.getByRole('form', { name: 'Move to another division: Red' });
+    // the division it is in is not offered
+    expect(within(form).queryByRole('option', { name: division().name })).not.toBeInTheDocument();
+    await userEvent.selectOptions(within(form).getByLabelText(/^Division/), other.id);
+    await userEvent.click(within(form).getByRole('button', { name: 'Move the team' }));
+    expect(within(form).getByText('Say why the team moves.')).toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText(/^Reason/), 'Wrong level');
+    await userEvent.click(within(form).getByRole('button', { name: 'Move the team' }));
+    expect(await within(form).findByText(/The team has games in its division/)).toBeInTheDocument();
+    const sent = app.fake.requests.find((r) => r.route === '/team-entries/{id}/division');
+    expect(sent?.body).toEqual({
+      divisionId: other.id,
+      expectedRevision: 3,
+      reason: 'Wrong level',
+    });
+  });
+
   it('shows CAPACITY_UNAVAILABLE on placement with its code', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -411,6 +508,44 @@ describe('SPK-PAY-004: the team fee is charged from the approved entry', () => {
     );
     expect(await screen.findByText('Entry approved')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Charge the team fee' })).toBeNull();
+  });
+});
+
+describe('SPK-COMP-004 / SPK-UX-006 team applications waiting for a decision', () => {
+  const decider = mePermissions({ actions: ['competition.approve_team_entry'] });
+
+  it('SPK-COMP-004: the season card names how many teams applied and opens the entries showing only those', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': decider,
+        'GET /competitions': ok([competition()]),
+        'GET /seasons': ok([season()]),
+        'GET /team-entries': ok([teamEntry(), teamEntry({ id: ID.entryBlue })]),
+      },
+    });
+    render(app.at('/teams'));
+    await user.selectOptions(await screen.findByLabelText('Competition'), ID.competition);
+    await user.click(await screen.findByRole('link', { name: '2 teams applied to Autumn 2026' }));
+    await screen.findByRole('heading', { name: 'Team entries' });
+    expect(screen.getByLabelText('Approval')).toHaveValue('applied');
+    expect(app.fake.requests.filter((r) => r.route === '/team-entries').at(-1)?.query).toEqual({
+      seasonId: ID.season,
+      status: 'applied',
+    });
+  });
+
+  it('SPK-COMP-004: staff who cannot decide are shown no number and no read is made for it', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: { 'GET /competitions': ok([competition()]), 'GET /seasons': ok([season()]) },
+    });
+    render(app.at('/teams'));
+    await user.selectOptions(await screen.findByLabelText('Competition'), ID.competition);
+    await screen.findByRole('list', { name: 'Seasons' });
+    expect(screen.queryByText(/applied/)).toBeNull();
+    expect(app.fake.requests.some((r) => r.route === '/team-entries')).toBe(false);
   });
 });
 

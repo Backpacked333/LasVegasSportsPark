@@ -6,6 +6,14 @@ type EventChangedPayload = EventPayload<typeof EventChanged>;
 
 export type ScheduleNoticeKind = 'schedule_published' | 'schedule_changed' | 'cancellation';
 
+/** What a notice says beyond the event itself, when the event is a league game. */
+export interface GameFacts {
+  /** SPK-FIX-002: the game lost its event but is still to be played; it is not a canceled game. */
+  waitsForDate?: boolean;
+  /** SPK-CAP-003: the game had another date before, so earlier answers no longer count. */
+  hasNewDate?: boolean;
+}
+
 /** How one change of an event reads (SPK-COMMS-002, SPK-COMMS-005). */
 
 /** The notice a change of one event calls for; null for a draft (SPK-SCHED-005). */
@@ -28,7 +36,8 @@ export function noticeKindFor(
 
 export function describe(
   kind: ScheduleNoticeKind,
-  payload: Pick<EventChangedPayload, 'before' | 'after' | 'reason'>,
+  payload: Pick<EventChangedPayload, 'before' | 'after' | 'reason' | 'sourceType'>,
+  facts: GameFacts = {},
 ): { title: string; body: string } {
   const after = payload.after;
   const before = payload.before;
@@ -37,9 +46,15 @@ export function describe(
     case 'schedule_changed':
       return {
         title: noticeTitle('Schedule changed: ', name),
-        body: `Was: ${when(before)} at ${where(before)}. Now: ${when(after)} at ${where(after)}.${reasonSuffix(payload.reason)}`,
+        body: `Was: ${when(before)} at ${where(before)}. Now: ${when(after)} at ${where(after)}.${asksAgain(payload, facts) ? ` ${ANSWER_AGAIN}` : ''}${reasonSuffix(payload.reason)}`,
       };
     case 'cancellation':
+      if (facts.waitsForDate) {
+        return {
+          title: noticeTitle('Postponed: ', name),
+          body: `${name} on ${when(before)} at ${where(before)} is postponed. ${NEW_DATE_COMES}${reasonSuffix(payload.reason)}`,
+        };
+      }
       return {
         title: noticeTitle('Canceled: ', name),
         body: `${name} on ${when(before)} at ${where(before)} has been canceled.${reasonSuffix(payload.reason)}`,
@@ -47,12 +62,26 @@ export function describe(
     default:
       return {
         title: noticeTitle('Scheduled: ', name),
-        body: `${name} is scheduled for ${when(after)} at ${where(after)}.`,
+        body: `${name} is scheduled for ${when(after)} at ${where(after)}.${asksAgain(payload, facts) ? ` ${ANSWER_AGAIN}` : ''}`,
       };
   }
 }
 
 const reasonSuffix = (reason: string | null): string => (reason ? ` Reason: ${reason}` : '');
+
+export const ANSWER_AGAIN = 'Players: please answer again whether you can play.';
+export const NEW_DATE_COMES = 'You will be told when it has a new date.';
+
+/** SPK-CAP-003: a player's answer was about the old time of a game, so it no longer counts. */
+export const asksAgain = (
+  { sourceType, before, after }: Pick<EventChangedPayload, 'before' | 'after' | 'sourceType'>,
+  { hasNewDate = false }: GameFacts,
+): boolean =>
+  hasNewDate ||
+  (sourceType === 'fixture' &&
+    before !== null &&
+    after !== null &&
+    before.scheduledStart !== after.scheduledStart);
 
 /** Facility-local wall-clock rendering (SPK-SCHED-008); deterministic for a given zone. */
 export function when(details: EventDetails | null): string {

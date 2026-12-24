@@ -23,7 +23,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePermissions } from '../../api/permissions';
+import { useMayList, usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { asApiError, useIntentSend } from '../../api/useIntentSend';
 import { useMediaQuery } from '../../layout/useMediaQuery';
@@ -85,16 +85,32 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+/** The staff role right to list applications (the front desk lists, managers also decide). */
+export const LIST_APPLICATIONS_ACTION = 'enrollment.list_applications';
+
+export function ApplicationsUnavailable() {
+  return (
+    <StateView
+      variant="unavailable"
+      title="Not available to you"
+      description="The list of applications is not available to your role. Ask the front desk or a program manager."
+    />
+  );
+}
+
 export function useDecisionPages() {
+  const lists = useMayList(LIST_APPLICATIONS_ACTION);
   const submitted = useApiPages({
     path: '/applications',
+    enabled: lists === true,
     request: { query: { limit: 50, status: 'submitted' } },
   });
   const awaiting = useApiPages({
     path: '/applications',
+    enabled: lists === true,
     request: { query: { limit: 50, status: 'awaiting_review' } },
   });
-  return { submitted, awaiting };
+  return { submitted, awaiting, lists };
 }
 
 export function TriageQueue() {
@@ -105,7 +121,7 @@ export function TriageQueue() {
   const permissions = usePermissions();
   // Narrow (a phone, or a tablet in portrait): the rail opens over the page.
   const wide = !useMediaQuery('(max-width: 1099px)');
-  const { submitted, awaiting } = useDecisionPages();
+  const { submitted, awaiting, lists } = useDecisionPages();
   const { send } = useIntentSend(QUEUE_INVALIDATE);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -373,6 +389,8 @@ export function TriageQueue() {
       onDecline={() => openDecline([focused])}
     />
   ) : null;
+
+  if (lists === false) return <ApplicationsUnavailable />;
 
   return (
     <div className="tri">

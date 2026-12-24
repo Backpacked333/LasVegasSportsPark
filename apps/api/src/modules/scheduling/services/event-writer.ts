@@ -1008,6 +1008,8 @@ export class EventWriter {
           after: notice.after,
           commitments: this.partiesOf(notice.event),
           revision: notice.event.revision,
+          sourceType: notice.event.source_type,
+          sourceId: notice.event.source_id,
         })),
       },
     });

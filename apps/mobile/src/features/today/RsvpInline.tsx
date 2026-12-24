@@ -28,6 +28,7 @@ import { SupportDetails } from '../../ui/SupportDetails';
 import { Text } from '../../ui/Text';
 import { fonts, makeStyles, MIN_TOUCH_SIZE, radius, spacing, type, useTheme } from '../../ui/theme';
 import { CommandError } from '../../ui/CommandError';
+import { answeredBeforeChange } from '../home/answers';
 import {
   AVAILABILITY_CLOSED,
   detailsCode,
@@ -110,7 +111,7 @@ export function RsvpInline({
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { rsvp, recorded, open, offline, choose, retry } = useRsvpAnswer(props);
+  const { rsvp, recorded, askedAgain, open, offline, choose, retry } = useRsvpAnswer(props);
   const choices = useTentativeOffered() ? INLINE_RSVP_CHOICES_WITH_MAYBE : INLINE_RSVP_CHOICES;
   const disabled = offline || rsvp.isProcessing;
   return (
@@ -121,6 +122,11 @@ export function RsvpInline({
         </Text>
         <StatusBadge {...rsvpStatus(recorded)} testID="rsvp-current" />
       </View>
+      {askedAgain && open && !props.suspended ? (
+        <Text variant="footnote" testID="rsvp-outdated">
+          {answeredBeforeChange(null)}
+        </Text>
+      ) : null}
       {open ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.choices}>
           {choices.map(({ state, label }) => {

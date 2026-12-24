@@ -79,6 +79,7 @@ import { CompetitionNotices } from './services/competition-notices';
 import { DeskReservationNotices } from './services/desk-reservation-notices';
 import { DisputeNotices } from './services/dispute-notices';
 import { SuspensionNotices } from './services/suspension-notices';
+import { TeamEntryNotices } from './services/team-entry-notices';
 import { TeamWaitingNotices } from './services/team-waiting-notices';
 import { DeliveryReconciliationService } from './services/delivery-reconciliation.service';
 import { DeliveryRetryService } from './services/delivery-retry.service';
@@ -168,6 +169,8 @@ const providers: Provider[] = [
   SuspensionNotices,
   TeamWaitingNotices,
   DeskReservationNotices,
+  // SPK-COMP-004: registers its own handler (`communications.notify_team_entry_decision`).
+  TeamEntryNotices,
   PersonMergeFollowUp,
   ActivityReminders,
   // Fixture readiness "Material change notifications" (SPK-READY-001): this module's delivery

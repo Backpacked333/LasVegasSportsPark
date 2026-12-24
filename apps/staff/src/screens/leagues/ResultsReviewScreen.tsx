@@ -22,8 +22,14 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
+import { ForfeitScoreNote } from '../../features/competition/ForfeitScoreNote';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
-import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import {
+  PendingNote,
+  RESULT_READS,
+  SuccessNote,
+  useRefetch,
+} from '../../features/competition/feedback';
 import {
   NumberField,
   SelectField,
@@ -139,7 +145,6 @@ function sideName(fixture: Fixture, entryId: string): string {
 
 export const RESULT_REVIEW_CATEGORY = 'competition.result_correction_review';
 
-const RESULT_KEYS = keys('/fixtures/{id}/results', '/results/{id}', '/seasons/{id}/standings');
 const CLASSIFICATION_OPTIONS = Object.entries(RESULT_CLASSIFICATION).map(([value, label]) => ({
   value,
   label,
@@ -231,7 +236,7 @@ function PublishAction({
   seasonId: string;
 }) {
   const publish = useApiCommand('post', '/results/{id}/publish', {
-    invalidate: [...RESULT_KEYS, ['api', '/exceptions']],
+    invalidate: RESULT_READS,
   });
   const reload = useRefetch(['/fixtures/{id}/results']);
   const [reason, setReason] = useState('');
@@ -300,7 +305,7 @@ function PublishAction({
 }
 
 function ReturnAction({ revision }: { revision: Revision }) {
-  const returnResult = useApiCommand('post', '/results/{id}/return', { invalidate: RESULT_KEYS });
+  const returnResult = useApiCommand('post', '/results/{id}/return', { invalidate: RESULT_READS });
   const reload = useRefetch(['/fixtures/{id}/results']);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -390,8 +395,10 @@ function ResultForm({
   shootout: ShootoutContext;
   onDone?: () => void;
 }) {
-  const submitResult = useApiCommand('post', '/fixtures/{id}/results', { invalidate: RESULT_KEYS });
-  const resubmit = useApiCommand('post', '/results/{id}/submit', { invalidate: RESULT_KEYS });
+  const submitResult = useApiCommand('post', '/fixtures/{id}/results', {
+    invalidate: RESULT_READS,
+  });
+  const resubmit = useApiCommand('post', '/results/{id}/submit', { invalidate: RESULT_READS });
   const command = mode === 'resubmit' ? resubmit : submitResult;
   const reloadResults = useRefetch(['/fixtures/{id}/results', '/results/{id}']);
   const baseChanged = mode === 'correction' && isCorrectionBaseRefusal(command.error);
@@ -418,7 +425,8 @@ function ResultForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const apiErrors = fieldErrorsOf(command.error);
   const err = (key: string) => errors[key] ?? apiErrors[key];
-  const needsScores = classification === 'completed' || classification === 'forfeit';
+  // A forfeit's score comes from the rule set (SPK-RESULT-002), so it is not asked for.
+  const needsScores = classification === 'completed';
   const needsReason = mode === 'correction';
   const answersDispute = mode === 'correction' && disputeId !== null;
   const typedHome = home.trim() ? parseWholeNumber(home) : null;
@@ -571,6 +579,12 @@ function ResultForm({
           onChange={setForfeiting}
           options={sides}
           error={err('forfeitingEntryId')}
+        />
+      ) : null}
+      {classification === 'forfeit' ? (
+        <ForfeitScoreNote
+          score={fixture.forfeitScore}
+          winner={forfeiting ? (sides.find((s) => s.value !== forfeiting)?.label ?? null) : null}
         />
       ) : null}
       {classification === 'abandoned' ? (
@@ -778,6 +792,43 @@ function reviewTaskFor(
   return task?.id ?? null;
 }
 
+/**
+ * Entering a first result or a correction of the official one. It is shown only while no revision
+ * waits, so what was open here is closed again once a revision is submitted.
+ */
+function EnterResult({
+  fixture,
+  official,
+  disputeId,
+  shootout,
+}: {
+  fixture: Fixture;
+  official: Revision | null;
+  disputeId: string | null;
+  shootout: ShootoutContext;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="panel" aria-labelledby="enter-result-title">
+      <h3 id="enter-result-title">
+        {official ? 'Correct the official result' : 'Enter the result'}
+      </h3>
+      <Button variant="secondary" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? 'Close' : official ? 'Start a correction' : 'Enter the result'}
+      </Button>
+      {open ? (
+        <ResultForm
+          fixture={fixture}
+          mode={official ? 'correction' : 'new'}
+          base={official}
+          disputeId={disputeId}
+          shootout={shootout}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function ResultsReviewScreen() {
   const { fixtureId = '' } = useParams();
   const [search] = useSearchParams();
@@ -790,7 +841,6 @@ export function ResultsReviewScreen() {
   });
   const tasks = useReviewTasks();
   const shootout = useShootout(fixture.data);
-  const [entering, setEntering] = useState(false);
   return (
     <section aria-labelledby="results-title" className="compete">
       <span className="eyebrow">Compete · Leagues · Fixture</span>
@@ -856,27 +906,12 @@ export function ResultsReviewScreen() {
                 </p>
               ) : null}
               {!inProgress ? (
-                <section className="panel" aria-labelledby="enter-result-title">
-                  <h3 id="enter-result-title">
-                    {hasOfficial ? 'Correct the official result' : 'Enter the result'}
-                  </h3>
-                  <Button
-                    variant="secondary"
-                    aria-expanded={entering}
-                    onClick={() => setEntering((o) => !o)}
-                  >
-                    {entering ? 'Close' : hasOfficial ? 'Start a correction' : 'Enter the result'}
-                  </Button>
-                  {entering ? (
-                    <ResultForm
-                      fixture={fixtureData}
-                      mode={hasOfficial ? 'correction' : 'new'}
-                      base={official}
-                      disputeId={disputeId}
-                      shootout={shootout}
-                    />
-                  ) : null}
-                </section>
+                <EnterResult
+                  fixture={fixtureData}
+                  official={official}
+                  disputeId={disputeId}
+                  shootout={shootout}
+                />
               ) : (
                 <p className="caption">
                   {returned

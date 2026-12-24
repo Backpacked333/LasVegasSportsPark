@@ -21,10 +21,9 @@
     "communications.notification_dispatched": ["support.index_message"],
     "communications.thread_message_posted": ["communications.notify_thread_message"],
     "competition.availability_requested": ["communications.notify_availability_request"],
-    "competition.dispute_changed": ["communications.notify_dispute_decided"],
-    "competition.dispute_submitted": ["communications.notify_dispute_submitted"],
     "competition.fixture_changed": [
       "communications.follow_season_first_game",
+      "workforce.declare_fixture_officials",
       "workforce.follow_fixture"
     ],
     "competition.incident_reported": ["communications.notify_injury_report"],
@@ -32,8 +31,10 @@
     "competition.result_reminder_requested": ["communications.notify_result_reminder"],
     "competition.season_created": ["communications.schedule_season_messages"],
     "competition.season_updated": ["communications.follow_season_messages"],
-    "competition.suspension_changed": ["communications.notify_suspension"],
-    "competition.team_entry_status_changed": ["communications.notify_team_waiting_status"],
+    "competition.team_entry_status_changed": [
+      "communications.notify_team_entry_decision",
+      "communications.notify_team_waiting_status"
+    ],
     "competition.team_invitation_created": ["communications.notify_team_invitation"],
     "competition.team_place_offer_expiry_due": ["competition.expire_team_place_offer"],
     "competition.team_place_offer_resolved": ["communications.notify_team_place_offer_resolved"],
@@ -42,12 +43,9 @@
     "enrollment.application_decided": ["enrollment.notify_registration_outcome"],
     "enrollment.assessment_published": ["enrollment.notify_assessment_published"],
     "enrollment.capacity_released": ["enrollment.offer_waitlist"],
-    "enrollment.desk_reservation_ended": ["communications.notify_desk_reservation_ended"],
-    "enrollment.desk_reserved": ["communications.notify_desk_reserved"],
     "enrollment.enrollment_canceled": [
       "enrollment.booking_follow_cancellation",
       "enrollment.membership_canceled",
-      "enrollment.notify_enrollment_canceled",
       "enrollment.revoke_package"
     ],
     "enrollment.enrollment_completed": ["enrollment.membership_completed"],
@@ -58,10 +56,7 @@
       "enrollment.retire_redundant_waitlist_entries",
       "enrollment.start_membership"
     ],
-    "enrollment.enrollment_transferred": [
-      "enrollment.notify_enrollment_transferred",
-      "enrollment.retire_redundant_waitlist_entries"
-    ],
+    "enrollment.enrollment_transferred": ["enrollment.retire_redundant_waitlist_entries"],
     "enrollment.hold_expiry_due": ["enrollment.expire_hold"],
     "enrollment.makeup_expiry_due": ["enrollment.expire_makeup"],
     "enrollment.placement_assigned": ["enrollment.notify_placement"],
@@ -84,6 +79,7 @@
     "finance.installment_failed": ["finance.notify_installment_failed"],
     "finance.installment_notice": ["finance.notify_installment_due"],
     "finance.installment_notice_due": ["finance.record_installment_notice"],
+    "finance.obligation_created": ["finance.notify_obligation_created"],
     "finance.order_paid": ["support.index_order"],
     "finance.payment_failed": ["finance.notify_payment_failed", "support.index_payment"],
     "finance.payment_outcome_unknown": ["support.index_payment"],
@@ -93,18 +89,13 @@
     "finance.refund_reversed": ["finance.notify_refund_reversed"],
     "finance.refund_settled": [
       "finance.complete_compensation",
-      "finance.notify_refund_settled",
       "finance.pos_return_refund_outcome",
       "support.index_refund"
     ],
     "identity.access_grant_revoked": ["communications.reevaluate_revoked_grant"],
     "identity.access_restricted": ["communications.reevaluate_restricted_access"],
     "identity.access_review_decided": ["support.access_review_escalation"],
-    "identity.account_linked": ["communications.deliver_waiting_notices"],
-    "identity.account_relinked": [
-      "communications.deliver_waiting_notices_on_relink",
-      "communications.revoke_push_on_relink"
-    ],
+    "identity.account_relinked": ["communications.revoke_push_on_relink"],
     "identity.persons_merged": [
       "communications.follow_person_merge",
       "competition.follow_person_merge",
@@ -125,7 +116,6 @@
       "support.index_schedule_change",
       "workforce.follow_event"
     ],
-    "scheduling.events_changed_together": ["communications.notify_events_changed_together"],
     "scheduling.schedule_published": ["communications.schedule_published_summary"],
     "support.helper_outcome_due": ["support.helper_outcome_overdue"],
     "workforce.assignment_changed": [
@@ -136,7 +126,6 @@
   "inbox": {
     "fake-access-control": ["entry.access_device_signal", "entry.access_event"],
     "fake-messaging": ["communications.delivery_receipt"],
-    "fake-payments": ["finance.apply_payment_event"],
-    "resend": ["communications.delivery_receipt"]
+    "fake-payments": ["finance.apply_payment_event"]
   }
 }

@@ -6,6 +6,7 @@ import type {
   StandingsRow,
   TiebreakExplanation,
 } from '@sportspark/contracts';
+import { forfeitScore } from './forfeit-score';
 
 /**
  * Pure standings computation (SPK-RESULT-001: official results only — the caller passes nothing
@@ -160,13 +161,10 @@ function countedGame(rules: RuleSetContent, result: OfficialResultInput): Counte
       return scored(result.homeEntryId, result.awayEntryId, result, scoring);
     case 'forfeit': {
       const forfeitingHome = result.forfeitingEntryId === result.homeEntryId;
-      const homeScore = forfeitingHome ? rules.forfeit.scoreAgainst : rules.forfeit.scoreFor;
-      const awayScore = forfeitingHome ? rules.forfeit.scoreFor : rules.forfeit.scoreAgainst;
       return {
         homeEntryId: result.homeEntryId,
         awayEntryId: result.awayEntryId,
-        homeScore,
-        awayScore,
+        ...forfeitScore(rules.forfeit, forfeitingHome),
         homePoints: forfeitingHome ? scoring.forfeitLoss : scoring.forfeitWin,
         awayPoints: forfeitingHome ? scoring.forfeitWin : scoring.forfeitLoss,
       };

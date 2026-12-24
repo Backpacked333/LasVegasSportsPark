@@ -35,6 +35,7 @@ import { StyleSheet, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useOfferedRsvpStates } from '../../features/today/RsvpControl';
+import { answeredBeforeChange } from '../../features/home/answers';
 import {
   AvailabilityClosed,
   AvailabilityRequests,
@@ -105,8 +106,14 @@ function AnswerControl({
   const [chosen, setChosen] = useState<RsvpState | null>(null);
   const whose = name ? `${name}'s answer` : 'Your answer';
   // The fresher of the read and the last recorded answer (the read refreshes after success).
+  // An answer the read calls out of date was about another time of the game, also one given here.
   const recorded =
-    respond.data && respond.data.revision >= (response.revision ?? 0) ? respond.data : null;
+    respond.data &&
+    (response.outdated
+      ? respond.data.revision > (response.revision ?? 0)
+      : respond.data.revision >= (response.revision ?? 0))
+      ? respond.data
+      : null;
   const current: RsvpState = recorded ? recorded.state : response.state;
   const revision = recorded ? recorded.revision : response.revision;
 
@@ -133,6 +140,10 @@ function AnswerControl({
       {response.suspended ? (
         <Text variant="caption" tone="muted">
           {suspendedAnswerNote(name)}
+        </Text>
+      ) : response.outdated && !recorded ? (
+        <Text variant="caption" tone="muted">
+          {answeredBeforeChange(name)}
         </Text>
       ) : null}
       <View style={buttonRowStyles.row}>

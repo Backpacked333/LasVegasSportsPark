@@ -48,7 +48,12 @@ PGlite and PostgreSQL (`TEST_DATABASE_URL`). Statements below are **verified** u
   SPK-STAFF-005).
 - Outbox handlers (idempotent under replay, writes through `ctx.trx`):
   `workforce.follow_fixture` (`competition.fixture_changed`: rescheduled → assignments retimed;
-  canceled/postponed/unscheduled → live assignments withdrawn), `workforce.follow_event`
+  canceled/postponed/unscheduled → live assignments withdrawn),
+  `workforce.declare_fixture_officials` (`competition.fixture_changed`: a scheduled game whose
+  schedule plan names `officialsPerGame` gets one must-be-accepted `referee` requirement of that
+  count; one that exists, staff edits included, is never touched; a canceled game has the one this
+  handler made retired, `fixture-staffing-follow-up.ts`,
+  `__tests__/fixture-officials.spec.ts`), `workforce.follow_event`
   (`scheduling.event_changed` for event targets: the event's current state, read in the
   handler's transaction, decides — canceled → withdrawn, otherwise retimed to its current times —
   so a late or reordered delivery never retimes back to an older time, §4.12, §4.6),

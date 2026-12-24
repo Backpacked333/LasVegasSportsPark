@@ -22,6 +22,7 @@ import { CompeteHeader } from '../../features/competition/page';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { LoadMore } from '../../ui/LoadMore';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { needsDatePath } from './FixturesScreen';
 import { RESULT_REVIEW_CATEGORY } from './ResultsReviewScreen';
 import { ResultRevisionRow } from './SeasonResultsScreen';
 
@@ -76,10 +77,11 @@ function TaskRow({ task, now }: { task: OperationalException; now: Date }) {
           <span className="caption">{unscheduled} fixture(s) still unscheduled.</span>
         ) : null}
       </div>
-      {fixtureId ? (
+      {/* A season's follow-up may name the game that lost its date: it is no correction. */}
+      {task.category === INCOMPLETE_SEASON_CATEGORY && seasonId ? (
+        <Link to={needsDatePath(seasonId)}>Open the games that need a date</Link>
+      ) : fixtureId ? (
         <Link to={`/leagues/fixtures/${fixtureId}/results`}>Review the correction</Link>
-      ) : seasonId ? (
-        <Link to={`/leagues/seasons/${seasonId}/fixtures`}>Open the season&apos;s fixtures</Link>
       ) : null}
     </li>
   );

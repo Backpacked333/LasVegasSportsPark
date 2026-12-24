@@ -5,7 +5,8 @@
  *   the API's message so staff see which permission is missing; a protected NOT_FOUND only says the
  *   record is not available and never implies that it exists;
  * - stale version (STALE_REVISION, INVALID_TRANSITION): "Reload" fetches the current record; the
- *   form keeps what was typed;
+ *   form keeps what was typed. An INVALID_TRANSITION that names a rule (`details.code`) shows the
+ *   rule's own words instead: nobody else changed the record;
  * - no definite answer (`mayHaveTakenEffect`: a timeout, a connection lost after sending, the same
  *   key still running, a 5xx): the outcome may be unknown, and "Try again" resends the same intent
  *   with the same idempotency key, so the effect is never applied twice;
@@ -63,6 +64,16 @@ export function reasonsOf(error: ApiError | null | undefined): ReasonDetail[] {
       typeof (r as ReasonDetail).message === 'string' &&
       (r as ReasonDetail).severity in ISSUE_SEVERITY,
   );
+}
+
+/**
+ * An INVALID_TRANSITION that names its own reason (`details.code`, e.g. ENTRY_HAS_GAMES): nobody
+ * else changed the record, a rule refuses the step, so its message is shown. Null otherwise.
+ */
+function namedRefusalOf(error: ApiError): string | null {
+  if (error.code !== 'INVALID_TRANSITION' || !error.details) return null;
+  const { code } = error.details as { code?: unknown };
+  return typeof code === 'string' ? error.message : null;
 }
 
 export function ReasonList({
@@ -124,7 +135,7 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
   // flight: the outcome is unknown, never "not sent" (§4.9).
   const shared = sharedCommandOutcome(error, { onRetry, onReload });
   if (shared) return shared;
-  if (error.isStale) {
+  if (error.isStale && !namedRefusalOf(error)) {
     return (
       <section className="state" aria-live="polite" data-testid="state-stale">
         <StatusBadge tone="warning" label="This record changed" />
@@ -159,6 +170,21 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
         ) : null}
         <ReasonList reasons={reasons} label="Eligibility reasons" />
         <ErrorReference error={error} />
+      </section>
+    );
+  }
+  const refusal = namedRefusalOf(error);
+  if (refusal) {
+    return (
+      <section className="state" aria-live="polite" data-testid="state-refused">
+        <StatusBadge tone="warning" label="Not possible now" />
+        <p>{refusal}</p>
+        <ErrorReference error={error} />
+        {onReload ? (
+          <Button variant="secondary" onClick={onReload}>
+            Reload
+          </Button>
+        ) : null}
       </section>
     );
   }
