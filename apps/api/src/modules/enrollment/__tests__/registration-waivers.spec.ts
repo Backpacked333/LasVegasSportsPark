@@ -12,7 +12,7 @@ import {
   createSeasonFixture,
   createTeamEntryFixture,
 } from '../../competition/testing/competition-fixtures';
-import { createPersonFixture } from '../../identity';
+import { createPersonFixture, createRelationshipFixture } from '../../identity';
 import { CompetitionFormsCheck } from '../services/competition-forms-check';
 import {
   acknowledge,
@@ -278,6 +278,67 @@ describe('registration and roster readiness with required waivers (SPK-REG-011, 
     await drain(t);
     expect((await waiting(setup, kid)).map((a) => a.status)).toEqual(['accepted']);
     expect((await waiting(setup, tooOld)).map((a) => a.status)).toEqual(['submitted']);
+  });
+
+  it('SPK-REG-007, SPK-REG-011: where staff approve registrations, signing the waiver leads to their decision and never replaces it, whether the place is held first or the follow-up runs first', async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey, { enforcement: 'block' });
+    const setups = [await offeringRequiring(policyKey), await offeringRequiring(policyKey)];
+    await createPolicyVersionFixture(t, {
+      kind: 'approval',
+      key: 'registration',
+      content: { offeringIds: setups.map((setup) => setup.offeringId) },
+    });
+    for (const [index, setup] of setups.entries()) {
+      const kid = await child(t, [parent]);
+      await acknowledge(t, setup, kid, parent.personId);
+      const basket = await basketWith(t, parent, [
+        { participantPersonId: kid, offeringId: setup.offeringId },
+      ]);
+      expect((await waiting(setup, kid)).map((a) => a.status)).toEqual(['submitted']);
+      await accept(kid, policyKey);
+      if (index === 1) await drain(t);
+      const held = await post(t, `/v1/baskets/${basket.id}/hold`, parent.header);
+      expect(held.status, JSON.stringify(held.body)).toBe(200);
+      await drain(t);
+      expect((await waiting(setup, kid)).map((a) => a.status)).toEqual(['awaiting_review']);
+      const enrollment = await t.http
+        .get(`/v1/enrollments/${held.body.lines[0].enrollmentId as string}`)
+        .set(parent.header);
+      expect(enrollment.body).toMatchObject({ status: 'pending', pendingReason: 'approval' });
+      const completed = await post(t, `/v1/baskets/${basket.id}/complete`, parent.header);
+      expect(completed.body.details?.code, JSON.stringify(completed.body)).toBe('APPROVAL_PENDING');
+    }
+  });
+
+  it('SPK-REG-011, SPK-IAM-003: an adult who may register but not sign for the child cannot accept the waiver or hold the place; once a parent signs, the same cart is held', async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey, { enforcement: 'block' });
+    const setup = await offeringRequiring(policyKey);
+    const grandparent = await adult(t);
+    const kid = await child(t, [parent]);
+    await createRelationshipFixture(t, {
+      actorPersonId: grandparent.personId,
+      subjectPersonId: kid,
+      permissions: ['view', 'register', 'pay'],
+    });
+    await acknowledge(t, setup, kid, parent.personId);
+    const basket = await basketWith(t, grandparent, [
+      { participantPersonId: kid, offeringId: setup.offeringId },
+    ]);
+    const refused = await t.http
+      .post('/v1/waiver-acceptances')
+      .set(grandparent.header)
+      .set('Idempotency-Key', key())
+      .send({ subjectPersonId: kid, policyKey });
+    expect([403, 404], JSON.stringify(refused.body)).toContain(refused.status);
+    const early = await post(t, `/v1/baskets/${basket.id}/hold`, grandparent.header);
+    expect(early.status, JSON.stringify(early.body)).toBe(422);
+    expect(early.body.code).toBe('ELIGIBILITY_FAILED');
+    await accept(kid, policyKey);
+    const held = await post(t, `/v1/baskets/${basket.id}/hold`, grandparent.header);
+    expect(held.status, JSON.stringify(held.body)).toBe(200);
+    expect((await waiting(setup, kid)).map((a) => a.status)).toEqual(['accepted']);
   });
 
   it('SPK-REG-009, SPK-REG-006: a held basket stops naming the form and the waiver once the parent signs them, and nothing else about the held places changes', async () => {
