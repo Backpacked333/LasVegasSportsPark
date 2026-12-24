@@ -513,6 +513,12 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       (event, ctx) => this.withdrawnTeamMoney.teamLeft(ctx.trx, event),
       { failureOwner: 'finance_operator' },
     );
+    this.registry.on<EventPayload<typeof ObligationCanceled>>(
+      ObligationCanceled.type,
+      'finance.update_withdrawn_team_money',
+      (event, ctx) => this.withdrawnTeamMoney.feeCanceled(ctx.trx, event),
+      { failureOwner: 'finance_operator' },
+    );
     // Park UI redesign (SPK-COMMS-002 payment attention): a reminder finance staff requested.
     this.registry.on<EventPayload<typeof PaymentReminderRequested>>(
       PaymentReminderRequested.type,

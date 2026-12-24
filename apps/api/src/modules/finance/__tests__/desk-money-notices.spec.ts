@@ -562,6 +562,64 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
       .execute();
     expect(all).toHaveLength(2);
   });
+
+  it('SPK-PAY-004, SPK-UX-006: a canceled fee of a team that left is no longer to collect; only what was paid is still asked about', async () => {
+    const asked = async (obligationId: string) => {
+      await drain(t);
+      return (
+        await t.db
+          .selectFrom('operational_exceptions')
+          .select(['title', 'status'])
+          .where('category', '=', 'finance.withdrawn_team_money')
+          .where('affected_id', '=', obligationId)
+          .orderBy('opened_at')
+          .orderBy('id')
+          .execute()
+      ).map((e) => [e.status, e.title.replace(/^.+?\. (?=\$)/, '')]);
+    };
+    const withdraw = async (obligationId: string) => {
+      const entry = await t.db
+        .selectFrom('obligations')
+        .innerJoin('team_entries', 'team_entries.id', 'obligations.debtor_team_entry_id')
+        .select(['team_entries.id', 'team_entries.revision'])
+        .where('obligations.id', '=', obligationId)
+        .executeTakeFirstOrThrow();
+      const res = await post(t, `/v1/team-entries/${entry.id}/withdraw`, league.header, {
+        expectedRevision: entry.revision,
+        reason: 'Two players moved away',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      await drain(t);
+    };
+    const [both, open, paid] = [
+      '$250.00 was paid: decide what is returned; $350.00 is still asked for: collect or cancel it',
+      '$600.00 is still asked for: collect or cancel it',
+      '$250.00 was paid: decide what is returned',
+    ];
+
+    const unpaid = await team();
+    await withdraw(unpaid.obligationId);
+    expect(await asked(unpaid.obligationId)).toEqual([['open', open]]);
+    await cancel(unpaid.obligationId, finance);
+    expect(await asked(unpaid.obligationId)).toEqual([['resolved', open]]);
+
+    const partly = await team();
+    await pay(partly.obligationId, 25_000, { payerPersonId: partly.captain.personId });
+    await withdraw(partly.obligationId);
+    await cancel(partly.obligationId, finance);
+    expect((await asked(partly.obligationId)).sort()).toEqual([
+      ['open', paid],
+      ['resolved', both],
+    ]);
+
+    // The fee was canceled first: what the team paid is asked about when it leaves.
+    const first = await team();
+    await pay(first.obligationId, 25_000, { payerPersonId: first.captain.personId });
+    await cancel(first.obligationId, finance);
+    expect(await asked(first.obligationId)).toEqual([]);
+    await withdraw(first.obligationId);
+    expect(await asked(first.obligationId)).toEqual([['open', paid]]);
+  });
 });
 
 describe('SPK-PAY-012: how to pay, when a card provider is connected', () => {

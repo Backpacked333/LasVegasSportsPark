@@ -609,7 +609,8 @@ Verified by `__tests__/money-reads.spec.ts`, `standing-notices.spec.ts`, `point-
   `finance.withdrawn_team_money` exception in the `finance_operator` queue, naming the team, the
   league and both amounts. Nothing is refunded or canceled by itself (DEC-009 **Pending decision**).
   The money goes back with a desk refund; what is still open ends with
-  `POST /obligations/{id}/cancel`, which tells the captain and the payer (`finance.obligation_canceled`).
+  `POST /obligations/{id}/cancel`, which tells the captain and the payer (`finance.obligation_canceled`)
+  and settles the exception, or leaves in it only what was paid.
 
 ### Point of sale (FIN-06) — verified, behind capability `point_of_sale`
 
