@@ -214,6 +214,53 @@ describe('first-run setup of an empty production database', () => {
     ]);
   });
 
+  it('§2.1: names a corrected administrator email or name as a difference, never as kept, and changes it only with --update', async () => {
+    const corrected: BootstrapInput = {
+      ...INPUT,
+      organization: { ...INPUT.organization, name: 'Example Park' },
+      facility: { ...INPUT.facility, addressLines: [] },
+      administrator: {
+        ...INPUT.administrator!,
+        givenName: 'Alexander',
+        email: 'Alexander@example.test',
+      },
+    };
+    const administratorStep = async (options: BootstrapOptions, input = corrected) =>
+      (await bootstrapOrganization(t.app, input, options)).steps.find(
+        (s) => s.item === 'Administrator',
+      )!;
+    const before = await counts();
+    const reported = await administratorStep(OPTIONS);
+    expect(reported.action).toBe('differs');
+    expect(reported.detail).toContain('email "alex@example.test" to "Alexander@example.test"');
+    expect(reported.detail).toContain('"Alex Rivera" to "Alexander Rivera"');
+    expect(await counts()).toEqual(before);
+
+    expect((await administratorStep({ ...OPTIONS, update: true })).action).toBe('update');
+    const primary = await t.db
+      .selectFrom('contact_points')
+      .innerJoin('persons', 'persons.id', 'contact_points.person_id')
+      .select(['persons.given_name', 'contact_points.value', 'contact_points.verified_at'])
+      .where('contact_points.is_primary', '=', true)
+      .executeTakeFirstOrThrow();
+    expect(primary).toMatchObject({ given_name: 'Alexander', value: 'alexander@example.test' });
+    expect(primary.verified_at).not.toBeNull();
+
+    // Kept: what is stored is printed, with the roles held now, whatever roles the command names.
+    const kept = await administratorStep(OPTIONS, {
+      ...corrected,
+      administrator: { ...corrected.administrator!, roles: ['system_administrator'] },
+    });
+    expect(kept.action).toBe('keep');
+    expect(kept.detail).toContain('Alexander Rivera <alexander@example.test>');
+    expect(kept.detail).toContain('program_manager');
+    // Back to the values the later tests use.
+    await administratorStep(
+      { ...OPTIONS, update: true },
+      { ...corrected, administrator: INPUT.administrator! },
+    );
+  });
+
   it('SPK-SCHED-008: the time zone changes before anything is scheduled and never after', async () => {
     const denver: BootstrapInput = {
       ...INPUT,
@@ -339,8 +386,17 @@ describe('first-run setup of an empty production database', () => {
           disabled_reason: null,
         })
         .execute();
-      const result = await bootstrapOrganization(t.app, second, { ...OPTIONS, addAdmin: true });
+      const result = await bootstrapOrganization(
+        t.app,
+        { ...second, administrator: { ...second.administrator!, givenName: 'Alex' } },
+        { ...OPTIONS, addAdmin: true },
+      );
       expect(result.administrator?.personId).toBe(personId);
+      // A sign-in id typed by mistake would make somebody else the administrator, so the command
+      // names the person it belongs to, not the name on the command line.
+      expect(result.steps.find((s) => s.item === 'Administrator')?.detail).toMatch(
+        /^Sam Lee <sam@example\.test>, who already has this sign-in, /,
+      );
       const me = await t.http.get('/v1/me/permissions').set(await signIn('idp|sam'));
       expect(me.status).toBe(200);
       // Run again: both administrators are in place, nothing more is written.

@@ -47,12 +47,15 @@ general manager, program manager, league manager and finance operator.
 ## 3. Run it again
 
 - With the same values nothing changes. A run that was interrupted wrote nothing.
-- `--update` corrects the names, the address and the currency. The time zone can change only while
-  nothing has been scheduled.
+- A value that differs from what is stored is printed as `Different` and kept. `--update` corrects the
+  names, the address, the currency, and the administrator's name and email address. The time zone
+  can change only while nothing has been scheduled. Roles are changed on the dashboard, under
+  Administration, Accounts and roles.
 - The administrator cannot sign in because the user id was wrong: run it with the right
   `--admin-subject` and `--update`.
 - It refuses a second administrator, facility or organization. `--add-admin`, `--add-facility` and
-  `--add-organization` allow one.
+  `--add-organization` allow one. When the user id already belongs to somebody, `--add-admin` makes
+  that person an administrator and prints their name: check it in a dry run first.
 
 ## 4. Continue on the dashboard
 

@@ -394,7 +394,7 @@ class BootstrapRun {
     }
 
     if (account?.personId && administrators.includes(account.personId)) {
-      this.step('keep', 'Administrator', label);
+      await this.knownAdministrator(organizationId, account.personId, wanted);
       return { personId: account.personId, accountId: account.id };
     }
 
@@ -438,6 +438,7 @@ class BootstrapRun {
 
     let personId: string;
     let accountId: string;
+    let who = label;
     if (account?.personId) {
       // They registered in an app first: the same person becomes staff.
       personId = account.personId;
@@ -451,6 +452,10 @@ class BootstrapRun {
           null,
         );
       }
+      // Whose sign-in it is, not who the command line says: a mistyped id would hand the
+      // organization to somebody else.
+      const { givenName, familyName } = await people.detail(this.trx, organizationId, personId);
+      who = `${givenName} ${familyName} <${wanted.email}>, who already has this sign-in`;
     } else {
       const person = await people.createPerson(
         system,
@@ -476,8 +481,73 @@ class BootstrapRun {
       },
       null,
     );
-    this.step('create', 'Administrator', `${label}, with the roles ${wanted.roles.join(', ')}`);
+    this.step('create', 'Administrator', `${who}, with the roles ${wanted.roles.join(', ')}`);
     return { personId, accountId };
+  }
+
+  /**
+   * The administrator of an earlier run: what is stored is compared with what was asked for, like
+   * the organization and the facility. Roles are the dashboard's (Accounts and roles), so the
+   * ones held now are printed and never changed here.
+   */
+  private async knownAdministrator(
+    organizationId: string,
+    personId: string,
+    wanted: NonNullable<BootstrapInput['administrator']>,
+  ): Promise<void> {
+    const people = this.app.get(PeopleService);
+    const system = this.system(organizationId);
+    const person = await people.detail(this.trx, organizationId, personId);
+    const emails = person.contactPoints.filter((c) => c.kind === 'email');
+    const email = (emails.find((c) => c.isPrimary) ?? emails[0])?.value ?? null;
+    const name = `${person.givenName} ${person.familyName}`;
+    const wantedName = `${wanted.givenName} ${wanted.familyName}`;
+    const changes: Record<string, { from: string | null; to: string }> = {};
+    if (name !== wantedName) changes['name'] = { from: name, to: wantedName };
+    if (!emails.some((c) => c.value.toLowerCase() === wanted.email.toLowerCase())) {
+      changes['email'] = { from: email, to: wanted.email };
+    }
+    if (Object.keys(changes).length === 0) {
+      const held = await this.app
+        .get(StaffMembershipsService)
+        .listForPerson(organizationId, personId);
+      const roles = [
+        ...new Set(held.filter((m) => m.status === 'active').flatMap((m) => m.roles)),
+      ].sort();
+      this.step(
+        'keep',
+        'Administrator',
+        `${name}${email ? ` <${email}>` : ''}, with the roles ${roles.join(', ')}`,
+      );
+      return;
+    }
+    if (!this.options.update) {
+      this.step('differs', 'Administrator', `${describeChanges(changes)}; kept as it is`);
+      return;
+    }
+    if (changes['email']) {
+      await people.addContactPoint(
+        system,
+        personId,
+        { kind: 'email', value: wanted.email, isPrimary: true, verified: true },
+        null,
+      );
+    }
+    if (changes['name']) {
+      await people.updatePerson(
+        system,
+        personId,
+        {
+          givenName: wanted.givenName,
+          familyName: wanted.familyName,
+          expectedRevision: person.revision,
+          reason: 'First-run setup command',
+          policyReferences: [],
+        },
+        null,
+      );
+    }
+    this.step('update', 'Administrator', describeChanges(changes));
   }
 
   /** §4.8: a token is matched by issuer and subject, so another issuer could never sign in. */
@@ -540,6 +610,7 @@ function addressText(address: Record<string, unknown> | null): string | null {
 function describeChanges(changes: Record<string, { from: string | null; to: string }>): string {
   const label: Record<string, string> = {
     name: 'name',
+    email: 'email',
     address: 'address',
     timezone: 'time zone',
     defaultCurrency: 'currency',
