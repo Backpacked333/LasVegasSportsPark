@@ -155,7 +155,9 @@ export function ActivitiesCard({ personId }: { personId: string }) {
   } else if (activities.data) {
     body =
       activities.data.items.length === 0 ? (
-        <p className="caption">Not enrolled in any program or league.</p>
+        <p className="caption">
+          No registration of their own. A place on a team is on the team’s roster.
+        </p>
       ) : (
         <ul className="list" aria-label="Activities">
           {activities.data.items.map((a) => (
@@ -169,7 +171,9 @@ export function ActivitiesCard({ personId }: { personId: string }) {
     const items = enrollments.data?.items ?? [];
     body =
       items.length === 0 ? (
-        <p className="caption">Not enrolled in any program or league.</p>
+        <p className="caption">
+          No registration of their own. A place on a team is on the team’s roster.
+        </p>
       ) : (
         <ul className="list" aria-label="Activities">
           {items.map((e) => (
