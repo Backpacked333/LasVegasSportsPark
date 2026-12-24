@@ -109,6 +109,34 @@ export function SolverRunView({
             </dd>
           </div>
         ) : null}
+        {explanation.plannedElsewhere && explanation.plannedElsewhere.length > 0 ? (
+          <div>
+            <dt>Start times other divisions plan to use</dt>
+            <dd>
+              <ul>
+                {explanation.plannedElsewhere.map((d) => (
+                  <li key={`${d.scheduleDraftId}-${d.divisionId}`}>
+                    {d.divisionName}: {d.startTimes} left out for{' '}
+                    <Link to={`/schedule/drafts/${d.scheduleDraftId}`}>
+                      its unpublished schedule
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ) : null}
+        {explanation.teamRest ? (
+          <div>
+            <dt>Rest between a team&apos;s games</dt>
+            <dd>
+              {explanation.teamRest.applied} minutes
+              {explanation.teamRest.specified < explanation.teamRest.applied
+                ? ` (the plan asks for ${explanation.teamRest.specified}; the schedule accepts no less than ${explanation.teamRest.required})`
+                : ''}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>Rule-set version</dt>
           <dd>

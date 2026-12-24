@@ -41,6 +41,7 @@ import {
 import {
   ResourcesService,
   ScheduleDraftsService,
+  SchedulePlanningService,
   SpaceOccupancyService,
   resolveLocal,
 } from '../../scheduling';
@@ -63,7 +64,12 @@ import {
   ruleSetContentOf,
   type SeasonRow,
 } from '../competition.shared';
-import { addDays, generateFixtures, type ProposedGame } from '../matches/fixture-generator';
+import {
+  addDays,
+  generateFixtures,
+  type PlannedElsewhere,
+  type ProposedGame,
+} from '../matches/fixture-generator';
 import { nextCursorOf } from './discipline.service';
 import { FixturesService } from './fixtures.service';
 
@@ -71,6 +77,9 @@ const RunCursor = z.object({ at: KeysetInstant, id: z.uuid() });
 
 /** Draft states in which a generated proposal still waits in scheduling (CMP-12). */
 const OPEN_DRAFT_STATUSES = new Set(['editing', 'validated', 'publishing', 'failed']);
+
+/** Taken times by conflict unit (epoch milliseconds, turnover included). */
+type Occupied = Record<string, Array<[number, number]>>;
 
 /** The step a generation reached, so a failure after the solver ran is recorded with it. */
 type GenerationStep = 'solve' | 'create_draft' | 'record_run';
@@ -99,7 +108,9 @@ interface EarlierGeneration {
  * settings and an honest outcome (SPK-FIX-004); the fixtures it creates are the season's
  * obligations, and the scheduled games become a scheduling draft through the scheduling module's
  * draft API (SPK-FIX-005) — publication is the scheduler's normal command, never done here.
- * Start times the calendar already holds (rentals, other divisions, closures) are never proposed.
+ * Start times the calendar already holds (rentals, other divisions, closures) are never proposed,
+ * and neither are those the open schedule draft of another division wants (named in the run). The
+ * rest between a team's games is the larger of the plan's and the schedule's own (SPK-SCHED-004).
  * Until a game of the division was published, a new run may replace the generated ones
  * (`replaceUnpublished`): their open draft is discarded and they are canceled with the new run.
  * The fixtures, the run, the draft and the operation's outcome commit in one transaction (the
@@ -122,6 +133,7 @@ export class FixtureGenerationService {
     private readonly drafts: ScheduleDraftsService,
     private readonly facilities: FacilityDirectory,
     private readonly occupancy: SpaceOccupancyService,
+    private readonly planning: SchedulePlanningService,
     private readonly fixtures: FixturesService,
   ) {}
 
@@ -498,7 +510,10 @@ export class FixtureGenerationService {
       };
       resourceConflictUnits[resource.id] = [...resource.conflictUnitIds];
     }
-    const alreadyOccupied = await this.calendarOf(principal, requested);
+    const { alreadyOccupied, plannedElsewhere } = await this.calendarOf(principal, requested);
+    // SPK-SCHED-004: publication refuses two games of a team closer than the schedule's own least
+    // rest, so a plan that asks for less is generated with the schedule's.
+    const { teamRestMinutes } = await this.planning.limits(principal, requested.facility_id);
     // R4-REPLAY-IDEMPOTENCY-01 (§4.12, §4.7 invariant 12, SPK-FIX-005): the fixtures, the solver
     // run, the scheduling draft that holds the proposed times and the operation's outcome commit
     // in ONE transaction (the scheduling command joins it; `UnitOfWork.run` is reentrant). An
@@ -587,6 +602,11 @@ export class FixtureGenerationService {
           }
         }
         const snapshot = toFixtureSpecification(spec, teamEntryIds);
+        const teamRest = {
+          specified: spec.minimum_rest_minutes,
+          required: teamRestMinutes,
+          applied: Math.max(spec.minimum_rest_minutes, teamRestMinutes),
+        };
         const startedAt = this.clock.now();
         const result = generateFixtures(
           {
@@ -597,13 +617,14 @@ export class FixtureGenerationService {
             endsOn: spec.ends_on,
             blackouts: snapshot.blackouts,
             byesAllowed: spec.byes_allowed,
-            minimumRestMinutes: spec.minimum_rest_minutes,
+            minimumRestMinutes: teamRest.applied,
             allowedStartTimes: snapshot.allowedStartTimes,
             matchDurationMinutes: spec.match_duration_minutes,
             resourceIds: spec.required_resource_ids,
             resourceBuffers,
             resourceConflictUnits,
             alreadyOccupied,
+            plannedElsewhere,
             fairnessPreferences: snapshot.fairnessPreferences,
             playoffStructure: snapshot.playoffStructure,
             maxGamesPerTeamPerDay: spec.max_games_per_team_per_day ?? null,
@@ -618,6 +639,7 @@ export class FixtureGenerationService {
           input.searchSettings,
           () => this.clock.now().getTime(),
         );
+        const explanation = { ...result.explanation, teamRest };
         const finishedAt = this.clock.now();
         const runId = newId();
         progress.solved = { runId, outcome: result.outcome };
@@ -754,7 +776,7 @@ export class FixtureGenerationService {
             outcome: result.outcome,
             proposal: result.proposal ? json({ games }) : null,
             completeness_report: json(result.completeness),
-            explanation: json(result.explanation),
+            explanation: json(explanation),
             dry_run: input.dryRun,
             schedule_draft_id: scheduleDraftId,
             fixture_ids: fixtureIds,
@@ -832,11 +854,18 @@ export class FixtureGenerationService {
    * buffers (§4.11). Games of the division itself are left out: a check of a published division
    * asks how it would look afresh. A booking made after this read is caught by the draft's own
    * conflict check, as for any scheduler.
+   *
+   * SPK-SCHED-005: the open schedule drafts of other divisions hold nothing yet, but whichever of
+   * two overlapping drafts is published second is refused, so their games are planned around too,
+   * kept apart by division so the run can name them.
    */
   private async calendarOf(
     principal: Principal,
     spec: SpecificationRow,
-  ): Promise<Record<string, Array<[number, number]>>> {
+  ): Promise<{
+    alreadyOccupied: Occupied;
+    plannedElsewhere: PlannedElsewhere[];
+  }> {
     const organizationId = organizationOf(principal);
     const zone = (await this.facilities.describe(organizationId, [spec.facility_id], this.db)).get(
       spec.facility_id,
@@ -845,8 +874,8 @@ export class FixtureGenerationService {
     // One day of margin on both sides: turnover before the first and after the last game.
     const start = resolveLocal(addDays(spec.starts_on, -1), '00:00', zone)?.instant;
     const end = resolveLocal(addDays(spec.ends_on, 2), '00:00', zone)?.instant;
-    const occupied: Record<string, Array<[number, number]>> = {};
-    if (!start || !end) return occupied;
+    const occupied: Occupied = {};
+    if (!start || !end) return { alreadyOccupied: occupied, plannedElsewhere: [] };
     const own = new Set(
       (
         await this.db
@@ -857,11 +886,12 @@ export class FixtureGenerationService {
           .execute()
       ).map((row) => row.id),
     );
-    const held = await this.occupancy.occupiedIntervals(principal, {
+    const query = {
       facilityId: spec.facility_id,
       resourceIds: spec.required_resource_ids,
       interval: { start: start.toISOString(), end: end.toISOString() },
-    });
+    };
+    const held = await this.occupancy.occupiedIntervals(principal, query);
     for (const interval of held) {
       if (interval.sourceType === 'fixture' && interval.sourceId && own.has(interval.sourceId)) {
         continue;
@@ -871,7 +901,54 @@ export class FixtureGenerationService {
         interval.end.getTime(),
       ]);
     }
-    return occupied;
+    return {
+      alreadyOccupied: occupied,
+      plannedElsewhere: await this.plannedByOtherDivisions(principal, spec.division_id, query),
+    };
+  }
+
+  /** Games other divisions' open schedule drafts want on the same spaces, one entry per draft. */
+  private async plannedByOtherDivisions(
+    principal: Principal,
+    divisionId: string,
+    query: Parameters<SchedulePlanningService['draftedIntervals']>[1],
+  ): Promise<PlannedElsewhere[]> {
+    const games = (await this.planning.draftedIntervals(principal, query)).filter(
+      (d): d is typeof d & { sourceId: string } => d.sourceType === 'fixture' && !!d.sourceId,
+    );
+    if (games.length === 0) return [];
+    const divisions = new Map(
+      (
+        await this.db
+          .selectFrom('fixtures as f')
+          .innerJoin('divisions as d', (join) =>
+            join
+              .onRef('d.organization_id', '=', 'f.organization_id')
+              .onRef('d.id', '=', 'f.division_id'),
+          )
+          .select(['f.id', 'd.id as division_id', 'd.name'])
+          .where('f.organization_id', '=', organizationOf(principal))
+          .where('f.id', 'in', [...new Set(games.map((g) => g.sourceId))])
+          .where('f.status', '<>', 'canceled')
+          .where('f.division_id', '<>', divisionId)
+          .execute()
+      ).map((row) => [row.id, row]),
+    );
+    const byDraft = new Map<string, PlannedElsewhere & { occupied: Occupied }>();
+    for (const game of games) {
+      const division = divisions.get(game.sourceId);
+      if (!division) continue;
+      const key = `${game.draftId}:${division.division_id}`;
+      const entry = byDraft.get(key) ?? {
+        divisionId: division.division_id,
+        divisionName: division.name,
+        scheduleDraftId: game.draftId,
+        occupied: {} as Occupied,
+      };
+      (entry.occupied[game.conflictUnitId] ??= []).push([game.start.getTime(), game.end.getTime()]);
+      byDraft.set(key, entry);
+    }
+    return [...byDraft.values()];
   }
 
   /**

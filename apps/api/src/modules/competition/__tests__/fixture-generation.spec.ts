@@ -659,6 +659,11 @@ describe('fixture generation (SPK-FIX-001..005, SPK-AT-010, SPK-AT-011)', () => 
     // Several attempts: on PostgreSQL (TEST_DATABASE_URL) the two runs truly overlap.
     for (let attempt = 0; attempt < 4; attempt += 1) {
       const division = await divisionWithTeams(`Division race ${attempt}`, 4);
+      const racePitch = await seedPitchWithHalves(t.db, {
+        organizationId: t.organizationId,
+        facilityId: t.facilityId,
+        name: `Pitch race ${attempt}`,
+      });
       const specs: string[] = [];
       for (const name of ['Race A', 'Race B']) {
         const created = await post(
@@ -670,6 +675,7 @@ describe('fixture generation (SPK-FIX-001..005, SPK-AT-010, SPK-AT-011)', () => 
             opponentFrequency: 1,
             blackouts: [],
             fairnessPreferences: [],
+            requiredResourceIds: [racePitch.pitchId],
           }),
         );
         expect(created.status).toBe(201);
@@ -756,6 +762,12 @@ describe('fixture generation (SPK-FIX-001..005, SPK-AT-010, SPK-AT-011)', () => 
 
     const interruptedSpecification = async (name: string) => {
       const division = await divisionWithTeams(name, 4);
+      // A field of its own: the open drafts of the other divisions here are planned around.
+      const own = await seedPitchWithHalves(t.db, {
+        organizationId: t.organizationId,
+        facilityId: t.facilityId,
+        name: `Pitch ${name}`,
+      });
       const spec = await post(
         `/divisions/${division}/fixture-specifications`,
         leagueManager,
@@ -765,6 +777,7 @@ describe('fixture generation (SPK-FIX-001..005, SPK-AT-010, SPK-AT-011)', () => 
           opponentFrequency: 1,
           blackouts: [],
           fairnessPreferences: [],
+          requiredResourceIds: [own.pitchId],
         }),
       );
       expect(spec.status).toBe(201);

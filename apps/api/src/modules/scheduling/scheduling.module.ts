@@ -8,6 +8,7 @@ import { EventSeriesController } from './controllers/event-series.controller';
 import { EventsController } from './controllers/events.controller';
 import { ResourcesController } from './controllers/resources.controller';
 import { ScheduleDraftsController } from './controllers/schedule-drafts.controller';
+import { ScheduleLimitsController } from './controllers/schedule-limits.controller';
 import { SlotHoldsController } from './controllers/slot-holds.controller';
 import { PublicScheduleTitles } from './public/public-access';
 import {
@@ -38,6 +39,7 @@ import { ResourcesService } from './services/resources.service';
 import { ScheduleDraftsService } from './services/schedule-drafts.service';
 import { ScheduleInsightsService } from './services/schedule-insights.service';
 import { SlotHoldsService } from './services/slot-holds.service';
+import { SchedulePlanningService } from './services/schedule-planning.service';
 import { SpaceOccupancyService } from './services/space-occupancy.service';
 
 /**
@@ -90,6 +92,7 @@ const providers: Provider[] = [
   ScheduleDraftsService,
   ScheduleInsightsService,
   SpaceOccupancyService,
+  SchedulePlanningService,
   // SPK-SCHED-011 (proposed amendment PA-18): slot holds kept by the server.
   SlotHoldsService,
   // SPK-SCHED-010 (proposed amendment PA-06): the public day schedule and its title registry.
@@ -117,6 +120,7 @@ const providers: Provider[] = [
     EventsController,
     EventSeriesController,
     ScheduleDraftsController,
+    ScheduleLimitsController,
     SlotHoldsController,
     PublicScheduleController,
     FacilityPublicViewController,
@@ -134,6 +138,8 @@ const providers: Provider[] = [
     ScheduleInsightsService,
     // SPK-FIX-001: what the calendar already holds, read by the fixture generator.
     SpaceOccupancyService,
+    // SPK-FIX-001, SPK-SCHED-004: the limits and other open drafts it plans around.
+    SchedulePlanningService,
     // A booking takes the slot of a hold inside its own unit of work (`SlotHoldsService.consume`).
     SlotHoldsService,
     EVENT_SCHEDULING_PORT,

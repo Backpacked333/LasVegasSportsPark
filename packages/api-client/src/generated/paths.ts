@@ -21581,6 +21581,74 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/facilities/{id}/schedule-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The limits the conflict check applies at a facility (SPK-SCHED-004) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ScheduleLimits"];
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/facilities/{id}/wayfinding": {
         parameters: {
             query?: never;
@@ -78284,6 +78352,11 @@ export type components = {
             validatedAt: string | null;
             validationResults: components["schemas"]["ValidationResult"] | null;
         };
+        ScheduleLimits: {
+            /** Format: uuid */
+            facilityId: string;
+            teamRestMinutes: number;
+        };
         ScheduleWindowSummary: {
             activities: {
                 byKind: {
@@ -78712,10 +78785,23 @@ export type components = {
             }[];
             hardViolations: components["schemas"]["ConstraintViolation"][];
             occupiedStartTimes?: number;
+            plannedElsewhere?: {
+                /** Format: uuid */
+                divisionId: string;
+                divisionName: string;
+                /** Format: uuid */
+                scheduleDraftId: string;
+                startTimes: number;
+            }[];
             preferenceScores: components["schemas"]["PreferenceScore"][];
             /** @enum {string} */
             stoppedBy: "exhausted" | "candidate_limit" | "time_limit" | "proof";
             summary: string;
+            teamRest?: {
+                applied: number;
+                required: number;
+                specified: number;
+            };
             totalPenalty: number;
         };
         /** @enum {string} */

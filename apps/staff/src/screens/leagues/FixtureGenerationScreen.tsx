@@ -37,6 +37,7 @@ import {
 import { formatDateOnly } from '../../features/competition/format';
 import { FAIRNESS_PREFERENCE, WEEKDAYS } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
+import { useRequiredTeamRest } from '../../features/competition/teamRest';
 import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -207,6 +208,7 @@ export function SpecificationForm({
     request: { query: { facilityId } },
     enabled: !!facilityId,
   });
+  const requiredRest = useRequiredTeamRest(facilityId);
   const [gamesPerTeam, setGamesPerTeam] = useState(existing ? String(existing.gamesPerTeam) : '');
   const [frequency, setFrequency] = useState(existing ? String(existing.opponentFrequency) : '');
   const [startsOn, setStartsOn] = useState(existing?.startsOn ?? season.startsOn);
@@ -448,6 +450,11 @@ export function SpecificationForm({
             required
             value={minimumRest}
             onChange={setMinimumRest}
+            hint={
+              requiredRest
+                ? `The schedule accepts no less than ${requiredRest} minutes between a team's games. A smaller number is planned as ${requiredRest}.`
+                : undefined
+            }
             error={err('minimumRestMinutes')}
           />
           <NumberField

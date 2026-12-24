@@ -442,4 +442,95 @@ describe('generating a schedule again, around what the calendar holds (SPK-FIX-0
     const check = await generate(spec!.id, { dryRun: true });
     expect(check.body.explanation.occupiedStartTimes).toBe(6);
   });
+
+  it('SPK-FIX-001 / SPK-SCHED-005: a second division is planned around the unpublished draft of the first, the run names that division, and both drafts publish', async () => {
+    const pitch = await field('Two drafts field');
+    const one = await division('Early planners');
+    const firstRun = await generate((await specify(one, pitch)).id);
+    expect(firstRun.body.explanation.plannedElsewhere).toBeUndefined();
+
+    const two = await division('Late planners');
+    const spec = await specify(two, pitch);
+    const secondRun = await generate(spec.id);
+    expect(secondRun.status).toBe(201);
+    expect(secondRun.body.explanation.occupiedStartTimes).toBe(0);
+    expect(secondRun.body.explanation.plannedElsewhere).toEqual([
+      {
+        divisionId: one,
+        divisionName: 'Early planners',
+        scheduleDraftId: firstRun.body.scheduleDraftId,
+        startTimes: 6,
+      },
+    ]);
+    const wanted = new Set(timesOf(firstRun.body));
+    expect(timesOf(secondRun.body)).toHaveLength(6);
+    expect(timesOf(secondRun.body).filter((start) => wanted.has(start))).toEqual([]);
+
+    // Whichever is published second is no longer refused.
+    for (const id of [secondRun.body.scheduleDraftId, firstRun.body.scheduleDraftId]) {
+      const draft = await drafts.get(schedulerPrincipal, id);
+      const publication = await drafts.publish(schedulerPrincipal, draft.id, {
+        expectedRevision: draft.revision,
+      });
+      expect(publication.eventIds).toHaveLength(6);
+    }
+  });
+
+  it('SPK-FIX-001 / SPK-AT-011: no room next to another division’s draft says whose draft it is; a discarded draft frees its times', async () => {
+    const pitch = await field('One draft too many');
+    const one = await division('Took every start');
+    const dates = { startsOn: '2027-02-06', endsOn: '2027-02-13' };
+    const firstRun = await generate((await specify(one, pitch, dates)).id);
+    expect(timesOf(firstRun.body)).toHaveLength(6);
+
+    const two = await division('Has no start left');
+    const spec = await specify(two, pitch, dates);
+    const refused = await generate(spec.id);
+    expect(refused.status).toBe(201);
+    expect(refused.body.outcome).toBe('proven_infeasible');
+    expect(refused.body.explanation.summary).toMatch(
+      /6 start time\(s\) were left out because the unpublished schedule of Took every start uses the space then/,
+    );
+    expect(await live(two)).toEqual([]);
+
+    const draft = await drafts.get(schedulerPrincipal, firstRun.body.scheduleDraftId);
+    await drafts.discard(schedulerPrincipal, draft.id, {
+      expectedRevision: draft.revision,
+      reason: 'planned again later',
+    });
+    const freed = await generate(spec.id);
+    expect(freed.body.explanation.plannedElsewhere).toBeUndefined();
+    expect(timesOf(freed.body)).toHaveLength(6);
+  });
+
+  it('SPK-SCHED-004 / SPK-FIX-001: a plan with less rest than the schedule accepts is generated with the schedule’s own rest, so its draft publishes', async () => {
+    const pitch = await field('Double header field');
+    const divisionId = await division('Double headers');
+    const spec = await specify(divisionId, pitch, {
+      minimumRestMinutes: 15,
+      startsOn: '2027-03-06',
+      endsOn: '2027-03-20',
+      allowedStartTimes: ['08:00', '09:30', '11:00', '12:30'].map((time) => ({ weekday: 6, time })),
+    });
+    const limits = await get(`/facilities/${t.facilityId}/schedule-limits`);
+    expect(limits.status).toBe(200);
+    expect(limits.body).toEqual({ facilityId: t.facilityId, teamRestMinutes: 60 });
+
+    const run = await generate(spec.id);
+    expect(run.status).toBe(201);
+    expect(run.body.explanation.teamRest).toEqual({ specified: 15, required: 60, applied: 60 });
+    expect(run.body.completenessReport.complete).toBe(true);
+    const draft = await drafts.get(schedulerPrincipal, run.body.scheduleDraftId);
+    const publication = await drafts.publish(schedulerPrincipal, draft.id, {
+      expectedRevision: draft.revision,
+    });
+    expect(publication.eventIds).toHaveLength(6);
+
+    // A plan that asks for more than the schedule needs keeps its own rest.
+    const longer = await generate(
+      (await specify(await division('Long rest'), pitch, { minimumRestMinutes: 90 })).id,
+      { dryRun: true },
+    );
+    expect(longer.body.explanation.teamRest).toEqual({ specified: 90, required: 60, applied: 90 });
+  });
 });

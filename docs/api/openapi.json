@@ -2717,6 +2717,23 @@
           "updatedAt"
         ]
       },
+      "ScheduleLimits": {
+        "type": "object",
+        "properties": {
+          "facilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "teamRestMinutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "facilityId",
+          "teamRestMinutes"
+        ]
+      },
       "CreateScheduleDraftBody": {
         "type": "object",
         "properties": {
@@ -26417,6 +26434,53 @@
           },
           "occupiedStartTimes": {
             "type": "integer"
+          },
+          "plannedElsewhere": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "divisionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "divisionName": {
+                  "type": "string"
+                },
+                "scheduleDraftId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "startTimes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "divisionId",
+                "divisionName",
+                "scheduleDraftId",
+                "startTimes"
+              ]
+            }
+          },
+          "teamRest": {
+            "type": "object",
+            "properties": {
+              "specified": {
+                "type": "integer"
+              },
+              "required": {
+                "type": "integer"
+              },
+              "applied": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "specified",
+              "required",
+              "applied"
+            ]
           },
           "dailyDemand": {
             "type": "array",
@@ -63450,6 +63514,70 @@
                   "items": {
                     "$ref": "#/components/schemas/ScheduleDraft"
                   }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not visible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/facilities/{id}/schedule-limits": {
+      "get": {
+        "summary": "The limits the conflict check applies at a facility (SPK-SCHED-004)",
+        "tags": [
+          "Scheduling"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "$ref": "#/components/parameters/ClientInfo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleLimits"
                 }
               }
             }

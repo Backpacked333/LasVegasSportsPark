@@ -406,7 +406,13 @@ identifiers only.
   scheduling's `SpaceOccupancyService` (events of any kind with their turnover, live slot holds,
   active closures, by conflict unit; the division's own games left out) and reports the number as
   `explanation.occupiedStartTimes`. A booking made after that read is caught by the draft's own
-  conflict check. Opening hours are not read: the allowed start times are the manager's
+  conflict check. The open schedule drafts of other divisions are planned around too
+  (`SchedulePlanningService.draftedIntervals`), because whichever of two overlapping drafts is
+  published second is refused: `explanation.plannedElsewhere` names each division, its draft and
+  the start times left out for it, and a run without room says whose draft is in the way. The rest
+  between a team's games is the larger of the specification's and the least the schedule accepts at
+  the facility (`explanation.teamRest`), so a plan with less rest no longer makes a draft that
+  publication refuses. Opening hours are not read: the allowed start times are the manager's
   (**Verified**, `__tests__/fixture-regeneration.spec.ts`, also on PostgreSQL).
   SPK-AT-010 is verified with five teams in a double round robin: 20 games, 10 bye records (two
   per team, one per cycle), complete.

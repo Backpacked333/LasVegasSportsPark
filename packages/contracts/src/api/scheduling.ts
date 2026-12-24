@@ -862,6 +862,19 @@ export const ScheduleDraftSchema = z
   .openapi('ScheduleDraft');
 export type ScheduleDraft = z.infer<typeof ScheduleDraftSchema>;
 
+/**
+ * SPK-SCHED-004: the limits the conflict check applies at a facility, for a screen that plans
+ * times before anything is checked.
+ */
+export const ScheduleLimitsSchema = z
+  .object({
+    facilityId: z.uuid(),
+    /** The least minutes between two games of one team; less is refused at publication. */
+    teamRestMinutes: z.number().int().nonnegative(),
+  })
+  .openapi('ScheduleLimits');
+export type ScheduleLimits = z.infer<typeof ScheduleLimitsSchema>;
+
 export const CreateScheduleDraftBody = withCommandMeta({
   facilityId: z.uuid(),
   name: z.string().min(1).max(200),
@@ -1371,6 +1384,12 @@ command(
   'Open a schedule draft (SPK-SCHED-005)',
   CreateScheduleDraftBody,
   ScheduleDraftSchema,
+);
+query(
+  '/facilities/{id}/schedule-limits',
+  'The limits the conflict check applies at a facility (SPK-SCHED-004)',
+  null,
+  ScheduleLimitsSchema,
 );
 query('/schedule-drafts', 'List drafts', ListScheduleDraftsQuery, z.array(ScheduleDraftSchema));
 query('/schedule-drafts/{id}', 'Read a draft', null, ScheduleDraftSchema);
