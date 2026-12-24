@@ -149,7 +149,7 @@ jobs:
             -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
             -e PAYMENT_PROVIDER=none -e ACCOUNTING_PROVIDER=none -e ACCESS_DEVICE_PROVIDER=none \
             -e MESSAGING_PUSH_PROVIDER=none -e MESSAGING_EMAIL_PROVIDER=none -e MESSAGING_SMS_PROVIDER=none \
-            "$IMAGE"
+            -e BACKUP_ARRANGEMENT=managed "$IMAGE"
           for i in $(seq 1 30); do curl -sf localhost:3000/v1/ready && break; sleep 2; done
           curl -sf localhost:3000/v1/ready | tee ready.json
           grep -q '"status":"ready"' ready.json
