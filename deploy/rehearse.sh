@@ -245,7 +245,9 @@ ready | grep -q '^ready' || fail "not ready after going back: $(ready)"
 step 'going back by hand: A serves on the newer database, and says so; then B again'
 release --previous 0
 serves rehearsal-a
-ready | tee /dev/stderr | grep -q '^degraded .*missing from this build' || fail 'A does not report the newer database'
+answer=$(ready)
+printf '%s\n' "$answer"
+grep -q '^degraded .*missing from this build' <<<"$answer" || fail 'A does not report the newer database'
 release --previous 0
 serves rehearsal-b
 
