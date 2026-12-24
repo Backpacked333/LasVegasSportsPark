@@ -9,7 +9,6 @@
     ],
     "catalog.session_canceled": [
       "enrollment.follow_session_canceled",
-      "enrollment.notify_session_canceled",
       "entry.withdraw_on_session_canceled",
       "workforce.follow_session"
     ],

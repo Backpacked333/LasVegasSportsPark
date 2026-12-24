@@ -317,7 +317,7 @@ describe('the sessions of a program hold their space (assembled application)', (
       }),
     );
     await drain(t);
-    const canceled = (await inboxOf(family)).filter((n) => n.title === 'Session canceled');
+    const canceled = (await inboxOf(family)).filter((n) => n.title === 'Canceled: Futsal');
     expect(canceled).toHaveLength(1);
     expect(canceled[0]?.body).toContain('Futsal');
     expect(JSON.stringify(canceled)).not.toContain('suspended');

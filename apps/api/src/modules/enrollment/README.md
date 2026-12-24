@@ -245,10 +245,10 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   whichever follow-up commits first (ASYNC-01 for session bookings), never one the family canceled
   itself. One notice per change event (`notifications_source_event_idx`). **Verified**,
   `session-canceled.spec.ts` "stage-6 R2-JOURNEYS-01 …" and the waiter test.
-- `enrollment.notify_session_canceled` on `catalog.session_canceled` and
-  `enrollment.notify_session_retimed` on `catalog.session_retimed`, only when the session holds no
-  space (no scheduling event, so communications hears of no change): one notice with the local date
-  and time to everyone the offering's live registrations put in that session. **Verified**,
+- `enrollment.notify_session_retimed` on `catalog.session_retimed`, only when the session held no
+  space (no scheduling event, so communications hears of no change): one notice with the old and the
+  new local time to everyone the offering's live registrations put in that session and to its live
+  bookings. A cancellation is told by `enrollment.follow_session_canceled`. **Verified**,
   `catalog/__tests__/session-commands.spec.ts`.
 - `enrollment.notify_makeup_issued` on `enrollment.makeup_issued` (SPK-YOUTH-004): one
   `registration_outcome` notice, "You have a makeup session", with what it can be used for and until
