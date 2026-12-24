@@ -263,9 +263,12 @@ export class HealthController {
                 order by checked_at desc, id desc limit 1) as passed,
                -- When it was recorded, not when it was taken: a copy whose upload failed is sent
                -- again and then recorded with the time it was taken, before those failures.
+               -- Rows written while the clock was ahead count for neither side until then.
                (select count(*) from database_backup_failures
-                where created_at > coalesce(max(database_backups.created_at), '-infinity')) as failed,
-               (select kind from database_backup_failures
+                where created_at <= now() and created_at > coalesce(
+                  max(database_backups.created_at) filter (where database_backups.created_at <= now()),
+                  '-infinity')) as failed,
+               (select kind from database_backup_failures where created_at <= now()
                 order by created_at desc, id desc limit 1) as kind
         from database_backups
       `.execute(this.db);

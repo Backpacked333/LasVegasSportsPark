@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { newId } from '@sportspark/contracts';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -264,9 +265,13 @@ describe('§5.11 an attempt to back up that failed is recorded (migration 0045)'
   it('keeps the kind and never the text, counts a service that starts again and again once, and changes nothing', async () => {
     const rows = () => ctx.db.selectFrom('database_backup_failures').selectAll().execute();
     const error = new Error('connect to https://storage.example.test/copies failed');
+    // One row from while the clock was a day ahead keeps no later failure out.
+    await sql`insert into database_backup_failures (id, kind, created_at)
+              values (${newId()}, 'folder', now() + interval '1 day')`.execute(ctx.db);
     await recordBackupFailure(ctx.db, error, 'abc123');
     await recordBackupFailure(ctx.db, error, 'abc123');
     expect(await rows()).toEqual([
+      expect.objectContaining({ kind: 'folder' }),
       expect.objectContaining({ kind: 'other', app_version: 'abc123' }),
     ]);
     expect(JSON.stringify(await rows())).not.toContain('storage.example.test');

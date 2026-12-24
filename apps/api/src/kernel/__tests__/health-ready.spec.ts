@@ -393,6 +393,15 @@ describe('readiness probe (§5.11, §5.8, R3-OPERATIONS-10)', () => {
       // The copy taken before the failures and sent again after them: recorded now, so it is over.
       await copy('1 hour', '0 seconds');
       expect(await reasons()).toEqual([]);
+      // Recorded while the clock was a day ahead: over with that copy, and a copy from then does
+      // not hide what fails now.
+      for (let i = 0; i < 4; i += 1) await failed('-24 hours', 'folder');
+      expect(await reasons()).toEqual([]);
+      await copy('1 hour', '-24 hours');
+      for (let i = 0; i < 4; i += 1) await failed('0 seconds', 'storage_away');
+      expect(await reasons()).toEqual([
+        'the database backup failed 4 times in a row: the storage for the copies does not answer',
+      ]);
     } finally {
       await own.close();
     }
