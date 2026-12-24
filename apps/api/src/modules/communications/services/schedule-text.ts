@@ -89,6 +89,24 @@ export function describe(
   }
 }
 
+/**
+ * The old and new details a notice carries (SPK-COMMS-005). A game that waits for a new date says
+ * so (SPK-FIX-002): the app must not call it canceled next to the word "Postponed".
+ */
+export function detailsOf(
+  { before, after }: Pick<EventChangedPayload, 'before' | 'after'>,
+  { waitsForDate = false }: GameFacts = {},
+): { detailsBefore?: Record<string, unknown>; detailsAfter?: Record<string, unknown> } {
+  return {
+    ...(before ? { detailsBefore: { ...before } } : {}),
+    ...(waitsForDate
+      ? { detailsAfter: { ...after, waitsForDate } }
+      : after
+        ? { detailsAfter: { ...after } }
+        : {}),
+  };
+}
+
 const reasonSuffix = (reason: string | null): string => (reason ? ` Reason: ${reason}` : '');
 
 export const ANSWER_AGAIN = 'Players: please answer again whether you can play.';

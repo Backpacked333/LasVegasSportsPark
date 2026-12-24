@@ -402,6 +402,17 @@ describe('SPK-COMMS-005 old and new practical details', () => {
     ).toBeNull();
   });
 
+  it('SPK-FIX-002: a game that waits for a new date reads postponed, never canceled', () => {
+    const postponed = scheduleChangeOf(
+      asItem(scheduleChange({ kind: 'cancellation', detailsAfter: { waitsForDate: true } })),
+    );
+    expect(postponed).toMatchObject({ kind: 'postponed', after: null });
+    expect(postponed && changeSummary(postponed)).toEqual({
+      was: 'Sat, Oct 24, 10:00 AM to 11:00 AM PDT at Pitch 1',
+      now: 'No date yet',
+    });
+  });
+
   it('uses the newest notice about an event that has not been replaced', () => {
     const old = scheduleChange({ supersededByNotificationId: 'n2' });
     const current = scheduleChange();

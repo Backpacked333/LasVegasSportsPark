@@ -533,15 +533,19 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       kind: 'cancellation',
       title: 'Postponed: Rainers v Suns',
       body: 'Rainers v Suns on Sat, Nov 7, 10:00 AM to 11:00 AM at Field 2 is postponed. You will be told when it has a new date. Reason: Rain on the field',
+      // The app reads this, so it does not call the game canceled.
+      details_after: expect.objectContaining({ waitsForDate: true }),
     };
     expect(await loseTheEvent('postponed')).toMatchObject(postponed);
     // The game already has its new date when this notice is written, or a closure took its event and
     // the league has not marked the game yet: nobody called the game off.
     expect(await loseTheEvent('scheduled')).toMatchObject(postponed);
-    expect(await loseTheEvent('canceled')).toMatchObject({
+    const calledOff = await loseTheEvent('canceled');
+    expect(calledOff).toMatchObject({
       kind: 'cancellation',
       title: 'Canceled: Rainers v Suns',
     });
+    expect(calledOff?.details_after).not.toHaveProperty('waitsForDate');
   });
 
   it('SPK-CAP-003: a game that gets another date after a postponement asks its players to answer again', async () => {

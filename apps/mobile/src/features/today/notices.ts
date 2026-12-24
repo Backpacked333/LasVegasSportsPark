@@ -129,7 +129,8 @@ export function parseEventDetails(value: unknown): EventDetailsView | null {
 }
 
 export interface ScheduleChange {
-  kind: 'changed' | 'canceled' | 'published';
+  /** `postponed`: a game that lost its time and field and waits for a new date (SPK-FIX-002). */
+  kind: 'changed' | 'canceled' | 'postponed' | 'published';
   before: EventDetailsView | null;
   after: EventDetailsView | null;
 }
@@ -142,7 +143,9 @@ export function scheduleChangeOf(item: InboxItem): ScheduleChange | null {
   if (!before && !after) return null;
   const kind =
     item.kind === 'cancellation'
-      ? 'canceled'
+      ? isRecord(item.detailsAfter) && item.detailsAfter.waitsForDate === true
+        ? 'postponed'
+        : 'canceled'
       : item.kind === 'schedule_published'
         ? 'published'
         : 'changed';
