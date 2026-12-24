@@ -12,6 +12,7 @@ import {
   type RosterPort,
 } from '../../competition';
 import { ENROLLMENT_PORT, enrollmentAttendsSession, type EnrollmentPort } from '../../enrollment';
+import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
 import type { EntryPolicy } from '../entry.policy';
 import { FINANCIAL_STANDING_PORT, type FinancialStandingPort } from '../entry.ports';
 import type { ResolvedActivity } from './activity-resolver';
@@ -110,6 +111,7 @@ export class ArrivalChecks {
     @Inject(ROSTER_PORT) private readonly rosters: RosterPort,
     @Inject(ELIGIBILITY_PORT) private readonly eligibility: EligibilityPort,
     @Inject(FINANCIAL_STANDING_PORT) private readonly finance: FinancialStandingPort,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly people: PersonDirectoryPort,
   ) {}
 
   async evaluate(
@@ -371,6 +373,8 @@ export class ArrivalChecks {
     if (activity.fixtureId) {
       const fixture = await this.fixtures.findFixture(organizationId, activity.fixtureId, trx);
       const entries = fixture ? [fixture.homeEntryId, fixture.awayEntryId] : [];
+      // SPK-IAM-007: a roster row keeps the id of a person merged into this one.
+      const ids = await this.people.personIdsResolvingTo(organizationId, personId, trx);
       for (const entryId of entries) {
         if (!entryId) continue;
         const roster = await this.rosters.effectiveRoster(
@@ -379,7 +383,7 @@ export class ArrivalChecks {
           activity.start,
           trx,
         );
-        const member = roster.find((m) => m.personId === personId);
+        const member = roster.find((m) => ids.includes(m.personId));
         if (!member) continue;
         const { reasons } = await this.eligibility.evaluatePlayer(
           organizationId,

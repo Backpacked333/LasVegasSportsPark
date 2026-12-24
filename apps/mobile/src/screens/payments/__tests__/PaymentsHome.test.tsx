@@ -229,6 +229,64 @@ describe('handoff M 4a Payments & receipts', () => {
     expect(mockPush).toHaveBeenCalledWith(`/payments/${teamFee.id}`);
   });
 
+  it('SPK-PAY-004: the fee of a team that was taken out of the season is due until staff cancel it, never "All paid"', async () => {
+    const mine = myTeamEntry();
+    const left = {
+      ...mine,
+      teamEntry: { ...mine.teamEntry, status: 'withdrawn' as const },
+      members: [{ personId: IDS.self, roles: ['captain' as const], rosterStatus: null }],
+    };
+    const fee = obligation({
+      id: IDS.enrollment,
+      description: 'Desert Foxes: Winter 2027 team fee',
+      debtor: { kind: 'team_entry', personId: null, teamEntryId: mine.teamEntry.id },
+      responsiblePayerPersonId: IDS.self,
+      status: 'open',
+      totals: { ...obligation().totals, remainingMinor: 60000 },
+      contributions: [],
+    });
+    const { wrapper } = createTestApp({
+      routes: routes({
+        'GET /obligations': (req: { query: Record<string, string> }) =>
+          fakeResponse(200, {
+            items: req.query.teamEntryId === mine.teamEntry.id ? [fee] : [],
+            nextCursor: null,
+          }),
+        // As the service answers: live entries only, unless a status is asked for.
+        'GET /me/team-entries': (req: { query: Record<string, string> }) =>
+          fakeResponse(200, req.query.status === 'withdrawn' ? [left] : []),
+        'GET /me/contribution-requests': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    render(<PaymentsHomeScreen />, { wrapper });
+    const due = await screen.findByTestId('payments-team-dues');
+    expect(within(due).getByText(/^\$600\.00 to pay/)).toBeOnTheScreen();
+    expect(screen.queryByTestId('payments-all-paid')).toBeNull();
+  });
+
+  it('SPK-PAY-004, SPK-UX-008: a team read that failed is said so, never "All paid"; one that is refused owes nothing', async () => {
+    const failing = createTestApp({
+      routes: routes({
+        'GET /obligations': ok({ items: [], nextCursor: null }),
+        'GET /me/team-entries': () => fakeResponse(500, apiErrorBody('INTERNAL')),
+        'GET /me/contribution-requests': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    const view = render(<PaymentsHomeScreen />, { wrapper: failing.wrapper });
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('payments-all-paid')).toBeNull();
+    view.unmount();
+    const refused = createTestApp({
+      routes: routes({
+        'GET /obligations': ok({ items: [], nextCursor: null }),
+        'GET /me/team-entries': () => fakeResponse(403, apiErrorBody('ACCESS_DENIED')),
+        'GET /me/contribution-requests': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    render(<PaymentsHomeScreen />, { wrapper: refused.wrapper });
+    expect(await screen.findByTestId('payments-all-paid')).toBeOnTheScreen();
+  });
+
   it('SPK-PAY-012: money taken at the front desk is in the history, with a check the bank returned', async () => {
     const atDesk = { sourceKind: 'cash_tender', paymentAttemptId: null, cashTenderId: IDS.credit };
     const { wrapper } = createTestApp({

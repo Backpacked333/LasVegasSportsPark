@@ -87,6 +87,8 @@ export class ObligationsController {
 
   @Post('obligations/:id/cancel')
   @Idempotent()
+  // §5.6: a fee the old system still writes is not ended here.
+  @RecordAuthority('open_obligation')
   cancel(
     @CurrentPrincipal() principal: Principal,
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,

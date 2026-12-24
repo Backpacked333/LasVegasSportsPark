@@ -9,7 +9,8 @@
  *   organization has `pay_time_installments` on (SPK-PAY-018 **Proposed**, PA-16, DEC-117);
  *   otherwise it is absent. No autopay pill is drawn.
  * - Team fees the account holder pays and shares asked of them (`money/team-dues`): one row each,
- *   opening the fee or the share. "All paid" is said only when there are none.
+ *   opening the fee or the share. "All paid" is said only when every read answered and there are
+ *   none; a read that failed is said so.
  * - Two tiles: Credits (`GET /v1/people/{id}/money-summary` `creditsAvailable`, opening Credits)
  *   and Paid this year (`paidThisYear`); "Tax summary" opens a sheet offering this year's and
  *   last year's payments as a PDF (`features/money/documents`; SPK-PAY-019 **Proposed**, PA-17;
@@ -305,6 +306,7 @@ function PaymentsHome() {
   const open = openFees(reads.obligations);
   const next = open[0];
   const team = useTeamDues(selfId);
+  const dueError = reads.dueError ?? team.error;
   const nextFor = next?.debtor.personId
     ? (people.find((p) => p.id === next.debtor.personId && !p.self)?.givenName ?? null)
     : null;
@@ -342,7 +344,15 @@ function PaymentsHome() {
             onManage={plansOn ? () => setManaging(true) : null}
           />
         </View>
-      ) : team.loading || team.items.length > 0 ? null : (
+      ) : reads.loading || team.loading || team.items.length > 0 ? null : dueError ? (
+        <QueryErrorView
+          error={dueError}
+          onRetry={() => {
+            reads.refetch();
+            team.refetch();
+          }}
+        />
+      ) : (
         <View style={[elevation(theme, 'card'), styles.allPaid]} testID="payments-all-paid">
           <Text style={styles.rowTitle}>✓ All paid</Text>
           <Text variant="footnote" tone="muted">

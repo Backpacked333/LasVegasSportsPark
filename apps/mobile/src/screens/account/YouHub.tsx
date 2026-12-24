@@ -393,7 +393,8 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
     enabled: signedIn && !!selfId && linked,
   });
   // Never "$0" or "All paid" before the reads answered (tour issue 4-2).
-  const dueUnknown = due === 0 && (reads.loading || team.loading);
+  const dueFailed = due === 0 && (reads.dueError ?? team.error) !== null;
+  const dueUnknown = due === 0 && (reads.loading || team.loading || dueFailed);
   const creditWords = creditsTileWords(summary, tileMoney, '$0');
   // Everyone's registrations, the account holder's too: the Registrations screen opens on
   // "Everyone" from here, so the count and the list agree (family walkthrough issue 7).
@@ -440,21 +441,25 @@ export function YouHub({ me, linked }: { me: MeData; linked: boolean }) {
         <View style={styles.flex} ref={payTrigger}>
           <Tile
             label="Due now"
-            value={dueUnknown ? '…' : tileMoney(due, currency)}
+            value={dueFailed ? '—' : dueUnknown ? '…' : tileMoney(due, currency)}
             detail={
               due > 0 ? (
                 <Text style={styles.tileLink}>Pay →</Text>
+              ) : dueFailed ? (
+                <Text style={styles.tileLink}>Could not check →</Text>
               ) : dueUnknown ? null : (
                 <Text style={styles.tileDone}>✓ All paid</Text>
               )
             }
-            onPress={due > 0 ? payDue : undefined}
+            onPress={due > 0 || dueFailed ? payDue : undefined}
             accessibilityLabel={
               due > 0
                 ? `Due now, ${tileMoney(due, currency)}. Pay`
-                : dueUnknown
-                  ? 'Due now, loading'
-                  : 'Due now, nothing. All paid'
+                : dueFailed
+                  ? 'Due now could not be checked. Opens Payments'
+                  : dueUnknown
+                    ? 'Due now, loading'
+                    : 'Due now, nothing. All paid'
             }
             testID="you-due"
           />

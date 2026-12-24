@@ -165,7 +165,7 @@ describe('SCR-S-14 ProgramsScreen', () => {
         },
       }).at('/programs');
     const reads = [...MENU_READS, 'enrollment.read_capacity'];
-    const finance = render(open(reads));
+    const reader = render(open(reads));
     const list = await screen.findByRole('list', { name: 'Programs' });
     const card = within(list).getAllByRole('listitem')[0]!;
     expect(
@@ -173,9 +173,14 @@ describe('SCR-S-14 ProgramsScreen', () => {
     ).toBeInTheDocument();
     expect(within(card).getByText('0 published offerings')).toBeInTheDocument();
     expect(screen.queryByText(/No dated offerings yet/)).toBeNull();
-    finance.unmount();
-    render(open([...reads, 'catalog.manage_offerings']));
-    expect((await screen.findAllByText('No dated offerings yet.')).length).toBeGreaterThan(0);
+    reader.unmount();
+    // Who makes offerings and who enters their prices are listed the drafts as well (SPK-PAY-002).
+    for (const action of ['catalog.manage_offerings', 'catalog.manage_price_rules']) {
+      const lists = render(open([...reads, action]));
+      expect((await screen.findAllByText('No dated offerings yet.')).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/published offering/)).toBeNull();
+      lists.unmount();
+    }
   });
 
   it('SPK-CAT-001: places set on an offering are shown before the first one is taken, when no pool exists yet', async () => {
@@ -183,7 +188,13 @@ describe('SCR-S-14 ProgramsScreen', () => {
       routes: {
         'GET /programs': LIST,
         'GET /offerings': ok({
-          items: [offering({ capacity: [{ unit: 'team_entries', limit: 6 }] })],
+          // The staff block names the same units as the public ones, as the service answers them.
+          items: [
+            offering(
+              { capacity: [{ unit: 'team_entries', limit: 6 }] },
+              { capacityUnits: [{ unit: 'team_entries', limit: 6 }] },
+            ),
+          ],
           nextCursor: null,
         }),
         'GET /capacity-pools': ok([]),

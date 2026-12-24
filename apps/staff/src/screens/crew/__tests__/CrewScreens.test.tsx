@@ -300,7 +300,9 @@ describe('Phase 8 item 2: Coach · Lineup', () => {
     await userEvent.click(tiles[0]!);
     await userEvent.click(screen.getByRole('button', { name: 'Goalkeeper: empty' }));
     expect(screen.getByRole('button', { name: 'Goalkeeper: Player B' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Player B. placed as Goalkeeper.');
+    expect(within(screen.getByRole('main')).getByRole('status')).toHaveTextContent(
+      'Player B. placed as Goalkeeper.',
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(posts(app.fake.requests, '/fixtures/{id}/lineup')).toHaveLength(1));

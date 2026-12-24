@@ -16,9 +16,11 @@ import {
   TEAM_ENTRY_QUERY_PORT,
   type EffectiveRosterMember,
   type FixturePort,
+  type PersonEntryMembership,
   type RosterPort,
   type TeamEntryQueryPort,
 } from '../../competition';
+import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
 import { EventsService } from '../../scheduling';
 
 /** What entry needs to know about the activity a record concerns, read from its owning module. */
@@ -122,6 +124,7 @@ export class ActivityResolver {
     @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
     @Inject(ROSTER_PORT) private readonly rosters: RosterPort,
     @Inject(TEAM_ENTRY_QUERY_PORT) private readonly teamEntries: TeamEntryQueryPort,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly people: PersonDirectoryPort,
   ) {}
 
   async facility(organizationId: string, facilityId: string, trx?: Trx): Promise<FacilityFacts> {
@@ -227,7 +230,8 @@ export class ActivityResolver {
   /**
    * The league games in the window at the facility that the person is on a roster for (SPK-ENTRY-003,
    * SPK-ENTRY-006): what the desk checks a player in to on a game night. A coach or captain who is
-   * not on the roster plays in none of them, and a game that is called off is not listed.
+   * not on the roster plays in none of them, and a game that is called off is not listed. A roster
+   * row held under a person merged into this one counts as theirs (SPK-IAM-007).
    */
   async gamesInWindow(
     organizationId: string,
@@ -239,7 +243,11 @@ export class ActivityResolver {
       throw errors.internal('activities must be resolved outside the command transaction');
     }
     const out: GameOfPerson[] = [];
-    const entries = await this.teamEntries.entriesOfPerson(organizationId, personId, window.end);
+    const ids = await this.people.personIdsResolvingTo(organizationId, personId);
+    const entries: PersonEntryMembership[] = [];
+    for (const id of ids) {
+      entries.push(...(await this.teamEntries.entriesOfPerson(organizationId, id, window.end)));
+    }
     for (const entry of entries) {
       if (entry.membershipStatus === null) continue;
       const fixtures = await this.fixtures.fixturesOfEntry(organizationId, entry.teamEntryId, {
@@ -256,7 +264,7 @@ export class ActivityResolver {
           entry.teamEntryId,
           game.start,
         );
-        const membership = roster.find((m) => m.personId === personId);
+        const membership = roster.find((m) => ids.includes(m.personId));
         if (membership) out.push({ game, membership });
       }
     }

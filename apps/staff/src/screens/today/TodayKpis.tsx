@@ -12,8 +12,8 @@
  *   customer payments, at the desk and online, and the register), with what was taken back beside
  *   it and payment outcomes still unknown from the Today feed. A team fee paid at the desk is no
  *   sale of an order line, so the sales report never held it. That report is for the whole
- *   organization: somebody who sees one facility only reads its sales, as "Sold today"
- *   (`GET /v1/reports/sales-by-product-line`).
+ *   organization, and the tile says so where there is more than one facility: somebody who sees one
+ *   facility only reads its sales, as "Sold today" (`GET /v1/reports/sales-by-product-line`).
  *
  * A figure the viewer's role does not read has no tile, and its read is never made, so the screen
  * causes no refusal (SPK-UX-005; tour issue 15: the front desk and the sales, a financial report).
@@ -24,6 +24,7 @@
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useFacilities } from '../../features/registration-finance/facilities';
 import { minorDigits } from '../../features/registration-finance/format';
 import { addDaysToLocalDate, startOfLocalDay } from '../../features/schedule-facilities/time';
 import { Flash } from '../../ui/Flash';
@@ -123,6 +124,7 @@ export function TodayKpis({
   phone?: boolean;
 }) {
   const permissions = usePermissions();
+  const { facilities } = useFacilities();
   // A figure the viewer's role may not read has no tile, and is not asked for (SPK-UX-005).
   const showsArrivals =
     permissions.isPermitted(OCCUPANCY_VIEW_ACTION, facility.facilityId) !== false;
@@ -315,6 +317,7 @@ export function TodayKpis({
           footer={
             moneyIn ? (
               <span className="kpi-foot">
+                {facilities.length > 1 ? 'all facilities · ' : ''}
                 payments {money(moneyIn.payments, moneyIn.currency)} · register{' '}
                 {money(moneyIn.register, moneyIn.currency)}
                 {moneyIn.takenBack > 0

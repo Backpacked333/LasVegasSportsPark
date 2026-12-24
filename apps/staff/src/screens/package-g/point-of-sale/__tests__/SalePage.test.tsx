@@ -822,7 +822,7 @@ describe('SCR-S-55 SalePage', () => {
       ),
     });
     render(app.at(`${SALE_PATH}/receipt`));
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect(await within(await screen.findByRole('main')).findByRole('status')).toHaveTextContent(
       'No receipt yet: the card processor has not answered, so the sale is not paid.',
     );
     expect(screen.getByRole('link', { name: 'Back to the sale' })).toHaveAttribute(

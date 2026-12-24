@@ -4,11 +4,12 @@
  * Payments said "Nothing is due right now" to a captain whose team owed its whole fee.
  *
  * - The open fee of a team they captain and are the payer of
- *   (`GET /v1/obligations?teamEntryId=&status=open`), less the shares already asked of players.
+ *   (`GET /v1/obligations?teamEntryId=&status=open`), less the shares already asked of players;
+ *   of a team that left the season too, for as long as staff have not canceled its fee.
  * - A share asked of them, or of somebody they pay for
  *   (`GET /v1/me/contribution-requests?status=requested`).
  */
-import type { Schema } from '@sportspark/api-client';
+import { presentationForError, type Schema } from '@sportspark/api-client';
 import type { Href } from 'expo-router';
 import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -63,15 +64,23 @@ export function teamDues(
   return [...own, ...asked];
 }
 
+/** The live entries, which the service lists when no status is asked for, and those that ended. */
+const ENTRY_READS = [
+  {},
+  { query: { status: 'withdrawn' as const } },
+  { query: { status: 'rejected' as const } },
+];
+
 export function useTeamDues(selfId: string | null) {
   const enabled = useSignedIn() && selfId !== null;
-  const teams = useApiQuery({ path: '/me/team-entries', enabled });
+  const teams = useApiReads('/me/team-entries', ENTRY_READS, enabled);
   const shares = useApiQuery({
     path: '/me/contribution-requests',
     request: { query: { status: 'requested', limit: 50 } },
     enabled,
   });
-  const captained = (teams.data ?? [])
+  const captained = teams
+    .flatMap((r) => r.data ?? [])
     .filter((t) =>
       t.members.some(
         (m) =>
@@ -79,6 +88,7 @@ export function useTeamDues(selfId: string | null) {
       ),
     )
     .map((t) => t.teamEntry.id)
+    .filter((id, index, ids) => ids.indexOf(id) === index)
     .join(',');
   const requests = useMemo(
     () =>
@@ -88,7 +98,11 @@ export function useTeamDues(selfId: string | null) {
     [captained],
   );
   const fees = useApiReads('/obligations', requests, enabled);
-  const reads = [teams, shares, ...fees];
+  const reads = [...teams, shares, ...fees];
+  // A refused read (teams turned off, or not this person's) owes nothing; a failed one says nothing.
+  const failed = reads.find(
+    (r) => r.data === undefined && r.error && presentationForError(r.error) !== 'unavailable',
+  );
   return {
     items: teamDues(
       selfId,
@@ -96,5 +110,7 @@ export function useTeamDues(selfId: string | null) {
       shares.data?.items ?? [],
     ),
     loading: enabled && reads.some((r) => r.data === undefined && !r.error),
+    error: failed?.error ?? null,
+    refetch: () => reads.forEach((r) => void r.refetch()),
   };
 }
