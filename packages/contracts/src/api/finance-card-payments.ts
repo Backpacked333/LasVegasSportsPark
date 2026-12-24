@@ -122,6 +122,7 @@ openApiRegistry.registerPath({
     201: ok('The payment as it is now', PaymentDetailSchema),
     404: err('Not found or not mine'),
     429: err('Asked too often'),
+    503: err('Paused while the organization recovers from a restore'),
   },
 });
 openApiRegistry.registerPath({
@@ -140,6 +141,7 @@ openApiRegistry.registerPath({
     201: ok('The payment as it is now: canceled, or already paid', PaymentDetailSchema),
     404: err('Not found or not visible'),
     409: err('PAYMENT_PAGE_NOT_CLOSED: the provider did not answer; try again'),
+    503: err('Paused while the organization recovers from a restore'),
   },
 });
 openApiRegistry.registerPath({

@@ -190,5 +190,6 @@ openApiRegistry.registerPath({
     201: ok('The method as it is now', SavedPaymentMethodSchema),
     404: err('Not found or not mine'),
     429: err('Asked too often'),
+    503: err('Paused while the organization recovers from a restore'),
   },
 });
