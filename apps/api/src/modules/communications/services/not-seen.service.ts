@@ -12,7 +12,8 @@ import { AuthorizationService, UnitOfWork } from '../../../kernel';
 import { PERSON_DIRECTORY_PORT, PeopleService, type PersonDirectoryPort } from '../../identity';
 import { CommunicationsActions } from '../communications.actions';
 import { COMMUNICATIONS_POLICY, type CommunicationsPolicy } from '../communications.policy';
-import { organizationOf } from '../communications.shared';
+import { audienceOf, organizationOf } from '../communications.shared';
+import { AudienceResolver } from './audience-resolver';
 import { NotificationsService } from './notifications.service';
 import { reachedBy } from './reach-evidence';
 
@@ -22,9 +23,11 @@ const ORDER: readonly NotSeenReason[] = ['no_account', 'not_opened', 'on_its_way
  * "Not seen yet: call these people" (SPK-COMMS-004, SPK-UX-006, §4.5): the recipients of a sent
  * notice that no message has reached and who have not opened it in the app, by the same evidence
  * rule as fixture readiness. Only for operational notices of the kinds that should not wait
- * (`callWorthyKinds`), and not for one a newer notice replaced. A phone number is shown only to a
- * reader who may open that person's record (SPK-IAM-003); names are what the deliveries already
- * show.
+ * (`callWorthyKinds`), and not for one a newer notice replaced. Somebody who may no longer hear
+ * about the child (§4.7 invariant 10, SPK-IAM-006) is not on it, although the record keeps saying
+ * that the notice went to them before: a call would tell them more. A phone number is shown only
+ * to a reader who may open that person's record (SPK-IAM-003); names are what the deliveries
+ * already show.
  */
 @Injectable()
 export class NotSeenService {
@@ -35,6 +38,7 @@ export class NotSeenService {
     private readonly authorization: AuthorizationService,
     private readonly notifications: NotificationsService,
     private readonly people: PeopleService,
+    private readonly resolver: AudienceResolver,
   ) {}
 
   async list(principal: Principal, notificationId: string): Promise<NotSeenList> {
@@ -56,7 +60,7 @@ export class NotSeenService {
     if (!worthACall) return { notificationId, worthACall, total: 0, people: [] };
     const recipients = await reader
       .selectFrom('notification_recipients')
-      .select(['id', 'person_id'])
+      .select(['id', 'person_id', 'resolved_basis', 'basis_detail', 'subject_person_ids'])
       .where('organization_id', '=', organizationId)
       .where('notification_id', '=', notificationId)
       .where('status', '=', 'authorized')
@@ -68,9 +72,27 @@ export class NotSeenService {
       .where('organization_id', '=', organizationId)
       .where('notification_id', '=', notificationId)
       .execute();
-    const open = recipients.filter(
+    const unreached = recipients.filter(
       (r) => !attempts.some((a) => a.recipient_id === r.id && reachedBy(a)),
     );
+    const audience = audienceOf(row);
+    const open: typeof unreached = [];
+    for (const r of unreached) {
+      const mayHear =
+        !row.protected ||
+        (await this.resolver.isStillAuthorized(
+          organizationId,
+          {
+            personId: r.person_id,
+            basis: r.resolved_basis,
+            basisDetail: r.basis_detail,
+            subjectPersonIds: r.subject_person_ids,
+            audience,
+          },
+          audience.facilityId,
+        ));
+      if (mayHear) open.push(r);
+    }
     const ids = open.map((r) => r.person_id);
     const accounts = await this.people.personsWithActiveAccount(organizationId, ids);
     const names = await this.persons.displayNames(organizationId, ids);

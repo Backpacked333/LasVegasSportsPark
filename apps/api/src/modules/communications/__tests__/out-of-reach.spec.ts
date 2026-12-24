@@ -313,9 +313,8 @@ describe('people a notice cannot reach (SPK-COMMS-004, SPK-UX-006)', () => {
     expect((await attemptsOf(t.db, org, n.id))[0]).toMatchObject({ status: 'read' });
   });
 
-  it('SPK-IAM-006: a waiting copy is withdrawn when the person loses the right to receive it', async () => {
-    const { guardian, child } = await family({ account: false });
-    const n = await composeAndDispatch(t.app, system, canceled([child]));
+  /** The guardian may no longer hear about the child (a review took the access away). */
+  const loseAccess = async (guardian: string, child: string): Promise<void> => {
     await t.db
       .updateTable('access_grants')
       .set({
@@ -340,10 +339,21 @@ describe('people a notice cannot reach (SPK-COMMS-004, SPK-UX-006)', () => {
       }),
     );
     await dispatchOutbox(t.app);
+  };
+
+  it('SPK-IAM-006: a waiting copy is withdrawn when the person loses the right to receive it', async () => {
+    const { guardian, child } = await family({ account: false });
+    const other = await family({ account: false });
+    const n = await composeAndDispatch(t.app, system, canceled([child]));
+    const both = await composeAndDispatch(t.app, system, canceled([child, other.child]));
+    await loseAccess(guardian, child);
     expect((await attemptsOf(t.db, org, n.id))[0]).toMatchObject({
       status: 'failed',
       failure_code: 'RECIPIENT_REVOKED',
     });
+    // Nobody is left to call about the first notice; somebody still is about the second.
+    expect((await itemsOf(n.id)).map((i) => i.status)).toEqual(['resolved']);
+    expect((await itemsOf(both.id)).map((i) => i.status)).toEqual(['open']);
     await linkAccount(guardian);
     await dispatchOutbox(t.app);
     const inbox = await t.http.get('/v1/me/inbox').set(await authHeaderForPerson(t, guardian));
@@ -384,6 +394,19 @@ describe('people a notice cannot reach (SPK-COMMS-004, SPK-UX-006)', () => {
     // A customer cannot read the list at all.
     const refused = await t.http.get(`/v1/notifications/${n.id}/not-seen`).set(auth);
     expect(refused.status).toBe(403);
+  });
+
+  it('SPK-IAM-006, §4.7 invariant 10: staff are not told to call somebody who may no longer hear about the child', async () => {
+    const lost = await family({ account: true, phone: '+17025550111' });
+    const keeps = await family({ account: true });
+    const about = canceled([lost.child, keeps.child]);
+    const n = await composeAndDispatch(t.app, system, about);
+    // In the inbox already, so nothing can be recalled and the record keeps saying who got it.
+    expect((await notSeen(n.id)).total).toBe(2);
+    await loseAccess(lost.guardian, lost.child);
+    const list = await notSeen(n.id);
+    expect(list.total).toBe(1);
+    expect(list.people.map((p) => p.personId)).toEqual([keeps.guardian]);
   });
 
   it('SPK-COMMS-005: people are not called about a notice a newer one replaced', async () => {

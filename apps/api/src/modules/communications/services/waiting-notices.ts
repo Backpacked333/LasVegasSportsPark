@@ -155,7 +155,23 @@ export class WaitingNotices {
         correlationId,
       });
     }
-    for (const notificationId of new Set(waiting.map((a) => a.notification_id))) {
+    await this.closeSettled(
+      trx,
+      organizationId,
+      waiting.map((a) => a.notification_id),
+      'Everyone this notice was for can open it in the app now.',
+    );
+    return delivered;
+  }
+
+  /** Closes the item of each of these notices of which no copy is waiting any more. */
+  async closeSettled(
+    trx: Trx,
+    organizationId: string,
+    notificationIds: readonly string[],
+    reason: string,
+  ): Promise<void> {
+    for (const notificationId of new Set(notificationIds)) {
       const still = await trx
         .selectFrom('delivery_attempts')
         .select('id')
@@ -165,16 +181,8 @@ export class WaitingNotices {
         .where('status', '=', 'queued')
         .limit(1)
         .executeTakeFirst();
-      if (!still) {
-        await this.close(
-          trx,
-          organizationId,
-          [notificationId],
-          'Everyone this notice was for can open it in the app now.',
-        );
-      }
+      if (!still) await this.close(trx, organizationId, [notificationId], reason);
     }
-    return delivered;
   }
 
   /** SPK-IAM-007: the survivor of a merge may be the one who has the account. */

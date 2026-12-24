@@ -776,7 +776,7 @@ export class NotificationsService {
       .where(sql<boolean>`${subjectPersonId}::uuid = any(r.subject_person_ids)`)
       .orderBy('r.created_at')
       .execute();
-    let revoked = 0;
+    const withdrawn: string[] = [];
     for (const recipient of rows) {
       const notification = await this.loadForUpdate(trx, organizationId, recipient.notification_id);
       if (!notification) continue;
@@ -811,9 +811,16 @@ export class NotificationsService {
         'authority_revoked_while_queued',
         correlationId,
       );
-      revoked += 1;
+      withdrawn.push(notification.id);
     }
-    return { examined: rows.length, revoked };
+    // SPK-UX-006: nobody is left to call when the copy that waited was this person's.
+    await this.waiting.closeSettled(
+      trx,
+      organizationId,
+      withdrawn,
+      'The person this notice was for may no longer receive it.',
+    );
+    return { examined: rows.length, revoked: withdrawn.length };
   }
 
   /** Marks the recipient revoked and fails every external attempt not yet handed to a provider. */
