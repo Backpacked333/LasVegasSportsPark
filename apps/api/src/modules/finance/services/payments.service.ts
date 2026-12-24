@@ -14,11 +14,12 @@ import {
 import {
   isUniqueViolation,
   json,
+  type Database,
   type Db,
   type EvidenceSource,
   type PaymentAttemptPurpose,
 } from '@sportspark/db';
-import { sql } from 'kysely';
+import { sql, type ExpressionBuilder } from 'kysely';
 import {
   APP_CONFIG,
   AuditWriter,
@@ -144,16 +145,23 @@ const PAGE_LINE: Record<PaymentAttemptPurpose, string> = {
 };
 
 /**
- * Why a card page was closed on somebody's request. The payer asked for it (or pays another way),
- * so they are not told afterwards that "a payment did not go through".
+ * Why a card page was closed on somebody's request. The payer asked for it (or pays another way, or
+ * the fee was paid without it), so they are not told afterwards that "a payment did not go through".
  */
 export const PAGE_CLOSED_ON_REQUEST = 'card_page_closed_on_request';
 
 /** The live attempts a command wants out of its way (`closeForAnotherPayment`). */
 export type PaymentTarget =
   | { checkoutId: string }
-  /** With the player's share of a team fee the money is for, when it was named. */
-  | { obligationId: string; contributionRequestId?: string | null };
+  /**
+   * With the player's share of a team fee the money is for: the one named, else whatever share
+   * these people (one person and their merged records) were asked for or are paying.
+   */
+  | {
+      obligationId: string;
+      contributionRequestId?: string | null;
+      shareOf?: readonly string[];
+    };
 
 function resultEvidence(
   result: ProviderPaymentResult | null,
@@ -1337,11 +1345,21 @@ export class PaymentsService {
     else {
       q = q.where('obligation_id', '=', target.obligationId);
       if (!payerPersonIds) {
+        const shareOf = [...(target.shareOf ?? []), NOBODY];
         // Other players' own shares stay theirs to pay (SPK-PAY-005).
         q = q.where((eb) =>
           eb.or([
             eb('purpose', '<>', 'contribution'),
             eb('contribution_request_id', '=', target.contributionRequestId ?? NOBODY),
+            eb('payer_person_id', 'in', shareOf),
+            eb('contribution_request_id', 'in', (share) =>
+              share
+                .selectFrom('contribution_requests')
+                .select('contribution_requests.id')
+                .where('contribution_requests.organization_id', '=', organizationId)
+                .where('contribution_requests.obligation_id', '=', target.obligationId)
+                .where('contribution_requests.requested_person_id', 'in', shareOf),
+            ),
           ]),
         );
       }
@@ -1534,7 +1552,9 @@ export class PaymentsService {
    * `processing` is never canceled: the processor resolves it and reconciliation records it.
    *
    * A hosted card page is closed when its own time is up (`action_closes_at`, the end of the held
-   * place), so a place is not kept for a page nobody pays on (§4.11 step 10).
+   * place), so a place is not kept for a page nobody pays on (§4.11 step 10). So is the payment of a
+   * share nobody asks for any more, because the team's whole fee was paid meanwhile (SPK-PAY-004):
+   * it would only take money that has to be given back.
    */
   async cancelAbandoned(limit = 50): Promise<number> {
     if (this.uow.current()) {
@@ -1553,8 +1573,10 @@ export class PaymentsService {
         eb.or([
           eb('action_closes_at', '<=', this.clock.now()),
           eb.and([eb('action_closes_at', 'is', null), eb('submitted_at', '<=', threshold)]),
+          shareNoLongerAsked(eb),
         ]),
       )
+      .select((eb) => shareNoLongerAsked(eb).as('share_no_longer_asked'))
       .orderBy('submitted_at')
       .limit(limit)
       .execute();
@@ -1572,12 +1594,15 @@ export class PaymentsService {
           );
           continue;
         }
+        const evidence = resultEvidence(result, 'reconciliation');
         const outcome = await this.uow.run(({ trx }) =>
           this.applyEvidence(
             trx,
             row.organization_id,
             row.id,
-            resultEvidence(result, 'reconciliation'),
+            row.share_no_longer_asked && evidence.status === 'canceled'
+              ? { ...evidence, failureReason: PAGE_CLOSED_ON_REQUEST }
+              : evidence,
             null,
           ),
         );
@@ -1735,6 +1760,18 @@ export function lookupOf(row: PaymentAttemptRow): ProviderPaymentLookup {
 
 /** No person has it: keeps an `in (…)` list from being empty. */
 const NOBODY = '00000000-0000-0000-0000-000000000000';
+
+/** A payment of a team share that is paid or no longer asked for. */
+function shareNoLongerAsked(eb: ExpressionBuilder<Database, 'payment_attempts'>) {
+  return eb.exists(
+    eb
+      .selectFrom('contribution_requests')
+      .select('contribution_requests.id')
+      .whereRef('contribution_requests.organization_id', '=', 'payment_attempts.organization_id')
+      .whereRef('contribution_requests.id', '=', 'payment_attempts.contribution_request_id')
+      .where('contribution_requests.status', '<>', 'requested'),
+  );
+}
 
 function pageNotClosed(row: PaymentAttemptRow): DomainError {
   return errors.resourceConflict(

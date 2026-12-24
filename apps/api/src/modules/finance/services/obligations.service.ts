@@ -629,6 +629,21 @@ export class ObligationsService {
       correlationId,
     );
     const attempt = await this.uow.run(async ({ trx }) => {
+      const asked = await trx
+        .selectFrom('contribution_requests')
+        .select('obligation_id')
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .executeTakeFirst();
+      if (!asked) throw errors.protectedNotFound('contribution request');
+      // Lock order everywhere: the fee, then its shares (a capture, the desk). The other way round,
+      // money taken at the desk at this moment and this payment would each wait for the other.
+      const obligation = await this.facts.loadObligation(
+        trx,
+        organizationId,
+        asked.obligation_id,
+        true,
+      );
       const request = await trx
         .selectFrom('contribution_requests')
         .selectAll()
@@ -651,14 +666,8 @@ export class ObligationsService {
         throw errors.invalidTransition('ContributionRequest', request.status, 'pay');
       }
       // SPK-PAY-004/005: a contribution pays toward an open team obligation; once the balance is
-      // settled (or canceled, written off) nothing is charged. A plain read: capture locks the
-      // obligation before the request, and a capture racing the settlement is still handled as
-      // visible overpayment (SPK-AT-022).
-      const obligation = await this.facts.loadObligation(
-        trx,
-        organizationId,
-        request.obligation_id,
-      );
+      // settled (or canceled, written off) nothing is charged. A capture racing the settlement is
+      // still handled as visible overpayment (SPK-AT-022).
       if (!obligation || obligation.status !== 'open') {
         throw errors.invalidTransition(
           'Obligation',

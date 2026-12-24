@@ -614,14 +614,17 @@ export class FakePaymentProvider implements PaymentProviderPort {
   // Scenario drivers: what the provider does later, and the signed webhook it would post
   // -------------------------------------------------------------------------------------------
 
-  /** The customer completed (or failed) the challenge / asynchronous processing finished. */
-  settlePayment(paymentAttemptId: string, outcome: 'succeeded' | 'failed'): void {
+  /**
+   * The customer completed (or failed) the challenge / asynchronous processing finished; or, as
+   * `processing`, they did their part and the provider has not decided yet.
+   */
+  settlePayment(paymentAttemptId: string, outcome: 'succeeded' | 'failed' | 'processing'): void {
     const charge = this.charges.get(paymentAttemptId);
     if (!charge) throw new Error(`no fake charge for ${paymentAttemptId}`);
     charge.status = outcome;
     charge.sequence += 1;
     if (outcome === 'succeeded') charge.feeMinor = this.feeAtCapture(charge);
-    else charge.failureReason = 'card_declined';
+    if (outcome === 'failed') charge.failureReason = 'card_declined';
     charge.actionPayload = null;
   }
 

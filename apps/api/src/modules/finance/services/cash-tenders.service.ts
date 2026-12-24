@@ -36,7 +36,7 @@ import {
 } from '../finance.shared';
 import { loadTenderFacts, tenderView, tenderViews, type TenderFacts } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
-import { MoneyFacts } from './money-facts.service';
+import { MoneyFacts, type ObligationRow } from './money-facts.service';
 import { PaymentsService } from './payments.service';
 
 /**
@@ -224,11 +224,23 @@ export class CashTendersService {
     });
     if (!principal.personId)
       throw errors.accessDenied('A tender is recorded by a named staff member.');
+    // What would be refused anyway (a mistyped amount) is refused before the family's page is
+    // touched; the transaction below decides it again under its locks.
+    const seen = await this.facts.loadObligation(this.db, organizationId, input.obligationId);
+    if (seen) assertTenderFits(seen, input);
+    const payer = seen ? (input.payerPersonId ?? defaultPayer(seen)) : null;
     // SPK-PAY-007: a family that opened a card page and now pays at the desk is not charged twice:
     // the page is closed first, and without the provider's answer no money is taken here.
     await this.payments.closeForAnotherPayment(
       organizationId,
-      { obligationId: input.obligationId, contributionRequestId: input.contributionRequestId },
+      {
+        obligationId: input.obligationId,
+        contributionRequestId: input.contributionRequestId,
+        shareOf:
+          payer && !input.contributionRequestId
+            ? await this.scope.idsOf(organizationId, payer)
+            : [],
+      },
       null,
       correlationId,
     );
@@ -247,14 +259,7 @@ export class CashTendersService {
         true,
       );
       if (!obligation) throw errors.notFound('obligation', input.obligationId);
-      if (obligation.status !== 'open') {
-        throw errors.invalidTransition('Obligation', obligation.status, 'record_tender');
-      }
-      if (obligation.currency !== input.currency) {
-        throw errors.validation('The tender currency differs from the obligation.', {
-          obligationCurrency: obligation.currency,
-        });
-      }
+      assertTenderOpen(obligation, input);
       // SPK-PAY-007 (MONEY-06), §4.11 (MONEY-01): no tender beside a provider charge still in
       // flight or unknown, and none into a checkout's order while that checkout awaits payment.
       await this.facts.assertPayableOutsideCheckout(trx, obligation, principal);
@@ -279,24 +284,17 @@ export class CashTendersService {
           status: share.status,
         });
       }
-      // SPK-PAY-005: more than is owed is most often a typing mistake at the desk, so it is
-      // refused until the person taking the money says the extra was really taken.
-      const remainingMinor = obligation.amount_minor - obligation.allocated_minor;
-      if (input.amountMinor > remainingMinor && !input.acceptExcess) {
-        throw errors.resourceConflict('This is more than is still owed.', {
-          code: 'TENDER_EXCEEDS_BALANCE',
-          remainingMinor,
-          excessMinor: input.amountMinor - remainingMinor,
-          currency: obligation.currency,
-        });
-      }
+      assertTenderFits(obligation, input);
       const payerPersonId =
-        input.payerPersonId ??
-        share?.requested_person_id ??
-        obligation.debtor_person_id ??
-        obligation.responsible_payer_person_id;
+        input.payerPersonId ?? share?.requested_person_id ?? defaultPayer(obligation);
       if (!payerPersonId)
         throw errors.validation('payerPersonId is required for a team obligation.');
+      await this.facts.assertShareNotBeingPaid(
+        trx,
+        obligation,
+        { contributionRequestId: share?.id ?? null, payerPersonId },
+        principal,
+      );
       const id = newId();
       const now = this.clock.now();
       await trx
@@ -371,6 +369,39 @@ export class CashTendersService {
         .executeTakeFirstOrThrow();
       const facts = await loadTenderFacts(trx, organizationId, [row]);
       return tenderView(row as CashTenderRow, facts.get(id) as TenderFacts);
+    });
+  }
+}
+
+/** Who pays a fee when the desk names nobody; a team fee may have no one. */
+function defaultPayer(obligation: ObligationRow): string | null {
+  return obligation.debtor_person_id ?? obligation.responsible_payer_person_id;
+}
+
+function assertTenderOpen(obligation: ObligationRow, input: RecordCashTenderInput): void {
+  if (obligation.status !== 'open') {
+    throw errors.invalidTransition('Obligation', obligation.status, 'record_tender');
+  }
+  if (obligation.currency !== input.currency) {
+    throw errors.validation('The tender currency differs from the obligation.', {
+      obligationCurrency: obligation.currency,
+    });
+  }
+}
+
+/**
+ * SPK-PAY-005: more than is owed is most often a typing mistake at the desk, so it is refused until
+ * the person taking the money says the extra was really taken.
+ */
+function assertTenderFits(obligation: ObligationRow, input: RecordCashTenderInput): void {
+  assertTenderOpen(obligation, input);
+  const remainingMinor = obligation.amount_minor - obligation.allocated_minor;
+  if (input.amountMinor > remainingMinor && !input.acceptExcess) {
+    throw errors.resourceConflict('This is more than is still owed.', {
+      code: 'TENDER_EXCEEDS_BALANCE',
+      remainingMinor,
+      excessMinor: input.amountMinor - remainingMinor,
+      currency: obligation.currency,
     });
   }
 }

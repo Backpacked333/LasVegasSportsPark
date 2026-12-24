@@ -195,6 +195,68 @@ export class MoneyFacts {
     );
   }
 
+  /**
+   * SPK-PAY-007, SPK-PAY-012: no money at the desk for a player's share of a team fee while a card
+   * payment of that share is in flight or unknown. Several shares may be paid side by side, so
+   * `assertPayableOutsideCheckout` leaves them out; the same share twice would go toward the team's
+   * fee unseen, because nothing of it is excess. The share is the one named, else what the payer
+   * was asked for (as `settleRequests` reads it) or is paying now.
+   *
+   * The shares are locked before the payments are read, in the order `payContribution` takes them,
+   * so of a payment started now and money taken now one sees the other.
+   */
+  async assertShareNotBeingPaid(
+    trx: Trx,
+    obligation: ObligationRow,
+    share: { contributionRequestId: string | null; payerPersonId: string },
+    principal: Principal,
+  ): Promise<void> {
+    if (obligation.mode !== 'team_with_contributions') return;
+    const organizationId = obligation.organization_id;
+    const named = share.contributionRequestId;
+    const payer = named ? [] : await this.scope.idsOf(organizationId, share.payerPersonId, trx);
+    const shares = await trx
+      .selectFrom('contribution_requests')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', obligation.id)
+      .where((eb) =>
+        named
+          ? eb('id', '=', named)
+          : eb.and([eb('status', '=', 'requested'), eb('requested_person_id', 'in', payer)]),
+      )
+      .orderBy('created_at')
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    const charging = await trx
+      .selectFrom('payment_attempts')
+      .select(['id', 'organization_id', 'status', 'purpose', 'payer_person_id'])
+      .where('organization_id', '=', organizationId)
+      .where('obligation_id', '=', obligation.id)
+      .where('purpose', '=', 'contribution')
+      .where('status', 'in', [...LIVE_ATTEMPT_STATES])
+      .where((eb) =>
+        eb.or([
+          ...(shares.length > 0
+            ? [
+                eb(
+                  'contribution_request_id',
+                  'in',
+                  shares.map((s) => s.id),
+                ),
+              ]
+            : []),
+          ...(payer.length > 0 ? [eb('payer_person_id', 'in', payer)] : []),
+        ]),
+      )
+      .executeTakeFirst();
+    if (!charging) return;
+    throw errors.paymentOutcomeUnknown(
+      await outcomeUnknownDetails(this.authorization, principal, charging),
+    );
+  }
+
   async createObligation(trx: Trx, input: CreateObligationInput): Promise<ObligationRow> {
     const id = input.id ?? newId();
     await trx
