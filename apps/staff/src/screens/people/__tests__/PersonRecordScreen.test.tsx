@@ -10,6 +10,7 @@ import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   CHILD_ID,
@@ -719,6 +720,6 @@ describe('SCR-S-20 account and claims', () => {
     expect(
       await screen.findByText('The account and claims of a person are not available to you.'),
     ).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/people/{id}/authority')).toBe(false);
+    expect(askedFor(app.fake)).not.toContain('/people/{id}/authority');
   });
 });

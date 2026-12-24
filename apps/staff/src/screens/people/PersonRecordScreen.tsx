@@ -369,7 +369,7 @@ function AccountSection({ person }: { person: PersonDetail }) {
   const authority = useApiQuery({
     path: '/people/{id}/authority',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_AUTHORITY_ACTION),
   });
   return (
     <section className="card" aria-labelledby="account-title">
@@ -617,7 +617,7 @@ function HouseholdCard({ personId }: { personId: string }) {
   const authority = useApiQuery({
     path: '/people/{id}/authority',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_AUTHORITY_ACTION),
   });
   let body;
   if (permitted === false) {
@@ -692,7 +692,7 @@ function MoneySummary({ personId }: { personId: string }) {
   const summary = useApiQuery({
     path: '/people/{id}/money-summary',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_PERSON_MONEY),
   });
   if (permitted === false) {
     return <p className="caption">The account balance is not available to you.</p>;

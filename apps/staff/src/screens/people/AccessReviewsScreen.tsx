@@ -105,8 +105,10 @@ function ReviewRows({ items }: { items: readonly ReviewSummary[] }) {
 }
 
 function ReviewQueue({ status, ownerRole }: { status: string; ownerRole: string }) {
+  const { mayRead } = usePermissions();
   const pages = useApiPages({
     path: '/access-reviews',
+    enabled: mayRead(READ_REVIEW_ACTION),
     request: {
       query: {
         limit: REVIEWS_PAGE_SIZE,

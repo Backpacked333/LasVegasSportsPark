@@ -17,6 +17,7 @@ import {
   offering,
   person,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { askedFor } from '../../../testing/asked';
 import {
   FACILITY_A,
   MENU_READS,
@@ -243,7 +244,7 @@ describe('S 1c registrations triage', () => {
       within(more).getByRole('link', { name: 'Register someone at the desk' }),
     ).toBeInTheDocument();
     expect(within(more).queryByRole('link', { name: 'Waitlists by activity' })).toBeNull();
-    const asked = app.fake.requests.map((r) => r.route);
+    const asked = askedFor(app.fake);
     expect(asked).not.toContain('/waitlist-queue');
     expect(asked).not.toContain('/reports/enrollment-completeness');
     expect(asked).not.toContain('/capacity-pools');

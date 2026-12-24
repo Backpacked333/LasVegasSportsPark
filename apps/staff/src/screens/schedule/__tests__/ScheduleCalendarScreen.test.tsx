@@ -22,6 +22,7 @@ import {
   oneFacilityRoutes,
   page,
 } from '../../../features/schedule-facilities/test-fixtures';
+import { askedFor } from '../../../testing/asked';
 import {
   FACILITY_A,
   FACILITY_B,
@@ -513,11 +514,16 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
 
   it('SPK-SCHED-005 (tour issue 2-9): drafts are read only with the drafts permission, so the front desk schedule makes no refused read', async () => {
     const desk = createTestApp({
-      routes: routes({ 'GET /me/permissions': mePermissions({ staffRoles: ['front_desk'] }) }),
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: ['scheduling.read_schedule', 'scheduling.read_inventory'],
+        }),
+      }),
     });
     render(desk.at('/schedule/calendar'));
     expect(await screen.findByTestId('calendar-event-e-game')).toBeInTheDocument();
-    expect(desk.fake.requests.some((r) => r.route === '/schedule-drafts')).toBe(false);
+    expect(askedFor(desk.fake)).not.toContain('/schedule-drafts');
   });
 
   it('SPK-SCHED-005: a role with drafts reads the facility drafts for the grid', async () => {
@@ -611,7 +617,7 @@ describe('SCR-S-03 ScheduleCalendarScreen', () => {
     render(app.at('/schedule/calendar'));
     await screen.findByTestId('calendar-event-e-game');
     expect(screen.queryByTestId('facility-sessions')).toBeNull();
-    expect(app.fake.requests.some((r) => r.route === '/sessions')).toBe(false);
+    expect(askedFor(app.fake)).not.toContain('/sessions');
   });
 
   it('sessions error: the code with a retry; an empty window says so', async () => {

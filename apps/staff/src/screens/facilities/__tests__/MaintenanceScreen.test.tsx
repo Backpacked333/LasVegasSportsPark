@@ -17,6 +17,7 @@ import {
   page,
   task,
 } from '../../../features/schedule-facilities/test-fixtures';
+import { askedFor } from '../../../testing/asked';
 import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
 
 const GOAL = asset({ id: 'as-1', name: 'North goal', resourceId: HALF_A, revision: 3 });
@@ -87,7 +88,7 @@ describe('SCR-S-41 MaintenanceScreen', () => {
     render(app.at('/facilities/maintenance'));
     expect(await screen.findByRole('form', { name: /Report/ })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Maintenance tasks' })).toBeNull();
-    const asked = app.fake.requests.map((r) => r.route);
+    const asked = askedFor(app.fake);
     for (const route of [
       '/maintenance-tasks',
       '/assets',

@@ -10,6 +10,7 @@ import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   CHILD_ID,
@@ -213,7 +214,7 @@ describe('SCR-S-22 AccessReviewsScreen', () => {
     });
     render(app.at('/people/access-reviews'));
     expect(await screen.findByText(/The review queue is for review owners/)).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/access-reviews')).toBe(false);
+    expect(askedFor(app.fake)).not.toContain('/access-reviews');
     // A review started elsewhere still opens by its reference.
     expect(screen.getByRole('form', { name: 'Open a review by reference' })).toBeInTheDocument();
   });

@@ -27,8 +27,10 @@ export const READ_INVITATIONS_ACTION = 'identity.read_invitations';
 function InvitationList({ status }: { status: string }) {
   // Announced here: after a revoke the re-read list may no longer hold the card (pending filter).
   const [outcome, setOutcome] = useState<string | null>(null);
+  const { mayRead } = usePermissions();
   const pages = useApiPages({
     path: '/invitations',
+    enabled: mayRead(READ_INVITATIONS_ACTION),
     request: {
       query: {
         limit: INVITATIONS_PAGE_SIZE,

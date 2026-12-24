@@ -365,7 +365,7 @@ export function StaffInvitationsList({ canManage }: { canManage: boolean }) {
   const pages = useApiPages({
     path: '/staff-invitations',
     request: { query: { limit: 25 } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_INVITATIONS_ACTION),
   });
   const { choices } = useFacilityChoices();
   const facility = (id: string) => choices.find((c) => c.id === id)?.label ?? 'a facility';

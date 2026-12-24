@@ -49,8 +49,10 @@ export const CANDIDATE_STATUS_TONE: Record<CandidateStatus, StatusTone> = {
 const CANDIDATE_STATUSES: readonly CandidateStatus[] = ['open', 'merged', 'dismissed'];
 
 function CandidateQueue({ status }: { status: CandidateStatus }) {
+  const { mayRead } = usePermissions();
   const pages = useApiPages({
     path: '/duplicate-candidates',
+    enabled: mayRead(READ_DUPLICATES_ACTION),
     request: { query: { status, limit: CANDIDATES_PAGE_SIZE } },
   });
   return (

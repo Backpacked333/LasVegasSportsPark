@@ -7,6 +7,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { nameEntry, personNames } from '../../../../features/operations/testing';
+import { askedFor } from '../../../../testing/asked';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
 import { hourRange, hoursOf, swapsOf, toneOf } from '../TeamWeekScreen';
 
@@ -240,7 +241,7 @@ describe('S 5b staff shifts week', () => {
     const row = await screen.findByRole('row', { name: /Open/ });
     expect(within(row).getByText(/needed/)).toBeInTheDocument();
     expect(within(row).queryByRole('button')).toBeNull();
-    const asked = app.fake.requests.map((r) => r.route);
+    const asked = askedFor(app.fake);
     expect(asked).not.toContain('/assignment-requirements/{id}/candidates');
     expect(asked).not.toContain('/assignments/{id}/replacements');
   });

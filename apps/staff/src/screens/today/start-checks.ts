@@ -497,6 +497,10 @@ export function useStartChecks(
     () => new Set((required.data?.waivers ?? []).map((w) => w.policyKey)),
     [required.data],
   );
+  const asksWaivers =
+    !!session &&
+    requiredKeys.size > 0 &&
+    permissions.mayRead('entry.read_attendance', event.facilityId);
   const expected = useApiQuery({
     path: '/attendance',
     request: {
@@ -506,7 +510,7 @@ export function useStartChecks(
         offeringId: offeringId ?? undefined,
       },
     },
-    enabled: !!session && requiredKeys.size > 0,
+    enabled: asksWaivers,
   });
   const people = (expected.data?.expected ?? []).slice(0, WAIVER_READS);
   const waiverReads = useQueries({
@@ -573,7 +577,8 @@ export function useStartChecks(
       {
         required: requiredKeys.size > 0,
         missing: missingWaivers,
-        loading: expected.isPending || !waiversDone,
+        loading:
+          permissions.query.isPending || (asksWaivers && (expected.isPending || !waiversDone)),
         known: expected.isSuccess && waiversDone,
       },
       context.uncoveredRoles.has('coach'),

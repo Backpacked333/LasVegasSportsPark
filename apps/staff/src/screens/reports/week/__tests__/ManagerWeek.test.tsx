@@ -8,6 +8,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setFileSaver, type DownloadedFile } from '../../../../features/insight-admin/download';
+import { askedFor } from '../../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../../testing/test-app';
 import {
   change,
@@ -242,7 +243,7 @@ describe('S 4e manager week', () => {
     const look = screen.getByRole('region', { name: 'Worth a look' });
     expect(within(look).queryByText(/Waitlist offers/)).toBeNull();
     expect(within(look).queryByRole('link', { name: 'Promote' })).toBeNull();
-    const asked = app.fake.requests.map((r) => r.route);
+    const asked = askedFor(app.fake);
     for (const route of [
       '/reports/sales-by-product-line',
       '/reports/waitlist-demand',

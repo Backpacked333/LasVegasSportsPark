@@ -11,6 +11,7 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ADULT_ID,
@@ -327,7 +328,7 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     expect(screen.queryByRole('button', { name: 'Provider events' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Unknown outcomes and exceptions' })).toBeNull();
     expect(screen.queryByText('Not available')).toBeNull();
-    const asked = app.fake.requests.map((r) => r.route);
+    const asked = askedFor(app.fake);
     expect(asked).not.toContain('/exceptions');
     expect(asked).not.toContain('/provider-events');
   });

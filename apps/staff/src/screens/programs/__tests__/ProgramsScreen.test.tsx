@@ -7,6 +7,7 @@ import { fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   OFFERING_B_ID,
@@ -187,7 +188,7 @@ describe('SCR-S-14 ProgramsScreen', () => {
     expect(screen.queryByText(/capacity/i)).toBeNull();
     expect(within(rail).queryByText(/Staff ratio/)).toBeNull();
     expect(within(rail).queryByRole('link', { name: /^Waitlist of/ })).toBeNull();
-    const asked = app.fake.requests.map((r) => r.route);
+    const asked = askedFor(app.fake);
     expect(asked).not.toContain('/capacity-pools');
     expect(asked).not.toContain('/offering-enrollment-summaries');
   });

@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { draft, resource } from '../../../features/schedule-facilities/test-fixtures';
+import { askedFor } from '../../../testing/asked';
 import {
   FACILITY_A,
   FACILITY_B,
@@ -408,7 +409,7 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect(screen.queryByText(/could not be loaded/i)).toBeNull();
     expect(kpis.queryByText('Not available to you')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Open arrival desk' })).toBeNull();
-    const asked = new Set(app.fake.requests.map((r) => r.route));
+    const asked = new Set(askedFor(app.fake));
     for (const route of [
       '/facilities/{id}/occupancy',
       '/facilities/{id}/operating-status',
@@ -544,9 +545,59 @@ describe('S 1a Needs action, resolved in place', () => {
     );
     expect(await checks.findByText('Payment unknown')).toBeInTheDocument();
     expect(checks.queryByText('No checks needed')).toBeNull();
-    const asked = app.fake.requests.map((r) => r.route);
+    const asked = askedFor(app.fake);
     expect(asked).not.toContain('/bookings/{id}');
     expect(asked).not.toContain('/bookings/{id}/roster');
+  });
+
+  it('SPK-UX-005, SPK-READY-002: a role that may not read attendance is not sent to it, and the waivers are unknown', async () => {
+    const OFFERING = '0192f1a0-0000-7000-8000-0000000000c1';
+    const clinic = {
+      ...scheduledEvent(PARTY, '2026-10-24T12:45:00.000Z', '2026-10-24T13:45:00.000Z'),
+      kind: 'session',
+      title: 'Goalkeeper clinic',
+      sourceType: 'offering',
+      sourceId: OFFERING,
+      resourceIds: ['res-3'],
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /events': { status: 200, body: { items: [clinic], nextCursor: null } },
+        'GET /sessions': {
+          status: 200,
+          body: {
+            items: [
+              {
+                sessionId: '0192f1a0-0000-7000-8000-0000000000c2',
+                schedulingEventId: PARTY,
+                offeringId: OFFERING,
+                capacity: { units: [] },
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+        'GET /offerings/{id}/required-waivers': {
+          status: 200,
+          body: { offeringId: OFFERING, waivers: [{ policyKey: 'liability' }] },
+        },
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['facilities_operator'],
+          actions: [
+            ...TODAY_READS,
+            'support.read_today',
+            'scheduling.read_schedule',
+            'facilities.view_maintenance',
+          ],
+        }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const checks = within(
+      await screen.findByRole('list', { name: 'Checks for Goalkeeper clinic' }),
+    );
+    expect(await checks.findByText('Waivers unknown')).toBeInTheDocument();
+    expect(askedFor(app.fake)).not.toContain('/attendance');
   });
 
   it('SPK-UX-005: support sees that a referee is missing, without candidates it may not ask', async () => {
@@ -569,7 +620,7 @@ describe('S 1a Needs action, resolved in place', () => {
     expect(await list.findByText('No referee for Desert Foxes vs Lions')).toBeInTheDocument();
     await waitFor(() => expect(list.queryByRole('button', { name: /^(Assign|Ask)/ })).toBeNull());
     expect(list.queryByText(/could not be loaded/)).toBeNull();
-    const asked = app.fake.requests.map((r) => r.route);
+    const asked = askedFor(app.fake);
     expect(asked).not.toContain('/assignments/{id}/replacements');
     expect(asked).not.toContain('/assignment-requirements/{id}/candidates');
   });
