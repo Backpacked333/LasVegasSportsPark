@@ -11,7 +11,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 /**
@@ -19,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
  * stack with real containers is deploy/rehearse.sh; here are the ways back that need no containers
  * to be proven, so they are checked with every test run.
  */
-const DEPLOY = fileURLToPath(new URL('../../../../../deploy/', import.meta.url));
+const DEPLOY = path.resolve(__dirname, '../../../../../deploy');
 
 /** Images are "here" when images.txt names them; the registry answers while registry-open exists. */
 const DOCKER = `#!/usr/bin/env bash
@@ -144,7 +143,7 @@ describe.skipIf(process.platform !== 'linux')('§5.8 putting a release on a serv
 
   it('the workflow changes nothing on the server but the release when it goes back', () => {
     const workflow = readFileSync(path.join(DEPLOY, '../.github/workflows/deploy.yml'), 'utf8');
-    const steps = workflow.slice(workflow.indexOf('\n  deploy:')).split(/\n      - /);
+    const steps = workflow.slice(workflow.indexOf('\n  deploy:')).split(/\n {6}- /);
     const writes = steps.filter((step) => /tar -C|docker login|docker logout/.test(step));
     expect(writes).toHaveLength(3);
     for (const step of writes) expect(step).toMatch(/\n {8}if: .*inputs\.action == 'release'/);

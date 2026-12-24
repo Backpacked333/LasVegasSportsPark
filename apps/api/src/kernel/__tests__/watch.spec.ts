@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkSite, requiredHeaders } from '../../../../../scripts/check-staff-headers.mjs';
@@ -103,7 +102,7 @@ describe('§5.11 the health watch tells a person', () => {
         '{"status":"degraded","reasons":["outbox backlog: oldest due event waited 900s"]}',
       );
     });
-    const script = fileURLToPath(new URL('../../../../../scripts/watch.mjs', import.meta.url));
+    const script = path.resolve(__dirname, '../../../../../scripts/watch.mjs');
     const { stderr } = await promisify(execFile)(process.execPath, [script, '--once'], {
       env: { PATH: process.env['PATH'], WATCH_URL: `http://127.0.0.1:${port}/v1/ready` },
       timeout: 15_000,
