@@ -138,6 +138,14 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                     <li key={`${problem.code}-${problem.field}-${i}`}>
                       <div className="row-text">
                         <span className="row-title">{problem.message}</span>
+                        {problem.code === 'price_rule_missing' ||
+                        problem.code === 'price_rule_gap' ? (
+                          <span className="caption">
+                            A finance operator, a general manager or a system administrator enters
+                            the price, on the offering&rsquo;s own page.{' '}
+                            <Link to={`/programs/offerings/${offering.id}`}>Open the offering</Link>
+                          </span>
+                        ) : null}
                       </div>
                       <StatusBadge tone="warning" label="Missing" />
                     </li>
@@ -157,7 +165,12 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                   ))}
                 </ul>
               ) : null}
-              {past ? (
+              {past && data.publicationState === 'published' ? (
+                <p>
+                  This offering is published. Families can register once registration is opened: use
+                  Open registration on this page.
+                </p>
+              ) : past ? (
                 <p>
                   This offering is past publication (
                   {plainWords(PUBLICATION_STATE[data.publicationState].label)}). Copy it to publish

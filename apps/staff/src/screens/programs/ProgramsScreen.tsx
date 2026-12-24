@@ -34,7 +34,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import {
   SPORT_ICON,
   capacityOf,
-  poolsOf,
+  placesOf,
   sportOf,
   staffing,
   summarize,
@@ -239,7 +239,20 @@ function useProgramCapacity() {
     capacityKnown: offerings.data !== undefined && pools.data !== undefined,
     /** False for a role that does not read capacity: its cards say nothing about it. */
     capacityShown: isPermitted('enrollment.read_capacity') !== false,
+    /**
+     * False for a role the list answers with published offerings only: a program without one may
+     * still have drafts, so its card never says that there are none.
+     */
+    draftsListed: isPermitted('catalog.manage_offerings') !== false,
   };
+}
+
+/** For a role that is listed published offerings only. */
+const NO_PUBLISHED = 'No published offerings. Open the program to see its drafts.';
+
+function offeringCount(count: number, draftsListed: boolean): string {
+  const what = draftsListed ? 'offering' : 'published offering';
+  return `${count} ${what}${count === 1 ? '' : 's'}`;
 }
 
 function ProgramCard({
@@ -248,6 +261,7 @@ function ProgramCard({
   enrollment,
   capacityKnown,
   capacityShown,
+  draftsListed,
   selected,
   onSelect,
 }: {
@@ -256,6 +270,7 @@ function ProgramCard({
   enrollment: Map<string, EnrollmentSummary> | null;
   capacityKnown: boolean;
   capacityShown: boolean;
+  draftsListed: boolean;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -304,9 +319,11 @@ function ProgramCard({
           />
         ) : (
           <span className="caption">
-            {offerings.length === 0
-              ? 'No dated offerings yet.'
-              : 'No capacity pool is set on its offerings.'}
+            {offerings.length > 0
+              ? 'No places to count: none are set on its offerings, or they are counted per session.'
+              : draftsListed
+                ? 'No dated offerings yet.'
+                : NO_PUBLISHED}
           </span>
         )}
       </div>
@@ -315,7 +332,7 @@ function ProgramCard({
           {summary?.minPrice ? (
             <strong>From {formatMoney(summary.minPrice.minor, summary.minPrice.currency)}</strong>
           ) : (
-            <span>{offerings.length === 1 ? '1 offering' : `${offerings.length} offerings`}</span>
+            <span>{offeringCount(offerings.length, draftsListed)}</span>
           )}
           {summary && summary.openCount > 0 ? ` · ${summary.openCount} open` : ''}
           {totals && totals.waiting + totals.offered > 0
@@ -343,12 +360,14 @@ function ReadinessRail({
   enrollment,
   enrollmentUnavailable,
   capacityKnown,
+  draftsListed,
 }: {
   program: Program;
   summary: ProgramSummary;
   pools: readonly Pool[];
   /** Without it, nothing is said of capacity or staff ratios: "no pool" would be a guess. */
   capacityKnown: boolean;
+  draftsListed: boolean;
   enrollment: Map<string, EnrollmentSummary> | null;
   enrollmentUnavailable: boolean;
 }) {
@@ -361,7 +380,7 @@ function ReadinessRail({
   const drafts = live.filter((o) => o.publicationState === 'draft').length;
   const open = live.filter((o) => o.publicationState === 'registration_open').length;
   const unpriced = live.filter((o) => o.price === null).length;
-  const programPools = offerings.flatMap((o) => poolsOf(o.id, pools));
+  const programPools = offerings.flatMap((o) => placesOf(o, pools));
   const staff = staffing(programPools);
   const forms = new Set(live.flatMap((o) => o.requiredFormPolicyVersionIds)).size;
   const totals = enrollment ? totalsOf(live.flatMap((o) => enrollment.get(o.id) ?? [])) : null;
@@ -381,17 +400,25 @@ function ReadinessRail({
           Readiness: {program.name}
         </h3>
         <span className="caption">
-          {first ? (first.locationLabel ?? first.facility.name) : 'No dated offerings yet'}
+          {first
+            ? (first.locationLabel ?? first.facility.name)
+            : draftsListed
+              ? 'No dated offerings yet'
+              : 'No published offerings'}
         </span>
       </div>
       <div className="rail-section">
         <span className="label-caps">Enrollment by offering</span>
         {offerings.length === 0 ? (
-          <p className="caption">Add a dated offering to the program to see its capacity.</p>
+          <p className="caption">
+            {draftsListed
+              ? 'Add a dated offering to the program to see its capacity.'
+              : NO_PUBLISHED}
+          </p>
         ) : (
           <ul className="readiness-list" aria-label="Enrollment by offering">
             {offerings.map((o) => {
-              const { capacity } = capacityOf(poolsOf(o.id, pools));
+              const { capacity } = capacityOf(placesOf(o, pools));
               return (
                 <li key={o.id} className="readiness-week">
                   <span className="readiness-week-head">
@@ -405,7 +432,9 @@ function ReadinessRail({
                       held={capacity.held}
                     />
                   ) : capacityKnown ? (
-                    <span className="caption">No capacity pool.</span>
+                    <span className="caption">
+                      No places to count: none are set, or they are counted per session.
+                    </span>
                   ) : null}
                   {enrollment?.get(o.id) ? <AgeSplit summary={enrollment.get(o.id)!} /> : null}
                   {mayOpen('/registrations/waitlists') ? (
@@ -445,7 +474,7 @@ function ReadinessRail({
               }
               label={
                 staff === null
-                  ? 'Staff ratio: not set on any pool'
+                  ? 'Staff ratio: none set'
                   : `Staff planned (1:${staff.ratios.join(', 1:')} ratio)`
               }
               value={staff === null ? undefined : `${staff.planned} / ${staff.needed}`}
@@ -601,6 +630,7 @@ export function ProgramsScreen() {
                     enrollment={enrollment.byOffering}
                     capacityKnown={capacity.capacityKnown}
                     capacityShown={capacity.capacityShown}
+                    draftsListed={capacity.draftsListed}
                     selected={selected?.id === program.id}
                     onSelect={() => setSelectedId(program.id)}
                   />
@@ -625,6 +655,7 @@ export function ProgramsScreen() {
               enrollment={enrollment.byOffering}
               enrollmentUnavailable={enrollment.unavailable}
               capacityKnown={capacity.capacityKnown}
+              draftsListed={capacity.draftsListed}
             />
           ) : null}
           <CreateProgram />

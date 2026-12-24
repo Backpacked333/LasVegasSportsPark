@@ -2,12 +2,25 @@
  * Capacity-first program summaries for the programs list (SCR-S-14, SPK-CAT-001, SPK-REG-008):
  * derived only from what the API returns, the staff offering list (`GET /v1/offerings?view=staff`)
  * and the offering capacity pools (`GET /v1/capacity-pools?scopeType=offering`: capacity,
- * committed, held). Nothing is estimated: a program whose offerings have no pool shows no meter.
+ * committed, held). The first registration makes an offering's pools; until then its places are the
+ * capacity set on the offering, with nobody in them. Nothing is estimated: an offering with
+ * neither shows no meter.
  */
 import type { Schema } from '@sportspark/api-client';
 
 export type ListedOffering = Schema<'OfferingListItem'>;
 export type Pool = Schema<'CapacityPool'>;
+/** The facts of a pool the summaries count from; an offering without pools yet answers them too. */
+export type PoolFacts = Pick<
+  Pool,
+  | 'unit'
+  | 'constraintKind'
+  | 'capacity'
+  | 'committed'
+  | 'held'
+  | 'participantsPerStaff'
+  | 'staffCount'
+>;
 export type Sport = 'soccer' | 'basketball' | 'futsal' | 'camp' | 'other';
 
 export interface CapacityTotal {
@@ -53,11 +66,58 @@ export function poolsOf(offeringId: string, pools: readonly Pool[]): Pool[] {
   return pools.filter((p) => p.offeringId === offeringId && p.scopeType === 'offering');
 }
 
-/** Sum pools per unit; the unit with the largest capacity leads. */
-export function capacityOf(pools: readonly Pool[]): {
+/**
+ * An offering's pools, or the capacity set on it while nobody has registered yet: the API makes the
+ * pools with the first registration, one for the places and one for the staffing ratio, and these
+ * are the same numbers (SPK-REG-008, SPK-YOUTH-002). Seats of single sessions are not counted here.
+ */
+export function placesOf(
+  offering: Pick<ListedOffering, 'id' | 'capacity' | 'staff'>,
+  pools: readonly Pool[],
+): PoolFacts[] {
+  const made = poolsOf(offering.id, pools);
+  if (made.length > 0) return made;
+  const none = { committed: 0, held: 0 };
+  const units: Schema<'OfferingStaffDetails'>['capacityUnits'] =
+    offering.staff?.capacityUnits ?? offering.capacity;
+  return units
+    .filter((u) => u.unit !== 'session_seats')
+    .flatMap((u): PoolFacts[] => {
+      const places: PoolFacts = {
+        unit: u.unit,
+        constraintKind: 'commercial',
+        capacity: u.limit,
+        participantsPerStaff: null,
+        staffCount: null,
+        ...none,
+      };
+      const ratio = u.staffingRatio?.participantsPerStaff;
+      if (!ratio) return [places];
+      const staffCount = Math.ceil(u.limit / ratio);
+      return [
+        places,
+        {
+          ...places,
+          constraintKind: 'staffing',
+          capacity: staffCount * ratio,
+          participantsPerStaff: ratio,
+          staffCount,
+        },
+      ];
+    });
+}
+
+/**
+ * Sum pools per unit; the unit with the largest capacity leads. A place counts in two pools when a
+ * staffing ratio is set: the places on sale and those the planned staff may look after. Only the
+ * first are counted, so 12 places never read as 24; a unit with a staffing pool alone keeps it.
+ */
+export function capacityOf(all: readonly PoolFacts[]): {
   capacity: CapacityTotal | null;
   otherUnits: number;
 } {
+  const sold = new Set(all.filter((p) => p.constraintKind === 'commercial').map((p) => p.unit));
+  const pools = all.filter((p) => p.constraintKind === 'commercial' || !sold.has(p.unit));
   const byUnit = new Map<Pool['unit'], CapacityTotal>();
   for (const pool of pools) {
     const total = byUnit.get(pool.unit) ?? {
@@ -83,12 +143,7 @@ export function summarize(
   const mine = offerings
     .filter((o) => o.programId === programId)
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
-  const ids = new Set(mine.map((o) => o.id));
-  const { capacity, otherUnits } = capacityOf(
-    pools.filter(
-      (p) => p.offeringId !== null && ids.has(p.offeringId) && p.scopeType === 'offering',
-    ),
-  );
+  const { capacity, otherUnits } = capacityOf(mine.flatMap((o) => placesOf(o, pools)));
   let minPrice: ProgramSummary['minPrice'] = null;
   for (const o of mine) {
     if (!o.price) continue;
@@ -107,7 +162,7 @@ export function summarize(
 }
 
 /** Staff planned against what the pools' participants-per-staff ratio needs at full capacity. */
-export function staffing(pools: readonly Pool[]): {
+export function staffing(pools: readonly PoolFacts[]): {
   planned: number;
   needed: number;
   ratios: number[];

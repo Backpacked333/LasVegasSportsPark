@@ -90,6 +90,53 @@ describe('SCR-S-15 OfferingPublicationScreen', () => {
     expect(screen.queryByText('Not ready to publish')).toBeNull();
   });
 
+  it('SPK-CAT-004: published but not open yet, the page names the next step instead of calling it past', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}': ok(offering({ publicationState: 'published' })),
+        'GET /offerings/{id}/publication-check': check({
+          publicationState: 'published',
+          publishable: false,
+          problems: [],
+        }),
+      }),
+    });
+    render(app.at(PATH));
+    expect(
+      await screen.findByText(/Families can register once registration is opened/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/past publication/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open registration' })).toBeInTheDocument();
+  });
+
+  it('SPK-PAY-002, SPK-CAT-004: a missing price says who enters it and where', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/publication-check': check({
+          publishable: false,
+          problems: [
+            {
+              code: 'price_rule_missing',
+              field: 'priceRules',
+              message: 'A current or future price rule is required.',
+            },
+          ],
+        }),
+      }),
+    });
+    render(app.at(PATH));
+    const problems = await screen.findByRole('list', { name: 'Publication check problems' });
+    expect(
+      within(problems).getByText(
+        /A finance operator, a general manager or a system administrator enters the price/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(problems).getByRole('link', { name: 'Open the offering' })).toHaveAttribute(
+      'href',
+      `/programs/offerings/${OFFERING_ID}`,
+    );
+  });
+
   it('SPK-CAT-002: sessions without a space are pointed out before publishing and do not stop it', async () => {
     const app = createTestApp({
       routes: routes({
