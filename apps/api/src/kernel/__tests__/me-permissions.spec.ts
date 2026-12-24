@@ -51,6 +51,8 @@ describe('GET /v1/me/permissions (K-05, SPK-UX-005, §4.14)', () => {
     const ids = res.body.actions.map((a: { id: string }) => a.id);
     expect(ids).toContain('entry.check_in');
     expect(ids).toContain('finance.record_tender');
+    // Reading the payments taken at the desk is a desk step, not the finance operator's area.
+    expect(ids).toContain('finance.read_tenders');
     expect(ids).not.toContain('finance.refund');
     // Organization-wide role: every action reports every facility (null).
     expect(res.body.actions.every((a: { facilityIds: unknown }) => a.facilityIds === null)).toBe(

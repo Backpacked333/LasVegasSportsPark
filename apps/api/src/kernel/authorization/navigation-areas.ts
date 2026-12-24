@@ -20,6 +20,7 @@ const EXPLICIT: Readonly<Record<string, NavigationAreaId | null>> = {
   'finance.read_checkout': 'registrations',
   'finance.recover_checkout': 'registrations',
   'finance.record_tender': 'registrations',
+  'finance.read_tenders': 'registrations',
   'finance.redeem_credit': 'registrations',
   'finance.read_credit': 'registrations',
   'finance.read_obligation': 'registrations',

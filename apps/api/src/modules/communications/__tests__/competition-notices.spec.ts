@@ -561,9 +561,10 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
         end,
         title: 'Orcas v Seals',
         sourceId: fixtureId,
-        commitments: [home, away].map((side) => ({
+        commitments: [home, away].map((side, index) => ({
           partyType: 'team' as const,
           partyId: side.teamEntryId,
+          role: index === 0 ? 'home_team' : 'away_team',
         })),
       });
       await dispatchOutbox(t.app);
