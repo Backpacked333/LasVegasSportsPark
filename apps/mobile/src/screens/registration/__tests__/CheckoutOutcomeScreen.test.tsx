@@ -229,6 +229,15 @@ describe('SCR-C-15 CheckoutOutcomeScreen', () => {
     );
   });
 
+  it('SPK-REG-011: a completed registration asks again which waivers each person needs, so Home and the pass ask for the ones this activity requires', async () => {
+    const app = createRegistrationTestApp({ routes: routes() });
+    const read = ['api', '/people/{id}/waivers', { id: IDS.childA }, null];
+    app.queryClient.setQueryData(read, { personId: IDS.childA, waivers: [] });
+    render(<CheckoutOutcomeScreen checkoutId={IDS.checkout} />, { wrapper: app.wrapper });
+    expect(await screen.findByTestId('register-done')).toBeOnTheScreen();
+    await waitFor(() => expect(app.queryClient.getQueryState(read)?.isInvalidated).toBe(true));
+  });
+
   it('handoff 1g: Done shows the success illustration and plays one success haptic, never again on a re-read', async () => {
     const app = renderOutcome({ routes: routes() });
     expect(await screen.findByLabelText('Confirmed')).toBeOnTheScreen();

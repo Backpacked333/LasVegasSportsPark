@@ -33,6 +33,7 @@ import { bookingStatus, type SessionBooking } from '../../features/money/status'
 import { formatInstantIn } from '../../features/money/time-zone';
 import { ChoiceCard } from '../../ui/ChoiceList';
 import { displayZone, zoneAbbreviation, type DisplayZone } from '../../features/today/time';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -83,6 +84,7 @@ function BookingForm({ pkg, onClose }: { pkg: PackageEntitlement; onClose: () =>
     invalidate: [
       ['api', '/me/package-entitlements'],
       ['api', '/session-bookings'],
+      PERSON_WAIVERS_KEY,
     ],
   });
   const sessions = useApiQuery({

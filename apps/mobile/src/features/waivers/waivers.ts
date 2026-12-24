@@ -19,6 +19,10 @@ export function waiverIsDue(waiver: Pick<PersonWaiver, 'status' | 'needed'>): bo
   return waiver.status !== 'current' && waiver.needed !== false;
 }
 
+/**
+ * Read again after a waiver is accepted, and after any command that puts a person into an activity,
+ * a rental or a team or takes them out: `needed` follows what they are in (SPK-REG-011).
+ */
 export const PERSON_WAIVERS_KEY = ['api', '/people/{id}/waivers'] as const;
 
 export const WAIVER_STATUS: Record<RosterWaiverStatus, { tone: StatusTone; label: string }> = {

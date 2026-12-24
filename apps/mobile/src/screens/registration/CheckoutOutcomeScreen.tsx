@@ -79,12 +79,16 @@ import { Text } from '../../ui/Text';
 import { layout, makeStyles, spacing } from '../../ui/theme';
 import { DoneView } from './register/DoneView';
 
-/** The reads a completed registration changes (its sessions, its record, the person's lists). */
+/**
+ * The reads a completed registration changes: its sessions, its record, the person's lists, and
+ * which waivers the person needs now (SPK-REG-011).
+ */
 export const REGISTRATION_EFFECT_PATHS = [
   '/me/family-calendar',
   '/me/fixtures',
   '/enrollments',
   '/me/offering-suggestions',
+  '/people/{id}/waivers',
 ] as const;
 
 type Checkout = Schema<'Checkout'>;

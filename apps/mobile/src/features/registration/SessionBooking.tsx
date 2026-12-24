@@ -39,6 +39,7 @@ import { QueryErrorView } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge, type StatusBadgeProps } from '../../ui/StatusBadge';
 import { moneyRoutes } from '../money/routes';
+import { PERSON_WAIVERS_KEY } from '../waivers/waivers';
 import { CommandError } from '../../ui/CommandError';
 import { formatInstant } from './format';
 import {
@@ -235,6 +236,7 @@ export function SessionBookingFlow({
     ['api', '/me/trial-participations'],
     ['api', '/me/package-entitlements'],
     ['api', '/me/memberships'],
+    PERSON_WAIVERS_KEY,
   ] as const;
   const bookSession = useApiCommand('post', '/session-bookings', { invalidate });
   const bookTrial = useApiCommand('post', '/trial-participations', { invalidate });

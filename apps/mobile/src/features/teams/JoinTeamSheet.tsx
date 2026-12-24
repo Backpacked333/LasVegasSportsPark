@@ -24,6 +24,7 @@ import { Sheet } from '../../ui/Sheet';
 import { Text } from '../../ui/Text';
 import { fonts, makeStyles, radius, spacing } from '../../ui/theme';
 import { formatDay } from '../today/time';
+import { PERSON_WAIVERS_KEY } from '../waivers/waivers';
 
 type TeamInvitationView = Schema<'TeamInvitationView'>;
 
@@ -67,6 +68,7 @@ export function JoinTeamSheet({
       ['api', '/me/team-invitations'],
       ['api', '/me/team-entries'],
       ['api', '/me/fixtures'],
+      PERSON_WAIVERS_KEY,
     ],
   });
   const [failure, setFailure] = useState<ApiError | null>(null);

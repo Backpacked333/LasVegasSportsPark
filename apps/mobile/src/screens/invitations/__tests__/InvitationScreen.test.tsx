@@ -769,6 +769,9 @@ describe('SCR-C-17 InvitationScreen (team)', () => {
       'GET /me': ok(me({ authorities: [{ subjectPersonId: CHILD, permissions: ['register'] }] })),
       'POST /team-invitations/{id}/accept': ok(teamAccepted(CHILD, 'Sam Morgan')),
     });
+    // SPK-REG-011: a player's place needs the season's waivers, so what to sign is asked again.
+    const waivers = ['api', '/people/{id}/waivers', { id: CHILD }, null];
+    app.queryClient.setQueryData(waivers, { personId: CHILD, waivers: [] });
     render(<InvitationScreen invitationId={INVITATION} type="team" token={TOKEN} />, {
       wrapper: app.wrapper,
     });
@@ -777,6 +780,7 @@ describe('SCR-C-17 InvitationScreen (team)', () => {
     fireEvent.press(sam);
     fireEvent.press(screen.getByRole('button', { name: 'Accept invitation' }));
     expect(await screen.findByText('Sam Morgan is on the team roster.')).toBeOnTheScreen();
+    expect(app.queryClient.getQueryState(waivers)?.isInvalidated).toBe(true);
     const post = posts(app)[0];
     expect(post?.route).toBe('/team-invitations/{id}/accept');
     expect(post?.body).toEqual({ token: TOKEN, personId: CHILD });

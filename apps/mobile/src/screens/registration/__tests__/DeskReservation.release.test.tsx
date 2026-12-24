@@ -116,10 +116,14 @@ describe('Reserve and pay at the front desk (release build)', () => {
     expect(screen.queryByTestId('review-pay')).toBeNull();
     const reserve = screen.getByRole('button', { name: 'Reserve and pay at the desk' });
     await waitFor(() => expect(reserve).toBeEnabled());
+    // SPK-REG-011: a reserved place needs its waivers, so what to sign is asked again.
+    const waivers = ['api', '/people/{id}/waivers', { id: 'reserved' }, null];
+    app.queryClient.setQueryData(waivers, { personId: 'reserved', waivers: [] });
     fireEvent.press(reserve);
     await waitFor(() =>
       expect(mockRouter.replace).toHaveBeenCalledWith(`/registration/basket/${IDS.basket}`),
     );
+    expect(app.queryClient.getQueryState(waivers)?.isInvalidated).toBe(true);
     const sent = app.fake.requests.filter((r) => r.route === '/baskets/{id}/reserve-for-desk');
     expect(sent).toHaveLength(1);
     expect(sent[0]?.body).toEqual({ expectedRevision: 3 });

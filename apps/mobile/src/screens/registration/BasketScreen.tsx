@@ -59,6 +59,7 @@ import { useApiRecords } from '../../features/registration/queries';
 import { param, registrationRoutes } from '../../features/registration/routes';
 import { basketLineStatus, basketStatus, holdStatus } from '../../features/registration/status';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import { useApp, useConnectivity, useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { illustrations } from '../../artwork/manifest';
@@ -319,7 +320,7 @@ function BasketContent({ basket, refetch }: { basket: Basket; refetch: () => voi
   );
   const offeringName = (id: string) => offerings[id]?.data?.name ?? 'Activity';
   const release = useApiCommand('post', '/baskets/{id}/release', {
-    invalidate: [['api', '/baskets/{id}'], MY_BASKETS_KEY],
+    invalidate: [['api', '/baskets/{id}'], MY_BASKETS_KEY, PERSON_WAIVERS_KEY],
   });
 
   const reserved = waitingReservation(basket);
