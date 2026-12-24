@@ -12,7 +12,8 @@
  * - Refund: cancels the place under its policy (`POST /v1/enrollments/{id}/cancel` with the
  *   accepted consequence), requests the refund through the case (`POST /v1/cases/{id}/request-
  *   refund`, finance's normal command, linked to the case) and resolves the request, which the
- *   family sees in their app. The freed place follows the organization's waitlist rule
+ *   family sees in their app. A refund the card service refuses at once moved no money: the page
+ *   says so and the request stays open. The freed place follows the organization's waitlist rule
  *   (`GET /v1/waitlist-settings`, PA-19, SPK-REG-013): where the queue offers a freed place by
  *   itself the screen says so and sends nothing; where that is off, or the rule cannot be read,
  *   ticking the box sends the staff offer (`POST /v1/waitlist-entries/{id}/offer`).
@@ -21,6 +22,12 @@
  *   cash, a check from the complex, or the card on the terminal, recorded with its number
  *   (`POST /v1/cash-tenders/{id}/refunds`), which also settles the cancellation's follow-up.
  * - Family credit: cancels the place and issues a credit for the amount (`POST /v1/credits`).
+ * - Finance's item about the canceled place asks somebody to give its money back. It ends with the
+ *   money: by itself for a desk payment, and here for a credit and a card refund that is made, so
+ *   nobody pays the same place twice (§4.7 invariant 12).
+ * - The request ends as "something was done" only when the finished card refund is on it: money
+ *   handed back at the desk and a credit are no action of the request (SPK-SUPPORT-003), so those
+ *   end as an answer that says what was done.
  * - Change amount requires a note (the reason sent with the refund). Decline requires a note too;
  *   the family sees only that the request is settled, so the screen says to tell them why.
  * - Who may: refunds and credits are finance commands (`finance.refund`, `finance.issue_credit`);
@@ -32,6 +39,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { usePermissions } from '../../../api/permissions';
 import { useApiQuery } from '../../../api/useApiQuery';
+import { useApi } from '../../../providers/AppProviders';
 import { useKeyedCommands } from '../../../features/operations/commands';
 import { nameOf, usePersonNames } from '../../../features/operations/context';
 import { CommandError } from '../../../features/operations/feedback';
@@ -49,6 +57,8 @@ type CaseDetail = Schema<'CaseDetail'>;
 /** Proposed: refunds above this many minor units need a manager (not an approved policy). */
 export const MANAGER_REFUND_THRESHOLD_MINOR = 20_000;
 const MANAGER_ROLES = ['general_manager', 'system_administrator'];
+/** Finance's open question about the money of a canceled place. */
+const CANCELLATION_FOLLOW_UP = 'enrollment.cancellation_consequence_pending';
 
 /** Where money taken at the desk goes back to: the way it came (until DEC-009 says otherwise). */
 const DESK_TARGET: Record<Schema<'CashTenderKind'>, { choice: string; done: string }> = {
@@ -171,6 +181,8 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
   const [declining, setDeclining] = useState(false);
   const [offerNext, setOfferNext] = useState(true);
   const [done, setDone] = useState<string | null>(null);
+  const [notReturned, setNotReturned] = useState<string | null>(null);
+  const api = useApi();
   const commands = useKeyedCommands({
     invalidate: [
       ['api', '/cases/{id}'],
@@ -216,40 +228,70 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
           ? 'Refunds are a finance command: ask a manager.'
           : giveBack === 'credit' && !mayCredit
             ? 'Credits are a finance command: ask a manager.'
-            : overThreshold && !isManager
-              ? 'Over $200 needs a manager.'
-              : giveBack === 'refund' && !paymentId && !desk
-                ? looking
-                  ? null
-                  : 'No payment was found for this place, so there is nothing to refund.'
-                : giveBack === 'refund' &&
-                    desk &&
-                    amount !== null &&
-                    amount > (desk.refundableMinor ?? 0)
-                  ? `Only ${formatMoney(desk.refundableMinor ?? 0, currency)} of the payment is left to return.`
-                  : giveBack === 'refund' && payment.data && payment.data.status !== 'succeeded'
-                    ? 'The payment it names has not succeeded, so there is nothing to refund.'
-                    : null;
+            : giveBack === 'credit' && enrollment.data && !enrollment.data.payerPersonId
+              ? 'This registration names no payer, so there is nobody to give a credit to here.'
+              : overThreshold && !isManager
+                ? 'Over $200 needs a manager.'
+                : giveBack === 'refund' && !paymentId && !desk
+                  ? looking
+                    ? null
+                    : 'No payment was found for this place, so there is nothing to refund.'
+                  : giveBack === 'refund' &&
+                      desk &&
+                      amount !== null &&
+                      amount > (desk.refundableMinor ?? 0)
+                    ? `Only ${formatMoney(desk.refundableMinor ?? 0, currency)} of the payment is left to return.`
+                    : giveBack === 'refund' && payment.data && payment.data.status !== 'succeeded'
+                      ? 'The payment it names has not succeeded, so there is nothing to refund.'
+                      : null;
 
   const reason = (fallback: string) => (note.trim() ? note.trim() : fallback);
   const name = nameOf(names, requester ?? '', 'Family member');
   const childName = request.subject.personId ? nameOf(names, request.subject.personId) : '';
 
+  /** Ends finance's item about this place: its money was given back as `what`. */
+  const settleFollowUp = async (cancelledId: string, what: string) => {
+    const found = await api
+      .get('/exceptions', {
+        query: {
+          affectedType: 'enrollment',
+          affectedId: cancelledId,
+          categories: [CANCELLATION_FOLLOW_UP],
+          limit: 5,
+        },
+      })
+      .catch(() => null);
+    const item = (found?.items ?? []).find(
+      (e) => e.status === 'open' || e.status === 'acknowledged',
+    );
+    if (!item) return;
+    await commands.run('followUp', 'post', '/exceptions/{id}/resolve', {
+      path: { id: item.id },
+      body: { expectedRevision: item.revision, reason: what },
+    });
+  };
+
   const approve = async () => {
     if (!preview.data || !enrollment.data || amount === null || amount <= 0) return;
-    const cancelled = await commands.run('cancel', 'post', '/enrollments/{id}/cancel', {
-      path: { id: preview.data.enrollmentId },
-      body: {
-        reason: reason(`Family asked to cancel (request ${request.id.slice(0, 8)})`),
-        expectedRevision: enrollment.data.revision,
-        acceptedConsequence: {
-          kind: preview.data.financialConsequence.kind,
-          amountMinor: preview.data.financialConsequence.amountMinor,
-          currency: preview.data.financialConsequence.currency,
+    setNotReturned(null);
+    // Whether the request holds the finished command that gave the money back.
+    let onRequest = false;
+    // Canceled once: a second try after a refused refund goes straight to the money.
+    if (commands.outcome('cancel').status !== 'success') {
+      const cancelled = await commands.run('cancel', 'post', '/enrollments/{id}/cancel', {
+        path: { id: preview.data.enrollmentId },
+        body: {
+          reason: reason(`Family asked to cancel (request ${request.id.slice(0, 8)})`),
+          expectedRevision: enrollment.data.revision,
+          acceptedConsequence: {
+            kind: preview.data.financialConsequence.kind,
+            amountMinor: preview.data.financialConsequence.amountMinor,
+            currency: preview.data.financialConsequence.currency,
+          },
         },
-      },
-    });
-    if (!cancelled && commands.outcome('cancel').status !== 'success') return;
+      });
+      if (!cancelled) return;
+    }
     if (giveBack === 'refund' && paymentId) {
       const refunded = await commands.run('refund', 'post', '/cases/{id}/request-refund', {
         path: { id: request.id },
@@ -260,6 +302,20 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
         },
       });
       if (!refunded) return;
+      if (refunded.action.status === 'failed') {
+        // Finance answered: the refund was refused, and nothing was reserved or moved.
+        setNotReturned(
+          `The card service refused the refund of ${formatMoney(amount, currency)}: no money went back. The place is canceled and this request stays open. Try again, or give a family credit.`,
+        );
+        return;
+      }
+      onRequest = refunded.action.status === 'succeeded';
+      if (onRequest) {
+        await settleFollowUp(
+          preview.data.enrollmentId,
+          `Refund of ${formatMoney(amount, currency)} made to the card on the family's request.`,
+        );
+      }
     } else if (giveBack === 'refund' && desk && handBack) {
       const returned = await commands.run('return', 'post', '/cash-tenders/{id}/refunds', {
         path: { id: desk.id },
@@ -285,6 +341,10 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
         },
       });
       if (!credited) return;
+      await settleFollowUp(
+        preview.data.enrollmentId,
+        `Family credit of ${formatMoney(amount, currency)} issued on the family's request.`,
+      );
     }
     if (offerNext && next && !offersByItself) {
       await commands.run('offer', 'post', '/waitlist-entries/{id}/offer', {
@@ -298,7 +358,7 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
         event: 'resolve',
         expectedRevision: request.revision,
         resolution: {
-          kind: giveBack === 'refund' ? 'action_taken' : 'information_provided',
+          kind: onRequest ? 'action_taken' : 'information_provided',
           summary:
             giveBack === 'refund'
               ? desk
@@ -311,9 +371,13 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     setDone(
       giveBack === 'refund'
         ? desk
-          ? `${formatMoney(amount, currency)} recorded as given back ${target.done}. The family sees it on their request.`
+          ? `${formatMoney(amount, currency)} recorded as given back ${target.done}. The family gets a message about it.`
           : `Refund of ${formatMoney(amount, currency)} sent to the card. The family gets a message when it has gone through.`
-        : `Family credit of ${formatMoney(amount, currency)} issued. The family sees it under Payments; no message about it is sent.`,
+        : `Family credit of ${formatMoney(amount, currency)} issued. The family sees it under Payments; no message about it is sent${
+            preview.data.financialConsequence.kind === 'refund'
+              ? ', and the message that the place is canceled speaks of a refund'
+              : ''
+          }: call or email them.`,
     );
     onChanged();
   };
@@ -337,7 +401,9 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
     }
   };
 
-  const errors = (['cancel', 'refund', 'return', 'credit', 'offer', 'resolve', 'decline'] as const)
+  const errors = (
+    ['cancel', 'refund', 'return', 'credit', 'followUp', 'offer', 'resolve', 'decline'] as const
+  )
     .map((k) => ({ key: k, error: commands.outcome(k).error }))
     .filter((e): e is { key: (typeof e)['key']; error: ApiError } => e.error !== undefined);
   const busy = commands.anyPending;
@@ -494,6 +560,11 @@ function RefundRequest({ request, onChanged }: { request: CaseDetail; onChanged:
           </div>
         ) : null}
         {blockedReason && !done ? <p className="rr-blocked">{blockedReason}</p> : null}
+        {notReturned && !done ? (
+          <p className="rr-blocked" role="alert">
+            {notReturned}
+          </p>
+        ) : null}
         {done ? (
           <p className="rr-done" role="status">
             ✓ {done}

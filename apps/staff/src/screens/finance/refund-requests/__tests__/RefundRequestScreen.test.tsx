@@ -121,7 +121,10 @@ function routes(options: { refundMinor?: number; roles?: string[]; refund?: bool
     },
     'GET /person-names': { status: 200, body: { items: names } },
     'POST /enrollments/{id}/cancel': { status: 200, body: { id: ENROLLMENT } },
-    'POST /cases/{id}/request-refund': { status: 201, body: { id: 'r' } },
+    'POST /cases/{id}/request-refund': {
+      status: 201,
+      body: { case: request, action: { status: 'succeeded' } },
+    },
     'POST /credits': { status: 201, body: { id: 'c' } },
     'POST /waitlist-entries/{id}/offer': { status: 201, body: { id: ENTRY } },
     'POST /cases/{id}/transition': { status: 200, body: request },
@@ -350,7 +353,9 @@ describe('S 4b refund request', () => {
         await user.type(screen.getByLabelText(number.label), number.value);
       }
       await user.click(give);
-      expect(await screen.findByText(/\$104\.40 recorded as given back/)).toBeInTheDocument();
+      expect(
+        await screen.findByText(/\$104\.40 recorded as given back.*gets a message about it/),
+      ).toBeInTheDocument();
       const posts = app.fake.requests.filter((r) => r.method === 'POST');
       expect(posts.map((r) => r.route)).toEqual([
         '/enrollments/{id}/cancel',
@@ -366,7 +371,11 @@ describe('S 4b refund request', () => {
         settlesEnrollmentId: ENROLLMENT,
         reason: 'Refund as the cancellation policy allows',
       });
-      expect(posts[3]?.body).toMatchObject({ resolution: { summary: said } });
+      // SPK-SUPPORT-003: no finished command is on the request, so the API would refuse
+      // "something was done" and the request would stay open (`refund-request.spec.ts`).
+      expect(posts[3]?.body).toMatchObject({
+        resolution: { kind: 'information_provided', summary: said },
+      });
     },
   );
 
@@ -395,7 +404,114 @@ describe('S 4b refund request', () => {
     await user.click(await screen.findByRole('radio', { name: /Family credit/ }));
     await user.click(screen.getByRole('button', { name: 'Credit $104.40' }));
     expect(
-      await screen.findByText(/credit of \$104\.40 issued.*no message about it is sent/),
+      await screen.findByText(
+        /credit of \$104\.40 issued.*no message about it is sent, and the message that the place is canceled speaks of a refund: call or email them/,
+      ),
     ).toBeVisible();
+  });
+
+  const FOLLOW_UP = '0192f1a0-0000-7000-8000-00000000fc01';
+  const followUp = {
+    'GET /exceptions': {
+      status: 200,
+      body: { items: [{ id: FOLLOW_UP, status: 'open', revision: 3 }], nextCursor: null },
+    },
+    'POST /exceptions/{id}/resolve': { status: 200, body: { id: FOLLOW_UP } },
+  };
+
+  it.each([
+    { choice: /Family credit/, button: 'Credit $104.40', said: /^Family credit of \$104\.40/ },
+    { choice: /To the card/, button: 'Refund $104.40', said: /^Refund of \$104\.40 made/ },
+  ])(
+    '§4.7 invariant 12, SPK-PAY-009: $button also ends finance’s item about the place, so nobody pays it twice',
+    async ({ choice, button, said }) => {
+      const user = userEvent.setup();
+      const app = createTestApp({ routes: { ...routes(), ...followUp } });
+      render(app.at(`/finance/refund-requests/${CASE}`));
+      await user.click(await screen.findByRole('radio', { name: choice }));
+      await user.click(screen.getByRole('button', { name: button }));
+      await screen.findByText(/The family (sees|gets)/);
+      const asked = app.fake.requests.find((r) => r.route === '/exceptions');
+      expect(asked?.query).toMatchObject({
+        affectedType: 'enrollment',
+        affectedId: ENROLLMENT,
+        categories: 'enrollment.cancellation_consequence_pending',
+      });
+      const settled = app.fake.requests.find((r) => r.route === '/exceptions/{id}/resolve');
+      expect(settled?.body).toEqual({ expectedRevision: 3, reason: expect.stringMatching(said) });
+    },
+  );
+
+  it('SPK-PAY-008, SPK-SUPPORT-003: a refund the card service refuses is not said to be sent, the request stays open, and a credit can be given instead', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        ...followUp,
+        'POST /cases/{id}/request-refund': {
+          status: 201,
+          body: {
+            case: request,
+            action: { status: 'failed', error: { code: 'REFUND_NOT_EFFECTIVE' } },
+          },
+        },
+      },
+    });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    await user.click(await screen.findByRole('button', { name: 'Refund $104.40' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'refused the refund of $104.40: no money went back',
+    );
+    expect(screen.queryByText(/sent to the card/)).toBeNull();
+    const posts = () => app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.route);
+    expect(posts()).toEqual(['/enrollments/{id}/cancel', '/cases/{id}/request-refund']);
+
+    await user.click(screen.getByRole('radio', { name: /Family credit/ }));
+    await user.click(screen.getByRole('button', { name: 'Credit $104.40' }));
+    expect(await screen.findByText(/credit of \$104\.40 issued/)).toBeVisible();
+    expect(posts().slice(2)).toEqual([
+      '/credits',
+      '/exceptions/{id}/resolve',
+      '/waitlist-entries/{id}/offer',
+      '/cases/{id}/transition',
+    ]);
+  });
+
+  it('SPK-SUPPORT-003: a card refund that is not confirmed yet ends the request as an answer and leaves finance’s item open', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        ...followUp,
+        'POST /cases/{id}/request-refund': {
+          status: 201,
+          body: { case: request, action: { status: 'unknown' } },
+        },
+      },
+    });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    await user.click(await screen.findByRole('button', { name: 'Refund $104.40' }));
+    expect(await screen.findByText(/a message when it has gone through/)).toBeVisible();
+    expect(app.fake.requests.some((r) => r.route === '/exceptions/{id}/resolve')).toBe(false);
+    expect(app.fake.requests.find((r) => r.route === '/cases/{id}/transition')?.body).toMatchObject(
+      { resolution: { kind: 'information_provided' } },
+    );
+  });
+
+  it('SPK-PAY-009: a registration without a payer is offered no credit, instead of saying that one was issued', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /enrollments/{id}': {
+          status: 200,
+          body: { id: ENROLLMENT, revision: 4, payerPersonId: null, status: 'confirmed' },
+        },
+      },
+    });
+    render(app.at(`/finance/refund-requests/${CASE}`));
+    await user.click(await screen.findByRole('radio', { name: /Family credit/ }));
+    expect(await screen.findByText(/names no payer/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Credit $104.40' })).toBeDisabled();
   });
 });
