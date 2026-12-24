@@ -166,6 +166,17 @@ describe('SPK-IAM-004: a parent invites a sitter who may then collect (assembled
         }),
       );
       expect(await check()).toMatchObject({ mayCollect: false, collector: null });
+      // The child comes back to the session, so there is a next pickup (a child who has left is not
+      // released again).
+      t.clock.advance(5 * 60_000);
+      await ok(
+        post(t, '/v1/attendance-observations', coach.header, {
+          personId: kid,
+          activity,
+          observedState: 'present',
+        }),
+        201,
+      );
       const denied = await ok<{ release: Record<string, unknown> }>(
         post(t, '/v1/releases', coach.header, {
           facilityId: t.facilityId,
