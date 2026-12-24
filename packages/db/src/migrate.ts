@@ -288,6 +288,25 @@ export async function openToDataInterface<DB>(db: Kysely<DB>): Promise<DataInter
 }
 
 /**
+ * Takes the rights of the data interface's roles away again (§4.14) and answers what is still open,
+ * as `openToDataInterface` does. For work that creates objects without the migration runner: a
+ * restore into a new hosted database gives every table the default rights of that database.
+ * Closes nothing while file 0050 is not applied; the next run of the migrate command does.
+ */
+export async function closeToDataInterface<DB>(db: Kysely<DB>): Promise<DataInterfaceAccess[]> {
+  await sql.raw(CLOSE_DATA_INTERFACE).execute(db);
+  return openToDataInterface(db);
+}
+
+/** What the command that found it says about one thing that stayed open. */
+export function describeDataInterfaceAccess({ role, kind, name }: DataInterfaceAccess): string {
+  return (
+    `${kind} "${name}" is still open to the role "${role}", which the database host's own data interface uses. ` +
+    'Take that right away as the role that granted it, and turn the data interface off.'
+  );
+}
+
+/**
  * Applies pending migrations in order, each inside its own transaction, and refuses to run if an
  * already-applied migration's content changed (versioned migrations are immutable once applied).
  * The whole run holds `MIGRATION_LOCK_KEY` on one connection, so concurrent runners serialize.
@@ -351,13 +370,7 @@ export async function migrateToLatest<DB>(
       }
       if (!options.dryRun) {
         await sql.raw(ENABLE_ROW_LEVEL_SECURITY).execute(conn);
-        await sql.raw(CLOSE_DATA_INTERFACE).execute(conn);
-        for (const { role, kind, name } of await openToDataInterface(conn)) {
-          log(
-            `${kind} "${name}" is still open to the role "${role}", which the database host's own data interface uses. ` +
-              'Take that right away as the role that granted it, and turn the data interface off.',
-          );
-        }
+        for (const open of await closeToDataInterface(conn)) log(describeDataInterfaceAccess(open));
         for (const { kind, name, owner } of await openRelationsOfOtherRoles(conn)) {
           log(
             `${kind} "${name}" was left as it is: it belongs to the role "${owner}", not to the role that runs the migrations. ` +

@@ -1,9 +1,10 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { newId } from '@sportspark/contracts';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { restoreBackup, verifyRestore, writeBackup } from './backup';
 import { createPgDatabase, createPgliteDatabase, type Db } from './client';
 import {
   DATA_INTERFACE_ROLES,
@@ -22,14 +23,21 @@ const AS_HOSTED = [
   ),
 ];
 
-async function hostedDatabase(): Promise<{ db: Db; close: () => Promise<void> }> {
+interface HostedDatabase {
+  db: Db;
+  /** Null for the database inside this process, which the PostgreSQL tools cannot reach. */
+  connection: { connectionString: string } | null;
+  close: () => Promise<void>;
+}
+
+async function hostedDatabase(): Promise<HostedDatabase> {
   const url = process.env['TEST_DATABASE_URL'];
   if (!url) {
     const { db, close } = await createPgliteDatabase();
     await sql.raw('create role anon; create role authenticated').execute(db);
     await sql.raw('create role service_role bypassrls').execute(db);
     for (const statement of AS_HOSTED) await sql.raw(statement).execute(db);
-    return { db, close };
+    return { db, connection: null, close };
   }
   // Roles belong to the whole server, so this file uses a database of its own and leaves neither.
   const name = `data_interface_${newId().replaceAll('-', '')}`;
@@ -46,10 +54,12 @@ async function hostedDatabase(): Promise<{ db: Db; close: () => Promise<void> }>
   }
   const own = new URL(url);
   own.pathname = `/${name}`;
-  const { db, close } = createPgDatabase({ connectionString: own.toString(), max: 2 });
+  const connection = { connectionString: own.toString() };
+  const { db, close } = createPgDatabase({ ...connection, max: 2 });
   for (const statement of AS_HOSTED) await sql.raw(statement).execute(db);
   return {
     db,
+    connection,
     close: async () => {
       await close();
       await sql.raw(`drop database ${name} with (force)`).execute(server.db);
@@ -60,7 +70,7 @@ async function hostedDatabase(): Promise<{ db: Db; close: () => Promise<void> }>
 }
 
 describe("§4.14 the database host's own data interface", () => {
-  let ctx: Awaited<ReturnType<typeof hostedDatabase>>;
+  let ctx: HostedDatabase;
   const as = <T>(role: string, run: (db: Db) => Promise<T>) =>
     ctx.db.connection().execute(async (conn) => {
       await sql.raw(`set role ${role}`).execute(conn);
@@ -144,6 +154,25 @@ describe("§4.14 the database host's own data interface", () => {
     await sql.raw('drop function open_door()').execute(ctx.db);
   });
 
+  it.skipIf(!process.env['TEST_DATABASE_URL'])(
+    'SPK-AT-028: a backup restored into a new hosted database is as closed as the one it came from',
+    async () => {
+      const fresh = await hostedDatabase();
+      const folder = await mkdtemp(path.join(os.tmpdir(), 'spk-restore-'));
+      try {
+        const file = path.join(folder, 'park.dump');
+        const { manifest } = await writeBackup(ctx.db, ctx.connection!, { file });
+        await restoreBackup(fresh.db, fresh.connection!, { file, manifest });
+        expect(await verifyRestore(fresh.db, manifest)).toMatchObject({ ok: true });
+        expect(await openToDataInterface(fresh.db)).toEqual([]);
+      } finally {
+        await fresh.close();
+        await rm(folder, { recursive: true, force: true });
+      }
+    },
+    120_000,
+  );
+
   /** The real file 0050 as a small set's first, and whatever comes after it. */
   async function filesAfterClosing(...later: string[]): Promise<string> {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'spk-data-'));
@@ -164,6 +193,32 @@ describe("§4.14 the database host's own data interface", () => {
       const dir = await filesAfterClosing('create table later (id int);', 'select 1 / 0;');
       await expect(migrateToLatest(db, { dir })).rejects.toThrow(/division by zero/);
       expect((await sql`select * from later`.execute(db)).rows).toEqual([]);
+      expect(await openToDataInterface(db)).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+
+  it('another role the owner once made, with default rights of its own, does not stop the migrate command', async () => {
+    const { db, close } = await createPgliteDatabase();
+    try {
+      // As a hosted database is run: its owner is no superuser. PostgreSQL lets it manage the roles
+      // it makes, which is not the right to act as them.
+      for (const statement of [
+        'create role anon',
+        'create role park_owner createrole',
+        'grant all on schema public to park_owner',
+        'set role park_owner',
+        'create role analyst',
+        'grant analyst to park_owner with set true, inherit false',
+        'set role analyst',
+        'alter default privileges in schema public grant select on tables to anon',
+        'set role park_owner',
+      ])
+        await sql.raw(statement).execute(db);
+      const dir = await filesAfterClosing('create table own (id int);');
+      const run = await migrateToLatest(db, { dir });
+      expect(run.applied).toHaveLength(2);
       expect(await openToDataInterface(db)).toEqual([]);
     } finally {
       await close();

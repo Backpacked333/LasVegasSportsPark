@@ -25,6 +25,8 @@ begin
     return;
   end if;
 
+  -- USAGE, not MEMBER: whoever makes a role is a member of it without the right to act as it, and one
+  -- such role would stop the whole run here.
   for target in
     select d.defaclrole::regrole::text as creator,
            case d.defaclobjtype when 'r' then 'tables' when 'S' then 'sequences'
@@ -32,7 +34,7 @@ begin
     from pg_default_acl d
     where d.defaclnamespace = current_schema()::regnamespace
       and d.defaclobjtype in ('r', 'S', 'f', 'T')
-      and pg_has_role(current_user, d.defaclrole, 'MEMBER')
+      and pg_has_role(current_user, d.defaclrole, 'USAGE')
   loop
     execute format('alter default privileges for role %s in schema %I revoke all on %s from %s',
       target.creator, current_schema(), target.kind, outside);

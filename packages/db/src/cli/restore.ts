@@ -9,6 +9,7 @@ import {
 import { parseBackupKey } from '../backup-crypto';
 import { createPgDatabase } from '../client';
 import { readDatabaseConnection } from '../connection-options';
+import { describeDataInterfaceAccess } from '../migrate';
 import { failCommand } from './fail';
 
 /**
@@ -68,7 +69,12 @@ async function main(): Promise<void> {
     : undefined;
   const { db, close } = createPgDatabase({ ...connection, max: 1 });
   try {
-    await restoreBackup(db, connection, { file, manifest, ...(key ? { key } : {}) });
+    const open = await restoreBackup(db, connection, { file, manifest, ...(key ? { key } : {}) });
+    if (open[0]) {
+      console.error(
+        `${describeDataInterfaceAccess(open[0])} Such rights in all: ${open.length}; a backup from before migration 0050 is closed by pnpm db:migrate.`,
+      );
+    }
     const result = await verifyRestore(db, manifest);
     console.warn(JSON.stringify(result, null, 2));
     if (result.faithful) {
