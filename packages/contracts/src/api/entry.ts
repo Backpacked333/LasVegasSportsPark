@@ -276,7 +276,7 @@ export const ArrivalInputSchema = z
     path: ['personId'],
   })
   .refine((v) => v.visitorCategory !== 'participant' || v.personId !== undefined, {
-    message: 'a participant must be a registered person (SPK-ENTRY-006)',
+    message: 'a participant must be a registered person',
     path: ['personId'],
   })
   .refine((v) => v.personId === undefined || (v.partySize ?? 1) === 1, {

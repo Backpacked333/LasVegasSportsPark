@@ -13,6 +13,8 @@ import { describe, expect, it } from 'vitest';
  * documentation on purpose; the staff screens show them without the codes (`withoutCodes`).
  */
 const MODULES = join(__dirname, '../modules');
+/** What the API says when a request does not fit its schema is written with the schema. */
+const SCHEMAS = join(__dirname, '../../../../packages/contracts/src/api');
 const CITES_DOCUMENTATION = new Set(['reporting', 'migration']);
 const CODE = /\b(?:DEC|POL|PA|MET)-\d|\bSPK-[A-Z]|§/u;
 const SAID = new Set(['message', 'explanation', 'title', 'body', 'reason']);
@@ -62,8 +64,13 @@ describe('SPK-UX-010, SPK-UX-011: the API speaks without internal codes', () => 
         !CITES_DOCUMENTATION.has(file.split(/[\\/]/u)[0]!),
     );
     expect(files.length).toBeGreaterThan(100);
-    const found = files.flatMap((file) =>
-      saidWithCode(readFileSync(join(MODULES, file), 'utf8'), file).map((t) => `${file} :: ${t}`),
+    const schemas = readdirSync(SCHEMAS).filter((file) => file.endsWith('.ts'));
+    expect(schemas.length).toBeGreaterThan(20);
+    const found = [
+      ...files.map((file) => join(MODULES, file)),
+      ...schemas.map((file) => join(SCHEMAS, file)),
+    ].flatMap((path) =>
+      saidWithCode(readFileSync(path, 'utf8'), path).map((text) => `${path} :: ${text}`),
     );
     expect(found).toEqual([]);
   });
