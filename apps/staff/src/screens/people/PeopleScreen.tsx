@@ -21,6 +21,7 @@ import { useApiPages } from '../../api/useApiPages';
 import { CREATE_PERSON_ACTION } from '../../features/people/new-person';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { displayName } from '../../features/people/people';
+import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
 import { Button } from '../../ui/Button';
 import { SelectField, TextField } from '../../ui/FormFields';
 import { LoadMore } from '../../ui/LoadMore';
@@ -109,6 +110,7 @@ function SearchResults({ search }: { search: Search }) {
 
 export function PeopleScreen() {
   const permissions = usePermissions();
+  const pickup = useSupervisedPickup();
   const [input, setInput] = useState('');
   const [kind, setKind] = useState('');
   const [status, setStatus] = useState('');
@@ -136,10 +138,10 @@ export function PeopleScreen() {
             </Link>
           ) : undefined
         }
-        eyebrow="Grow · Households, pickup authority and history"
+        eyebrow="Grow · Households, guardians and history"
         title="People and families"
         titleId="people-title"
-        intro="Find a participant or adult; their record brings household and pickup authority, activities, money and history together."
+        intro="Find a participant or adult; their record brings household and guardians, activities, money and history together."
       />
       <PeopleNav />
       <div className="split">
@@ -233,7 +235,9 @@ export function PeopleScreen() {
                     Access reviews
                   </Link>
                   <span className="caption">
-                    Disputed guardian or pickup access, decided with evidence.
+                    {pickup
+                      ? 'A disputed guardian or collecting adult, decided with evidence.'
+                      : 'A disputed guardian, decided with evidence.'}
                   </span>
                 </div>
               </li>

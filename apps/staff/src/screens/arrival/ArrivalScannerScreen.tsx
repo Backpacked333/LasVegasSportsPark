@@ -26,6 +26,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { LoadingFacilities } from '../../features/operations/LoadingFacilities';
 import { activityFromDetail, activitySearch } from '../../features/operations/activity';
 import { ARRIVAL_TABS, AreaTabs } from '../../features/operations/AreaTabs';
 import { useKeyedCommands } from '../../features/operations/commands';
@@ -41,6 +42,7 @@ import {
 } from '../../features/operations/offline/OfflineQueueStatus';
 import { serviceClockOf, type ServiceClock } from '../../features/operations/offline/clock';
 import type { RosterSnapshot } from '../../features/operations/offline/queue';
+import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -139,7 +141,7 @@ export function ArrivalScannerScreen() {
       <OfflineQueueStatus />
       {!facility.facilityId ? (
         facility.loading ? (
-          <StateView variant="loading" label="your facilities" />
+          <LoadingFacilities />
         ) : (
           <ChooseFacility purpose="scan passes and record arrivals" />
         )
@@ -304,6 +306,7 @@ function ArrivalSelection({
   const { online, services } = useApp();
   const queue = useOfflineQueue();
   const now = useNow();
+  const pickup = useSupervisedPickup();
   const [arriving, setArriving] = useState<Record<string, boolean>>({});
   const [categories, setCategories] = useState<Record<string, Category | ''>>({});
   const [checkins, setCheckins] = useState<Record<string, boolean>>({});
@@ -424,7 +427,7 @@ function ArrivalSelection({
               'capacity',
               'guardian changes',
               'roster transfers',
-              'pickup permission',
+              ...(pickup ? ['pickup checks'] : []),
             ]}
           />
         ) : null}
@@ -627,6 +630,7 @@ function ActivityCheckin({
       <HeldCheckin
         checkinId={activity.checkin.id}
         title={activity.title}
+        person={{ givenName: person.givenName, name }}
         when={when}
         timezone={timezone}
         commands={commands}
@@ -656,6 +660,7 @@ function ActivityCheckin({
         <CheckinOutcome
           checkin={fromCommand}
           title={activity.title}
+          person={{ givenName: person.givenName, name }}
           timezone={timezone}
           busy={recheck.status === 'pending'}
           onRecheck={() =>
@@ -695,6 +700,7 @@ function ActivityCheckin({
 function HeldCheckin({
   checkinId,
   title,
+  person,
   when,
   timezone,
   commands,
@@ -702,6 +708,7 @@ function HeldCheckin({
 }: {
   checkinId: string;
   title: string;
+  person: { givenName: string; name: string };
   when: string;
   timezone: string | null;
   commands: ReturnType<typeof useKeyedCommands>;
@@ -735,6 +742,7 @@ function HeldCheckin({
       <CheckinOutcome
         checkin={current}
         title={title}
+        person={person}
         timezone={timezone}
         busy={recheck.status === 'pending'}
         onRecheck={() =>

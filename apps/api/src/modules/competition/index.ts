@@ -7,6 +7,7 @@ export * from './competition-matches.actions';
 export * from './competition-matches.events';
 export * from './competition-matches.ports';
 export * from './competition-matches.state-machines';
+export * from './competition-injuries.actions';
 export * from './competition-field.actions';
 export * from './competition-field.events';
 export * from './competition-lineups.actions';
@@ -50,6 +51,7 @@ export { LineupsService } from './services/lineups.service';
 export { StandingsService } from './services/standings.service';
 export { BracketsService, type CorrectionImpact } from './services/brackets.service';
 export { DisciplineService } from './services/discipline.service';
+export { InjuryNoticesService } from './services/injury-notices.service';
 export { DisputesService } from './services/disputes.service';
 export {
   FixtureGenerationService,

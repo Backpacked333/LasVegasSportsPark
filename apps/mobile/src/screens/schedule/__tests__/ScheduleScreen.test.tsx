@@ -678,25 +678,27 @@ describe('SCR-C-19 family calendar in Calendar (PA-11)', () => {
     expect(calendarFroms(app).every((q) => q.from !== '2026-10-26T07:00:00.000Z')).toBe(true);
   });
 
-  it('says when no family member is shared, and shows pickup arrangements as pending (DEC-075, DEC-005)', async () => {
-    const app = createTestApp({
-      routes: familyRoutes({
-        'GET /me': ok(me()),
-        'GET /me/family-calendar': ok(calendar([BOOKING_ITEM], { participants: [SELF] })),
-      }),
-    });
-    render(<ScheduleScreen />, { wrapper: app.wrapper });
+  it('says when no family member is shared, and speaks of collecting a child only while staff check who does (DEC-075)', async () => {
+    const shown = (permissions?: ReturnType<typeof mePermissions>) =>
+      createTestApp({
+        routes: familyRoutes({
+          'GET /me': ok(me()),
+          'GET /me/family-calendar': ok(calendar([BOOKING_ITEM], { participants: [SELF] })),
+          ...(permissions ? { 'GET /me/permissions': permissions } : {}),
+        }),
+      });
+    const off = render(<ScheduleScreen />, { wrapper: shown().wrapper });
     expect(await screen.findByTestId('family-only-self')).toHaveTextContent(
       'No family members are shared with you yet. A child appears here when you hold permission to view their schedule.',
     );
-    expect(
-      screen.getByLabelText(
-        'Choosing who collects a child from a supervised session. To let another adult pick up your child, invite them from Family with Collect, or tell the front desk who is collecting.',
-      ),
-    ).toBeOnTheScreen();
-    await openSupportDetails(screen);
-    expect(screen.getByText('Decisions: DEC-075, DEC-005')).toBeOnTheScreen();
-    expect(screen.getByText(/does not by itself allow collecting them/)).toBeOnTheScreen();
+    expect(screen.queryByTestId('schedule-collecting')).toBeNull();
+    off.unmount();
+    render(<ScheduleScreen />, {
+      wrapper: shown(mePermissions({ enabled: ['supervised_pickup'] })).wrapper,
+    });
+    expect(await screen.findByTestId('schedule-collecting')).toHaveTextContent(
+      /invite them from Family with Collect.*does not by itself allow collecting them/,
+    );
   });
 
   it('shows the error code, and NOT_FOUND as not available', async () => {

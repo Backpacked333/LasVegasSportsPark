@@ -27,6 +27,11 @@ export {
   type CodeMailSender,
 } from './services/code-mails.service';
 export { StaffMembershipsService } from './services/staff-memberships.service';
+export {
+  EmergencyContactsService,
+  type GuardianToCall,
+  type PeopleToCall,
+} from './services/emergency-contacts.service';
 export { CareNotesService, type CareNoteReadContext } from './services/care-notes.service';
 export {
   StaffAccessService,

@@ -42,6 +42,8 @@ const AREA_SCREENS: Readonly<
   arrival: [
     ['/arrival/attendance', 'Session attendance', 'check in roll call present'],
     ['/arrival/release', 'Supervised release', 'pick up child guardian'],
+    ['/arrival/injuries', 'Injuries', 'hurt accident phone the family'],
+    ['/arrival/print', "Print today's lists", 'paper roster sheet wifi outage'],
     ['/arrival/offline', 'Offline queue', 'sync pending scans'],
   ],
   facilities: [

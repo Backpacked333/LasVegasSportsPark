@@ -11,9 +11,12 @@
  *
  * Flags on the tile: ▲ form (a required waiver missing or lapsed) and ✕ allergy / ● care (an
  * operational care note); tapping a flag opens a bottom sheet with the detail. Care-note text is
- * read only on that tap, and every read is recorded in the audit log by the API.
+ * read only on that tap, and every read is recorded in the audit log by the API. The handset in a
+ * tile's corner opens the family's phone numbers the same way (`FamilyContactList`, SPK-ENTRY-004):
+ * read on the tap, on the day of the session only, and audited.
  *
- * "Show all 14" expands the grid past the first six; "Pickup at 10:00" opens the release (S 3g).
+ * "Show all 14" expands the grid past the first six; "Pickup at 10:00" opens the release (S 3g),
+ * shown only while staff check who collects a child (`supervised_pickup`, DEC-075).
  * The workspace tab bar stays below.
  */
 import { presentationForError } from '@sportspark/api-client';
@@ -21,6 +24,8 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { activityFromAssignment, type ActivityRef } from '../../../features/operations/activity';
+import { FamilyContactList } from '../../../features/operations/FamilyContacts';
+import { useSupervisedPickup } from '../../../features/operations/supervised-pickup';
 import { useNow } from '../../../providers/AppProviders';
 import { Avatar } from '../../../ui/Avatar';
 import { BottomSheet } from '../../../ui/BottomSheet';
@@ -48,7 +53,8 @@ export const FIRST_TILES = 6;
 /** A press this long marks the child absent. */
 export const HOLD_MS = 500;
 
-type Flag = { personId: string; kind: 'form' | 'care' };
+type FlagKind = 'form' | 'care' | 'call';
+type Flag = { personId: string; kind: FlagKind };
 
 export function CoachNow({ item }: { item: WorkspaceAssignment }) {
   const activity = activityFromAssignment(item.assignment);
@@ -82,6 +88,7 @@ function CoachNowSession({
     attendanceUpdatedAt: roster.attendance.updatedAt,
     attendanceServerDate: roster.attendance.serverDate,
   });
+  const pickup = useSupervisedPickup();
   const [expanded, setExpanded] = useState(false);
   const [flag, setFlag] = useState<Flag | null>(null);
   const views = roster.children.map((c) => ({ child: c, view: tiles.view(c.personId) }));
@@ -190,16 +197,18 @@ function CoachNowSession({
             {expanded ? 'Show fewer' : `Show all ${views.length}`}
           </button>
         ) : null}
-        <Link className="coach-pickup" to={`/workspace/assignments/${item.assignment.id}/pickup`}>
-          <span className="coach-pickup-icon" aria-hidden="true">
-            <Icon name="family_restroom" size={22} />
-          </span>
-          <span className="coach-pickup-text">
-            <b>Pickup at {clockText(item.activity.scheduledEnd, zone)}</b>
-            <span>Release each child to an authorized adult</span>
-          </span>
-          <Icon name="chevron_right" size={22} />
-        </Link>
+        {pickup ? (
+          <Link className="coach-pickup" to={`/workspace/assignments/${item.assignment.id}/pickup`}>
+            <span className="coach-pickup-icon" aria-hidden="true">
+              <Icon name="family_restroom" size={22} />
+            </span>
+            <span className="coach-pickup-text">
+              <b>Pickup at {clockText(item.activity.scheduledEnd, zone)}</b>
+              <span>Release each child to an authorized adult</span>
+            </span>
+            <Icon name="chevron_right" size={22} />
+          </Link>
+        ) : null}
         <p className="coach-links">
           <Link to={`/workspace/assignments/${item.assignment.id}/attendance`}>
             Corrections and history
@@ -210,13 +219,25 @@ function CoachNowSession({
       <BottomSheet
         open={flag !== null && flagChild !== undefined}
         onClose={() => setFlag(null)}
-        title={flagChild ? flagChild.name : ''}
+        title={
+          flagChild
+            ? flag?.kind === 'call'
+              ? `Call ${flagChild.name}'s family`
+              : flagChild.name
+            : ''
+        }
         titleId="coach-flag-title"
         testId="coach-flag-sheet"
       >
         {flag && flagChild ? (
           flag.kind === 'form' ? (
             <FormDetail child={flagChild} />
+          ) : flag.kind === 'call' ? (
+            <FamilyContactList
+              activity={activity}
+              personId={flagChild.personId}
+              name={flagChild.name}
+            />
           ) : (
             <CareDetail child={flagChild} activity={activity} />
           )
@@ -239,7 +260,7 @@ function ChildTile({
   zone: string | null;
   onTap: () => void;
   onHold: () => void;
-  onFlag: (kind: 'form' | 'care') => void;
+  onFlag: (kind: FlagKind) => void;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -311,6 +332,14 @@ function ChildTile({
           {view.conflict ? '✕ Review' : stateText}
           {view.queued ? ' · queued' : ''}
         </span>
+      </button>
+      <button
+        type="button"
+        className="coach-tile-call"
+        aria-label={`Call ${child.name}'s family`}
+        onClick={() => onFlag('call')}
+      >
+        <Icon name="call" size={16} />
       </button>
       {child.missingForms.length > 0 || child.careKinds.length > 0 ? (
         <span className="coach-flags">

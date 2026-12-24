@@ -26,6 +26,7 @@ import { Link, useParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { PickupHoldPanel } from '../../features/people/PickupHold';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { PersonReferenceField, referenceError } from '../../features/people/PersonReferenceField';
 import {
@@ -45,6 +46,7 @@ import {
   TextAreaField,
   TextField,
 } from '../../ui/FormFields';
+import { queueLabel } from '../../ui/codes';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
@@ -72,7 +74,7 @@ function ReviewFacts({ review, names }: { review: AccessReview; names: PeopleNam
         items={[
           ['Subject', <PersonName key="s" id={review.subjectPersonId} names={names} />],
           ['Reason', review.reason],
-          ['Owner role', review.ownerRole],
+          ['Owner role', queueLabel(review.ownerRole)],
           [
             'Owner person',
             review.ownerPersonId ? (
@@ -534,6 +536,7 @@ function ReviewView({ review }: { review: AccessReview }) {
   return (
     <>
       <ReviewFacts review={review} names={names} />
+      <PickupHoldPanel review={review} />
       <DecisionForm review={review} />
       <AuditHistory targetType="access_review" targetId={review.id} />
     </>

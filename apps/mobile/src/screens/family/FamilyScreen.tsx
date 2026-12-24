@@ -23,9 +23,9 @@
  * "Add a child" opens M 3h (`/people/new`): the API lets an adult create a child record and become
  * its guardian (SPK-IAM-001 self-service, under the engineering defaults DEC-004 leaves in place),
  * so the screen no longer sends the family to the desk for it (family walkthrough issue 19).
- * Pending decisions, shown as such: supervised pickup
- * (DEC-075, DEC-005); the other adults' permissions over the people one manages are not readable
- * (DEC-004) and ending another adult's access is DEC-089.
+ * Pickup is spoken of only while staff check who collects a child (`supervised_pickup`, DEC-075).
+ * Pending decisions, shown as such: the other adults' permissions over the people one manages are
+ * not readable (DEC-004) and ending another adult's access is DEC-089.
  *
  * Layout (PA-11, ADR-008 visual system v2): person cards first (avatar, name, the permissions
  * one by one, then "Invite an adult", care notes and giving up a permission); "Invite an adult"
@@ -50,9 +50,10 @@ import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { usePersonNames, type PersonNameEntry } from '../../api/person-names';
+import { useSupervisedPickup } from '../../api/supervised-pickup';
 import { useApiPages } from '../../api/useApiPages';
 import { illustrations } from '../../artwork/manifest';
-import { pendingMessage, pendingMessageFor } from '../../copy/pending';
+import { pendingMessage } from '../../copy/pending';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
@@ -179,6 +180,7 @@ function FamilyBody({ me }: { me: MeData }) {
     keyOf: grantKey,
   });
   const permissions = usePermissions();
+  const pickup = useSupervisedPickup();
   // Offered only when the API lists the action for this account; it re-checks every request.
   // Unknown (undefined, still loading) and not listed (null) both offer nothing.
   const mayGiveUp = Boolean(permissions.actionPermission('identity.revoke_access'));
@@ -247,13 +249,12 @@ function FamilyBody({ me }: { me: MeData }) {
         />
       </Section>
       <Section title="Ask the front desk" variant="plain">
-        <StateView
-          variant="pending-decision"
-          subject="Supervised pickup arrangements"
-          decisions={['DEC-075', 'DEC-005']}
-          owner="Product owner; Operations"
-          message={pendingMessageFor(['DEC-075', 'DEC-005'])}
-        />
+        {pickup ? (
+          <Text variant="body" tone="muted" testID="family-pickup">
+            To let another adult pick up your child, invite them from the child&apos;s card and
+            choose Collect, or ask the front desk.
+          </Text>
+        ) : null}
         <StateView
           variant="pending-decision"
           subject="Seeing the permissions other adults hold over the people you manage"

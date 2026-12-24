@@ -265,6 +265,23 @@ export class OfflineQueueStore {
   }
 
   /**
+   * Takes back a group queued on this device (one desk check-in: its arrival and its attendance)
+   * that was never part of an upload: nothing of it was recorded, so it is dropped. False, and
+   * nothing is dropped, once any of it was sent or has left the queue; the records are then
+   * corrected online.
+   */
+  discardUnsent(groupId: string): boolean {
+    let dropped = false;
+    this.mutate((current) => {
+      const group = current.pending.filter((q) => q.groupId === groupId);
+      if (group.length === 0 || group.some((q) => q.batchId !== null)) return current;
+      dropped = true;
+      return { ...current, pending: current.pending.filter((q) => q.groupId !== groupId) };
+    });
+    return dropped;
+  }
+
+  /**
    * Groups this account's pending items into batches (one facility and snapshot each, at most
    * MAX_BATCH_ITEMS, the API's limit, and at most MAX_BATCH_BYTES of serialized items), keeping
    * the batch id of items already sent once. Every

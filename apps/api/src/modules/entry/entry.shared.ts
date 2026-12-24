@@ -424,6 +424,7 @@ export function toRelease(row: ReleaseRow): ReleaseRecord {
     childPersonId: row.child_person_id,
     collectorPersonId: row.collector_person_id,
     collectorDescription: row.collector_description,
+    identityCheck: row.identity_check,
     activity:
       row.activity_type && row.activity_id
         ? activityDetailOf({
@@ -467,6 +468,7 @@ export function toCustomerRelease(row: ReleaseRow): ReleaseRecord {
   return {
     ...toRelease(row),
     authorityGrantId: null,
+    identityCheck: null,
     collectorPermissions: [],
     denialReason: null,
     restrictionNotes: null,

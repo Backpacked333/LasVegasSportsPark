@@ -40,6 +40,7 @@ import { LoadMore } from '../../ui/LoadMore';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CheckinOutcome } from './CheckinOutcome';
+import { undoSentence, type UndoResult } from './desk/UndoCheckin';
 
 type Category = keyof typeof VISITOR_CATEGORY_LABEL;
 type RecordedVisits = Schema<'RecordedVisits'>;
@@ -101,6 +102,7 @@ function LookedUpPerson({
   const [categoryMissing, setCategoryMissing] = useState(false);
   const [sessionId, setSessionId] = useState('');
   const [sessionMissing, setSessionMissing] = useState(false);
+  const [undone, setUndone] = useState<UndoResult | null>(null);
   const sessions = useTodaySessions({ facilityId, window });
   const arrival = commands.outcome('lookup-visit');
   const visit = (arrival.data as RecordedVisits | undefined)?.visits.find(
@@ -124,12 +126,21 @@ function LookedUpPerson({
       body: { facilityId, arrivals: [{ personId: person.id, visitorCategory: category }] },
     });
   };
+  // SPK-ENTRY-005: after an undo the same person can be checked in again here, to this session or
+  // another one, with a new arrival when the old one was taken back.
+  const afterUndo = (result: UndoResult) => {
+    commands.reset(checkinKey);
+    commands.reset(recheckKey);
+    if (result.arrivalRemoved) commands.reset('lookup-visit');
+    setUndone(result);
+  };
   const checkIn = () => {
     if (!chosenSession) {
       setSessionMissing(true);
       return;
     }
     setSessionMissing(false);
+    setUndone(null);
     void commands.run(checkinKey, 'post', '/session-checkins', {
       body: {
         personId: person.id,
@@ -223,8 +234,10 @@ function LookedUpPerson({
                 <CheckinOutcome
                   checkin={current}
                   title={sessionTitle(chosenSession)}
+                  person={{ givenName: person.givenName, name }}
                   timezone={chosenSession.timezone ?? timezone}
                   busy={recheck.status === 'pending'}
+                  onUndone={afterUndo}
                   onRecheck={
                     online
                       ? () =>
@@ -240,16 +253,19 @@ function LookedUpPerson({
                 ) : null}
               </>
             ) : (
-              <div className="ops-actions">
-                <Button
-                  variant="secondary"
-                  busy={checkin.status === 'pending'}
-                  disabled={!online}
-                  onClick={checkIn}
-                >
-                  Check in
-                </Button>
-              </div>
+              <>
+                {undone ? <p role="status">{undoSentence(undone)}</p> : null}
+                <div className="ops-actions">
+                  <Button
+                    variant="secondary"
+                    busy={checkin.status === 'pending'}
+                    disabled={!online}
+                    onClick={checkIn}
+                  >
+                    Check in
+                  </Button>
+                </div>
+              </>
             )}
             {checkin.status === 'error' && checkin.error ? (
               <CommandError error={checkin.error} onRetry={checkIn} subject="This check-in" />

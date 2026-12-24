@@ -4,7 +4,12 @@
  * separate commands with separate idempotency keys), SPK-ENTRY-004 (issues shown as the API
  * states them), §4.15 / SPK-AT-018 (offline arrivals queued and synchronised once).
  */
-import { apiErrorBody, fakeResponse, type FakeRequest } from '@sportspark/api-client/testing';
+import {
+  apiErrorBody,
+  fakeResponse,
+  type FakeHandler,
+  type FakeRequest,
+} from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -23,7 +28,7 @@ import {
   syncBatch,
   visit,
 } from '../../../features/operations/testing';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const REFERENCE = 'spp_0123456789abcdef0123';
@@ -678,6 +683,92 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
     expect(within(panel).getByText('Check-in held: Junior skills, session 2')).toBeInTheDocument();
   });
 
+  it('SPK-ENTRY-005: after an undo the same person is checked in again here, with a new arrival when the old one went', async () => {
+    const user = userEvent.setup();
+    const item = {
+      sessionId: SESSION_1,
+      offeringId: OFFERING,
+      offeringName: 'Junior skills',
+      sequence: 2,
+      title: null,
+      scheduledStart: '2026-10-24T16:00:00.000Z',
+      scheduledEnd: '2026-10-24T17:00:00.000Z',
+      status: 'scheduled',
+      facilityId: FACILITY_A,
+      timezone: 'America/Los_Angeles',
+    };
+    const alex = {
+      id: CHILD_1,
+      givenName: 'Alex',
+      familyName: 'Rivera',
+      kind: 'child',
+      status: 'active',
+      matchedOn: 'name',
+    };
+    const admitted = checkin(CHECKIN_1, CHILD_1, SESSION_1, 'admitted', [], 1);
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          actions: ['entry.check_in', 'entry.void_visit', 'entry.record_visit'],
+        }),
+        'GET /people': { status: 200, body: { items: [alex], nextCursor: null } },
+        'GET /sessions': { status: 200, body: { items: [item], nextCursor: null } },
+        'POST /visits': {
+          status: 201,
+          body: { visits: [{ ...visit(VISIT_1, CHILD_1), passId: null }] },
+        },
+        'POST /session-checkins': { status: 201, body: { ...admitted, visitId: VISIT_1 } },
+        'GET /session-checkins/{id}': { status: 200, body: { ...admitted, visitId: VISIT_1 } },
+        'POST /session-checkins/{id}/withdraw': {
+          status: 200,
+          body: { ...admitted, status: 'withdrawn', revision: 2 },
+        },
+        'GET /attendance': { status: 200, body: { people: [] } },
+        'GET /visits': {
+          status: 200,
+          body: { items: [visit(VISIT_1, CHILD_1)], nextCursor: null },
+        },
+        'POST /visits/{id}/void': {
+          status: 200,
+          body: { ...visit(VISIT_1, CHILD_1), status: 'voided' },
+        },
+      }),
+    });
+    render(app.at('/arrival/select'));
+    const search = await screen.findByRole('search', { name: 'Find a person' });
+    await user.type(within(search).getByLabelText('Find a person'), 'Alex');
+    await user.click(within(search).getByRole('button', { name: 'Search' }));
+    await user.click(await screen.findByRole('button', { name: 'Select Alex Rivera' }));
+    const panel = screen.getByRole('region', { name: 'Arrival for Alex Rivera' });
+    await user.selectOptions(
+      within(panel).getByLabelText('Visitor category for Alex Rivera'),
+      'participant',
+    );
+    await user.click(within(panel).getByRole('button', { name: 'Record arrival' }));
+    await within(panel).findByText('Arrived');
+    const session = within(panel).getByLabelText('Session to check Alex Rivera in to');
+    await within(panel).findByRole('option', { name: /Junior skills, session 2/ });
+    await user.selectOptions(session, SESSION_1);
+    await user.click(within(panel).getByRole('button', { name: 'Check in' }));
+
+    await user.click(await within(panel).findByRole('button', { name: "Undo Alex's check-in" }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByLabelText('Wrong person'));
+    await user.click(within(dialog).getByRole('button', { name: 'Undo for Alex' }));
+
+    expect(await within(panel).findByText('Alex: undone.')).toBeInTheDocument();
+    expect(session).toBeEnabled();
+    // The arrival is gone too: the panel does not still say "Arrived".
+    expect(within(panel).queryByText('Arrived')).toBeNull();
+    await user.click(within(panel).getByRole('button', { name: 'Check in' }));
+    await within(panel).findByText('Checked in to Junior skills, session 2');
+    const sent = app.fake.requests.filter((r) => r.route === '/session-checkins');
+    expect(sent).toHaveLength(2);
+    // Never against the arrival that was taken back, and as a new command.
+    expect(sent[1]?.body).not.toHaveProperty('visitId');
+    expect(sent[1]?.headers['idempotency-key']).not.toEqual(sent[0]?.headers['idempotency-key']);
+  });
+
   it('shows the person search as not available when the role may not search', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -716,63 +807,68 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
 
   it('SPK-ENTRY-008 / SPK-ENTRY-007: the desk rail shows each session’s observed fill (present or late of expected) and opens release for it', async () => {
     const OTHER = '0192f1a0-0000-7000-8000-0000000000f2';
-    const app = createTestApp({
-      routes: routes({
-        'GET /sessions': {
-          status: 200,
-          body: {
-            items: [
-              {
-                sessionId: SESSION_1,
-                offeringId: OFFERING,
-                offeringName: 'Junior skills',
-                sequence: 2,
-                title: null,
-                scheduledStart: '2026-10-24T16:00:00.000Z',
-                scheduledEnd: '2026-10-24T17:00:00.000Z',
-                status: 'scheduled',
-                facilityId: FACILITY_A,
-                timezone: 'America/Los_Angeles',
-              },
-            ],
-            nextCursor: null,
-          },
-        },
-        'GET /attendance': {
-          status: 200,
-          body: {
-            activity: {
-              type: 'session',
-              id: SESSION_1,
-              offeringId: OFFERING,
-              sessionId: SESSION_1,
-              eventId: null,
+    const railApp = (extra: Record<string, FakeHandler>) =>
+      createTestApp({
+        routes: routes({
+          'GET /sessions': {
+            status: 200,
+            body: {
+              items: [
+                {
+                  sessionId: SESSION_1,
+                  offeringId: OFFERING,
+                  offeringName: 'Junior skills',
+                  sequence: 2,
+                  title: null,
+                  scheduledStart: '2026-10-24T16:00:00.000Z',
+                  scheduledEnd: '2026-10-24T17:00:00.000Z',
+                  status: 'scheduled',
+                  facilityId: FACILITY_A,
+                  timezone: 'America/Los_Angeles',
+                },
+              ],
+              nextCursor: null,
             },
-            people: [
-              {
-                personId: CHILD_1,
-                givenName: 'Alex',
-                familyName: 'Rivera',
-                displayName: 'Alex Rivera',
-                effectiveState: 'late',
-                status: 'recorded',
-                currentObservationIds: [],
-                history: [],
+          },
+          'GET /attendance': {
+            status: 200,
+            body: {
+              activity: {
+                type: 'session',
+                id: SESSION_1,
+                offeringId: OFFERING,
+                sessionId: SESSION_1,
+                eventId: null,
               },
-            ],
+              people: [
+                {
+                  personId: CHILD_1,
+                  givenName: 'Alex',
+                  familyName: 'Rivera',
+                  displayName: 'Alex Rivera',
+                  effectiveState: 'late',
+                  status: 'recorded',
+                  currentObservationIds: [],
+                  history: [],
+                },
+              ],
+            },
           },
-        },
-        'GET /enrollments': {
-          status: 200,
-          body: {
-            items: [{ participantPersonId: CHILD_1 }, { participantPersonId: OTHER }],
-            nextCursor: null,
+          'GET /enrollments': {
+            status: 200,
+            body: {
+              items: [{ participantPersonId: CHILD_1 }, { participantPersonId: OTHER }],
+              nextCursor: null,
+            },
           },
-        },
-        'GET /session-bookings': { status: 200, body: [] },
-      }),
-    });
-    render(app.at('/arrival/select'));
+          'GET /session-bookings': { status: 200, body: [] },
+          // The organization's staff check who collects a child (`supervised_pickup`, DEC-075).
+          'GET /me/permissions': mePermissions({ enabled: ['supervised_pickup'] }),
+          ...extra,
+        }),
+      });
+    const app = railApp({});
+    const page = render(app.at('/arrival/select'));
     // 9:00 AM at 5:00 AM (the test clock): listed under "Later today" (tour issue 2-4).
     const rail = await screen.findByRole('list', { name: 'Later today' });
     // One recorded late of two expected; counts are observed attendance, not occupancy.
@@ -787,6 +883,12 @@ describe('SCR-S-28 ArrivalScannerScreen', () => {
       `/arrival/release?session=${SESSION_1}`,
     );
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+    // DEC-075: with the pickup check off the card is not there.
+    page.unmount();
+    render(railApp({ 'GET /me/permissions': mePermissions() }).at('/arrival/select'));
+    expect(await screen.findByRole('list', { name: 'Later today' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Sessions ending next' })).toBeNull();
+    expect(document.body).not.toHaveTextContent(/supervised release/i);
   });
 
   it('asks for a facility when the viewer works across several', async () => {

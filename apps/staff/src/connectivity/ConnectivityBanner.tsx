@@ -3,12 +3,14 @@
  * SCR-W-10, §4.15 "Show cached-data age prominently"): offline with the age of what is shown and
  * the actions that need a connection; stale only when a threshold is configured (pending
  * DEC-032/DEC-033). Queued offline observations (§4.15) belong to the arrival and attendance
- * screens and are not offered here.
+ * screens and are not offered here. The first thing it says is to leave the tab open: what is on
+ * the screen cannot be read again until the connection is back.
  */
 import { formatAge } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { receivedAtOf } from '../api/useApiQuery';
+import { useSupervisedPickup } from '../features/operations/supervised-pickup';
 import { useApp, useNow } from '../providers/AppProviders';
 import { OfflineBanner } from '../ui/OfflineBanner';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -16,10 +18,11 @@ import { StatusBadge } from '../ui/StatusBadge';
 /** Nothing that commits capacity, money, guardianship, rosters or pickup authority runs offline (§4.15). */
 export const OFFLINE_UNAVAILABLE_ACTIONS = [
   'assignment acceptance',
-  'pickup authorisation',
   'payments and refunds',
   'registrations and roster changes',
 ];
+/** Added while staff check who collects a child (`supervised_pickup`, DEC-075). */
+export const OFFLINE_UNAVAILABLE_PICKUP = 'pickup checks';
 
 function useOldestShownData(): number | null {
   const cache = useQueryClient().getQueryCache();
@@ -38,14 +41,19 @@ function useOldestShownData(): number | null {
 
 export function ConnectivityBanner() {
   const { online, services } = useApp();
+  const pickup = useSupervisedPickup();
   const now = useNow(15_000);
   const oldest = useOldestShownData();
   const age = oldest !== null ? formatAge(oldest, now) : null;
 
   if (!online) {
+    const needs = pickup
+      ? [OFFLINE_UNAVAILABLE_PICKUP, ...OFFLINE_UNAVAILABLE_ACTIONS]
+      : OFFLINE_UNAVAILABLE_ACTIONS;
     return (
       <OfflineBanner lastGood={age} testId="connectivity-banner">
-        Needs a connection: {OFFLINE_UNAVAILABLE_ACTIONS.join(', ')}.
+        <b>Do not refresh or close this tab while offline.</b> Needs a connection:{' '}
+        {needs.join(', ')}.
       </OfflineBanner>
     );
   }

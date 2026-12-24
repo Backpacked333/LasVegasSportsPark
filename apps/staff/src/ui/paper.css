@@ -1,0 +1,135 @@
+/*
+ * Paper (§4.15: the desk goes on without a connection; no printable rosters before this). One
+ * stylesheet for the whole dashboard: a printed page is the page's own content, without the shell,
+ * the search bar, tabs, buttons and toggles.
+ *
+ * `.paper-sheet` is a list made for paper: black on white in either theme, one sheet per page,
+ * rows that never break in two. `PaperOnly` (Paper.tsx) prints such a sheet instead of the page.
+ */
+.paper-sheet {
+  background: #fff;
+  color: #111;
+  color-scheme: light;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+.paper-sheet h3,
+.paper-sheet h4 {
+  margin: 0 0 4px;
+  color: #111;
+}
+.paper-sheet p {
+  margin: 0 0 8px;
+  color: #333;
+}
+.paper-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+/* Named through the table, so that the screen's own table look does not win over the paper's. */
+.paper-sheet table th,
+.paper-sheet table td {
+  border: 1px solid #777;
+  font-size: 13px;
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  color: #111;
+  background: none;
+}
+.paper-sheet thead th {
+  font-weight: 650;
+}
+.paper-sheet tbody th {
+  font-weight: 600;
+  font-size: 14px;
+}
+.paper-sheet td.paper-blank {
+  min-width: 64px;
+  height: 34px;
+}
+.paper-sheet td.paper-sign {
+  min-width: 150px;
+}
+.paper-scroll {
+  overflow-x: auto;
+}
+.paper-phone {
+  display: block;
+  white-space: nowrap;
+}
+.paper-foot {
+  font-weight: 600;
+}
+.paper-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+  .shell-side,
+  .shell-scrim,
+  .shell-header,
+  .skip-link,
+  .route-progress,
+  .staff-tabbar,
+  .ws-tabbar,
+  .ui-toast-region,
+  .demo-bar,
+  .demo-tour,
+  .ops-tabs,
+  .ia-subnav,
+  .no-print,
+  .shell-main .button,
+  .shell-main [role='search'],
+  .shell-main .attendance-states,
+  .shell-main .ws-checkin,
+  [data-testid='connectivity-banner'] {
+    display: none !important;
+  }
+  .shell::before,
+  .shell::after {
+    display: none;
+  }
+  .shell {
+    display: block;
+    min-height: 0;
+  }
+  .shell-main {
+    padding: 0;
+    max-width: none;
+  }
+  .paper-sheet {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    break-after: page;
+  }
+  .paper-sheet:last-child {
+    break-after: auto;
+  }
+  .paper-sheet tr {
+    break-inside: avoid;
+  }
+  .paper-sheet thead {
+    display: table-header-group;
+  }
+  .paper-scroll {
+    overflow: visible;
+  }
+  :root[data-print='paper'] body > *:not(.paper-only) {
+    display: none !important;
+  }
+  :root[data-print='paper'] body > .paper-only {
+    display: block;
+  }
+}

@@ -245,7 +245,7 @@ describe('SCR-S-20 corrections at the desk', () => {
     render(app.at(`/people/${CHILD_ID}`));
     await user.click(await screen.findByRole('button', { name: 'Give a claim code' }));
     const form = screen.getByRole('form', { name: 'Give a claim code for Mia' });
-    await user.click(within(form).getByRole('checkbox', { name: 'Collect them at pickup' }));
+    await user.click(within(form).getByRole('checkbox', { name: 'Take them home afterwards' }));
     await user.click(within(form).getByRole('button', { name: 'Make the code' }));
     expect(within(form).getByText(/Enter a full phone number/)).toBeInTheDocument();
     await user.type(within(form).getByLabelText(/^Their phone number/), '702-555-0100');

@@ -12,14 +12,19 @@ import {
   type ListAccessReviewsQueryInput,
   type OpenAccessReviewInput,
   type Page,
+  type PickupHold,
+  type PlacePickupHoldInput,
   type Principal,
+  PICKUP_HOLD_MAX_HOURS,
 } from '@sportspark/contracts';
 import { isUniqueViolation, json, type AccessReviewStatus, type Db } from '@sportspark/db';
 import {
   AuditWriter,
   AuthorizationService,
+  CapabilityService,
   CLOCK,
   DATABASE,
+  OperationalExceptions,
   Outbox,
   UnitOfWork,
   assertExpectedRevision,
@@ -35,6 +40,7 @@ import { IdentityActions } from '../identity.actions';
 import { runInTransaction } from '../identity.transaction-context';
 import { IdentityEvents } from '../identity.events';
 import { AccessReviewMachine, allowedReviewDecisions } from '../identity.machines';
+import { projectSuspensions } from './grant-suspensions';
 import {
   displayNamesOf,
   iso,
@@ -48,6 +54,9 @@ import {
 /** ID-08: the system actor that records the end of a restriction window. */
 export const RESTRICTION_WINDOW_ACTOR = 'identity.restriction_window';
 
+/** SPK-IAM-005: the card on the general manager's Today until the review is decided or closed. */
+export const REVIEW_OPENED_EXCEPTION = 'identity.access_review_opened';
+
 const ListCursor = z.object({ c: KeysetInstant, id: z.uuid() });
 
 interface LiveSuspension {
@@ -55,6 +64,17 @@ interface LiveSuspension {
   grant_id: string;
   suspended_at: Date;
   suspended_until: Date | null;
+}
+
+/** Whether the suspension lasts at least until `until` (null: without end). */
+function lastsUntil(suspension: LiveSuspension, until: Date | null): boolean {
+  if (suspension.suspended_until === null) return true;
+  return until !== null && new Date(suspension.suspended_until).getTime() >= until.getTime();
+}
+
+/** What somebody who opened a review but does not decide it may see (see `get`). */
+function openerView(review: AccessReview): AccessReview {
+  return { ...review, ownerPersonId: null, outcome: null, decisions: [], allowedDecisions: [] };
 }
 
 /**
@@ -79,6 +99,8 @@ export class AccessReviewsService {
     private readonly authorization: AuthorizationService,
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
+    private readonly exceptions: OperationalExceptions,
+    private readonly capabilities: CapabilityService,
   ) {}
 
   async open(
@@ -155,8 +177,285 @@ export class AccessReviewsService {
         },
         correlationId,
       });
-      return this.detail(trx, organizationId, id);
+      // SPK-UX-006: a dispute about a child waits for a person, so it is on somebody's list from
+      // the moment it is opened. Nobody's access changes here: any guardian can open a review, so
+      // opening one never takes a permission away (the desk's pickup hold and a manager's decision
+      // do).
+      await this.exceptions.raise(trx, {
+        organizationId,
+        category: REVIEW_OPENED_EXCEPTION,
+        severity: 'high',
+        title: 'Somebody disputes who may act for a child',
+        affectedType: 'access_review',
+        affectedId: id,
+        ownerQueue: 'general_manager',
+        dedupeKey: `${REVIEW_OPENED_EXCEPTION}:${id}`,
+        details: {
+          reviewId: id,
+          ownerRole: input.ownerRole,
+          openedBy: principal.kind === 'staff' ? 'staff' : 'family',
+          nextAction: 'decide_the_access_review',
+        },
+      });
+      const review = await this.detail(trx, organizationId, id);
+      const decider = await this.authorization.decide(principal, IdentityActions.readAccessReview, {
+        type: 'access_review',
+        id,
+        organizationId,
+        protected: true,
+      });
+      return decider.allowed ? review : openerView(review);
     });
+  }
+
+  /**
+   * POST /v1/access-reviews/{id}/pickup-hold (SPK-IAM-005, SPK-ENTRY-007): the desk stops named
+   * adults from collecting the reviewed child until a manager decides. It is a `restrict` decision
+   * limited to their `collect` grants and to `PICKUP_HOLD_MAX_HOURS`; every other permission, and
+   * every other adult, is untouched. The desk names who and why each time: opening a review holds
+   * nobody. Refused once a manager has restricted, lifted or decided on this review (the desk never
+   * overrides that decision), and while the organization does not check who collects a child, when
+   * a hold would protect nobody.
+   */
+  async placePickupHold(
+    principal: Principal,
+    id: string,
+    input: PlacePickupHoldInput,
+    correlationId: string | null,
+  ): Promise<PickupHold> {
+    const organizationId = principal.organizationId;
+    if (!organizationId) throw errors.authenticationRequired();
+    const personIds = [...new Set(input.personIds)].sort();
+    return runInTransaction(this.uow, async ({ trx }) => {
+      // The order of `decide`: persons, then the review, then the grants (§4.9, SPK-IAM-007).
+      await lockPersonsForShare(trx, organizationId, personIds);
+      const review = await trx
+        .selectFrom('access_reviews')
+        .selectAll()
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!review) throw errors.protectedNotFound('access_review');
+      await this.authorization.require(principal, IdentityActions.placePickupHold, {
+        type: 'access_review',
+        id,
+        organizationId,
+        subjectPersonIds: [review.subject_person_id],
+        protected: true,
+      });
+      await this.capabilities.require(organizationId, 'supervised_pickup', trx);
+      if (input.expectedRevision !== undefined) {
+        assertExpectedRevision(input.expectedRevision, review.revision);
+      }
+      if (!allowedReviewDecisions(review.status).includes('restrict')) {
+        throw errors.invalidTransition('AccessReview', review.status, 'restrict');
+      }
+      const decisions = await trx
+        .selectFrom('access_review_decisions')
+        .select(['kind', 'details'])
+        .where('organization_id', '=', organizationId)
+        .where('review_id', '=', id)
+        .execute();
+      const managerDecided = decisions.some((d) => {
+        if (!['restrict', 'lift', 'decide'].includes(d.kind)) return false;
+        const details = (d.details ?? {}) as { scope?: string; cause?: string };
+        return details.scope !== 'pickup_hold' && details.cause !== 'window_ended';
+      });
+      if (managerDecided || review.status === 'decided') {
+        throw errors.resourceConflict(
+          'A manager has already decided about this review. Ask the manager on duty.',
+          { code: 'review_already_decided' },
+        );
+      }
+      const now = this.clock.now();
+      const latest = new Date(now.getTime() + PICKUP_HOLD_MAX_HOURS * 3_600_000);
+      const until = input.effectiveTo ? new Date(input.effectiveTo) : latest;
+      if (until.getTime() <= now.getTime() || until.getTime() > latest.getTime()) {
+        throw errors.validation(
+          `A pickup hold ends within ${PICKUP_HOLD_MAX_HOURS} hours; a manager decides about longer.`,
+          { effectiveTo: input.effectiveTo, code: 'hold_too_long' },
+        );
+      }
+      const grants = await trx
+        .selectFrom('access_grants')
+        .selectAll()
+        .where('organization_id', '=', organizationId)
+        .where('subject_person_id', '=', review.subject_person_id)
+        .where('actor_person_id', 'in', personIds)
+        .where('permission', '=', 'collect')
+        .where('revoked_at', 'is', null)
+        .where((eb) => eb.or([eb('effective_to', 'is', null), eb('effective_to', '>', now)]))
+        .orderBy('id')
+        .forUpdate()
+        .execute();
+      const without = personIds.filter((p) => !grants.some((g) => g.actor_person_id === p));
+      if (without.length > 0) {
+        throw errors.validation(
+          'Only an adult who may collect this child now can be stopped from collecting.',
+          { code: 'not_a_collector', personIds: without },
+        );
+      }
+      const own = await this.liveSuspensions(
+        trx,
+        organizationId,
+        id,
+        grants.map((g) => g.id),
+      );
+      const decisionId = newId();
+      const held: typeof grants = [];
+      for (const grant of grants) {
+        const current = own.get(grant.id);
+        if (current && isSuspendedAt(current, now)) continue;
+        if (current) await this.endSuspensions(trx, organizationId, [current.id], now, decisionId);
+        await trx
+          .insertInto('access_grant_suspensions')
+          .values({
+            id: newId(),
+            organization_id: organizationId,
+            grant_id: grant.id,
+            review_id: id,
+            restrict_decision_id: decisionId,
+            reason: input.reason,
+            suspended_at: now,
+            suspended_until: until,
+            ended_at: null,
+            end_decision_id: null,
+          })
+          .execute();
+        held.push(grant);
+      }
+      if (held.length === 0) {
+        throw errors.resourceConflict('These adults are already held for this review.', {
+          code: 'already_held',
+        });
+      }
+      const grantIds = held.map((g) => g.id);
+      const actorPersonIds = [...new Set(held.map((g) => g.actor_person_id))];
+      await projectSuspensions(trx, organizationId, grantIds, now);
+      await trx
+        .insertInto('access_review_decisions')
+        .values({
+          id: decisionId,
+          organization_id: organizationId,
+          review_id: id,
+          sequence: decisions.length + 1,
+          kind: 'restrict',
+          decided_by: json(snapshotActor(principal)),
+          note: input.reason,
+          affected_grant_ids: grantIds,
+          effective_from: now,
+          effective_to: until,
+          details: json({ scope: 'pickup_hold', actorPersonIds }),
+        })
+        .execute();
+      const updated = await trx
+        .updateTable('access_reviews')
+        .set({ revision: review.revision + 1 })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .where('revision', '=', review.revision)
+        .executeTakeFirst();
+      ensureUpdated(updated.numUpdatedRows, () =>
+        errors.staleRevision(review.revision, review.revision + 1),
+      );
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: IdentityActions.placePickupHold.id,
+        targetType: 'access_review',
+        targetId: id,
+        beforeRevision: review.revision,
+        afterRevision: review.revision + 1,
+        reason: input.reason,
+        correlationId,
+        details: {
+          decisionId,
+          affectedGrantIds: grantIds,
+          actorPersonIds,
+          effectiveTo: until.toISOString(),
+        },
+      });
+      await this.outbox.enqueue(trx, IdentityEvents.accessRestricted, {
+        organizationId,
+        aggregateType: 'access_review',
+        aggregateId: id,
+        payload: {
+          reviewId: id,
+          subjectPersonId: review.subject_person_id,
+          grantIds,
+          actorPersonIds,
+        },
+        correlationId,
+      });
+      await this.outbox.enqueue(trx, IdentityEvents.accessReviewDecided, {
+        organizationId,
+        aggregateType: 'access_review',
+        aggregateId: id,
+        payload: {
+          reviewId: id,
+          subjectPersonId: review.subject_person_id,
+          kind: 'restrict',
+          status: review.status,
+        },
+        correlationId,
+      });
+      return {
+        reviewId: id,
+        subjectPersonId: review.subject_person_id,
+        heldPersonIds: actorPersonIds,
+        heldUntil: until.toISOString(),
+      };
+    });
+  }
+
+  /**
+   * SPK-IAM-005 for the pickup check (entry): the oldest review about this child that nobody has
+   * decided yet, or null. No party, reason or evidence: only that one is open.
+   */
+  async openReviewOn(
+    organizationId: string,
+    subjectPersonId: string,
+    trx?: Trx,
+  ): Promise<{ reviewId: string } | null> {
+    const row = await (trx ?? this.db)
+      .selectFrom('access_reviews')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('subject_person_id', '=', subjectPersonId)
+      .where('status', 'not in', ['decided', 'closed'])
+      .orderBy('created_at')
+      .orderBy('id')
+      .limit(1)
+      .executeTakeFirst();
+    return row ? { reviewId: row.id } : null;
+  }
+
+  /** The Today card opened with the review ends with the decision (or the closing). */
+  private async settleOpenedException(
+    trx: Trx,
+    organizationId: string,
+    principal: Principal,
+    reviewId: string,
+    kind: 'decide' | 'close',
+    correlationId: string | null,
+  ): Promise<void> {
+    const open = await this.exceptions.list(
+      organizationId,
+      {
+        category: REVIEW_OPENED_EXCEPTION,
+        affectedType: 'access_review',
+        affectedId: reviewId,
+        statuses: ['open', 'acknowledged'],
+      },
+      trx,
+    );
+    for (const exception of open.items) {
+      await this.exceptions.transition(trx, principal, exception.id, 'resolved', {
+        resolution: { reviewId, decision: kind },
+        ...(correlationId ? { correlationId } : {}),
+      });
+    }
   }
 
   async get(principal: Principal, id: string): Promise<AccessReview> {
@@ -186,7 +485,7 @@ export class AccessReviewsService {
     // dates), never staff decision notes, affected grants (which can belong to another household),
     // the owning staff member or the recorded outcome. How parties learn the outcome is a pending
     // operator decision and goes through communications, not this read.
-    return { ...review, ownerPersonId: null, outcome: null, decisions: [], allowedDecisions: [] };
+    return openerView(review);
   }
 
   async decide(
@@ -266,9 +565,13 @@ export class AccessReviewsService {
           for (const grant of grants) {
             if (grant.revoked_at !== null) continue;
             const current = own.get(grant.id);
-            // This review already restricts the grant; another review's restriction does not count.
-            if (current && isSuspendedAt(current, now)) continue;
-            // A suspension of this review whose window has passed is superseded by the new one.
+            // This review already restricts the grant for at least as long; another review's
+            // restriction does not count.
+            if (current && isSuspendedAt(current, now) && lastsUntil(current, suspendedUntil)) {
+              continue;
+            }
+            // A suspension of this review whose window has passed, or that would end before the new
+            // one (a desk's pickup hold), is superseded by the new one.
             if (current) {
               await this.endSuspensions(trx, organizationId, [current.id], now, decisionId);
             }
@@ -291,7 +594,7 @@ export class AccessReviewsService {
           }
           affectedGrantIds = toSuspend.map((g) => g.id);
           if (affectedGrantIds.length > 0) {
-            await this.projectSuspensions(trx, organizationId, affectedGrantIds, now);
+            await projectSuspensions(trx, organizationId, affectedGrantIds, now);
             await this.outbox.enqueue(trx, IdentityEvents.accessRestricted, {
               organizationId,
               aggregateType: 'access_review',
@@ -337,7 +640,7 @@ export class AccessReviewsService {
               now,
               decisionId,
             );
-            const stillSuspended = await this.projectSuspensions(
+            const stillSuspended = await projectSuspensions(
               trx,
               organizationId,
               affectedGrantIds,
@@ -456,6 +759,16 @@ export class AccessReviewsService {
         correlationId,
         details: { kind: input.kind, status, affectedGrantIds, decisionId },
       });
+      if (input.kind === 'decide' || input.kind === 'close') {
+        await this.settleOpenedException(
+          trx,
+          organizationId,
+          principal,
+          id,
+          input.kind,
+          correlationId,
+        );
+      }
       await this.outbox.enqueue(trx, IdentityEvents.accessReviewDecided, {
         organizationId,
         aggregateType: 'access_review',
@@ -637,7 +950,7 @@ export class AccessReviewsService {
           .where('ended_at', 'is', null)
           .execute();
       }
-      const stillSuspended = await this.projectSuspensions(trx, organizationId, grantIds, now);
+      const stillSuspended = await projectSuspensions(trx, organizationId, grantIds, now);
       // Only grants this window end restores (projected before, not now) are announced, so two
       // elapsed reviews of one grant produce one identity.access_restriction_lifted.
       const restored = grantIds.filter((g) => wasProjected.has(g) && !stillSuspended.has(g));
@@ -808,13 +1121,6 @@ export class AccessReviewsService {
       .execute();
   }
 
-  /**
-   * Rewrites the grants' suspension projection from the suspensions still in force (any review,
-   * closed ones included: closing never lifts). With several, the grant is suspended from the
-   * earliest start until the latest end (open-ended if any is), and `suspended_by_review_id`
-   * names the review whose restriction lasts longest. Callers hold the grants' row locks.
-   * Returns the grants that remain suspended.
-   */
   /** The grants whose projection currently records a suspension (read under the grant locks). */
   private async projectedGrants(
     trx: Trx,
@@ -830,58 +1136,6 @@ export class AccessReviewsService {
       .where('suspended_at', 'is not', null)
       .execute();
     return new Set(rows.map((r) => r.id));
-  }
-
-  private async projectSuspensions(
-    trx: Trx,
-    organizationId: string,
-    grantIds: string[],
-    now: Date,
-  ): Promise<Set<string>> {
-    const rows = await trx
-      .selectFrom('access_grant_suspensions')
-      .select(['grant_id', 'review_id', 'reason', 'suspended_at', 'suspended_until'])
-      .where('organization_id', '=', organizationId)
-      .where('grant_id', 'in', grantIds)
-      .where('ended_at', 'is', null)
-      .where((eb) => eb.or([eb('suspended_until', 'is', null), eb('suspended_until', '>', now)]))
-      .execute();
-    const ms = (value: Date | string | null) =>
-      value === null ? Number.POSITIVE_INFINITY : new Date(value).getTime();
-    const suspended = new Set<string>();
-    for (const grantId of grantIds) {
-      const inForce = rows
-        .filter((r) => r.grant_id === grantId)
-        .sort(
-          (x, y) =>
-            ms(y.suspended_until) - ms(x.suspended_until) ||
-            ms(x.suspended_at) - ms(y.suspended_at) ||
-            x.review_id.localeCompare(y.review_id),
-        );
-      const holder = inForce[0];
-      if (holder) suspended.add(grantId);
-      await trx
-        .updateTable('access_grants')
-        .set(
-          holder
-            ? {
-                suspended_at: new Date(Math.min(...inForce.map((r) => ms(r.suspended_at)))),
-                suspended_until: holder.suspended_until,
-                suspended_by_review_id: holder.review_id,
-                suspension_reason: holder.reason,
-              }
-            : {
-                suspended_at: null,
-                suspended_until: null,
-                suspended_by_review_id: null,
-                suspension_reason: null,
-              },
-        )
-        .where('organization_id', '=', organizationId)
-        .where('id', '=', grantId)
-        .execute();
-    }
-    return suspended;
   }
 
   async detail(db: Db | Trx, organizationId: string, id: string): Promise<AccessReview> {

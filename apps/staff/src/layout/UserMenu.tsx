@@ -4,7 +4,9 @@
  * (Proposed, S 3h), Switch user and Sign out. The sign-out icon stays beside the name, as drawn.
  *
  * "Lock this tablet when idle" asks the staff member to choose a 4-digit PIN for this device
- * first (it is kept hashed on the device only; `lock/pin.ts`). "Switch user" signs this session
+ * first (it is kept hashed on the device only; `lock/pin.ts`). On a tablet already shared, the
+ * next staff member to sign in is asked for a PIN of their own before anything else (`required`:
+ * set one or sign out; the device setting cannot be turned off from there). "Switch user" signs this session
  * out so another staff member signs in on the same tablet.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -34,7 +36,14 @@ export const ROLE_LABELS: Record<string, string> = {
   official: 'Official',
 };
 
-function PinSetupDialog({ onClose }: { onClose: () => void }) {
+export function PinSetupDialog({
+  onClose,
+  required,
+}: {
+  onClose: () => void;
+  /** This tablet is shared already: the only other way out is to sign out. */
+  required?: { signOut: () => void };
+}) {
   const lock = useLock();
   const { preferences } = useApp();
   const ref = useRef<HTMLFormElement>(null);
@@ -44,7 +53,7 @@ function PinSetupDialog({ onClose }: { onClose: () => void }) {
   const [deviceName, setDeviceName] = useState(preferences.get(DEVICE_NAME_KEY) ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  useFocusTrap(ref, true, onClose);
+  useFocusTrap(ref, true, required ? undefined : onClose);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -52,7 +61,7 @@ function PinSetupDialog({ onClose }: { onClose: () => void }) {
     if (pin !== again) return setError('The two PINs are not the same.');
     setSaving(true);
     try {
-      preferences.set(DEVICE_NAME_KEY, deviceName.trim() || null);
+      if (!required) preferences.set(DEVICE_NAME_KEY, deviceName.trim() || null);
       await lock?.enableSharedDevice(pin);
       onClose();
     } finally {
@@ -62,7 +71,7 @@ function PinSetupDialog({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div className="ui-overlay ui-overlay-center">
-      <div className="ui-scrim" aria-hidden="true" onClick={onClose} />
+      <div className="ui-scrim" aria-hidden="true" onClick={required ? undefined : onClose} />
       <form
         ref={ref}
         className="ui-dialog"
@@ -71,8 +80,9 @@ function PinSetupDialog({ onClose }: { onClose: () => void }) {
         aria-labelledby={titleId}
         onSubmit={(e) => void submit(e)}
       >
-        <h3 id={titleId}>Lock this tablet when idle</h3>
+        <h3 id={titleId}>{required ? 'Set your PIN' : 'Lock this tablet when idle'}</h3>
         <p className="caption">
+          {required ? 'This tablet is shared. ' : ''}
           After 10 minutes without a touch the tablet locks. Families can still scan their pass;
           your PIN opens it again where you left off. The PIN stays on this tablet only.
         </p>
@@ -99,26 +109,28 @@ function PinSetupDialog({ onClose }: { onClose: () => void }) {
             onChange={(e) => setAgain(e.target.value.replace(/\D/g, ''))}
           />
         </label>
-        <label className="field">
-          <span>Name of this tablet (optional)</span>
-          <input
-            value={deviceName}
-            onChange={(e) => setDeviceName(e.target.value)}
-            placeholder="Front desk tablet 2"
-            maxLength={40}
-          />
-        </label>
+        {required ? null : (
+          <label className="field">
+            <span>Name of this tablet (optional)</span>
+            <input
+              value={deviceName}
+              onChange={(e) => setDeviceName(e.target.value)}
+              placeholder="Front desk tablet 2"
+              maxLength={40}
+            />
+          </label>
+        )}
         {error ? (
           <p className="error-text" role="alert">
             {error}
           </p>
         ) : null}
         <div className="actions-row">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
+          <Button variant="secondary" onClick={required ? required.signOut : onClose}>
+            {required ? 'Sign out' : 'Cancel'}
           </Button>
           <Button type="submit" busy={saving}>
-            Turn on the lock
+            {required ? 'Set PIN' : 'Turn on the lock'}
           </Button>
         </div>
       </form>
@@ -240,16 +252,18 @@ export function UserMenu() {
               <button
                 type="button"
                 role="menuitemcheckbox"
-                aria-checked={lock.sharedDevice}
+                aria-checked={lock.sharedDevice && !lock.needsPin}
                 onClick={() => {
                   close(false);
-                  if (lock.sharedDevice) lock.disableSharedDevice();
+                  if (lock.sharedDevice && !lock.needsPin) lock.disableSharedDevice();
                   else setSettingPin(true);
                 }}
               >
                 <Icon name="tablet" size={18} />
                 Lock this tablet when idle
-                <span className="user-menu-state">{lock.sharedDevice ? 'On' : 'Off'}</span>
+                <span className="user-menu-state">
+                  {lock.needsPin ? 'Needs your PIN' : lock.sharedDevice ? 'On' : 'Off'}
+                </span>
               </button>
             </li>
           ) : null}

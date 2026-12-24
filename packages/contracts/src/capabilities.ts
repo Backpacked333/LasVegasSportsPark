@@ -169,10 +169,10 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityDefinition>> 
   supervised_pickup: {
     applicabilityReferences: ['DEC-016', 'DEC-075'],
     relatedDecisions: ['DEC-005'],
-    enforcement: 'recorded_only',
+    enforcement: 'commands',
     owningModules: ['entry'],
     description:
-      'Supervised pickup and release (shipped in Package E; whether the switch is enforced is a DEC-016 question)',
+      'Supervised pickup and release: staff check who collects each child (SPK-ENTRY-007). While off, a child leaves by a plain departure and no release is recorded',
   },
   advanced_fairness: {
     applicabilityReferences: ['DEC-016'],

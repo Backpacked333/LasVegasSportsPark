@@ -40,7 +40,7 @@ import { ConnectivityBanner } from '../connectivity/ConnectivityBanner';
 import { DemoBar, TourPanel } from '../demo';
 import { OfflineQueueProvider } from '../features/operations/offline/OfflineQueueProvider';
 import { WORKSPACE_PATH } from '../navigation/areas';
-import { landingOf } from '../navigation/screen-reads';
+import { landingOf, useScreenInUse } from '../navigation/screen-reads';
 import { destinationFor } from '../navigation/destinations';
 import { useApp, useNow } from '../providers/AppProviders';
 import { WorkspaceTabBar } from '../screens/workspace/WorkspaceTabBar';
@@ -60,9 +60,10 @@ import { QueuedCheckinRailBadge } from '../features/operations/offline/deskCheck
 import { useGoShortcuts } from './useGoShortcuts';
 import { PHONE_QUERY, TABLET_QUERY, useMediaQuery } from './useMediaQuery';
 import { StaffInbox } from './StaffInbox';
-import { UserMenu } from './UserMenu';
+import { PinSetupDialog, UserMenu } from './UserMenu';
 import './shell.css';
 import '../ui/primitives.css';
+import '../ui/paper.css';
 
 const RAIL_KEY = 'sportspark.sidebar';
 
@@ -155,6 +156,8 @@ function ShellFrame() {
   const permissions = usePermissions();
   const lock = useLock();
   const locked = lock?.state.locked === true && lock.hasPin;
+  // A shared tablet asks the staff member who just signed in for a PIN before anything else.
+  const needsPin = lock?.needsPin === true;
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [railChoice, setRailChoice] = useState(() => storedRail(preferences.get(RAIL_KEY)));
@@ -176,10 +179,15 @@ function ShellFrame() {
     setMenuOpen(false);
     if (window.scrollY > 0) window.scrollTo({ top: 0 });
     rememberRecent(preferences, location.pathname);
-    // The browser tab and history name the screen, not only the product.
-    const screen = destinationFor(location.pathname);
-    document.title = screen ? `${screen.title} · Sportspark staff` : 'Sportspark staff';
   }, [location.pathname, preferences]);
+
+  // The browser tab and history name the screen, not only the product. A screen the organization
+  // does not use is not named, also when somebody types its address.
+  const usedHere = useScreenInUse()(location.pathname);
+  useEffect(() => {
+    const screen = usedHere ? destinationFor(location.pathname) : null;
+    document.title = screen ? `${screen.title} · Sportspark staff` : 'Sportspark staff';
+  }, [location.pathname, usedHere]);
 
   // The collapse button sets the opposite of what is shown; going back to what the width would
   // choose by itself forgets the choice.
@@ -193,7 +201,7 @@ function ShellFrame() {
   // G then T / S / R / A (not while typing, not while locked or in a dialog).
   useGoShortcuts(
     (area) => landingOf(permissions, area as never) !== null,
-    !locked && !paletteOpen && !menuOpen,
+    !locked && !needsPin && !paletteOpen && !menuOpen,
   );
 
   // Quick navigation from anywhere: Ctrl+K or Command+K; "/" when not typing.
@@ -291,7 +299,12 @@ function ShellFrame() {
   const close = () => setMenuOpen(false);
   return (
     <>
-      <div className="shell" data-rail={rail} inert={locked} aria-hidden={locked || undefined}>
+      <div
+        className="shell"
+        data-rail={rail}
+        inert={locked || needsPin}
+        aria-hidden={locked || needsPin || undefined}
+      >
         <a className="skip-link" href="#main" inert={menuOpen}>
           Skip to main content
         </a>
@@ -451,6 +464,13 @@ function ShellFrame() {
         ) : null}
       </div>
       {locked && lock ? <LockScreen lock={lock} /> : null}
+      {needsPin && lock ? (
+        // Setting the PIN clears `needsPin`, which closes the dialog.
+        <PinSetupDialog
+          onClose={() => undefined}
+          required={{ signOut: () => void lock.switchUser() }}
+        />
+      ) : null}
     </>
   );
 }

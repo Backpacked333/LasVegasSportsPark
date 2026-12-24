@@ -17,11 +17,13 @@
  *   Dec 3 · renew" with Renew (the Sign sheet), else "✓ Signed".
  * - Care notes: a one-line summary (`GET /v1/people/{id}/care-notes`; protected, every read
  *   logged, so read only here where the parent asked to see the child) opening the editor (M 5c).
- * - Who can pick up: whether this parent holds the `collect` permission over the child (their own
+ * - Emergency contact (`EmergencyContactsRow`, SPK-IAM-001): who to call when no parent answers.
+ * - Who can pick up, only while staff check who collects a child (`supervised_pickup`, DEC-075):
+ *   whether this parent holds the `collect` permission over the child (their own
  *   grants, from `GET /v1/me`), and that the desk keeps the full list. The list of every adult
  *   who may collect (`GET /v1/people/{id}/authority`) is a staff read (`identity.read_authority`,
  *   no customer access in SPK-IAM-003), so the app never asks for it (tour issue 10); changing
- *   who may collect is done with the desk (supervised pickup is DEC-075).
+ *   who may collect is done with the desk.
  * - Coach feedback (SCR-C-37): a row opening `/youth-feedback`, while youth progression is on or
  *   once something was shared for this child (`GET /v1/me/youth-feedback`).
  * - The header names the child (the route sets the stack title from the record).
@@ -32,6 +34,7 @@ import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
+import { useSupervisedPickup } from '../../api/supervised-pickup';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { holds, useHousehold } from '../../features/home/household';
@@ -68,6 +71,7 @@ import {
 import { peopleRoutes } from '../account/YouHub';
 import { coloursInUse } from './AddChildScreen';
 import { careSummary } from './care-notes-model';
+import { EmergencyContactsRow } from './EmergencyContactsRow';
 
 type Person = Schema<'Person'>;
 type PersonWaiver = Schema<'PersonWaiver'>;
@@ -250,7 +254,10 @@ function Profile({ person }: { person: Person }) {
   );
   const form = waivers.data ? formToShow(waivers.data.waivers) : null;
   const formNeeds = form ? form.status !== 'current' && form.currentVersion !== null : false;
-  const pickup = pickupWords(person.givenName, holds(member, 'collect'));
+  // Said only while staff check who collects a child (DEC-075); otherwise nothing speaks of it.
+  const pickup = useSupervisedPickup()
+    ? pickupWords(person.givenName, holds(member, 'collect'))
+    : null;
   const age = person.dateOfBirth ? ageOn(person.dateOfBirth, now) : null;
   const colourWord = member ? colourOfSlot(member.slot) : null;
   const coloursOn = usePermissions().isCapabilityEnabled(PERSON_COLOURS_CAPABILITY) === true;
@@ -418,6 +425,7 @@ function Profile({ person }: { person: Person }) {
           </View>
           <Icon name="chevron_right" size={22} color={theme.colors.primary} />
         </Pressable>
+        {holds(member, 'register') ? <EmergencyContactsRow personId={person.id} /> : null}
         {progressionOn || sharedForChild > 0 ? (
           <Pressable
             onPress={() => router.push('/youth-feedback' as Href)}
@@ -438,22 +446,24 @@ function Profile({ person }: { person: Person }) {
             <Icon name="chevron_right" size={22} color={theme.colors.primary} />
           </Pressable>
         ) : null}
-        <View
-          style={[styles.record, styles.divider]}
-          accessible
-          accessibilityLabel={`Who can pick up: ${pickup}`}
-          testID="child-pickup"
-        >
-          <View style={[styles.recordIcon, { backgroundColor: theme.colors.surface }]}>
-            <Icon name="escalator_warning" size={20} color={theme.colors.text} />
+        {pickup !== null ? (
+          <View
+            style={[styles.record, styles.divider]}
+            accessible
+            accessibilityLabel={`Who can pick up: ${pickup}`}
+            testID="child-pickup"
+          >
+            <View style={[styles.recordIcon, { backgroundColor: theme.colors.surface }]}>
+              <Icon name="escalator_warning" size={20} color={theme.colors.text} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>Who can pick up</Text>
+              <Text variant="footnote" tone="muted">
+                {pickup}
+              </Text>
+            </View>
           </View>
-          <View style={styles.flex}>
-            <Text style={styles.rowTitle}>Who can pick up</Text>
-            <Text variant="footnote" tone="muted">
-              {pickup}
-            </Text>
-          </View>
-        </View>
+        ) : null}
       </ProfileCard>
 
       <EditSheet

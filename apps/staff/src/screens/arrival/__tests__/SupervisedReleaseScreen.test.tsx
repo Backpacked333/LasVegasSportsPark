@@ -3,11 +3,13 @@
  * with the API's reason and the permissions held as evidence), SPK-ENTRY-007 (authority checked
  * online at release, record fields shown; from a session, the collector is checked first with
  * the read-only collector check and the record names the grant relied on), §4.15 (offline
- * release unavailable; the outage procedure is pending DEC-005/DEC-034, cached authority never
- * asserted).
+ * release unavailable, with what to do by hand; cached authority never asserted), DEC-075 (absent
+ * while the organization's switch is off). An adult without a pass is picked from the child's list
+ * and released only once photo ID was checked; a child who has left, on this device or another, is
+ * shown as left and is not offered again.
  */
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -24,8 +26,7 @@ import {
   scanPerson,
   visit,
 } from '../../../features/operations/testing';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
-import { expectDecisions } from '../../../testing/decisions';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
 import { getErrorCode } from '../../../testing/error-code';
 
 const RELEASE_ID = '0192f1a0-0000-7000-8000-0000000000ab';
@@ -66,9 +67,13 @@ function release(outcome: 'verified' | 'denied', extra: Record<string, unknown> 
   };
 }
 
+/** The organization's staff check who collects a child (`supervised_pickup`, DEC-075). */
+const PICKUP_ON = mePermissions({ enabled: ['supervised_pickup'] });
+
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
     'GET /me': oneFacilityMe(),
+    'GET /me/permissions': PICKUP_ON,
     'GET /visits': { status: 200, body: { items: [visit(VISIT_1, CHILD_1)], nextCursor: null } },
     'GET /person-names': personNames([
       nameEntry(CHILD_1, 'Alex', 'Rivera'),
@@ -86,6 +91,17 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
         people: [{ ...scanPerson(ADULT, 'Sam', 'adult', 'holder'), holderMayCollect: true }],
         recorded: 'nothing',
         nextAction: 'select_people_and_sessions',
+      },
+    },
+    'GET /releases/authorized-collectors': {
+      status: 200,
+      body: {
+        participantPersonId: CHILD_1,
+        collectors: [
+          { personId: ADULT, givenName: 'Sam', familyName: 'Rivera', displayName: 'Sam Rivera' },
+        ],
+        checkedAt: '2026-10-24T12:00:00.000Z',
+        restrictions: [],
       },
     },
     ...extra,
@@ -139,6 +155,7 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
       decision: 'release',
       escalate: false,
       recordDeparture: true,
+      identityCheck: 'pass',
     });
     expect(post?.headers['idempotency-key']).toBeTruthy();
     // The child is still awaiting release.
@@ -206,10 +223,103 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Check authority and release' }));
     expect(
-      screen.getByText('Identify the collecting person: scan their pass or describe them.'),
+      screen.getByText(
+        'Identify the collecting person: pick them from the list, scan their pass or describe them.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText('Say why the release is withheld.')).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.route === '/releases')).toBe(false);
+  });
+
+  it("SPK-ENTRY-007: a parent without a pass is picked from the child's list, and photo ID comes first", async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({ 'POST /releases': { status: 201, body: release('verified') } }),
+    });
+    render(app.at('/arrival/release'));
+    await user.click(await screen.findByRole('radio', { name: 'Alex Rivera' }));
+    const list = await screen.findByRole('group', { name: 'Who is collecting Alex Rivera?' });
+    // A child on site without a session is read by facility, not by activity.
+    expect(
+      app.fake.requests.find((r) => r.route === '/releases/authorized-collectors')?.query,
+    ).toMatchObject({ facilityId: FACILITY_A, participantPersonId: CHILD_1 });
+    await user.click(within(list).getByRole('radio', { name: 'Sam Rivera' }));
+    await user.click(screen.getByRole('button', { name: 'Check authority and release' }));
+    expect(screen.getByText(/Look at Sam Rivera's photo ID first/)).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.route === '/releases')).toBe(false);
+    await user.click(
+      screen.getByRole('checkbox', { name: 'I checked photo ID: this is Sam Rivera' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Check authority and release' }));
+    expect(await screen.findByText('Released to Sam Rivera')).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.route === '/releases')?.body).toMatchObject({
+      collector: { personId: ADULT },
+      identityCheck: 'photo_id',
+    });
+  });
+
+  it('SPK-IAM-005: an open dispute is shown above the list of adults the desk picks from', async () => {
+    const user = userEvent.setup();
+    const message =
+      'A manager is deciding who may collect this child. Check photo ID, and hold pickup for an adult in dispute.';
+    const app = createTestApp({
+      routes: routes({
+        'GET /releases/authorized-collectors': {
+          status: 200,
+          body: {
+            participantPersonId: CHILD_1,
+            collectors: [
+              {
+                personId: ADULT,
+                givenName: 'Sam',
+                familyName: 'Rivera',
+                displayName: 'Sam Rivera',
+              },
+            ],
+            checkedAt: '2026-10-24T12:00:00.000Z',
+            restrictions: [
+              {
+                code: 'authority_rechecked_at_release',
+                message: 'Pickup authority is checked again when the release is recorded.',
+              },
+              { code: 'access_review_open', message },
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at('/arrival/release'));
+    await user.click(await screen.findByRole('radio', { name: 'Alex Rivera' }));
+    expect(await screen.findByRole('radio', { name: 'Sam Rivera' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByText(/checked again when the release is recorded/)).toBeNull();
+  });
+
+  it('SPK-ENTRY-007: a second release names the first one: when, and who has the child', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'POST /releases': {
+          status: 409,
+          body: apiErrorBody('RESOURCE_CONFLICT', {
+            message: 'This child was already released.',
+            nextAction: 'refresh_and_retry',
+            details: {
+              code: 'already_released',
+              releaseId: RELEASE_ID,
+              releasedAt: '2026-10-24T11:58:00.000Z',
+              collectorDisplayName: 'Rosa Rivera',
+            },
+          }),
+        },
+      }),
+    });
+    render(app.at('/arrival/release'));
+    await identifyAndChoose(user);
+    await user.click(screen.getByRole('button', { name: 'Check authority and release' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Alex Rivera already left at 4:58.*with Rosa Rivera/,
+    );
   });
 
   it('shows the API’s permission restriction as not available', async () => {
@@ -233,15 +343,32 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
     expect(getErrorCode(unavailable, 'ACCESS_DENIED')).toBeInTheDocument();
   });
 
-  it('§4.15: release is unavailable offline and the outage procedure is a pending decision', async () => {
+  it('§4.15: release is unavailable offline, and the panel says what to do by hand', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at('/arrival/release'));
     await screen.findByRole('radio', { name: 'Alex Rivera' });
     act(() => app.connectivity.set(false));
     const offline = await screen.findByTestId('release-offline');
     expect(within(offline).getByText('Release needs a connection')).toBeInTheDocument();
-    expectDecisions(offline, 'DEC-005', 'DEC-034');
+    expect(
+      within(offline).getByRole('list', { name: 'Until the connection is back' }),
+    ).toHaveTextContent(/Keep the child with you.*Phone the parent.*signs the paper pickup form/);
+    expect(offline).not.toHaveTextContent('DEC-');
     expect(screen.queryByRole('button', { name: 'Check authority and release' })).toBeNull();
+  });
+
+  it('DEC-075: while the organization does not check who collects a child, the page and every link to it are absent', async () => {
+    const app = createTestApp({ routes: routes({ 'GET /me/permissions': mePermissions() }) });
+    render(app.at('/arrival/release'));
+    expect(await screen.findByText('Not available')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/pick ?up|supervised release/i);
+    // The browser tab does not name it either, and neither does the page that lists the reviews.
+    expect(document.title).not.toMatch(/release/i);
+    cleanup();
+    render(app.at('/people'));
+    expect(await screen.findByText('A disputed guardian, decided with evidence.')).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/collect/i);
+    expect(app.fake.requests.some((r) => r.route === '/visits')).toBe(false);
   });
 
   it('says so when no child is awaiting release', async () => {
@@ -302,6 +429,49 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
         },
         ...extra,
       });
+
+    it('SPK-ENTRY-007: a child released on another device has left here too, also after a reload', async () => {
+      const app = createTestApp({
+        routes: sessionRoutes({
+          'GET /attendance': {
+            status: 200,
+            body: {
+              activity: {
+                type: 'session',
+                id: SESSION_1,
+                offeringId: OFFERING,
+                sessionId: SESSION_1,
+                eventId: null,
+              },
+              people: [
+                {
+                  personId: CHILD_1,
+                  givenName: 'Alex',
+                  familyName: 'Rivera',
+                  displayName: 'Alex Rivera',
+                  effectiveState: 'present',
+                  status: 'recorded',
+                  currentObservationIds: [],
+                  history: [],
+                  latestRelease: {
+                    releasedAt: '2026-10-24T11:58:00.000Z',
+                    collectorDisplayName: 'Sam Rivera',
+                    staffDisplayName: 'Coach Kai',
+                  },
+                },
+              ],
+            },
+          },
+        }),
+      });
+      for (let visit = 0; visit < 2; visit += 1) {
+        const page = render(app.at(`/arrival/release?session=${SESSION_1}`));
+        const gone = await screen.findByRole('list', { name: 'Already left' });
+        expect(gone).toHaveTextContent(/Alex Rivera 4:58.*with Sam Rivera, released by Coach Kai/);
+        expect(screen.queryByRole('radio', { name: 'Alex Rivera' })).toBeNull();
+        page.unmount();
+      }
+    });
 
     async function chooseSessionChild(user: ReturnType<typeof userEvent.setup>) {
       const from = await screen.findByLabelText('Release from');
@@ -401,6 +571,16 @@ describe('SCR-S-30 SupervisedReleaseScreen', () => {
       const user = userEvent.setup();
       const app = createTestApp({
         routes: sessionRoutes({
+          // Nobody is on the child's list, so a name on the screen could only come from the pass.
+          'GET /releases/authorized-collectors': {
+            status: 200,
+            body: {
+              participantPersonId: CHILD_1,
+              collectors: [],
+              checkedAt: '2026-10-24T12:00:00.000Z',
+              restrictions: [],
+            },
+          },
           'POST /releases/collector-checks': {
             status: 200,
             body: {

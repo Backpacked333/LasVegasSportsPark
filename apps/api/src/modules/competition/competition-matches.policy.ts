@@ -103,6 +103,16 @@ export const INJURY_REPORTED = {
 } as const;
 
 /**
+ * SPK-DISC-001, SPK-COMMS-004: a message in the app does not mean that the family knows. A reported
+ * injury of a named person is also work for the front desk, "Phone the family", until a recorded
+ * call was answered (`incident_family_contacts`). The manager's review above is separate and stays.
+ */
+export const INJURY_FAMILY_CONTACT = {
+  category: 'competition.incident_family_contact',
+  ownerQueue: 'front_desk',
+} as const;
+
+/**
  * SPK-RESULT-005, SPK-UX-006: a submitted dispute is work for the league manager until it is
  * decided or withdrawn; a decision that orders a replay leaves them the game to add. The first
  * closes with the dispute; the second is closed by hand once the game exists (nothing links a new

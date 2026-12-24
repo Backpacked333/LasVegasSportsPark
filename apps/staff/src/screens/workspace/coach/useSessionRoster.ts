@@ -38,7 +38,11 @@ export interface RosterChild extends TileChild {
   notComing: boolean;
 }
 
-export function useSessionRoster(activity: ActivityRef | null) {
+export function useSessionRoster(
+  activity: ActivityRef | null,
+  /** `refetchEvery`: read the attendance again while a screen shows what others record (ms). */
+  options: { refetchEvery?: number } = {},
+) {
   const isSession = activity?.type === 'session';
   const offeringId = isSession ? activity.offeringId : null;
   const sessionId = isSession ? activity.sessionId : null;
@@ -48,6 +52,7 @@ export function useSessionRoster(activity: ActivityRef | null) {
       query: activity ? attendanceQuery(activity) : { activityType: 'event', activityId: '' },
     },
     enabled: !!activity,
+    refetchInterval: options.refetchEvery ?? false,
   });
   // The colour a family chose comes with the attendance names (SPK-IAM-008, Proposed; PA-21).
   usePersonColoursFrom(attendance.data?.people);

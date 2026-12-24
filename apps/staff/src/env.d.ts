@@ -32,6 +32,8 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_BEARER?: string;
   /** The organization a first-time sign-in registers its login account in. */
   readonly VITE_ORGANIZATION_SLUG?: string;
+  /** `false` removes the stored page (`public/sw.js`) from the browsers that load this build. */
+  readonly VITE_OFFLINE_PAGE?: string;
   /** The web host of the customer app's links, as `SPORTSPARK_LINK_HOST` in the app's build. */
   readonly VITE_LINK_HOST?: string;
 }

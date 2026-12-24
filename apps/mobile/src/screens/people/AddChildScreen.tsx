@@ -21,8 +21,8 @@
  *   retry after a later step failed goes on from there and never creates a second child; then the
  *   account and
  *   household reads are refreshed so the new avatar is on You and a new chip in the who filter
- *   everywhere. "Allergies or care notes · Add" goes on to the care notes editor (M 5c) once the
- *   child exists. Offline, adding waits for a connection.
+ *   everywhere. The emergency contact step follows (`EmergencyContactsScreen`, which can be left for
+ *   later), and "Allergies or care notes · Add" goes on from there to the care notes editor (M 5c). Offline, adding waits for a connection.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
@@ -56,7 +56,7 @@ import {
   spacing,
   useTheme,
 } from '../../ui/theme';
-import { peopleRoutes } from '../account/YouHub';
+import { emergencyContactsRoute } from './emergency-contacts';
 
 /** Who in the family has each colour (by given name), for the picker's faded swatches. */
 export function coloursInUse(
@@ -165,9 +165,8 @@ function AddChild() {
         queryClient.invalidateQueries({ queryKey: ['person-names'] }),
       ]);
       toast.show({ message: `${given.trim()} added to your family.` });
-      if (thenCare) router.replace(peopleRoutes.careNotes(personId));
-      else if (router.canGoBack()) router.back();
-      else router.replace('/account' as Href);
+      // SPK-IAM-001: next, who to call when no parent answers; that step can be left for later.
+      router.replace(emergencyContactsRoute(personId, thenCare ? 'added_care' : 'added'));
     } catch {
       // Shown below; the form keeps what was typed.
     }

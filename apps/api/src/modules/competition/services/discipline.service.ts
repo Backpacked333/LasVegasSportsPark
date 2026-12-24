@@ -63,11 +63,12 @@ import {
   IncidentMachine,
   SuspensionMachine,
 } from '../competition-matches.state-machines';
-import type { Reader } from '../competition.queries';
+import { fixtureFacilityIdOf, type Reader } from '../competition.queries';
 import { organizationOf, staffAuthority } from '../competition.shared';
 import {
   CARD_REMOVED_OVERTURN_REASON,
   DISCIPLINE_MANAGER_ROLES,
+  INJURY_FAMILY_CONTACT,
   INJURY_REPORTED,
   SUSPENSION_CARD_REMOVED,
 } from '../competition-matches.policy';
@@ -942,6 +943,35 @@ export class DisciplineService implements SuspensionCheckPort {
           severity: input.severity,
         },
       });
+      // Only a child has a family to phone: an adult answers for themselves and has no such list.
+      const hurt = input.subjectPersonId
+        ? await this.directory.findPerson(input.organizationId, input.subjectPersonId, trx)
+        : null;
+      if (hurt?.kind === 'child') {
+        await this.exceptions.raise(trx, {
+          organizationId: input.organizationId,
+          facilityId:
+            input.facilityId ??
+            (input.fixtureId
+              ? await fixtureFacilityIdOf(trx, input.organizationId, input.fixtureId)
+              : null),
+          category: INJURY_FAMILY_CONTACT.category,
+          severity: input.severity === 'low' || input.severity === 'medium' ? 'warning' : 'high',
+          title:
+            input.severity === 'low'
+              ? `Tell the family about an injury: ${input.summary}`
+              : `Phone the family about an injury: ${input.summary}`,
+          affectedType: 'incident',
+          affectedId: input.id,
+          ownerQueue: INJURY_FAMILY_CONTACT.ownerQueue,
+          dedupeKey: `incident_family_contact:${input.id}`,
+          details: {
+            incidentId: input.id,
+            severity: input.severity,
+            nextAction: input.severity === 'low' ? 'tell_the_family' : 'phone_the_family',
+          },
+        });
+      }
     }
     await this.outbox.enqueue(trx, MatchEvents.incidentReported, {
       organizationId: input.organizationId,

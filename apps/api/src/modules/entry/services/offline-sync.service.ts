@@ -39,6 +39,7 @@ import { EntryEvents } from '../entry.events';
 import { ENTRY_POLICY, policyForFacility, type EntryPolicy } from '../entry.policy';
 import {
   addMinutes,
+  localDayWindow,
   organizationOf,
   toBatch,
   toBatchSummary,
@@ -61,6 +62,7 @@ import {
 } from './attendance.service';
 import { denialReasonFor, ReleasesService } from './releases.service';
 import { StaffScope } from './staff-scope';
+import { standingReleases } from './standing-releases';
 import { attendanceLockKey, lockEntrySubjects, presenceLockKey } from './subject-locks';
 import { VisitsService } from './visits.service';
 
@@ -1058,6 +1060,11 @@ export class OfflineSyncService {
   ): Promise<OfflineItemResult> {
     const previous = await this.byClientId(trx, 'release_records', ctx, item.clientObservationId);
     if (previous) return result(item, 'duplicate', 'already_recorded', previous);
+    // DEC-016, DEC-075: as online, nothing is recorded as a release while the organization does
+    // not use the check; the item stays rejected and someone confirms where the child is.
+    if (!(await this.releases.enabled(ctx.organizationId, trx))) {
+      return result(item, 'rejected', 'supervised_pickup_off', null);
+    }
     // §4.15: current pickup permission is never authorized offline. Only a separately approved
     // manual outage procedure may have released the child (DEC-005, DEC-034).
     if (
@@ -1143,6 +1150,25 @@ export class OfflineSyncService {
       );
       ctx.exceptionIds.add(exceptionId);
     }
+    // SPK-ENTRY-007, §4.15: what happened during an outage is recorded, never refused; a child who
+    // had already left with somebody is a contradiction the desk has to clear up.
+    await lockEntrySubjects(trx, [presenceLockKey(ctx.organizationId, item.childPersonId)]);
+    const earlier = (
+      await standingReleases(trx, ctx.organizationId, ctx.facility.id, [item.childPersonId], {
+        activityId: resolved?.activity.detail.id ?? null,
+        ...localDayWindow(ctx.facility.timezone, observedAt),
+      })
+    ).get(item.childPersonId);
+    if (earlier) {
+      ctx.exceptionIds.add(
+        await this.releases.raise(trx, ctx.organizationId, ctx.facility.id, releaseId, ctx.policy, {
+          category: 'entry.child_released_twice',
+          severity: 'critical',
+          title: 'Two releases are recorded for one child: confirm who the child left with',
+          details: { earlierReleaseId: earlier.releaseId },
+        }),
+      );
+    }
     const { release } = await this.releases.persist(
       trx,
       ctx.principal,
@@ -1180,6 +1206,9 @@ export class OfflineSyncService {
       null,
     );
     const flags = stale ? ['stale_snapshot'] : [];
+    if (held && earlier) {
+      return result(item, 'accepted_with_conflict', 'already_released', release.id, flags);
+    }
     return held
       ? result(item, 'accepted', null, release.id, flags)
       : result(

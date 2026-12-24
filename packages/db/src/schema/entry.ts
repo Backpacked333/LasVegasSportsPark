@@ -168,6 +168,7 @@ export type ReleaseVerificationMethod = 'online_relationship_check' | 'manual_ou
 export type ReleaseVerificationOutcome =
   'verified' | 'denied' | 'escalated' | 'manual_outage_procedure';
 export type ReleaseOutcomeValue = 'released' | 'not_released';
+export type CollectorIdentityCheckValue = 'photo_id' | 'known_to_staff' | 'pass';
 export interface ReleaseRecordsTable {
   id: string;
   organization_id: string;
@@ -175,6 +176,12 @@ export interface ReleaseRecordsTable {
   child_person_id: string;
   collector_person_id: string | null;
   collector_description: string | null;
+  /** Migration 0815: how staff matched the adult in front of them with the person recorded. */
+  identity_check: ColumnType<
+    CollectorIdentityCheckValue | null,
+    CollectorIdentityCheckValue | null | undefined,
+    never
+  >;
   activity_type: ActivityTypeValue | null;
   activity_id: string | null;
   offering_id: string | null;

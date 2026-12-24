@@ -298,6 +298,7 @@ describe('SPK-COND-004: access hardware (assembled application)', () => {
       const manager = await staff(t, ['program_manager']);
       const coach = await staff(t, ['coach']);
       await enableCapability(t, admin, 'access_hardware', 'DEC-080');
+      await enableCapability(t, admin, 'supervised_pickup', 'DEC-075');
 
       // Outage: only a device with a configured heartbeat timeout is judged.
       const gate = await ok<Device & { revision: number }>(h.register(operator, 'gate-north'), 201);

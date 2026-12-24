@@ -89,13 +89,13 @@ function moneySummary(personId: string) {
   };
 }
 
-function routes() {
+function routes({ pickupChecked = false }: { pickupChecked?: boolean } = {}) {
   const me = staffMe([FACILITY_A]);
   return {
     'GET /me': me,
     'GET /me/permissions': mePermissions({
       actions: ['identity.read_care_notes', 'finance.record_tender'],
-      enabled: ['point_of_sale'],
+      enabled: ['point_of_sale', ...(pickupChecked ? (['supervised_pickup'] as const) : [])],
     }),
     'GET /households/{id}': {
       status: 200,
@@ -315,7 +315,7 @@ function routes() {
 
 describe('S 4c household record', () => {
   it('S 4c (tour issue 6): money of the whole household, forms, each child with activities, flags and who may pick up, and the family timeline; Take payment opens the sale for this family', async () => {
-    const app = createTestApp({ routes: routes() });
+    const app = createTestApp({ routes: routes({ pickupChecked: true }) });
     render(app.at(`/people/households/${HOUSEHOLD}`));
     expect(await screen.findByRole('heading', { name: 'Ortiz household' })).toBeVisible();
     expect(await screen.findByText(/\(702\) 555-0148/)).toBeInTheDocument();
@@ -340,6 +340,16 @@ describe('S 4c household record', () => {
     );
     // A staff note on a household has no API: proposed, not offered.
     expect(screen.getByRole('button', { name: /Add a staff note/ })).toBeDisabled();
+  });
+
+  it("DEC-075: while staff do not check who collects a child, a child's card says nothing about it", async () => {
+    const app = createTestApp({ routes: routes() });
+    render(app.at(`/people/households/${HOUSEHOLD}`));
+    const maya = await screen.findByRole('region', { name: 'Maya Ortiz' });
+    expect(await within(maya).findByText('Desert Foxes U9 training')).toBeInTheDocument();
+    expect(await within(maya).findByText('✕ Peanuts allergy')).toBeInTheDocument();
+    expect(maya).not.toHaveTextContent(/pick ?up|collect/i);
+    expect(app.fake.requests.some((r) => r.route === '/people/{id}/authority')).toBe(false);
   });
 });
 

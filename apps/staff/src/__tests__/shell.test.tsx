@@ -659,4 +659,20 @@ describe('connectivity banner (SPK-UX-008 offline, SCR-W-10)', () => {
     ).toBeInTheDocument();
     expect(within(banner).getByText(/assignment acceptance/)).toBeInTheDocument();
   });
+
+  it('§4.15: offline, it says to leave the tab open, and the browser asks before the page is closed', async () => {
+    const app = createTestApp();
+    render(app.at('/today'));
+    await screen.findByText(/Nothing needs action right now/);
+    const leave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    // `false`: the page asked the browser to confirm first.
+    expect(leave()).toBe(true);
+    act(() => app.connectivity.set(false));
+    expect(await screen.findByTestId('connectivity-banner')).toHaveTextContent(
+      'Do not refresh or close this tab while offline.',
+    );
+    expect(leave()).toBe(false);
+    act(() => app.connectivity.set(true));
+    await waitFor(() => expect(leave()).toBe(true));
+  });
 });

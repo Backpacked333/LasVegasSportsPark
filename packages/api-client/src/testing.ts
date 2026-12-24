@@ -164,7 +164,6 @@ export function sequentialKeys(prefix = 'key'): () => string {
 /** Capabilities the API answers with commands enforcement; the rest are recorded only (K-12). */
 const RECORDED_ONLY: ReadonlySet<CapabilityId> = new Set([
   'installments',
-  'supervised_pickup',
   'advanced_fairness',
   'retention_tools',
 ]);

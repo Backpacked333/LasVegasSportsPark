@@ -5,7 +5,7 @@
  * offline, a failure reverts, flags open their detail (care notes read on tap), and the counts
  * follow.
  */
-import { fakeResponse } from '@sportspark/api-client/testing';
+import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,17 @@ import { OFFLINE_QUEUE_STORAGE_KEY } from '../../../../features/operations/offli
 import { createTestApp, mePermissions } from '../../../../testing/test-app';
 import { HOLD_MS } from '../CoachNow';
 import { CORRECTION_REASON } from '../useTileAttendance';
-import { AVA, BEN, DEFAULT_PEOPLE, LEO, NOAH, attendance, coachRoutes } from './coach-fixtures';
+import {
+  AVA,
+  BEN,
+  DEFAULT_PEOPLE,
+  LEO,
+  NOAH,
+  SESSION,
+  attendance,
+  coachRoutes,
+  contacts,
+} from './coach-fixtures';
 
 const tile = (name: RegExp) => screen.findByRole('button', { name });
 const counts = () => screen.getByRole('list', { name: 'Attendance so far' });
@@ -98,6 +108,65 @@ describe('S 2d coach attendance tiles', () => {
     expect(await screen.findByText('The list is not available')).toBeInTheDocument();
     expect(screen.queryByText('No children yet')).toBeNull();
     expect(screen.queryByText(/0 registered/)).toBeNull();
+  });
+
+  it("SPK-ENTRY-004: the handset on a child's tile opens the family's numbers, read on the tap, one child at a time", async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: coachRoutes() });
+    render(app.at('/workspace'));
+    const call = await screen.findByRole('button', { name: "Call Ava Kim's family" });
+    const reads = () => app.fake.requests.filter((r) => r.route === '/attendance/contacts');
+    expect(reads()).toHaveLength(0);
+    await user.click(call);
+    const list = await screen.findByRole('list', { name: 'People to call for Ava Kim' });
+    expect(within(list).getByRole('link', { name: /Call Dana/ })).toHaveAttribute(
+      'href',
+      'tel:+15550100',
+    );
+    expect(list).toHaveTextContent('Dana Kim');
+    expect(list).toHaveTextContent('may collect');
+    expect(list).toHaveTextContent('Uncle, emergency contact');
+    expect(screen.getByText(/This view is recorded in the audit log/)).toBeInTheDocument();
+    expect(reads().map((r) => r.query)).toEqual([
+      expect.objectContaining({ activityId: SESSION, personId: AVA }),
+    ]);
+    // The tap on the handset is not a tap on the tile: nothing was marked.
+    expect(await tile(/^Ava Kim, Here/)).toBeInTheDocument();
+  });
+
+  it('DEC-075, SPK-ENTRY-004: with the pickup check off the numbers say nothing about collecting', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({ routes: coachRoutes({ 'GET /me/permissions': mePermissions() }) });
+    render(app.at('/workspace'));
+    await user.click(await screen.findByRole('button', { name: "Call Ava Kim's family" }));
+    await screen.findByRole('list', { name: 'People to call for Ava Kim' });
+    expect(document.body).not.toHaveTextContent(/collect|pick ?up/i);
+  });
+
+  it('SPK-ENTRY-004: no one on file, and a day without the read, both send the coach to the desk', async () => {
+    const user = userEvent.setup();
+    let missing = false;
+    const app = createTestApp({
+      routes: coachRoutes({
+        'GET /attendance/contacts': () =>
+          missing
+            ? fakeResponse(404, apiErrorBody('NOT_FOUND', { message: 'Not found.' }))
+            : fakeResponse(200, contacts({ guardians: [], emergencyContacts: [] }).body),
+      }),
+    });
+    render(app.at('/workspace'));
+    await user.click(await screen.findByRole('button', { name: "Call Ava Kim's family" }));
+    expect(
+      await screen.findByText(
+        /No parent or emergency contact is on file for Ava Kim. Call the desk/,
+      ),
+    ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    missing = true;
+    await user.click(await screen.findByRole('button', { name: "Call Noah Brooks's family" }));
+    expect(
+      await screen.findByText(/shown on the day of the activity.*Call the desk/),
+    ).toBeVisible();
   });
 
   it('SPK-ENTRY-009 (PA-19): a child the desk was told is not coming reads "Not coming", never "Absent"; a tap still marks them here', async () => {

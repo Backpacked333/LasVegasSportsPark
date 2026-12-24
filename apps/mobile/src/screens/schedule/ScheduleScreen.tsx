@@ -36,7 +36,8 @@
  * new details (SPK-COMMS-005). The API includes only people the caller holds `view` over; the
  * filters never list people from anywhere else. Each activity is on its own facility's clock; an
  * activity without a zone is on the device clock with a line that says so. Pickup sessions
- * (SPK-PLACE-004, DEC-082) and collecting a child (DEC-075, DEC-005) keep their pending states.
+ * (SPK-PLACE-004, DEC-082) keeps its pending state; collecting a child is shown only while staff check
+ * who collects (`supervised_pickup`, DEC-075).
  * Names are "You" and given names only (§4.14); ids in routes are opaque.
  */
 import { presentationForError, type ApiError, type Schema } from '@sportspark/api-client';
@@ -45,8 +46,8 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
+import { useSupervisedPickup } from '../../api/supervised-pickup';
 import { illustrations } from '../../artwork/manifest';
-import { pendingMessageFor } from '../../copy/pending';
 import { recordedAnswer } from '../../features/home/answers';
 import { useFilterPeople, useHousehold, type HouseholdPerson } from '../../features/home/household';
 import { shortTime, timeParts } from '../../features/home/when';
@@ -412,21 +413,19 @@ function PickupSessions({ onFind }: { onFind: () => void }) {
   );
 }
 
-/** Collecting a child (DEC-075, DEC-005): what to do for now, and what a schedule does not allow. */
+/**
+ * Collecting a child, shown only while staff check who collects (`supervised_pickup`, DEC-075):
+ * how to name another adult, and what a schedule does not allow (SPK-ENTRY-007).
+ */
 function CollectingAChild() {
   const styles = useStyles();
+  if (!useSupervisedPickup()) return null;
   return (
     <Section title="Collecting a child" variant="plain" testID="schedule-collecting">
-      <StateView
-        variant="pending-decision"
-        subject="Choosing who collects a child from a supervised session"
-        message={pendingMessageFor(['DEC-075', 'DEC-005'])}
-        decisions={['DEC-075', 'DEC-005']}
-        owner="Product owner (DEC-075); Operations (DEC-005)"
-      />
       <Text variant="caption" tone="muted" style={styles.flush}>
-        Seeing a child&apos;s schedule does not by itself allow collecting them; staff check current
-        pickup permission at release.
+        To let another adult pick up your child, invite them from Family with Collect. Seeing a
+        child&apos;s schedule does not by itself allow collecting them; staff check who may collect
+        when the child leaves.
       </Text>
     </Section>
   );

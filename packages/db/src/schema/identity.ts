@@ -46,6 +46,29 @@ export interface ContactPointsTable {
   updated_at: GeneratedTimestamp;
 }
 
+/** Migration 0146: the list a guardian keeps of who to phone about a child, with its revision. */
+export interface PersonEmergencyContactListsTable {
+  organization_id: string;
+  person_id: string;
+  revision: Generated<number>;
+  updated_by: Json<Record<string, unknown>>;
+  updated_by_person_id: string | null;
+  created_at: GeneratedTimestamp;
+  updated_at: Timestamp;
+}
+
+/** At most two per child (positions 1 and 2); never a permission to collect. */
+export interface PersonEmergencyContactsTable {
+  id: string;
+  organization_id: string;
+  person_id: string;
+  position: number;
+  name: string;
+  phone: string;
+  relationship: string;
+  created_at: GeneratedTimestamp;
+}
+
 export type AccountStatus = 'active' | 'disabled';
 export interface AccountsTable {
   id: string;
@@ -414,6 +437,8 @@ export interface IdentityCodeMailsTable {
 export interface IdentityTables {
   persons: PersonsTable;
   contact_points: ContactPointsTable;
+  person_emergency_contact_lists: PersonEmergencyContactListsTable;
+  person_emergency_contacts: PersonEmergencyContactsTable;
   accounts: AccountsTable;
   households: HouseholdsTable;
   household_memberships: HouseholdMembershipsTable;

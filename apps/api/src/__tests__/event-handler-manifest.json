@@ -81,6 +81,7 @@
     "enrollment.waitlist_offer_extended": ["enrollment.notify_waitlist_offer_extended"],
     "enrollment.waitlist_offer_made": ["enrollment.notify_waitlist_offer"],
     "entry.pass_revoked": ["entry.queue_device_revocations"],
+    "entry.release_recorded": ["entry.notify_child_collected"],
     "facilities.maintenance_task_due_reached": ["facilities.escalate_overdue_task"],
     "finance.checkout_compensated": ["finance.notify_checkout_compensated"],
     "finance.checkout_expiry_due": ["finance.abort_expired_checkout"],

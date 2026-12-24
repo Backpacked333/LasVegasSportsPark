@@ -8,7 +8,7 @@
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OFFLINE_QUEUE_STORAGE_KEY } from '../../../features/operations/offline/queue';
 import {
   ASSIGNMENT_1,
@@ -341,6 +341,83 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
     );
     // WRK-01 / SPK-SCHED-008: the activity's time in its facility's zone.
     expect(screen.getByText(/11:00 AM (GMT-7|PDT)/)).toBeInTheDocument();
+  });
+
+  it('§4.15 / SPK-UX-007: the match sheet prints with a line to sign for each team, and on paper only', async () => {
+    const user = userEvent.setup();
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    const accepted = workspaceItem(assignmentRecord({ status: 'accepted', revision: 6 }), [
+      'withdraw',
+    ]);
+    const player = (personId: string, displayName: string, jerseyNumber: number, extra = {}) => ({
+      personId,
+      displayName,
+      jerseyNumber,
+      playingStatus: 'member',
+      roles: ['member'],
+      attendance: null,
+      mayPlay: true,
+      ...extra,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/assignments': myAssignments([accepted]),
+        'GET /fixtures/{id}/match-sheet': {
+          status: 200,
+          body: {
+            fixtureId: FIXTURE_1,
+            scheduledStart: '2026-10-24T18:00:00.000Z',
+            status: 'scheduled',
+            venue: null,
+            view: 'full',
+            sides: [
+              {
+                entryId: '0192f1a0-0000-7000-8000-0000000004a1',
+                teamName: 'Red',
+                players: [
+                  player('0192f1a0-0000-7000-8000-0000000007a1', 'Jo Park', 7, {
+                    roles: ['captain', 'member'],
+                    attendance: 'present',
+                  }),
+                ],
+                presentCount: 1,
+              },
+              {
+                entryId: '0192f1a0-0000-7000-8000-0000000004a2',
+                teamName: 'Blue',
+                players: [
+                  player('0192f1a0-0000-7000-8000-0000000007a2', 'Lee Moss', 9, {
+                    mayPlay: false,
+                  }),
+                ],
+                presentCount: 0,
+              },
+            ],
+            canRecordAttendance: false,
+          },
+        },
+      }),
+    });
+    render(app.at(PATH));
+    await user.click(await screen.findByRole('button', { name: 'Print the match sheet' }));
+    expect(print).toHaveBeenCalledTimes(1);
+    // While it prints, the page leaves everything but the sheet out.
+    expect(document.documentElement.dataset['print']).toBe('paper');
+    const paper = document.querySelector('.paper-only section');
+    expect(paper).toHaveAccessibleName('Match sheet for paper: Red v Blue');
+    expect(paper).toHaveTextContent('Jo Park (captain)');
+    expect(paper).toHaveTextContent('Signed for Red:');
+    expect(paper).toHaveTextContent('Signed for Blue:');
+    expect(paper).toHaveTextContent('Referee:');
+    // SPK-AT-013: the sheet says who may not play, never why.
+    expect(paper).toHaveTextContent('Lee Moss (may not play today)');
+    expect(paper).toHaveTextContent(/Oct 24.*11:00 AM/);
+    // Afterwards nothing of it is left on the screen.
+    act(() => void window.dispatchEvent(new Event('afterprint')));
+    expect(document.documentElement.dataset['print']).toBeUndefined();
+    expect(document.querySelector('.paper-only')).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it('SPK-AT-013: the referee sees who may not play today, and is told where to ask why', async () => {

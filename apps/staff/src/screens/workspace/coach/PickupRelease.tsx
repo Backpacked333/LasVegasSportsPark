@@ -2,15 +2,17 @@
  * Staff S 3g "Coach · release a child at pickup" (phone 390, from "Pickup at 10:00" in S 2d;
  * INTERACTIONS 2d row 5; SPK-ENTRY-007, SPK-COND-004, DEC-005, DEC-034).
  *
- * - Pick a child who is here (✓ Here or ◷ Late in the session's attendance, not released from this
- *   phone yet); "7 of 9 left" counts them.
+ * - Pick a child who is here (✓ Here or ◷ Late in the session's attendance) and has not left yet;
+ *   "7 of 9 left" counts them. Who has left comes from the attendance read (`latestRelease`), read
+ *   again every 20 s, so a release from the desk or another phone shows here and a reload keeps it.
  * - "Who's picking Leo up?": big photo tiles of only the adults who may collect the child now
  *   (`GET /v1/releases/authorized-collectors`, names only; photo or initials). The coach matches
  *   the face; the family manages the list in their app.
  * - "Release Leo to Dana" names both people and records the release
  *   (`POST /v1/releases` with the session, one intent per child and adult): the API re-checks the
  *   authority at that moment and logs the time and the coach. Never optimistic: the button waits
- *   for the answer. A refused release says so and sends the coach to the desk.
+ *   for the answer. A refused release says so and sends the coach to the desk; a child somebody
+ *   else released meanwhile is named with the time and the adult.
  * - "Someone else" is a dead end on purpose: "Not authorised. Call the desk." The desk can verify
  *   ID and override; the coach's phone cannot.
  * - Offline: release needs a connection (no cached authority is ever used, DEC-034).
@@ -31,7 +33,11 @@ import { MY_ASSIGNMENTS_KEY } from '../MyAssignment';
 import { activityZone } from '../WorkspaceScreen';
 import { clockText, sessionTitle, tileOf } from './tile-model';
 import { useSessionRoster, type RosterChild } from './useSessionRoster';
+import { alreadyReleased } from '../../../features/operations/released';
 import './coach.css';
+
+/** How often the screen reads who has left while pickup is open. */
+export const RELEASE_REFRESH_MS = 20_000;
 
 type SessionRef = Extract<ActivityRef, { type: 'session' }>;
 
@@ -69,15 +75,22 @@ export function PickupReleaseScreen() {
 
 function Pickup({ item, activity }: { item: WorkspaceAssignment; activity: SessionRef }) {
   const { online } = useApp();
-  const roster = useSessionRoster(activity);
+  const roster = useSessionRoster(activity, {
+    refetchEvery: online ? RELEASE_REFRESH_MS : undefined,
+  });
+  const zone = activityZone(item);
   const [childId, setChildId] = useState<string | null>(null);
-  const [released, setReleased] = useState<readonly string[]>([]);
+  // Released from this phone just now, until the attendance read says so itself.
+  const [justReleased, setJustReleased] = useState<readonly string[]>([]);
   const title = roster.offeringName ?? sessionTitle(item.activity.title);
   const here = roster.children.filter((c) => {
     const s = tileOf(c.record?.effectiveState);
     return s === 'present' || s === 'late';
   });
-  const left = here.filter((c) => !released.includes(c.personId));
+  const hasLeft = (c: RosterChild) =>
+    (c.record?.latestRelease ?? null) !== null || justReleased.includes(c.personId);
+  const left = here.filter((c) => !hasLeft(c));
+  const gone = here.filter(hasLeft);
   const child = childId ? (roster.children.find((c) => c.personId === childId) ?? null) : null;
   return (
     <section className="coach-flow" data-fullscreen aria-labelledby="pickup-title">
@@ -122,7 +135,7 @@ function Pickup({ item, activity }: { item: WorkspaceAssignment; activity: Sessi
             activity={activity}
             child={child}
             onReleased={() => {
-              setReleased((r) => [...r, child.personId]);
+              setJustReleased((r) => [...r, child.personId]);
               setChildId(null);
             }}
           />
@@ -133,7 +146,7 @@ function Pickup({ item, activity }: { item: WorkspaceAssignment; activity: Sessi
             description={
               here.length === 0
                 ? 'Children marked ✓ Here or ◷ Late on the attendance tiles can be released here.'
-                : 'Every child marked here has been released from this phone.'
+                : 'Every child marked here has left with an adult.'
             }
           />
         ) : (
@@ -156,6 +169,26 @@ function Pickup({ item, activity }: { item: WorkspaceAssignment; activity: Sessi
             </ul>
           </>
         )}
+        {online && !child && gone.length > 0 ? (
+          <>
+            <h3 id="gone-title">Gone home</h3>
+            <ul className="coach-review" aria-labelledby="gone-title">
+              {gone.map((c) => {
+                const release = c.record?.latestRelease;
+                return (
+                  <li key={c.personId}>
+                    <b>{c.name}</b>
+                    <span>
+                      {release
+                        ? `${clockText(release.releasedAt, zone)}${release.collectorDisplayName ? ` with ${release.collectorDisplayName}` : ''}`
+                        : 'Just now'}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : null}
       </div>
     </section>
   );
@@ -194,6 +227,10 @@ function ChooseAdult({
   const { send } = useIntentSend([['api', '/attendance'], MY_ASSIGNMENTS_KEY]);
   const adults = useMemo(() => collectors.data?.collectors ?? [], [collectors.data]);
   const adult = adults.find((a) => a.personId === adultId) ?? null;
+  // SPK-IAM-005: a manager is deciding who may collect; the coach learns only that the desk does it.
+  const deskHandsOver =
+    collectors.data?.restrictions.some((r) => r.code === 'access_review_open') ?? false;
+  const atTheDesk = `The desk hands ${first} over today. Keep ${first} with you and call the desk.`;
 
   const release = async () => {
     if (!adult) return;
@@ -221,6 +258,9 @@ function ChooseAdult({
           message: `${first} released to ${adult.givenName} at ${clockText(result.release.authorityCheckedAt, zone)}`,
         });
         onReleased();
+      } else if (result.release.collectorPermissions?.includes('collect')) {
+        // This adult may collect: a review was opened after the list was read.
+        setRefused(atTheDesk);
       } else {
         setRefused(
           `${first} was not released: ${adult.givenName} cannot collect ${first} right now. Call the desk.`,
@@ -228,6 +268,13 @@ function ChooseAdult({
       }
     } catch (error) {
       const code = (error as { code?: string }).code;
+      const earlier = alreadyReleased(error);
+      if (earlier) {
+        setRefused(
+          `${first} already left at ${clockText(earlier.releasedAt, zone)}${earlier.collector ? ` with ${earlier.collector}` : ''}. If ${first} is still here, call the desk now.`,
+        );
+        return;
+      }
       setRefused(
         `The release didn't save. Try again or call the desk.${code ? ` Code ${code}` : ''}`,
       );
@@ -236,15 +283,29 @@ function ChooseAdult({
     }
   };
 
+  const who = (
+    <div className="coach-card">
+      <Avatar name={child.name} personKey={child.personId} size={56} decorative />
+      <span className="coach-card-text">
+        <small>Releasing</small>
+        <b>{child.name}</b>
+      </span>
+    </div>
+  );
+  if (deskHandsOver) {
+    return (
+      <>
+        {who}
+        <div className="coach-callout" data-tone="warning" role="alert">
+          <Icon name="call" size={20} />
+          <p>{atTheDesk}</p>
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      <div className="coach-card">
-        <Avatar name={child.name} personKey={child.personId} size={56} decorative />
-        <span className="coach-card-text">
-          <small>Releasing</small>
-          <b>{child.name}</b>
-        </span>
-      </div>
+      {who}
       <h3 id="adults-title">Who&apos;s picking {first} up?</h3>
       {collectors.error ? (
         <StateView

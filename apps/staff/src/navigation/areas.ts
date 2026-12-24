@@ -124,7 +124,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     icon: 'qr_code_scanner',
     group: 'Operate',
     screenIds: 'SCR-S-28 to SCR-S-31',
-    purpose: 'Arrival scanning, attendance, supervised release, offline queue review.',
+    purpose: 'Arrival scanning, attendance, printed day sheets, offline queue review.',
     ownRoutes: true,
   },
   {

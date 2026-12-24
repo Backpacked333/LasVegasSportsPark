@@ -5,6 +5,7 @@ import {
   AuthorizedCollectorsQuery,
   CollectorCheckBody,
   ParticipantCareFlagsQuery,
+  ParticipantContactsQuery,
   ParticipantCareNotesQuery,
   CorrectAttendanceObservationBody,
   errors,
@@ -13,6 +14,7 @@ import {
   OfflineSyncBody,
   RecordAttendanceObservationBody,
   RecordReleaseBody,
+  SessionDaySheetQuery,
   TakeOccupancySnapshotBody,
   z,
   type ActivityAttendance,
@@ -23,12 +25,15 @@ import {
   type OfflineSyncBatch,
   type OfflineSyncBatchSummary,
   type ParticipantCareFlags,
+  type ParticipantContactFlags,
+  type ParticipantContacts,
   type ParticipantCareNotes,
   type Page,
   type Principal,
   type RecordedObservation,
   type RecordedRelease,
   type ReleaseRecord,
+  type SessionDaySheet,
 } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
 import {
@@ -56,6 +61,7 @@ import {
 import type { EntrySettingsValue } from '../entry.settings';
 import { AttendanceService } from '../services/attendance.service';
 import { ParticipantCareService } from '../services/participant-care.service';
+import { ParticipantContactsService } from '../services/participant-contacts.service';
 import { OccupancyService } from '../services/occupancy.service';
 import { OfflineSyncService } from '../services/offline-sync.service';
 import { ReleasesService } from '../services/releases.service';
@@ -69,6 +75,7 @@ export class AttendanceController {
   constructor(
     private readonly attendance: AttendanceService,
     private readonly care: ParticipantCareService,
+    private readonly contacts: ParticipantContactsService,
   ) {}
 
   /** S 2d: which participants have care notes, by kind (no text, nothing audited). */
@@ -88,6 +95,35 @@ export class AttendanceController {
     @CorrelationId() correlationId: string,
   ): Promise<ParticipantCareNotes> {
     return this.care.notes(principal, query, correlationId);
+  }
+
+  /** §4.14: who to phone about one participant, on the activity's day (every read audited). */
+  @Get('attendance/contacts')
+  participantContacts(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(ParticipantContactsQuery) query: ParticipantContactsQuery,
+    @CorrelationId() correlationId: string,
+  ): Promise<ParticipantContacts> {
+    return this.contacts.read(principal, query, correlationId);
+  }
+
+  /** Which participants have an emergency contact, yes or no (no names, nothing audited). */
+  @Get('attendance/contact-flags')
+  contactFlags(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(ParticipantCareFlagsQuery) query: ParticipantCareFlagsQuery,
+  ): Promise<ParticipantContactFlags> {
+    return this.contacts.flags(principal, query);
+  }
+
+  /** §4.15: one session's list for paper, on its day (desk staff; every read audited). */
+  @Get('attendance/day-sheet')
+  daySheet(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(SessionDaySheetQuery) query: SessionDaySheetQuery,
+    @CorrelationId() correlationId: string,
+  ): Promise<SessionDaySheet> {
+    return this.contacts.daySheet(principal, query, correlationId);
   }
 
   @Post('attendance-observations')

@@ -352,7 +352,7 @@ export const GRANT_PERMISSION_LABELS: Record<Schema<'GrantPermission'>, string> 
   pay: 'Pay',
   receive_messages: 'Receive messages',
   complete_forms: 'Complete forms',
-  collect: 'Collect (pickup)',
+  collect: 'Collect (take the child home)',
 };
 
 /**

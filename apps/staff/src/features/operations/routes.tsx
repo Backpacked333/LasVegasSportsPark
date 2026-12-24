@@ -10,7 +10,9 @@ import { Outlet, Route } from 'react-router';
 import { WORKSPACE_PATH } from '../../navigation/areas';
 import { ArrivalScannerScreen } from '../../screens/arrival/ArrivalScannerScreen';
 import { ArrivalDeskScreen } from '../../screens/arrival/desk/ArrivalDeskScreen';
+import { InjuriesScreen } from '../../screens/arrival/InjuriesScreen';
 import { OfflineQueueScreen } from '../../screens/arrival/OfflineQueueScreen';
+import { PrintSheetsScreen } from '../../screens/arrival/PrintSheetsScreen';
 import { SessionAttendanceScreen } from '../../screens/arrival/SessionAttendanceScreen';
 import { SupervisedReleaseScreen } from '../../screens/arrival/SupervisedReleaseScreen';
 import { MessageComposerScreen } from '../../screens/communications/MessageComposerScreen';
@@ -36,6 +38,7 @@ import { InjuryReportScreen } from '../../screens/workspace/coach/InjuryReport';
 import { PickupReleaseScreen } from '../../screens/workspace/coach/PickupRelease';
 import { SkillsAssessmentScreen } from '../../screens/workspace/coach/SkillsAssessment';
 import { WORKSPACE_TABS } from './AreaTabs';
+import { SupervisedPickupOnly } from './supervised-pickup';
 import './operations.css';
 
 /** The offline queue provider is mounted once in the shell (layout/Shell.tsx), above all areas. */
@@ -49,7 +52,14 @@ const ROUTES: readonly [path: string, element: ReactElement][] = [
   ['/arrival', <ArrivalDeskScreen />],
   ['/arrival/select', <ArrivalScannerScreen />],
   ['/arrival/attendance', <SessionAttendanceScreen />],
-  ['/arrival/release', <SupervisedReleaseScreen />],
+  [
+    '/arrival/release',
+    <SupervisedPickupOnly>
+      <SupervisedReleaseScreen />
+    </SupervisedPickupOnly>,
+  ],
+  ['/arrival/injuries', <InjuriesScreen />],
+  ['/arrival/print', <PrintSheetsScreen />],
   ['/arrival/offline', <OfflineQueueScreen />],
   ['/staff', <AssignmentsScreen />],
   ['/staff/week', <TeamWeekScreen />],
@@ -63,8 +73,18 @@ const ROUTES: readonly [path: string, element: ReactElement][] = [
   [`${WORKSPACE_PATH}/assignments/:assignmentId`, <AssignmentWorkspaceScreen />],
   [`${WORKSPACE_PATH}/assignments/:assignmentId/attendance`, <WorkspaceAttendanceScreen />],
   [`${WORKSPACE_PATH}/assignments/:assignmentId/report`, <MatchReportScreen />],
-  [`${WORKSPACE_PATH}/assignments/:assignmentId/release`, <WorkspaceReleaseScreen />],
-  [`${WORKSPACE_PATH}/assignments/:assignmentId/pickup`, <PickupReleaseScreen />],
+  [
+    `${WORKSPACE_PATH}/assignments/:assignmentId/release`,
+    <SupervisedPickupOnly>
+      <WorkspaceReleaseScreen />
+    </SupervisedPickupOnly>,
+  ],
+  [
+    `${WORKSPACE_PATH}/assignments/:assignmentId/pickup`,
+    <SupervisedPickupOnly>
+      <PickupReleaseScreen />
+    </SupervisedPickupOnly>,
+  ],
   [`${WORKSPACE_PATH}/assignments/:assignmentId/message`, <WorkspaceMessageScreen />],
   [`${WORKSPACE_PATH}/fees`, <MyFeesScreen />],
   [`${WORKSPACE_PATH}/assessments`, <SkillsAssessmentScreen />],

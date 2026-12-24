@@ -38,6 +38,7 @@ import { emailWords } from '../../features/people/CodeEmail';
 import { CREATE_PERSON_ACTION, GUARDIAN_PERMISSIONS } from '../../features/people/new-person';
 import { PeopleNav } from '../../features/people/PeopleNav';
 import { displayName, formatMoney, KEPT_NOT_SHOWN } from '../../features/people/people';
+import { useSupervisedPickup } from '../../features/operations/supervised-pickup';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
@@ -53,6 +54,7 @@ import type { GrantPermission } from '../../features/people/people';
 import './people.css';
 import { AuditHistory } from '../today/AuditHistory';
 import { CareNotesCard } from './CareNotesCard';
+import { EmergencyContactsCard } from './EmergencyContactsCard';
 import { AddContact, ConfirmContact, EditDetails } from './PersonEditing';
 import { WaiversCard } from './WaiversCard';
 import { ActivitiesCard } from './ActivitiesCard';
@@ -580,6 +582,7 @@ function groupGrants(
 }
 
 function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' | 'by' }) {
+  const checked = useSupervisedPickup();
   const pickup = person.permissions.has('collect');
   return (
     <li>
@@ -595,12 +598,15 @@ function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' |
           {mode === 'by'
             ? `this person is their ${kindWords(person.kinds)}`
             : kindWords(person.kinds)}{' '}
-          · {[...person.permissions].map((p) => PERMISSION_WORDS[p]).join(', ')}
+          ·{' '}
+          {[...person.permissions]
+            .map((p) => (p === 'collect' && !checked ? 'collect' : PERMISSION_WORDS[p]))
+            .join(', ')}
         </span>
       </div>
       <span className="actions-row">
         {person.underReview ? <StatusBadge tone="warning" label="Under review" /> : null}
-        {mode === 'for' ? (
+        {!checked ? null : mode === 'for' ? (
           <StatusBadge
             tone={pickup ? 'success' : 'neutral'}
             label={pickup ? 'Can pick up' : 'No pickup authority'}
@@ -615,12 +621,15 @@ function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' |
 
 /**
  * Household and pickup authority (SPK-IAM-003, SPK-IAM-005): who holds an effective grant for this
- * person, and whether it includes pickup (`collect`); whom this person acts for; the households
+ * person, and, while staff check who collects a child (`supervised_pickup`, DEC-075), whether it
+ * includes pickup (`collect`); whom this person acts for; the households
  * (grouping only, never authority). From `GET /v1/people/{id}/authority`.
  */
 function HouseholdCard({ personId }: { personId: string }) {
   const permissions = usePermissions();
   const permitted = permissions.isPermitted(READ_AUTHORITY_ACTION);
+  const pickup = useSupervisedPickup();
+  const subject = pickup ? 'Household and pickup authority' : 'Household and guardians';
   const authority = useApiQuery({
     path: '/people/{id}/authority',
     request: { path: { id: personId } },
@@ -628,15 +637,15 @@ function HouseholdCard({ personId }: { personId: string }) {
   });
   let body;
   if (permitted === false) {
-    body = <p className="caption">Household and pickup authority are not available to you.</p>;
+    body = <p className="caption">{subject} are not available to you.</p>;
   } else if (!authority.data) {
     body = (
       <p className="caption">
         {authority.error
           ? presentationForError(authority.error) === 'unavailable'
-            ? 'Household and pickup authority are not available to you.'
+            ? `${subject} are not available to you.`
             : `Authority could not load (${authority.error.code}).`
-          : 'Loading household and pickup authority…'}
+          : `Loading ${subject.toLowerCase()}…`}
       </p>
     );
   } else {
@@ -646,9 +655,13 @@ function HouseholdCard({ personId }: { personId: string }) {
     body = (
       <>
         {holders.length === 0 && actsFor.length === 0 ? (
-          <p className="caption">No effective guardian, delegate or pickup grant is recorded.</p>
+          <p className="caption">
+            {pickup
+              ? 'No effective guardian, delegate or pickup grant is recorded.'
+              : 'No effective guardian or delegate is recorded.'}
+          </p>
         ) : (
-          <ul className="list" aria-label="Household and pickup authority">
+          <ul className="list" aria-label={subject}>
             {holders.map((h) => (
               <AuthorityRow key={`for-${h.personId}`} person={h} mode="for" />
             ))}
@@ -672,7 +685,7 @@ function HouseholdCard({ personId }: { personId: string }) {
   return (
     <section className="card card-flush person-card" aria-labelledby="household-title">
       <div className="card-head">
-        <h4 id="household-title">Household and pickup</h4>
+        <h4 id="household-title">{pickup ? 'Household and pickup' : 'Household and guardians'}</h4>
         <Link to={`/people/${personId}/relationships`}>Manage</Link>
       </div>
       {body}
@@ -867,6 +880,9 @@ function PersonRecord({ personId }: { personId: string }) {
               <PersonFacts person={data} />
             </section>
             <CareNotesCard personId={personId} merged={data.status === 'merged'} />
+            {data.kind === 'child' ? (
+              <EmergencyContactsCard personId={personId} merged={data.status === 'merged'} />
+            ) : null}
             <WaiversCard personId={personId} merged={data.status === 'merged'} />
             <AccountSection person={data} />
           </div>

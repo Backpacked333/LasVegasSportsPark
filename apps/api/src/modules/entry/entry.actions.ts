@@ -119,6 +119,32 @@ export const EntryActions = defineActions({
     allowSelf: true,
     requirements: ['SPK-ENTRY-005'],
   },
+  /**
+   * Who to phone about a child at the activity (SPK-ENTRY-004, §4.14): the desk and the assigned
+   * coach, on the activity's own day only; every read is audited. An official is not among them:
+   * the coach or the desk phones the family.
+   */
+  readParticipantContacts: {
+    id: 'entry.read_participant_contacts',
+    description:
+      "Read who to phone about a participant on the activity's day (desk staff; every read is audited)",
+    staffRoles: DESK,
+    requirements: ['SPK-ENTRY-004', '§4.14'],
+  },
+  readAssignedParticipantContacts: {
+    id: 'entry.read_assigned_participant_contacts',
+    description:
+      "Read who to phone about a participant of the coach's own activity, on its day (every read is audited)",
+    staffRoles: ['coach'],
+    requirements: ['SPK-ENTRY-004', 'SPK-UX-007', '§4.14'],
+  },
+  readDaySheet: {
+    id: 'entry.read_day_sheet',
+    description:
+      "Read a session's list for paper on its day: names, who to phone and a care mark (every read is audited)",
+    staffRoles: DESK,
+    requirements: ['§4.15', '§4.14', 'SPK-ENTRY-004'],
+  },
   recordExpectedAbsence: {
     id: 'entry.record_expected_absence',
     description:
@@ -156,12 +182,14 @@ export const EntryActions = defineActions({
     id: 'entry.record_release',
     description: 'Record a supervised release after an online pickup authority check',
     staffRoles: PICKUP_DESK,
+    capability: 'supervised_pickup',
     requirements: ['§4.8', 'SPK-ENTRY-007', 'SPK-AT-016'],
   },
   recordAssignedRelease: {
     id: 'entry.record_assigned_release',
     description: 'Record a supervised release from an activity the coach is assigned to',
     staffRoles: ['coach'],
+    capability: 'supervised_pickup',
     requirements: ['SPK-ENTRY-007'],
   },
   readRelease: {

@@ -1018,6 +1018,22 @@ dispatch.
   communications composes the guardians' `injury_report` notice from it.
   `__tests__/session-incidents.spec.ts`.
 
+## Phoning the family after an injury (SPK-DISC-001, SPK-COMMS-004, §4.14; migration 0486) — verified
+
+A message in an app is not proof that a family knows. Every injury of a child raises a second item,
+`competition.incident_family_contact`, for the front desk ("Phone the family"), next to the manager's
+review. An adult's injury raises only the review: there is no family of theirs on file to phone.
+
+- `POST /v1/incidents/{id}/family-contact` records one call: who was phoned and whether they
+  answered (`incident_family_contacts`, append-only). Only an answered call closes the item. The
+  reporter of the injury may record it, and the desk.
+- `GET /v1/injury-notices[/{id}]` is the desk's limited view: who, when, how serious, the safe
+  summary and the calls; never the narrative or evidence. The list holds children's injuries of 7
+  days (at most 31).
+- `GET /v1/incidents/{id}/family-notice` is communications': how far the message got, by channel.
+- No audit record, event or operational item carries the name that was phoned.
+  `__tests__/injury-family-contact.spec.ts`.
+
 ## Lineups and game logs (migration 0475, staff redesign Phase 8 "Coach · Lineup", "Live game day") — verified
 
 - **Tables:** `fixture_lineups` (one per fixture side; formation such as `2-3-1`; shared facts
