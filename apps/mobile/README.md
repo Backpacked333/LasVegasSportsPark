@@ -410,8 +410,8 @@ parties, memberships, session packages, point-of-sale receipts) have no SCR-C id
 | SCR-C-11 Household basket                      | Implemented and tested | Partial fulfillment **Pending decision** DEC-026 (not offered); open baskets resume from `GET /v1/me/baskets`.                                                                                                                                                                                                                                               |
 | SCR-C-12 Quote review                          | Implemented and tested | Prices, taxes and discounts are Finance decisions DEC-007, DEC-057: the API's values and stated defaults are shown.                                                                                                                                                                                                                                          |
 | SCR-C-13 Required forms and acknowledgments    | Implemented and tested |                                                                                                                                                                                                                                                                                                                                                              |
-| SCR-C-14 Checkout and payment                  | Partial                | In-app payment **Pending decision** DEC-019: release builds show the pending state, development builds use the API's fake provider.                                                                                                                                                                                                                          |
-| SCR-C-15 Checkout outcome                      | Implemented and tested | Completing a provider's customer action (`action_required`) **Pending decision** DEC-019; checkouts resume from `GET /v1/me/registration-checkouts`.                                                                                                                                                                                                         |
+| SCR-C-14 Checkout and payment                  | Partial                | Saved cards and the provider's own card page, offered when the API says it takes cards; the provider is **Pending decision** DEC-019 and until then paying is at the front desk.                                                                                                                                                                             |
+| SCR-C-15 Checkout outcome                      | Implemented and tested | The payer's step (`action_required`: card page or bank) opens in the browser and the API says what became of it; checkouts resume from `GET /v1/me/registration-checkouts`.                                                                                                                                                                                  |
 | SCR-C-16 Waitlist status and offer             | Implemented and tested | `GET /v1/me/waitlist-entries` list and entry; deadlines in the facility zone; offer duration and priority are the API's (POL-006, DEC-006); no Package G offer is accepted while its switch is off.                                                                                                                                                          |
 | SCR-C-17 Invitation acceptance                 | Implemented and tested | Read before answering, accepted and declined; open list at `/invitations`. Expiry is POL-044 (the API's `expiresAt` shown); the person it was sent to answers it without the link.                                                                                                                                                                           |
 | SCR-C-18 Schedule                              | Implemented and tested | Sessions and fixtures on their facility clocks with facility and pitch names; RSVP on the next fixture.                                                                                                                                                                                                                                                      |
@@ -421,7 +421,7 @@ parties, memberships, session packages, point-of-sale receipts) have no SCR-C id
 | SCR-C-22 Team workspace overview               | Partial                | Forms-outstanding indicator **Pending decision** DEC-002, DEC-028; captain visibility DEC-012; support response time DEC-015.                                                                                                                                                                                                                                |
 | SCR-C-23 Roster and invitations                | Partial                | Invitation expiry **Pending decision** POL-044 (the server's expiry is shown); the adult-captain handover rule is the API's proposed default.                                                                                                                                                                                                                |
 | SCR-C-24 Availability request and responses    | Partial                | "Tentative" **Pending decision** DEC-064; cutoff DEC-002 (the API closes at kickoff); a child's answer follows the API's proposed rule, DEC-090.                                                                                                                                                                                                             |
-| SCR-C-25 Team contributions                    | Partial                | Player list and payments on their way built; paying in release builds **Pending decision** DEC-019; overpayment DEC-008/POL-015 (excess shown); no `liveAttempt` on a contribution (read from `/me/payments`).                                                                                                                                               |
+| SCR-C-25 Team contributions                    | Partial                | Player list and payments on their way built; paying as on the Pay sheet, provider **Pending decision** DEC-019; overpayment DEC-008/POL-015 (excess shown); no `liveAttempt` on a contribution (read from `/me/payments`).                                                                                                                                   |
 | SCR-C-26 Roster change and substitute request  | Partial                | A substitute or guest approval request **Pending decision** DEC-002, DEC-028 (no API command; the league manager adds the player).                                                                                                                                                                                                                           |
 | SCR-C-27 Create or renew team entry            | Partial                | A customer's preferred division **Pending decision** DEC-002, DEC-028 (the API takes none).                                                                                                                                                                                                                                                                  |
 | SCR-C-28 Standings and results                 | Partial                | Public sharing **Pending decision** DEC-012 (not offered); tournaments DEC-078; with tournaments on, the division's pools are listed (the team's own first) and each opens its table.                                                                                                                                                                        |
@@ -430,7 +430,7 @@ parties, memberships, session packages, point-of-sale receipts) have no SCR-C id
 | SCR-C-31 Family and permissions                | Partial                | Add a child opens M 3h; other adults' grants over a child DEC-004; ending another adult's access DEC-089; pickup DEC-075, DEC-005: **Pending decision**. Households, grants and giving one up are built.                                                                                                                                                     |
 | SCR-C-32 Enrollments and participation         | Implemented and tested | Participation records and memberships (renewal behind `memberships`, DEC-016, DEC-072); customer membership suspension has no command (staff only).                                                                                                                                                                                                          |
 | SCR-C-33 Cancellation and transfer preview     | Implemented and tested | Read-only previews with acceptance bound to the consequence (ENR-03); carrying out the refund, credit or charge **Pending decision** DEC-009.                                                                                                                                                                                                                |
-| SCR-C-34 Payments and obligations              | Partial                | Payment method collection **Pending decision** DEC-019; failed-installment retry not in the API; money records carry no facility zone (device zone, named).                                                                                                                                                                                                  |
+| SCR-C-34 Payments and obligations              | Partial                | Payment provider **Pending decision** DEC-019; failed-installment retry not in the API; money records carry no facility zone (device zone, named).                                                                                                                                                                                                           |
 | SCR-C-35 Credits and makeup entitlements       | Partial                | Credit expiry **Pending decision** DEC-058; session packages and booking with one behind `session_packages` (DEC-016, DEC-074); terms POL-039, POL-007.                                                                                                                                                                                                      |
 | SCR-C-36 Preferences                           | Partial                | Channels **Pending decision** DEC-062; notifications on this phone are turned on and off here in a build with a push project (DEC-061, `src/push/`); registered devices are listed and stopped.                                                                                                                                                              |
 | SCR-C-37 Youth feedback and development record | Partial                | What is shared and what a recommendation may use **Pending decision** DEC-054, DEC-055 (and DEC-003); `youth_progression` off by default (DEC-016); opened from the child profile's "Coach feedback" row (while it is on, or once something was shared); no assessment author in the API.                                                                    |
@@ -513,19 +513,21 @@ Screens (Phase 1):
   weren't charged.", the next method picked and named on the button; unknown outcomes never read as
   success or failure (SPK-PAY-007). **Verified** in `HomeSurfaces.test.tsx`.
   **Saved cards** (SPK-PAY-017 **Proposed**, PA-16, DEC-116; capability `saved_payment_methods`):
-  while the switch is on, a development build pays with the account's saved cards
+  while the switch is on and the API takes cards, the sheet pays with the account's saved cards
   (`GET /v1/me/payment-methods`): the card row "Visa ending 4242 · Saved · expires 08/28 · Change",
   the other saved cards, "+ Add a card", and with no saved card the row is "Add a card" and Pay is
   disabled. After a decline the next saved card is picked and the button names it ("Pay $120.00
-  with 8810"). The card entry is a development stand-in for the provider's hosted fields
-  (`src/features/money/dev/DevCardSetup.ts`: the fake provider's set-up tokens; no card details
-  exist). **Release builds are unchanged** (DEC-019): "Pay at the front desk for now." and no Pay
-  button, whatever the switch says. Saved cards are listed, made default and removed under
+  with 8810"). A card is entered on the payment provider's own page in the browser
+  (`src/features/money/cards`, SPK-PAY-007), for one payment or to save it; development builds use
+  the fake provider's set-up tokens instead (`src/features/money/dev/DevCardSetup.ts`). While the API
+  takes no card (**Pending decision** DEC-019) the sheet says "Pay at the front desk for now." and has
+  no Pay button, whatever the switch says. Saved cards are listed, made default and removed under
   You › Payments & receipts › Saved cards (`/payments/methods`,
-  `src/screens/payments/SavedCardsScreen.tsx`). The older balance screen (`/payments/[obligationId]`)
-  and the registration review step still pay with the development scenarios only. **Verified** in
-  `src/features/money/__tests__/PaySheet.saved.test.tsx`, `PaySheet.release.test.tsx` and
-  `src/screens/payments/__tests__/SavedCards.test.tsx`.
+  `src/screens/payments/SavedCardsScreen.tsx`). The balance screen (`/payments/[obligationId]`), the
+  registration review and its outcome, and a team share offer the same choice. **Verified** in
+  `src/features/money/__tests__/PaySheet.saved.test.tsx`, `CardPage.test.tsx`,
+  `PaySheet.release.test.tsx`, `src/screens/payments/__tests__/SavedCards.test.tsx` and
+  `src/screens/registration/__tests__/CardCheckout.test.tsx`.
   **Instalments** (SPK-PAY-018 **Proposed**, PA-16, DEC-117; capability `pay_time_installments`):
   "Pay in full / 3 × $40" is shown only when `GET /v1/obligations/{id}/installment-options` offers
   a plan (the count, amounts and dates are the API's). Choosing it shows "Today, then 2 monthly",
@@ -588,8 +590,8 @@ Proposed behaviour and pending decisions (one switch each in `src/features/home/
   It is no longer a switch in `proposed.ts`. A parent answering for a child: **Proposed**,
   **Pending decision** DEC-090 (the API's `register` mapping).
 - Instalments ("3 × $40"): hidden, **Pending decision** (no price rule offers them to customers).
-- Paying in the app: the methods are the fake provider's scenarios in development builds only;
-  release builds say "Pay at the front desk for now", **Pending decision** DEC-019.
+- Paying in the app: offered when the API takes cards (`GET /v1/payment-configuration`); until a
+  payment provider is selected it says "Pay at the front desk for now", **Pending decision** DEC-019.
 - Wallet on the pass: hidden, **Pending decision** DEC-023. The scannable code is **Proposed** behind `pass_symbol` (PA-22, DEC-127); raising the screen brightness on the pass is not built (no native module for it).
 - "Enough to play": **Proposed** (PA-15), shown when the game's read carries `playersNeeded` (the
   organization's switch `enough_to_play`); **Pending decision** DEC-112. No switch in `proposed.ts`.
@@ -694,8 +696,8 @@ Junior Hoops at the time of Maya's game, a waitlist place offered to Maya for Go
 the 30-minute draft is kept in memory only; the "Looking for" age narrowing uses the published age band (the API's
 eligibility still decides on Who).
 
-**Pending decision**: paying in the app (DEC-019: release builds show "Pay at the front desk for
-now", the "In-app payment proposed" tag); Wallet on the pass (DEC-023: hidden). The scannable
+**Pending decision**: the payment provider (DEC-019: until the API takes cards, "Pay at the front desk
+for now"); Wallet on the pass (DEC-023: hidden). The scannable
 code is **Proposed** behind `pass_symbol` (PA-22, DEC-127): on, the code area draws a QR Code of the
 reference; off, it says "Scannable code proposed" and no pattern is drawn.
 

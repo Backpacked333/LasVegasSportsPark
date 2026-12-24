@@ -75,6 +75,10 @@ export const LedgerAccountSchema = z
     'pos_revenue',
     'taxes_payable',
     'fees_payable',
+    // SPK-PAY-010/011: money a bank holds while a card payment is disputed, and what lost
+    // disputes cost.
+    'disputed_funds',
+    'dispute_losses',
   ])
   .openapi('LedgerAccount');
 export type LedgerAccount = z.infer<typeof LedgerAccountSchema>;
@@ -395,6 +399,21 @@ export const PaymentAttemptPurposeSchema = z
   .openapi('PaymentAttemptPurpose');
 export type PaymentAttemptPurposeValue = z.infer<typeof PaymentAttemptPurposeSchema>;
 
+/**
+ * SPK-PAY-007: what a payer must do next at the payment provider. `hosted_page`: enter the card on
+ * the provider's own page. `authenticate` / `challenge`: confirm the payment with their bank.
+ */
+export const PaymentActionSchema = z
+  .object({
+    type: z.enum(['hosted_page', 'authenticate', 'challenge']),
+    /** Opened in the system browser. It is a key to this payment: never log, store or share it. */
+    url: z.string(),
+    /** When the page stops taking the payment. */
+    expiresAt: Instant.optional(),
+  })
+  .openapi('PaymentAction');
+export type PaymentAction = z.infer<typeof PaymentActionSchema>;
+
 export const PaymentAttemptSchema = z
   .object({
     id: z.uuid(),
@@ -404,8 +423,13 @@ export const PaymentAttemptSchema = z
     currency: CurrencyCode,
     provider: z.string(),
     providerReference: z.string().nullable(),
-    /** Customer action required by the provider (for example a challenge); never card data. */
-    actionRequired: z.record(z.string(), z.unknown()).nullable(),
+    /**
+     * What the payer must do next at the provider; never card data. Only the payer receives it:
+     * staff and other guardians read null, and `waitingFor` instead.
+     */
+    actionRequired: PaymentActionSchema.nullable(),
+    /** What an `action_required` payment waits for, for everyone who may read the payment. */
+    waitingFor: z.enum(['card_page', 'bank']).nullable(),
     failureReason: z.string().nullable(),
     evidenceSource: z.enum(['sync_response', 'webhook', 'reconciliation']).nullable(),
     payerPersonId: z.uuid(),
@@ -469,8 +493,8 @@ export type PaymentRefundSummary = z.infer<typeof PaymentRefundSummarySchema>;
 
 /**
  * GET /v1/payments/{id} (FIN-02, SPK-PAY-008, SCR-S-37): the attempt with what can still be
- * refunded (captured minus refunded minus reserved minus what a compensation credit took; 0 when
- * nothing was captured) and its refunds.
+ * refunded (captured minus refunded minus reserved minus what a compensation credit or a lost
+ * dispute took; 0 when nothing was captured or the customer's bank holds the money) and its refunds.
  */
 export const PaymentDetailSchema = PaymentAttemptSchema.extend({
   refundableMinor: z.number().int(),
@@ -522,6 +546,11 @@ export const CheckoutPaymentSchema = z
      * saved methods, named by its id. Only the payer may name it; staff never can.
      */
     z.object({ method: z.literal('saved'), paymentMethodId: z.uuid() }).strict(),
+    /**
+     * SPK-PAY-007: the payer enters a card on the payment provider's own page
+     * (`payment.actionRequired`). Offered while GET /payment-configuration says so.
+     */
+    z.object({ method: z.literal('card_page') }).strict(),
     z
       .object({
         method: z.literal('cash'),
@@ -544,11 +573,21 @@ export const CreateCheckoutBody = withCommandMeta({
   .openapi('CreateCheckoutRequest');
 export type CreateCheckoutInput = z.infer<typeof CreateCheckoutBody>;
 
-/** Exactly one of a one-time provider token and one of the payer's own saved methods (SPK-PAY-017). */
-const oneMethod = (v: { paymentMethodToken?: string; paymentMethodId?: string }): boolean =>
-  (v.paymentMethodToken === undefined) !== (v.paymentMethodId === undefined);
+/** SPK-PAY-007: the payer enters a card on the payment provider's own page. */
+const CardPage = z.literal(true).optional();
+
+/**
+ * Exactly one of a one-time provider token, one of the payer's own saved methods (SPK-PAY-017) and
+ * the provider's own card page.
+ */
+const oneMethod = (v: {
+  paymentMethodToken?: string;
+  paymentMethodId?: string;
+  cardPage?: true;
+}): boolean =>
+  [v.paymentMethodToken, v.paymentMethodId, v.cardPage].filter((m) => m !== undefined).length === 1;
 const ONE_METHOD = {
-  message: 'name exactly one of paymentMethodToken and paymentMethodId',
+  message: 'name exactly one of paymentMethodToken, paymentMethodId and cardPage',
   path: ['paymentMethodToken'],
 };
 
@@ -556,6 +595,7 @@ export const RetryCheckoutPaymentBody = withCommandMeta({
   paymentMethodToken: PaymentMethodToken.optional(),
   /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
   paymentMethodId: z.uuid().optional(),
+  cardPage: CardPage,
   /**
    * SPK-PAY-012: permitted staff finish the same checkout with cash, a check or the complex's own
    * card terminal after a card payment failed.
@@ -572,10 +612,10 @@ export const RetryCheckoutPaymentBody = withCommandMeta({
   .strict()
   .refine(
     (v) =>
-      [v.paymentMethodToken, v.paymentMethodId, v.tender].filter((m) => m !== undefined).length ===
-      1,
+      [v.paymentMethodToken, v.paymentMethodId, v.cardPage, v.tender].filter((m) => m !== undefined)
+        .length === 1,
     {
-      message: 'name exactly one of paymentMethodToken, paymentMethodId and tender',
+      message: 'name exactly one of paymentMethodToken, paymentMethodId, cardPage and tender',
       path: ['paymentMethodToken'],
     },
   )
@@ -844,6 +884,7 @@ export const PayContributionBody = withCommandMeta({
   paymentMethodToken: PaymentMethodToken.optional(),
   /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
   paymentMethodId: z.uuid().optional(),
+  cardPage: CardPage,
 })
   .strict()
   .refine(oneMethod, ONE_METHOD)
@@ -854,6 +895,7 @@ export const PayObligationBody = withCommandMeta({
   paymentMethodToken: PaymentMethodToken.optional(),
   /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
   paymentMethodId: z.uuid().optional(),
+  cardPage: CardPage,
   /** Defaults to the remaining balance; the server bounds and records any excess (SPK-PAY-005). */
   amountMinor: PositiveMinor.optional(),
 })
@@ -1418,9 +1460,26 @@ export const ReconciliationReportSchema = z
       redeemedMinor: z.number().int(),
       pendingApprovalMinor: z.number().int(),
     }),
-    /** Every processor fee of the period: receipts' and point-of-sale card tenders'. */
+    /**
+     * Every processor fee of the period: receipts' and point-of-sale card tenders', fees the
+     * processor reported after the payment, and dispute fees.
+     */
     processorFeesMinor: z.number().int(),
-    disputes: z.object({ count: z.number().int(), note: z.string() }),
+    /** Card payments a customer's bank questioned, as the payment provider reported them. */
+    disputes: z.object({
+      /** Opened in the period. */
+      count: z.number().int(),
+      /** Still undecided now, whenever they were opened. */
+      openCount: z.number().int(),
+      /** Held by banks now for undecided disputes. */
+      withheldMinor: z.number().int(),
+      /** Written off in the period (less what an appeal gave back). */
+      lostMinor: z.number().int(),
+      /** Dispute fees of the period (also part of `processorFeesMinor`). */
+      feesMinor: z.number().int(),
+      /** The first date by which an undecided dispute needs an answer. */
+      nextReplyBy: Instant.nullable(),
+    }),
     settlements: z.array(SettlementReconciliationSchema),
     cash: z.object({
       recordedMinor: z.number().int(),
@@ -1468,33 +1527,10 @@ export type ReconciliationReport = z.infer<typeof ReconciliationReportSchema>;
 // Provider webhooks (§4.11): authenticated, durably recorded, duplicate- and order-tolerant
 // ---------------------------------------------------------------------------------------------
 
+/** Each provider signs its own envelope over the exact bytes; the selected adapter reads it. */
 export const PaymentWebhookBody = z
-  .object({
-    id: z.string().min(1).max(200),
-    type: z.enum([
-      'payment.succeeded',
-      'payment.failed',
-      'payment.canceled',
-      'payment.processing',
-      'payment.requires_action',
-      'refund.succeeded',
-      'refund.failed',
-    ]),
-    /** Provider-side ordering of events for one object; older events never override newer facts. */
-    sequence: z.number().int().min(0),
-    data: z.object({
-      organizationId: z.uuid(),
-      providerReference: z.string().min(1).max(200),
-      paymentAttemptId: z.uuid().optional(),
-      refundAttemptId: z.uuid().optional(),
-      amountMinor: z.number().int().optional(),
-      currency: CurrencyCode.optional(),
-      feeMinor: z.number().int().min(0).optional(),
-      failureReason: z.string().max(500).optional(),
-    }),
-  })
-  .openapi('PaymentWebhook');
-export type PaymentWebhookInput = z.infer<typeof PaymentWebhookBody>;
+  .record(z.string(), z.unknown())
+  .openapi('PaymentWebhookRequest');
 
 // ---------------------------------------------------------------------------------------------
 // OpenAPI registration
@@ -1787,13 +1823,12 @@ openApiRegistry.registerPath({
   security: [],
   request: {
     params: z.object({ provider: z.string() }),
-    headers: z.object({ 'x-payments-signature': z.string() }),
     body: { content: { 'application/json': { schema: PaymentWebhookBody } } },
   },
   responses: {
     202: ok(
-      'Recorded (duplicates are acknowledged without a second effect)',
-      z.object({ inboxEventId: z.uuid(), duplicate: z.boolean() }),
+      'Recorded (duplicates are acknowledged without a second effect), or signed but not about a payment here (inboxEventId is null)',
+      z.object({ inboxEventId: z.uuid().nullable(), duplicate: z.boolean() }),
     ),
     401: err('Signature invalid'),
   },

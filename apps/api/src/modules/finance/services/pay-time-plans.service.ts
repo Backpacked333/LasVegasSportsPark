@@ -207,6 +207,7 @@ export class PayTimePlansService {
     correlationId: string | null,
   ): Promise<ChosenInstallmentPlan> {
     const organizationId = organizationOf(principal);
+    await this.obligations.closeOwnOpenPage(principal, async () => obligationId, correlationId);
     const created = await this.uow.run(async ({ trx }) => {
       await this.capabilities.require(organizationId, CAPABILITY, trx);
       const obligation = await this.facts.loadObligation(trx, organizationId, obligationId, true);

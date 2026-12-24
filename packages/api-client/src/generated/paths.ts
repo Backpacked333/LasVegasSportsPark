@@ -33174,7 +33174,7 @@ export type paths = {
                 };
             };
             responses: {
-                /** @description The method as the provider answered: active, failed (failureReason) or unknown (being confirmed) */
+                /** @description The method as the provider answered: active, pending (actionRequired: enter the card there), failed (failureReason) or unknown (being confirmed) */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -33220,6 +33220,85 @@ export type paths = {
                     };
                 };
                 /** @description Too many set-ups; try again later */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/payment-methods/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the payment provider again about a payment method I am saving (after its page, or when nothing was heard) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The method as it is now */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavedPaymentMethod"];
+                    };
+                };
+                /** @description Not found or not mine */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Asked too often */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -42417,6 +42496,232 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/payment-configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a card can be used here, and how it is entered (SPK-PAY-007, §5.2)
+         * @description Read by the apps before they offer a card, so card payments are switched on or off for every installed app by the server. Holds no secret.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The configuration */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PaymentConfiguration"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payment-disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Card payments a customer's bank questioned, newest first (SPK-PAY-011) */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    limit?: number;
+                    paymentAttemptId?: string;
+                    state?: "open" | "decided" | "all";
+                };
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Disputes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["PaymentDispute"][];
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+                /** @description Access denied */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payment-disputes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One disputed card payment */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The dispute */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PaymentDispute"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payment-return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where the browser goes after the payment provider's page: hands over to the app
+         * @description A web page. It knows nothing about the payment and says so: the outcome comes from the provider (§4.11 step 6), never from this address.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description A page that opens the customer app */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments": {
         parameters: {
             query?: never;
@@ -42557,6 +42862,171 @@ export type paths = {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the payment provider now what became of my payment (SPK-PAY-007) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The payment as it is now */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PaymentDetail"];
+                    };
+                };
+                /** @description Not found or not mine */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Asked too often */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{id}/close-page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a payment's card page so it can be paid another way (SPK-PAY-007, SPK-PAY-012)
+         * @description The payer, or staff who take payments at the desk. The provider is asked to close the page; a payment made meanwhile is recorded instead, and without an answer nothing is assumed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on this consequential command (§4.9). The same key with the same payload replays the stored outcome (`Idempotent-Replayed: true`); the same key with a different payload answers IDEMPOTENCY_CONFLICT; keys expire after the configured window. */
+                    "Idempotency-Key": string;
+                    /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
+                    "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["CloseCardPageRequest"];
+                };
+            };
+            responses: {
+                /** @description The payment as it is now: canceled, or already paid */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PaymentDetail"];
+                    };
+                };
+                /** @description Not found or not visible */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description PAYMENT_PAGE_NOT_CLOSED: the provider did not answer; try again */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description CLIENT_UPDATE_REQUIRED: this app build is below the minimum supported version for its platform (details.minimumVersion; SPK-AT-027, DEC-061, DEC-092) */
+                426: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Paused while the organization recovers from a restore */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -66831,8 +67301,7 @@ export type paths = {
         post: {
             parameters: {
                 query?: never;
-                header: {
-                    "x-payments-signature": string;
+                header?: {
                     /** @description Identifies the calling app build: `sportspark-(mobile|staff)/<semver[-pre]> (ios|android|web)`. Absent: served. Malformed: VALIDATION_FAILED (details.header). Below the configured minimum for its app and platform: 426 CLIENT_UPDATE_REQUIRED (details.app, platform, clientVersion, minimumVersion). Minimum versions are Proposed configuration pending DEC-061; the error is DEC-092. */
                     "X-Sportspark-Client"?: components["parameters"]["ClientInfo"];
                 };
@@ -66843,11 +67312,11 @@ export type paths = {
             };
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["PaymentWebhook"];
+                    "application/json": components["schemas"]["PaymentWebhookRequest"];
                 };
             };
             responses: {
-                /** @description Recorded (duplicates are acknowledged without a second effect) */
+                /** @description Recorded (duplicates are acknowledged without a second effect), or signed but not about a payment here (inboxEventId is null) */
                 202: {
                     headers: {
                         [name: string]: unknown;
@@ -66856,7 +67325,7 @@ export type paths = {
                         "application/json": {
                             duplicate: boolean;
                             /** Format: uuid */
-                            inboxEventId: string;
+                            inboxEventId: string | null;
                         };
                     };
                 };
@@ -67423,12 +67892,14 @@ export type components = {
         /** @enum {string} */
         AddonSelection: "per_registration" | "per_session";
         AddPaymentMethodRequest: {
+            /** @enum {boolean} */
+            cardPage?: true;
             expectedRevision?: number;
             /** @default false */
             makeDefault?: boolean;
             policyReferences?: string[];
             reason?: string;
-            setupToken: components["schemas"]["PaymentMethodSetupToken"];
+            setupToken?: components["schemas"]["PaymentMethodSetupToken"];
         };
         AddPoolEntryRequest: {
             expectedRevision?: number;
@@ -69159,6 +69630,9 @@ export type components = {
             /** Format: uuid */
             paymentMethodId: string;
         } | {
+            /** @enum {string} */
+            method: "card_page";
+        } | {
             evidence: {
                 notes?: string;
                 reference: string;
@@ -69272,6 +69746,11 @@ export type components = {
             route: string | null;
             /** @enum {string} */
             source: "render" | "global" | "window_error" | "unhandled_rejection";
+        };
+        CloseCardPageRequest: {
+            expectedRevision?: number;
+            policyReferences?: string[];
+            reason?: string;
         };
         CloseRegisterSessionRequest: {
             countedCashMinor: number;
@@ -73713,7 +74192,7 @@ export type components = {
             staffDisplayName: string | null;
         };
         /** @enum {string} */
-        LedgerAccount: "customer_receivable" | "cash_processor" | "deferred_revenue" | "credits_payable" | "processor_fees" | "refunds" | "cash_on_hand" | "overpayment_liability" | "pos_revenue" | "taxes_payable" | "fees_payable";
+        LedgerAccount: "customer_receivable" | "cash_processor" | "deferred_revenue" | "credits_payable" | "processor_fees" | "refunds" | "cash_on_hand" | "overpayment_liability" | "pos_revenue" | "taxes_payable" | "fees_payable" | "disputed_funds" | "dispute_losses";
         LedgerBalance: {
             accountCode: components["schemas"]["LedgerAccount"];
             balanceMinor: number;
@@ -75477,6 +75956,8 @@ export type components = {
             };
         };
         PayContributionRequest: {
+            /** @enum {boolean} */
+            cardPage?: true;
             expectedRevision?: number;
             /** Format: uuid */
             paymentMethodId?: string;
@@ -75484,10 +75965,15 @@ export type components = {
             policyReferences?: string[];
             reason?: string;
         };
+        PaymentAction: {
+            /** Format: date-time */
+            expiresAt?: string;
+            /** @enum {string} */
+            type: "hosted_page" | "authenticate" | "challenge";
+            url: string;
+        };
         PaymentAttempt: {
-            actionRequired: {
-                [key: string]: unknown;
-            } | null;
+            actionRequired: components["schemas"]["PaymentAction"] | null;
             amountMinor: number;
             /** Format: uuid */
             checkoutId: string | null;
@@ -75523,6 +76009,8 @@ export type components = {
             unknownSince: string | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @enum {string|null} */
+            waitingFor: "card_page" | "bank" | null;
         };
         /** @enum {string} */
         PaymentAttemptPurpose: "checkout" | "obligation" | "contribution" | "installment" | "pos_sale";
@@ -75531,11 +76019,45 @@ export type components = {
          * @enum {string}
          */
         PaymentAttemptStatus: "created" | "action_required" | "processing" | "succeeded" | "failed" | "canceled" | "unknown";
+        PaymentConfiguration: {
+            cards: {
+                accepted: boolean;
+                /** @enum {string|null} */
+                entry: "hosted_page" | "test_token" | null;
+                pageOrigin: string | null;
+                publishableKey: string | null;
+            };
+        };
         PaymentDetail: components["schemas"]["PaymentAttempt"] & {
             compensatedMinor?: number;
             refundableMinor: number;
             refunds: components["schemas"]["PaymentRefundSummary"][];
         };
+        PaymentDispute: {
+            amountMinor: number;
+            currency: string;
+            feeMinor: number;
+            /** Format: uuid */
+            id: string;
+            lostMinor: number;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: uuid */
+            paymentAttemptId: string;
+            providerReference: string;
+            reason: string;
+            /** Format: date-time */
+            replyBy: string | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            status: components["schemas"]["PaymentDisputeStatus"];
+            withheldMinor: number;
+        };
+        /**
+         * @description inquiry: the customer's bank only asks. needs_response: it took the money back and waits for an answer. under_review: the answer was sent. appealed: a decision is being reviewed again. won: the money was given back. lost: it was not. closed: ended without a decision.
+         * @enum {string}
+         */
+        PaymentDisputeStatus: "inquiry" | "needs_response" | "under_review" | "appealed" | "won" | "lost" | "closed";
         PaymentMethodSetupToken: string;
         PaymentMethodToken: string;
         PaymentOutcome: {
@@ -75582,27 +76104,13 @@ export type components = {
             /** Format: uuid */
             requestedByPersonId: string | null;
         };
-        PaymentWebhook: {
-            data: {
-                amountMinor?: number;
-                currency?: string;
-                failureReason?: string;
-                feeMinor?: number;
-                /** Format: uuid */
-                organizationId: string;
-                /** Format: uuid */
-                paymentAttemptId?: string;
-                providerReference: string;
-                /** Format: uuid */
-                refundAttemptId?: string;
-            };
-            id: string;
-            sequence: number;
-            /** @enum {string} */
-            type: "payment.succeeded" | "payment.failed" | "payment.canceled" | "payment.processing" | "payment.requires_action" | "refund.succeeded" | "refund.failed";
+        PaymentWebhookRequest: {
+            [key: string]: unknown;
         };
         PayObligationRequest: {
             amountMinor?: number;
+            /** @enum {boolean} */
+            cardPage?: true;
             expectedRevision?: number;
             /** Format: uuid */
             paymentMethodId?: string;
@@ -77337,7 +77845,12 @@ export type components = {
             currency: string;
             disputes: {
                 count: number;
-                note: string;
+                feesMinor: number;
+                lostMinor: number;
+                /** Format: date-time */
+                nextReplyBy: string | null;
+                openCount: number;
+                withheldMinor: number;
             };
             exceptions: {
                 recoveryRequiredCheckouts: number;
@@ -78624,6 +79137,8 @@ export type components = {
             reason: string;
         };
         RetryCheckoutPaymentRequest: {
+            /** @enum {boolean} */
+            cardPage?: true;
             expectedRevision?: number;
             /** Format: uuid */
             paymentMethodId?: string;
@@ -78891,6 +79406,7 @@ export type components = {
         /** @enum {string} */
         SafeguardingStatus: "held" | "missing" | "unverified" | "expired";
         SavedPaymentMethod: {
+            actionRequired: components["schemas"]["PaymentAction"] | null;
             brand: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -78911,7 +79427,7 @@ export type components = {
             items: components["schemas"]["SavedPaymentMethod"][];
         };
         /**
-         * @description pending: the set-up was sent to the provider. active: saved and usable. failed: the provider refused the set-up (failureReason). unknown: the provider gave no answer; it is asked again and nothing can be charged meanwhile. removed: no longer usable.
+         * @description pending: the set-up was sent to the provider, or waits for the card on the provider's page. active: saved and usable. failed: the provider refused the set-up (failureReason). unknown: the provider gave no answer; it is asked again and nothing can be charged meanwhile. removed: no longer usable.
          * @enum {string}
          */
         SavedPaymentMethodStatus: "pending" | "active" | "failed" | "unknown" | "removed";

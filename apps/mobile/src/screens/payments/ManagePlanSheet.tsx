@@ -10,8 +10,9 @@
  * - **Pay off early**: each payment still to come is an ordinary balance, so "Pay the rest now"
  *   pays them one after the other with the plan's card (`POST /v1/obligations/{id}/payments`, one
  *   idempotency key each, never optimistic) and stops at the first that does not succeed, saying
- *   whether money moved. Paying needs a build that can pay (DEC-019): a release build shows "Pay
- *   at the front desk for now." in its place.
+ *   whether money moved. A bank that asks for the payer's confirmation gets it here
+ *   (`features/money/cards/CardStep.tsx`). While the API takes no card (DEC-019) "Pay at the front
+ *   desk for now." stands in its place.
  */
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
@@ -19,11 +20,12 @@ import { Pressable, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { feeName, formatMoney } from '../../features/money/format';
-import { IN_APP_PAYMENT } from '../../features/money/pay-methods';
 import { PAYMENT_EFFECT_KEYS } from '../../features/money/payment-effects';
 import { PLAN_KEYS, planProgress, remainingSteps } from '../../features/money/plans';
 import { chargeable, expiresCaption, savedMethodLabel } from '../../features/money/saved-methods';
-import { PAY_AT_DESK_MESSAGE } from '../../features/money/surfaces';
+import { CardStep } from '../../features/money/cards/CardStep';
+import { takesCards, useCardOffer } from '../../features/money/cards/useCardOffer';
+import { NoCardHere } from '../../features/money/surfaces';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { formatDay } from '../../features/today/time';
 import { useConnectivity } from '../../providers/AppProviders';
@@ -72,6 +74,9 @@ function PlanCard({ item, onChanged }: { item: MyPlan; onChanged: () => void }) 
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [note, setNote] = useState<{ text: string; tone: 'info' | 'warning' } | null>(null);
   const [paying, setPaying] = useState(false);
+  const offer = useCardOffer();
+  /** The payment of the plan that waits for the payer's bank. */
+  const [waiting, setWaiting] = useState<PaymentOutcome['payment'] | null>(null);
   const usable = chargeable(cards.data?.items);
   const card = (cards.data?.items ?? []).find((m) => m.id === plan.paymentMethodId) ?? null;
   const rest = remainingSteps(plan);
@@ -115,6 +120,10 @@ function PlanCard({ item, onChanged }: { item: MyPlan; onChanged: () => void }) 
             text: `${NOT_CHARGED_REST} Your bank said no to this card. Change the card, then try again.`,
             tone: 'warning',
           });
+          return;
+        }
+        if (outcome.payment.status === 'action_required') {
+          setWaiting(outcome.payment);
           return;
         }
         if (outcome.payment.status !== 'succeeded') {
@@ -234,8 +243,22 @@ function PlanCard({ item, onChanged }: { item: MyPlan; onChanged: () => void }) 
         onReload={onChanged}
       />
 
-      {rest.length > 0 ? (
-        IN_APP_PAYMENT ? (
+      {waiting ? (
+        <CardStep
+          payment={waiting}
+          onChanged={(payment) => {
+            setWaiting(payment.status === 'action_required' ? payment : null);
+            if (payment.status === 'succeeded') {
+              setNote({ text: 'This payment went through.', tone: 'info' });
+            } else if (payment.status === 'failed' || payment.status === 'canceled') {
+              setNote({ text: NOT_CHARGED_REST, tone: 'warning' });
+            }
+            onChanged();
+          }}
+        />
+      ) : null}
+      {rest.length > 0 && !waiting ? (
+        takesCards(offer) ? (
           <Button
             label={busy && paying ? 'Paying…' : `Pay the rest now · ${restAmount}`}
             accessibilityHint="Pays every payment still to come with the plan's card"
@@ -247,7 +270,7 @@ function PlanCard({ item, onChanged }: { item: MyPlan; onChanged: () => void }) 
             testID="plan-pay-rest"
           />
         ) : (
-          <InfoCard tone="info" icon="storefront" message={PAY_AT_DESK_MESSAGE} />
+          <NoCardHere offer={offer} />
         )
       ) : null}
     </View>

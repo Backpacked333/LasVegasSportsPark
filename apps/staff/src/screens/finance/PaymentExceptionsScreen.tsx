@@ -1,5 +1,5 @@
 /**
- * SCR-S-36 Payment attempts and unknown outcomes (SPK-PAY-007, §4.11, §4.12, SPK-AT-006), three
+ * SCR-S-36 Payment attempts and unknown outcomes (SPK-PAY-007, §4.11, §4.12, SPK-AT-006), four
  * views chosen with `?view=` (opaque, no personal data in the URL):
  *
  * - Exceptions (default): the finance operator's open exceptions
@@ -10,6 +10,7 @@
  *   link to the affected record to reconcile it. Empty says there are no unknown outcomes.
  * - Payment attempts (`GET /v1/payments`, FIN-02): every attempt by state (including `unknown`),
  *   purpose and payer, in keyset pages; an attempt also opens by its reference.
+ * - Card disputes (`GET /v1/payment-disputes`, `PaymentDisputes.tsx`): payments a bank questioned.
  * - Provider events (`GET /v1/provider-events`, K-08): what the inbox received with its signature
  *   verification state, processing state, attempts and last error, never the payload (§4.14);
  *   duplicates and reordered deliveries are absorbed by the inbox (one row per provider event id).
@@ -45,6 +46,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { PageHeader } from '../../ui/Page';
 import { useInstant } from '../../features/registration-finance/facilities';
 import { codeLabel, providerLabel } from '../../ui/codes';
+import { DisputesView } from './PaymentDisputes';
 type OperationalException = Schema<'OperationalException'>;
 type ExceptionStatus = Schema<'ExceptionStatus'>;
 
@@ -62,6 +64,14 @@ export const EXCEPTION_GROUPS: readonly { title: string; categories: readonly st
   {
     title: 'Checkouts needing recovery',
     categories: ['finance.fulfillment_incomplete', 'finance.compensation_failed'],
+  },
+  {
+    title: 'Card disputes',
+    categories: [
+      'finance.payment_disputed',
+      'finance.dispute_lost',
+      'finance.dispute_evidence_conflict',
+    ],
   },
   {
     title: 'Provider events without a matching attempt',
@@ -91,6 +101,12 @@ export function affectedLink(
   switch (affected.type) {
     case 'payment_attempt':
       return { to: `/finance/payments/${affected.id}`, label: 'Open the payment attempt' };
+    case 'payment_dispute': {
+      const paymentId = detail(exception, 'paymentAttemptId');
+      return paymentId
+        ? { to: `/finance/payments/${paymentId}`, label: 'Open the disputed payment' }
+        : { to: '/finance/payments?view=disputes', label: 'Open the card disputes' };
+    }
     case 'refund_attempt':
       return { to: `/finance/refunds/${affected.id}`, label: 'Open the refund' };
     case 'checkout':
@@ -414,6 +430,7 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
 const VIEWS = [
   { id: 'exceptions', label: 'Unknown outcomes and exceptions' },
   { id: 'attempts', label: 'Payment attempts' },
+  { id: 'disputes', label: 'Card disputes' },
   { id: 'events', label: 'Provider events' },
 ] as const;
 type View = (typeof VIEWS)[number]['id'];
@@ -426,6 +443,7 @@ export function PaymentExceptionsScreen() {
   const offered: Record<View, boolean | undefined> = {
     exceptions: readsQueue('finance_operator'),
     attempts: true,
+    disputes: isPermitted('finance.read_disputes'),
     events: isPermitted('core.view_provider_events'),
   };
   const views = VIEWS.filter((v) => offered[v.id] !== false);
@@ -459,6 +477,7 @@ export function PaymentExceptionsScreen() {
       ) : null}
       {view === 'exceptions' ? <ExceptionsView /> : null}
       {view === 'attempts' ? <AttemptsView /> : null}
+      {view === 'disputes' ? <DisputesView /> : null}
       {view === 'events' ? <EventsView initialProvider={params.get('provider') ?? ''} /> : null}
       <StateView
         variant="pending-decision"

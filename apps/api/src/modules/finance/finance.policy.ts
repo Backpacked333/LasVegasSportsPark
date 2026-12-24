@@ -143,6 +143,15 @@ export interface FinancePolicyConfig {
    * the basket hold (DEC-027) plus `checkoutAbandonGraceMinutes`.
    */
   actionRequiredCancelAfterMinutes: number;
+  /**
+   * SPK-PAY-007: how long the provider's card page takes a payment that no held place limits (a
+   * fee, a share). A registration's page closes with its hold. The provider may round this up.
+   */
+  cardPageMinutes: number;
+  /** SPK-PAY-011: how long after a capture a fee the processor has not named is still asked for. */
+  feeLookbackDays: number;
+  /** SPK-PAY-011: the wait before the same payment's fee is asked for again. */
+  feeAskAgainMinutes: number;
   /** SPK-PAY-001 rounding of percentage taxes and fees (DEC-007). */
   rounding: 'half_up';
   /**
@@ -174,6 +183,9 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
   creditExpiryDays: null,
   reconcileAfterMinutes: 15,
   actionRequiredCancelAfterMinutes: 60,
+  cardPageMinutes: 30,
+  feeLookbackDays: 30,
+  feeAskAgainMinutes: 10,
   rounding: 'half_up',
   // Proposed (DEC-102 pending): the examples the amendment names, none taxed, and one ceiling of
   // 50.00 in the sale's currency for desk staff with a higher one for finance. Tips and deposits

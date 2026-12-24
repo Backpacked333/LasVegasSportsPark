@@ -623,7 +623,27 @@ export class ObligationsService {
     correlationId: string | null,
   ): Promise<PaymentOutcome> {
     const organizationId = organizationOf(principal);
+    await this.closeOwnOpenPage(
+      principal,
+      () => this.getContribution(principal, id).then((c) => c.obligationId),
+      correlationId,
+    );
     const attempt = await this.uow.run(async ({ trx }) => {
+      const asked = await trx
+        .selectFrom('contribution_requests')
+        .select('obligation_id')
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .executeTakeFirst();
+      if (!asked) throw errors.protectedNotFound('contribution request');
+      // Lock order everywhere: the fee, then its shares (a capture, the desk). The other way round,
+      // money taken at the desk at this moment and this payment would each wait for the other.
+      const obligation = await this.facts.loadObligation(
+        trx,
+        organizationId,
+        asked.obligation_id,
+        true,
+      );
       const request = await trx
         .selectFrom('contribution_requests')
         .selectAll()
@@ -646,14 +666,8 @@ export class ObligationsService {
         throw errors.invalidTransition('ContributionRequest', request.status, 'pay');
       }
       // SPK-PAY-004/005: a contribution pays toward an open team obligation; once the balance is
-      // settled (or canceled, written off) nothing is charged. A plain read: capture locks the
-      // obligation before the request, and a capture racing the settlement is still handled as
-      // visible overpayment (SPK-AT-022).
-      const obligation = await this.facts.loadObligation(
-        trx,
-        organizationId,
-        request.obligation_id,
-      );
+      // settled (or canceled, written off) nothing is charged. A capture racing the settlement is
+      // still handled as visible overpayment (SPK-AT-022).
       if (!obligation || obligation.status !== 'open') {
         throw errors.invalidTransition(
           'Obligation',
@@ -697,6 +711,7 @@ export class ObligationsService {
     correlationId: string | null,
   ): Promise<PaymentOutcome> {
     const organizationId = organizationOf(principal);
+    await this.closeOwnOpenPage(principal, async () => obligationId, correlationId);
     const attempt = await this.uow.run(async ({ trx }) => {
       const obligation = await this.facts.loadObligation(trx, organizationId, obligationId, true);
       if (!obligation) throw errors.protectedNotFound('obligation');
@@ -758,6 +773,26 @@ export class ObligationsService {
     return this.executeAndDescribe(principal, attempt.id, correlationId);
   }
 
+  /**
+   * SPK-PAY-007: a payer who starts again (another card, a saved card) first has their own open
+   * card page for the same fee closed. Only their own: another payer's payment in progress keeps
+   * refusing this one. Outside the transaction, which checks everything again.
+   */
+  async closeOwnOpenPage(
+    principal: Principal,
+    obligationId: () => Promise<string>,
+    correlationId: string | null,
+  ): Promise<void> {
+    const own = await this.scope.selfIds(principal);
+    if (own.length === 0) return;
+    await this.payments.closeForAnotherPayment(
+      organizationOf(principal),
+      { obligationId: await obligationId() },
+      own,
+      correlationId,
+    );
+  }
+
   private async executeAndDescribe(
     principal: Principal,
     attemptId: string,
@@ -793,7 +828,7 @@ export class ObligationsService {
       attempt.obligation_id as string,
     )) as ObligationRow;
     return {
-      payment: toPaymentAttempt(attempt),
+      payment: toPaymentAttempt(attempt, await this.scope.selfIds(principal)),
       receipt: receipt ? toReceipt(receipt) : null,
       obligation: await this.view(this.db, principal, obligation),
       overpaymentCreditId: credit?.id ?? null,

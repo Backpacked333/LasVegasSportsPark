@@ -97,16 +97,10 @@ export class PosSaleFinalizer {
       // it is refundable (above) and put in front of the finance operator, never silently kept.
       // MONEY-05 (SPK-PAY-010/011): it is also booked, once per attempt (one journal per source
       // and purpose): the processor holds it, less its fee, against overpayment liability until a
-      // refund (which then settles against the liability) or another decision. The fee is kept on
-      // the attempt so the processor settlement expects the net.
+      // refund (which then settles against the liability) or another decision. The fee is on the
+      // attempt (PaymentsService), so the processor settlement expects the net; one the processor
+      // has not named yet gets a journal of its own later (PaymentFeesService).
       const feeMinor = Number(attempt.processor_fee_minor ?? 0);
-      await trx
-        .updateTable('payment_attempts')
-        .set({ processor_fee_minor: feeMinor })
-        .where('organization_id', '=', organizationId)
-        .where('id', '=', attempt.id)
-        .where('processor_fee_minor', 'is', null)
-        .execute();
       await this.ledger.post(trx, {
         organizationId,
         sourceType: 'payment_attempt',

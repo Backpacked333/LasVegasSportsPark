@@ -1,6 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { PaymentWebhookInput } from '@sportspark/contracts';
 import { MODULE_SETTINGS } from '../../../kernel';
 import type { FinanceSettingsValue } from '../finance.settings';
 import {
@@ -8,15 +7,29 @@ import {
   type CreatePaymentRequest,
   type CreateRefundRequest,
   type PaymentProviderPort,
+  type PaymentWebhookReading,
+  type PaymentWebhookRequest,
+  type ProviderActionPayload,
+  type ProviderClientConfiguration,
+  type ProviderCustomer,
+  type ProviderMethodDisplay,
+  type ProviderMethodLookup,
+  type ProviderPaymentLookup,
   type ProviderPaymentResult,
   type ProviderPaymentStatus,
+  type ProviderRefundLookup,
   type ProviderRefundResult,
   type ProviderRefundStatus,
-  type ProviderMethodDisplay,
   type ProviderSaveMethodResult,
   type ProviderSavedMethod,
   type SaveMethodRequest,
 } from '../finance.ports';
+import type {
+  ProviderDisputeEvent,
+  ProviderDisputeStatus,
+  ProviderPaymentEvent,
+  ProviderRefundEvent,
+} from '../provider-events';
 
 export const FAKE_PAYMENTS_PROVIDER = 'fake-payments';
 /**
@@ -110,9 +123,11 @@ export const FAKE_SAVED_METHOD_PREFIX = 'pmv_fake_';
 interface FakeVaultEntry {
   idempotencyKey: string;
   customerKey: string;
-  /** Null when the set-up was refused. */
+  /** Null when the set-up was refused, or while the hosted page still waits for the card. */
   saved: (ProviderSavedMethod & { chargeToken: string }) | null;
   removed: boolean;
+  /** The open hosted page of a set-up without a token; null once the customer finished it. */
+  page: { reference: string; payload: ProviderActionPayload } | null;
 }
 
 export type FakeRefundOutcome = 'succeed' | 'fail' | 'processing' | 'timeout';
@@ -130,10 +145,29 @@ interface FakeCharge {
   status: ProviderPaymentStatus;
   feeMinor: number | null;
   failureReason: string | null;
-  actionPayload: Record<string, unknown> | null;
+  actionPayload: ProviderActionPayload | null;
+  /** The payment behind a hosted page; null when `reference` is the payment itself. */
+  chargeReference: string | null;
   metadata: { organizationId: string; paymentAttemptId: string };
   sequence: number;
 }
+
+interface FakeDispute {
+  reference: string;
+  paymentAttemptId: string;
+  status: ProviderDisputeStatus;
+  amountMinor: number;
+  reason: string;
+  replyBy: string | null;
+  openedAt: string;
+  movements: ProviderDisputeEvent['data']['movements'];
+  sequence: number;
+}
+
+/** What a dispute costs at the fake processor (made up). */
+export const FAKE_DISPUTE_FEE_MINOR = 1500;
+/** How long the fake's hosted page takes a card. */
+const FAKE_PAGE_MINUTES = 30;
 
 interface FakeRefund {
   reference: string;
@@ -164,10 +198,22 @@ export function fakeFeeFor(amountMinor: number): number {
  * key), an unreachable provider, a repeated set-up answering the first outcome, and a saved card
  * every charge of which is declined. A saved method is charged only for the customer it was
  * vaulted under.
+ *
+ * The hosted page (SPK-PAY-007): a payment or set-up without a token waits for the customer until a
+ * test finishes, expires or cancels it; the payment behind the page has its own reference, as at a
+ * real processor. A fee can arrive after the capture (`scriptLateFees`), lookups can need the
+ * provider's reference (`lookupByReferenceOnly`), and a payment can be disputed (`openDispute`).
  */
 @Injectable()
 export class FakePaymentProvider implements PaymentProviderPort {
   readonly name = FAKE_PAYMENTS_PROVIDER;
+  /** The apps' development picker sends the tokens above; there is no real page to open. */
+  readonly clientConfiguration: ProviderClientConfiguration = {
+    cardEntry: 'test_token',
+    publishableKey: null,
+    pageOrigin: null,
+  };
+  readonly hostsCardEntry = true;
   private readonly charges = new Map<string, FakeCharge>();
   private readonly refunds = new Map<string, FakeRefund>();
   private readonly refundScript: FakeRefundOutcome[] = [];
@@ -187,6 +233,12 @@ export class FakePaymentProvider implements PaymentProviderPort {
   readonly saveCalls: SaveMethodRequest[] = [];
   /** Every removeSavedMethod call (method references), including repeats. */
   readonly removeCalls: string[] = [];
+  /** Every createCustomer call (person ids), including repeats. */
+  readonly customerCalls: string[] = [];
+  private readonly disputes = new Map<string, FakeDispute>();
+  private lateFees = 0;
+  /** A processor that finds a payment, refund or set-up only by its own reference. */
+  lookupByReferenceOnly = false;
   private eventCounter = 0;
   /** The webhook signing secret in force: configured per host, else the published constant. */
   private readonly webhookSecret: string;
@@ -209,6 +261,15 @@ export class FakePaymentProvider implements PaymentProviderPort {
     this.removeScript.length = 0;
     this.saveCalls.length = 0;
     this.removeCalls.length = 0;
+    this.customerCalls.length = 0;
+    this.disputes.clear();
+    this.lateFees = 0;
+    this.lookupByReferenceOnly = false;
+  }
+
+  /** The next `count` captures report no fee until `reportFee` (SPK-PAY-011). */
+  scriptLateFees(count = 1): void {
+    this.lateFees += count;
   }
 
   /** The next removeSavedMethod calls, in order, give no answer (the method stays vaulted). */
@@ -290,6 +351,11 @@ export class FakePaymentProvider implements PaymentProviderPort {
     return `fp_${idempotencyKey}`;
   }
 
+  /** The payment behind a hosted page, which refunds and disputes name. */
+  static chargeReferenceFor(idempotencyKey: string): string {
+    return `fpc_${idempotencyKey}`;
+  }
+
   async createPayment(request: CreatePaymentRequest): Promise<ProviderPaymentResult> {
     this.paymentCalls.push(request);
     const existing = this.charges.get(request.idempotencyKey);
@@ -297,7 +363,8 @@ export class FakePaymentProvider implements PaymentProviderPort {
     // SPK-PAY-017: a saved method is charged as the card behind it; one the vault does not hold
     // for this customer (never saved, removed, another customer's) is declined as unavailable.
     let unavailable = false;
-    let stored = request.paymentMethodRef;
+    let stored: string =
+      request.entry === 'hosted_page' ? HOSTED_PAGE_SCENARIO : request.paymentMethodRef;
     if (request.paymentMethodRef.startsWith(FAKE_SAVED_METHOD_PREFIX)) {
       const held = this.heldMethod(request.paymentMethodRef, request.savedMethod?.customerKey);
       if (held) stored = held.chargeToken;
@@ -316,6 +383,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
       feeMinor: null,
       failureReason: null,
       actionPayload: null,
+      chargeReference: null,
       metadata: request.metadata,
       sequence: 1,
     };
@@ -328,6 +396,15 @@ export class FakePaymentProvider implements PaymentProviderPort {
       case FakePaymentTokens.timeoutDeclined:
         charge.status = 'failed';
         charge.failureReason = 'card_declined';
+        break;
+      case HOSTED_PAGE_SCENARIO:
+        charge.status = 'requires_action';
+        charge.chargeReference = FakePaymentProvider.chargeReferenceFor(request.idempotencyKey);
+        charge.actionPayload = {
+          type: 'hosted_page',
+          url: `https://fake-payments.invalid/pay/${charge.reference}`,
+          expiresAt: pageExpiry(request.submittedAt, request.page?.closesAt ?? null),
+        };
         break;
       case FakePaymentTokens.requireAction:
       case FakePaymentTokens.timeoutRequiresAction:
@@ -342,7 +419,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
         break;
       default:
         charge.status = 'succeeded';
-        charge.feeMinor = fakeFeeFor(request.amountMinor);
+        charge.feeMinor = this.feeAtCapture(charge);
     }
     this.charges.set(request.idempotencyKey, charge);
     if (
@@ -355,8 +432,24 @@ export class FakePaymentProvider implements PaymentProviderPort {
     return this.paymentResult(charge);
   }
 
-  async retrievePayment(idempotencyKey: string): Promise<ProviderPaymentResult | null> {
-    const charge = this.charges.get(idempotencyKey);
+  /** The fee known at capture time, or null when it was scripted to come later. */
+  private feeAtCapture(charge: FakeCharge): number | null {
+    if (this.lateFees > 0) {
+      this.lateFees -= 1;
+      return null;
+    }
+    return fakeFeeFor(charge.amountMinor);
+  }
+
+  private refuseWithoutReference(reference: string | null): void {
+    if (this.lookupByReferenceOnly && reference === null) {
+      throw new PaymentOutcomeUnknownError('fake provider needs its own reference (scenario)');
+    }
+  }
+
+  async retrievePayment(lookup: ProviderPaymentLookup): Promise<ProviderPaymentResult | null> {
+    this.refuseWithoutReference(lookup.providerReference);
+    const charge = this.charges.get(lookup.idempotencyKey);
     return charge ? this.paymentResult(charge) : null;
   }
 
@@ -364,7 +457,8 @@ export class FakePaymentProvider implements PaymentProviderPort {
    * Cancels a payment still waiting for the customer's challenge; any other state is returned as
    * it is (it can no longer be canceled). Null when no charge exists for the key.
    */
-  async cancelPayment(idempotencyKey: string): Promise<ProviderPaymentResult | null> {
+  async cancelPayment(lookup: ProviderPaymentLookup): Promise<ProviderPaymentResult | null> {
+    const idempotencyKey = lookup.idempotencyKey;
     this.cancelCalls.push(idempotencyKey);
     const outcome = this.cancelScript.shift();
     if (outcome === 'timeout') {
@@ -406,13 +500,28 @@ export class FakePaymentProvider implements PaymentProviderPort {
     return this.refundResult(refund);
   }
 
-  async retrieveRefund(idempotencyKey: string): Promise<ProviderRefundResult | null> {
-    const refund = this.refunds.get(idempotencyKey);
+  async retrieveRefund(lookup: ProviderRefundLookup): Promise<ProviderRefundResult | null> {
+    this.refuseWithoutReference(lookup.providerReference);
+    const refund = this.refunds.get(lookup.idempotencyKey);
     return refund ? this.refundResult(refund) : null;
   }
 
-  verifyWebhook(body: unknown, signature: string | undefined): boolean {
-    return FakePaymentProvider.verify(body, signature, this.webhookSecret);
+  /**
+   * The fake posts this system's own event form, signed over its content whatever the key order
+   * (`stableStringify`); a real provider's signature covers the bytes.
+   */
+  readWebhook(request: PaymentWebhookRequest): PaymentWebhookReading {
+    const header = request.headers[FAKE_PAYMENTS_SIGNATURE_HEADER];
+    let body: unknown;
+    try {
+      body = JSON.parse(request.rawBody.toString('utf8'));
+    } catch {
+      return { outcome: 'invalid_signature', reason: 'the body is not JSON' };
+    }
+    const signature = Array.isArray(header) ? header[0] : header;
+    return FakePaymentProvider.verify(body, signature, this.webhookSecret)
+      ? { outcome: 'event', event: body }
+      : { outcome: 'invalid_signature', reason: 'the signature does not match' };
   }
 
   /** Signs a webhook body with the secret in force (what this host's provider would post). */
@@ -424,29 +533,47 @@ export class FakePaymentProvider implements PaymentProviderPort {
   // The vault (SPK-PAY-017): success, refusal, timeout with an unknown outcome, duplicates
   // -------------------------------------------------------------------------------------------
 
+  async createCustomer(request: {
+    idempotencyKey: string;
+    metadata: { organizationId: string; personId: string };
+  }): Promise<{ customerReference: string }> {
+    this.customerCalls.push(request.metadata.personId);
+    const hex = createHash('sha256').update(request.idempotencyKey).digest('hex').slice(0, 12);
+    return { customerReference: `cus_fake_${hex.slice(0, 6)}_${hex.slice(6)}` };
+  }
+
   async saveMethod(request: SaveMethodRequest): Promise<ProviderSaveMethodResult> {
     this.saveCalls.push(request);
     const existing = this.vault.get(request.idempotencyKey);
     if (existing) return saveResult(existing);
+    if (request.setupToken === null) {
+      const reference = `fps_${request.idempotencyKey}`;
+      const entry: FakeVaultEntry = {
+        idempotencyKey: request.idempotencyKey,
+        customerKey: request.customerKey,
+        saved: null,
+        removed: false,
+        page: {
+          reference,
+          payload: {
+            type: 'hosted_page',
+            url: `https://fake-payments.invalid/save/${reference}`,
+            expiresAt: pageExpiry(request.submittedAt, null),
+          },
+        },
+      };
+      this.vault.set(request.idempotencyKey, entry);
+      return saveResult(entry);
+    }
     if (request.setupToken === FakeSetupTokens.unreachable) {
       throw new PaymentOutcomeUnknownError('fake provider unreachable (set-up scenario)');
     }
-    const card = FAKE_SAVED_CARDS[request.setupToken];
     const entry: FakeVaultEntry = {
       idempotencyKey: request.idempotencyKey,
       customerKey: request.customerKey,
-      saved: card
-        ? {
-            methodReference: FakePaymentProvider.methodReferenceFor(
-              request.idempotencyKey,
-              card.code,
-              request.customerKey,
-            ),
-            display: { ...card.display },
-            chargeToken: card.chargeToken,
-          }
-        : null,
+      saved: vaulted(request.setupToken, request.idempotencyKey, request.customerKey),
       removed: false,
+      page: null,
     };
     this.vault.set(request.idempotencyKey, entry);
     if (request.setupToken === FakeSetupTokens.timeout) {
@@ -455,12 +582,15 @@ export class FakePaymentProvider implements PaymentProviderPort {
     return saveResult(entry);
   }
 
-  async retrieveSavedMethod(idempotencyKey: string): Promise<ProviderSaveMethodResult | null> {
-    const entry = this.vault.get(idempotencyKey);
+  async retrieveSavedMethod(
+    lookup: ProviderMethodLookup,
+  ): Promise<ProviderSaveMethodResult | null> {
+    const entry = this.vault.get(lookup.idempotencyKey);
+    if (!entry) this.refuseWithoutReference(lookup.setupReference);
     return entry ? saveResult(entry) : null;
   }
 
-  async listSavedMethods(customerKey: string): Promise<ProviderSavedMethod[]> {
+  async listSavedMethods({ customerKey }: ProviderCustomer): Promise<ProviderSavedMethod[]> {
     return [...this.vault.values()]
       .filter((e) => e.customerKey === customerKey && e.saved && !e.removed)
       .map((e) => ({
@@ -484,15 +614,125 @@ export class FakePaymentProvider implements PaymentProviderPort {
   // Scenario drivers: what the provider does later, and the signed webhook it would post
   // -------------------------------------------------------------------------------------------
 
-  /** The customer completed (or failed) the challenge / asynchronous processing finished. */
-  settlePayment(paymentAttemptId: string, outcome: 'succeeded' | 'failed'): void {
+  /**
+   * The customer completed (or failed) the challenge / asynchronous processing finished; or, as
+   * `processing`, they did their part and the provider has not decided yet.
+   */
+  settlePayment(paymentAttemptId: string, outcome: 'succeeded' | 'failed' | 'processing'): void {
     const charge = this.charges.get(paymentAttemptId);
     if (!charge) throw new Error(`no fake charge for ${paymentAttemptId}`);
     charge.status = outcome;
     charge.sequence += 1;
-    if (outcome === 'succeeded') charge.feeMinor = fakeFeeFor(charge.amountMinor);
-    else charge.failureReason = 'card_declined';
+    if (outcome === 'succeeded') charge.feeMinor = this.feeAtCapture(charge);
+    if (outcome === 'failed') charge.failureReason = 'card_declined';
     charge.actionPayload = null;
+  }
+
+  /** The hosted page ran out of time without a payment. */
+  expirePage(paymentAttemptId: string): void {
+    const charge = this.charges.get(paymentAttemptId);
+    if (charge?.status !== 'requires_action') {
+      throw new Error(`no open fake page for ${paymentAttemptId}`);
+    }
+    charge.status = 'canceled';
+    charge.sequence += 1;
+    charge.failureReason = 'hosted_page_expired';
+    charge.actionPayload = null;
+  }
+
+  /** The processor now knows the fee of a capture it reported none for. */
+  reportFee(paymentAttemptId: string): number {
+    const charge = this.charges.get(paymentAttemptId);
+    if (charge?.status !== 'succeeded') throw new Error(`no fake capture for ${paymentAttemptId}`);
+    charge.feeMinor = fakeFeeFor(charge.amountMinor);
+    return charge.feeMinor;
+  }
+
+  /** The customer entered a card on the hosted set-up page (or the page ran out of time). */
+  finishSetup(paymentMethodId: string, outcome: string | 'expired'): void {
+    const entry = this.vault.get(paymentMethodId);
+    if (!entry?.page) throw new Error(`no open fake set-up page for ${paymentMethodId}`);
+    entry.page = null;
+    entry.saved =
+      outcome === 'expired' ? null : vaulted(outcome, entry.idempotencyKey, entry.customerKey);
+  }
+
+  /**
+   * The customer's bank questions a captured payment. `inquiry` only asks and takes nothing; any
+   * other dispute takes the money and a fee at once, as card networks do.
+   */
+  openDispute(
+    paymentAttemptId: string,
+    options: { inquiry?: boolean; amountMinor?: number; at: Date; replyByDays?: number },
+  ): string {
+    const charge = this.charges.get(paymentAttemptId);
+    if (charge?.status !== 'succeeded') throw new Error(`no fake capture for ${paymentAttemptId}`);
+    const reference = `fd_${paymentAttemptId}_${this.disputes.size + 1}`;
+    const amountMinor = options.amountMinor ?? charge.amountMinor;
+    this.disputes.set(reference, {
+      reference,
+      paymentAttemptId,
+      status: options.inquiry ? 'inquiry' : 'needs_response',
+      amountMinor,
+      reason: 'fraudulent',
+      openedAt: options.at.toISOString(),
+      replyBy: new Date(
+        options.at.getTime() + (options.replyByDays ?? 7) * 86_400_000,
+      ).toISOString(),
+      movements: options.inquiry
+        ? []
+        : [
+            {
+              reference: `${reference}_out`,
+              amountMinor: -amountMinor,
+              feeMinor: FAKE_DISPUTE_FEE_MINOR,
+            },
+          ],
+      sequence: 1,
+    });
+    return reference;
+  }
+
+  /** The bank decided (or the evidence was sent). A won dispute gives the money back, not the fee. */
+  moveDispute(reference: string, status: ProviderDisputeStatus): void {
+    const dispute = this.disputes.get(reference);
+    if (!dispute) throw new Error(`no fake dispute ${reference}`);
+    dispute.status = status;
+    dispute.sequence += 1;
+    if (status === 'won' && dispute.movements.length === 1) {
+      dispute.movements = [
+        ...dispute.movements,
+        { reference: `${reference}_back`, amountMinor: dispute.amountMinor, feeMinor: 0 },
+      ];
+    }
+  }
+
+  /** The signed webhook about a dispute as it is now. */
+  disputeWebhook(
+    reference: string,
+    options: { eventId?: string; chargeReference?: string } = {},
+  ): { body: ProviderDisputeEvent; signature: string } {
+    const dispute = this.disputes.get(reference);
+    if (!dispute) throw new Error(`no fake dispute ${reference}`);
+    const charge = this.charges.get(dispute.paymentAttemptId) as FakeCharge;
+    this.eventCounter += 1;
+    const body: ProviderDisputeEvent = {
+      id: options.eventId ?? `evt_${reference}_${dispute.status}_${this.eventCounter}`,
+      type: 'dispute.changed',
+      sequence: dispute.sequence,
+      data: {
+        providerReference: reference,
+        chargeReference: options.chargeReference ?? charge.chargeReference ?? charge.reference,
+        status: dispute.status,
+        amountMinor: dispute.amountMinor,
+        currency: charge.currency,
+        reason: dispute.reason,
+        replyBy: dispute.replyBy,
+        openedAt: dispute.openedAt,
+        movements: dispute.movements.map((m) => ({ ...m })),
+      },
+    };
+    return { body, signature: this.sign(body) };
   }
 
   settleRefund(refundAttemptId: string, outcome: 'succeeded' | 'failed'): void {
@@ -511,16 +751,16 @@ export class FakePaymentProvider implements PaymentProviderPort {
   paymentWebhook(
     paymentAttemptId: string,
     options: {
-      type?: PaymentWebhookInput['type'];
+      type?: ProviderPaymentEvent['type'];
       sequence?: number;
       eventId?: string;
     } = {},
-  ): { body: PaymentWebhookInput; signature: string } {
+  ): { body: ProviderPaymentEvent; signature: string } {
     const charge = this.charges.get(paymentAttemptId);
     if (!charge) throw new Error(`no fake charge for ${paymentAttemptId}`);
     const type = options.type ?? paymentEventType(charge.status);
     this.eventCounter += 1;
-    const body: PaymentWebhookInput = {
+    const body: ProviderPaymentEvent = {
       id: options.eventId ?? `evt_${charge.reference}_${type}_${this.eventCounter}`,
       type,
       sequence: options.sequence ?? charge.sequence,
@@ -530,11 +770,19 @@ export class FakePaymentProvider implements PaymentProviderPort {
         paymentAttemptId: charge.metadata.paymentAttemptId,
         amountMinor: charge.amountMinor,
         currency: charge.currency,
-        ...(type === 'payment.succeeded'
+        ...(type === 'payment.succeeded' && charge.chargeReference
+          ? { chargeReference: charge.chargeReference }
+          : {}),
+        // A capture whose fee was scripted to come later is reported without one.
+        ...(type === 'payment.succeeded' &&
+        !(charge.status === 'succeeded' && charge.feeMinor === null)
           ? { feeMinor: charge.feeMinor ?? fakeFeeFor(charge.amountMinor) }
           : {}),
         ...(type === 'payment.failed'
           ? { failureReason: charge.failureReason ?? 'card_declined' }
+          : {}),
+        ...(type === 'payment.canceled' && charge.failureReason
+          ? { failureReason: charge.failureReason }
           : {}),
       },
     };
@@ -551,13 +799,13 @@ export class FakePaymentProvider implements PaymentProviderPort {
       amountMinor?: number;
       currency?: string;
     } = {},
-  ): { body: PaymentWebhookInput; signature: string } {
+  ): { body: ProviderRefundEvent; signature: string } {
     const refund = this.refunds.get(refundAttemptId);
     if (!refund) throw new Error(`no fake refund for ${refundAttemptId}`);
     const type =
       options.type ?? (refund.status === 'failed' ? 'refund.failed' : 'refund.succeeded');
     this.eventCounter += 1;
-    const body: PaymentWebhookInput = {
+    const body: ProviderRefundEvent = {
       id: options.eventId ?? `evt_${refund.reference}_${type}_${this.eventCounter}`,
       type,
       sequence: options.sequence ?? refund.sequence,
@@ -594,6 +842,7 @@ export class FakePaymentProvider implements PaymentProviderPort {
   private paymentResult(charge: FakeCharge): ProviderPaymentResult {
     return {
       providerReference: charge.reference,
+      chargeReference: charge.status === 'succeeded' ? charge.chargeReference : null,
       status: charge.status,
       amountMinor: charge.amountMinor,
       currency: charge.currency,
@@ -619,7 +868,43 @@ function customerBinding(customerKey: string, cardAndKey: string): string {
   return createHash('sha256').update(`${customerKey}|${cardAndKey}`).digest('hex').slice(0, 6);
 }
 
+/** The scenario of a charge without a token: the customer still has to enter the card. */
+const HOSTED_PAGE_SCENARIO = 'hosted_page_scenario';
+
+/** A page takes a card for at least `FAKE_PAGE_MINUTES`, as real ones have a shortest time. */
+function pageExpiry(opened: Date, closesAt: Date | null): string {
+  const shortest = opened.getTime() + FAKE_PAGE_MINUTES * 60_000;
+  return new Date(Math.max(shortest, closesAt?.getTime() ?? 0)).toISOString();
+}
+
+/** What the vault holds after a set-up with this token; null when the provider refuses it. */
+function vaulted(
+  setupToken: string,
+  idempotencyKey: string,
+  customerKey: string,
+): FakeVaultEntry['saved'] {
+  const card = FAKE_SAVED_CARDS[setupToken];
+  return card
+    ? {
+        methodReference: FakePaymentProvider.methodReferenceFor(
+          idempotencyKey,
+          card.code,
+          customerKey,
+        ),
+        display: { ...card.display },
+        chargeToken: card.chargeToken,
+      }
+    : null;
+}
+
 function saveResult(entry: FakeVaultEntry): ProviderSaveMethodResult {
+  if (entry.page) {
+    return {
+      status: 'requires_action',
+      setupReference: entry.page.reference,
+      actionPayload: entry.page.payload,
+    };
+  }
   if (!entry.saved) return { status: 'failed', failureReason: 'setup_refused' };
   return {
     status: 'saved',
@@ -628,7 +913,7 @@ function saveResult(entry: FakeVaultEntry): ProviderSaveMethodResult {
   };
 }
 
-function paymentEventType(status: ProviderPaymentStatus): PaymentWebhookInput['type'] {
+function paymentEventType(status: ProviderPaymentStatus): ProviderPaymentEvent['type'] {
   switch (status) {
     case 'succeeded':
       return 'payment.succeeded';

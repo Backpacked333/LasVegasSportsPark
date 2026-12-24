@@ -113,7 +113,8 @@ export class MoneyReadsService {
     if (cursor) q = q.where(afterKeysetDesc('checkouts', cursor));
     const page = keysetPage(await q.execute(), query.limit);
     const items: Checkout[] = [];
-    for (const row of page.rows) items.push(await this.checkouts.view(this.db, row));
+    const own = await this.scope.selfIds(principal);
+    for (const row of page.rows) items.push(await this.checkouts.view(this.db, row, own));
     return { items, nextCursor: page.nextCursor };
   }
 
@@ -138,7 +139,11 @@ export class MoneyReadsService {
     if (query.purpose) q = q.where('purpose', '=', query.purpose);
     if (cursor) q = q.where(afterKeysetDesc('payment_attempts', cursor));
     const page = keysetPage(await q.execute(), query.limit);
-    return { items: page.rows.map((row) => this.payments.view(row)), nextCursor: page.nextCursor };
+    const own = await this.scope.selfIds(principal);
+    return {
+      items: page.rows.map((row) => this.payments.view(row, own)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   async myReceipts(principal: Principal, query: ListMyReceiptsQuery): Promise<Page<Receipt>> {
@@ -275,7 +280,11 @@ export class MoneyReadsService {
     if (query.obligationId) q = q.where('obligation_id', '=', query.obligationId);
     if (cursor) q = q.where(afterKeysetDesc('payment_attempts', cursor));
     const page = keysetPage(await q.execute(), query.limit);
-    return { items: page.rows.map((row) => this.payments.view(row)), nextCursor: page.nextCursor };
+    const own = await this.scope.selfIds(principal);
+    return {
+      items: page.rows.map((row) => this.payments.view(row, own)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   async listRefunds(principal: Principal, query: ListRefundsQuery): Promise<Page<Refund>> {

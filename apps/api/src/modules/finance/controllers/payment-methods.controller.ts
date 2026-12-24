@@ -13,6 +13,7 @@ import {
   CurrentPrincipal,
   Idempotent,
   NoRecordAuthority,
+  RateLimited,
   RefusedDuringRecovery,
   ZodBody,
   ZodParams,
@@ -54,6 +55,19 @@ export class PaymentMethodsController {
     @CorrelationId() correlationId: string | null,
   ): Promise<SavedPaymentMethod> {
     return this.methods.add(principal, body, correlationId);
+  }
+
+  /** After the provider's page: asks the provider what became of the card. Works while turned off. */
+  @Post(':id/check')
+  @RateLimited('payment_checks')
+  @Idempotent()
+  @NoRecordAuthority(NOT_A_RECORD)
+  check(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<SavedPaymentMethod> {
+    return this.methods.check(principal, params.id, correlationId);
   }
 
   @Post(':id/remove')

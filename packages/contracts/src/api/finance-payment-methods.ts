@@ -2,6 +2,7 @@ import { z } from '../zod';
 import { Revision, withCommandMeta } from '../commands';
 import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { Instant } from '../time';
+import { PaymentActionSchema } from './finance';
 
 /**
  * Saved payment methods (SPK-PAY-017, proposed amendment PA-16; capability
@@ -28,7 +29,7 @@ export const SavedPaymentMethodStatusSchema = z
   .enum(['pending', 'active', 'failed', 'unknown', 'removed'])
   .openapi('SavedPaymentMethodStatus', {
     description:
-      'pending: the set-up was sent to the provider. active: saved and usable. failed: the provider refused the set-up (failureReason). unknown: the provider gave no answer; it is asked again and nothing can be charged meanwhile. removed: no longer usable.',
+      "pending: the set-up was sent to the provider, or waits for the card on the provider's page. active: saved and usable. failed: the provider refused the set-up (failureReason). unknown: the provider gave no answer; it is asked again and nothing can be charged meanwhile. removed: no longer usable.",
   });
 export type SavedPaymentMethodStatus = z.infer<typeof SavedPaymentMethodStatusSchema>;
 
@@ -45,6 +46,11 @@ export const SavedPaymentMethodSchema = z
     /** An active installment plan charges this method: it cannot be removed until the plan names another. */
     inUseByPlan: z.boolean(),
     failureReason: z.string().nullable(),
+    /**
+     * While `pending`: the provider's page the card is entered on. Sent only by the commands that
+     * just asked the provider for it (add, check); a list never holds it.
+     */
+    actionRequired: PaymentActionSchema.nullable(),
     revision: Revision,
     createdAt: Instant,
     removedAt: Instant.nullable(),
@@ -64,10 +70,16 @@ export const ListMyPaymentMethodsQuery = z.object({
 export type ListMyPaymentMethodsQuery = z.infer<typeof ListMyPaymentMethodsQuery>;
 
 export const AddPaymentMethodBody = withCommandMeta({
-  setupToken: PaymentMethodSetupToken,
+  setupToken: PaymentMethodSetupToken.optional(),
+  /** Enter the card on the payment provider's own page (`actionRequired` of the answer). */
+  cardPage: z.literal(true).optional(),
   makeDefault: z.boolean().default(false),
 })
   .strict()
+  .refine((v) => (v.setupToken === undefined) !== (v.cardPage === undefined), {
+    message: 'name exactly one of setupToken and cardPage',
+    path: ['setupToken'],
+  })
   .openapi('AddPaymentMethodRequest');
 export type AddPaymentMethodInput = z.infer<typeof AddPaymentMethodBody>;
 
@@ -118,7 +130,7 @@ openApiRegistry.registerPath({
   },
   responses: {
     201: ok(
-      'The method as the provider answered: active, failed (failureReason) or unknown (being confirmed)',
+      'The method as the provider answered: active, pending (actionRequired: enter the card there), failed (failureReason) or unknown (being confirmed)',
       SavedPaymentMethodSchema,
     ),
     400: err('Validation failed'),
@@ -164,6 +176,20 @@ openApiRegistry.registerPath({
     400: err('Validation failed'),
     404: err('Not found or not mine'),
     409: err('INVALID_TRANSITION or IDEMPOTENCY_*'),
+    503: err('Paused while the organization recovers from a restore'),
+  },
+});
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/me/payment-methods/{id}/check',
+  summary:
+    'Ask the payment provider again about a payment method I am saving (after its page, or when nothing was heard)',
+  tags: ['Finance'],
+  request: { params: IdParams, headers: IdempotencyHeaders },
+  responses: {
+    201: ok('The method as it is now', SavedPaymentMethodSchema),
+    404: err('Not found or not mine'),
+    429: err('Asked too often'),
     503: err('Paused while the organization recovers from a restore'),
   },
 });

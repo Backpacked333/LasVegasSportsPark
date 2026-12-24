@@ -9,6 +9,7 @@ import {
   type AccountingExportPort,
   type PaymentProviderPort,
 } from '../modules/finance/finance.ports';
+import { paymentLookup, paymentRequest } from '../modules/finance/testing/provider-requests';
 import {
   INTEGRATION_REGISTRY,
   loadConfig,
@@ -61,20 +62,27 @@ describe('production boot without fake providers (§5.2, §4.14)', () => {
   it('§5.2, DEC-019: with no processor selected a payment fails with a readable reason and moves nothing', async () => {
     const payments = t.app.get<PaymentProviderPort>(PAYMENT_PROVIDER_PORT);
     expect(payments.name).toBe('none');
-    const result = await payments.createPayment({
-      idempotencyKey: 'attempt-1',
-      amountMinor: 5000,
-      currency: 'USD',
-      paymentMethodRef: 'pm_anything',
-      metadata: { organizationId: t.organizationId, paymentAttemptId: 'attempt-1' },
-    });
+    const result = await payments.createPayment(
+      paymentRequest('attempt-1', { amountMinor: 5000, paymentMethodRef: 'pm_anything' }),
+    );
     expect(result).toMatchObject({
       status: 'failed',
       failureReason: 'no_payment_provider_selected',
       feeMinor: null,
     });
-    expect(await payments.retrievePayment('attempt-1')).toBeNull();
-    expect(payments.verifyWebhook({}, 'any', Buffer.from('{}'))).toBe(false);
+    expect(await payments.retrievePayment(paymentLookup('attempt-1'))).toBeNull();
+    expect(
+      payments.readWebhook({ headers: {}, rawBody: Buffer.from('{}'), now: t.clock.now() }).outcome,
+    ).toBe('invalid_signature');
+    // The apps are told that no card is taken, and no webhook address answers.
+    const configuration = await t.http.get('/v1/payment-configuration');
+    expect(configuration.status).toBe(200);
+    expect(configuration.body).toEqual({
+      cards: { accepted: false, entry: null, publishableKey: null, pageOrigin: null },
+    });
+    for (const name of ['none', 'fake-payments', 'stripe']) {
+      expect((await t.http.post(`/v1/webhooks/payments/${name}`).send({})).status).toBe(404);
+    }
   });
 
   it('§5.2, DEC-020, DEC-022, DEC-023: messaging has no channel adapters; accounting and hardware refuse with a reason', async () => {
@@ -115,6 +123,90 @@ describe('production configuration refuses fakes and unset gates (§5.2)', () =>
       expect(development[key as keyof typeof development]).toBeUndefined();
     }
   });
+});
+
+describe('production boot with the real card adapter (§5.2, DEC-019)', () => {
+  const PAYMENT_ENV: NodeJS.ProcessEnv = {
+    ...PRODUCTION_CONFIG_ENV,
+    PROVIDER_DECISIONS: 'identity=DEC-018,payments=DEC-019',
+    PAYMENT_PROVIDER: 'stripe',
+    // Made up, in the shape of real ones; the address below answers nobody.
+    PAYMENT_SECRET_KEY: `sk_live_${'0'.repeat(16)}`,
+    PAYMENT_WEBHOOK_SECRET: `whsec_${'0'.repeat(24)}`,
+    PAYMENT_PUBLISHABLE_KEY: `pk_live_${'0'.repeat(16)}`,
+    PAYMENT_API_URL: 'https://payments.invalid',
+    PUBLIC_LINK_BASE_URL: 'https://api.fields.example.test',
+    PUBLIC_LINK_SECRET: 'l'.repeat(40),
+  };
+  const boot = (env: NodeJS.ProcessEnv) =>
+    createTestApp({ imports: DOMAIN_MODULES, principalResolver: 'module', env });
+
+  it('§5.2, DEC-019: refuses to boot until the payments decision is recorded', async () => {
+    await expect(boot({ ...PAYMENT_ENV, PROVIDER_DECISIONS: 'identity=DEC-018' })).rejects.toThrow(
+      /gate payments.*DEC-019/,
+    );
+  }, 90_000);
+
+  it.each([
+    'PAYMENT_SECRET_KEY',
+    'PAYMENT_WEBHOOK_SECRET',
+    'PAYMENT_PUBLISHABLE_KEY',
+    'PUBLIC_LINK_BASE_URL',
+  ])(
+    '§5.2, DEC-019: refuses to boot without %s',
+    async (key) => {
+      await expect(boot({ ...PAYMENT_ENV, [key]: undefined })).rejects.toThrow(
+        new RegExp(`${key} is required when PAYMENT_PROVIDER=stripe`),
+      );
+    },
+    90_000,
+  );
+
+  it('§4.11, §5.2: with everything, the adapter runs, the apps are told to use its page, and only its own webhook address answers', async () => {
+    const t = await boot(PAYMENT_ENV);
+    try {
+      expect(
+        t.app
+          .get<IntegrationRegistryPort>(INTEGRATION_REGISTRY)
+          .list()
+          .filter((i) => i.gate === 'payments')
+          .map((i) => [i.id, i.adapter]),
+      ).toEqual([['finance.payment_provider', { name: 'stripe', kind: 'provider' }]]);
+      const configuration = await t.http.get('/v1/payment-configuration');
+      expect(configuration.body).toEqual({
+        cards: {
+          accepted: true,
+          entry: 'hosted_page',
+          publishableKey: PAYMENT_ENV['PAYMENT_PUBLISHABLE_KEY'],
+          pageOrigin: 'https://checkout.stripe.com',
+        },
+      });
+      expect(JSON.stringify(configuration.body)).not.toContain('sk_live');
+      const rawBody = JSON.stringify({
+        id: 'evt_boot_1',
+        type: 'customer.created',
+        livemode: true,
+        data: { object: { id: 'cus_1' } },
+      });
+      const timestamp = Math.floor(t.clock.now().getTime() / 1000);
+      const signature = createHmac('sha256', String(PAYMENT_ENV['PAYMENT_WEBHOOK_SECRET']))
+        .update(`${timestamp}.${rawBody}`)
+        .digest('hex');
+      const call = (name: string, header: string) =>
+        t.http
+          .post(`/v1/webhooks/payments/${name}`)
+          .set('content-type', 'application/json')
+          .set('stripe-signature', header)
+          .send(rawBody);
+      const accepted = await call('stripe', `t=${timestamp},v1=${signature}`);
+      expect(accepted.status).toBe(202);
+      expect(accepted.body).toEqual({ inboxEventId: null, duplicate: false });
+      expect((await call('stripe', `t=${timestamp},v1=${'0'.repeat(64)}`)).status).toBe(401);
+      expect((await call('fake-payments', `t=${timestamp},v1=${signature}`)).status).toBe(404);
+    } finally {
+      await t.close();
+    }
+  }, 90_000);
 });
 
 describe('production boot with the real messaging adapters (§5.2, DEC-020)', () => {

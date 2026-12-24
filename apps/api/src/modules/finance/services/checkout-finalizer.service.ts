@@ -57,6 +57,7 @@ import { CashTenderReversalsService } from './cash-tender-reversals.service';
 import { takenBackByReceipt } from './cash-tender-views';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 import { MoneyFacts } from './money-facts.service';
+import { PaymentDisputesService, disputeStanding } from './payment-disputes.service';
 import { RefundsService } from './refunds.service';
 
 export type CheckoutRow = Selectable<CheckoutsTable>;
@@ -127,6 +128,7 @@ export class CheckoutFinalizer {
     private readonly ledger: LedgerService,
     private readonly facts: MoneyFacts,
     private readonly refunds: RefundsService,
+    private readonly disputes: PaymentDisputesService,
     private readonly tenderReversals: CashTenderReversalsService,
     private readonly policy: FinancePolicyResolver,
   ) {}
@@ -431,8 +433,21 @@ export class CheckoutFinalizer {
       checkout.organization_id,
       checkout.payment_attempt_id,
     );
-    const available = refundableAvailableMinor(refundable);
-    if (available <= 0) throw errors.refundPending({ checkoutId: checkout.id });
+    const funds = refundableAvailableMinor(refundable);
+    if (funds <= 0) throw errors.refundPending({ checkoutId: checkout.id });
+    // SPK-PAY-008: what a lost dispute returned is with the family already; the rest is refunded.
+    const lostMinor = await this.disputes.lostOrRefuse(
+      trx,
+      checkout.organization_id,
+      checkout.payment_attempt_id,
+    );
+    const available = funds - lostMinor;
+    if (available <= 0) {
+      throw errors.resourceConflict(
+        "The customer's bank already returned this payment, so nothing is left to refund. Choose credit to close the registration; none is given for money the bank returned.",
+        { code: 'REFUND_EXCEEDS_REFUNDABLE', availableMinor: 0, disputeLostMinor: lostMinor },
+      );
+    }
     const refund = await this.refunds.reserveInTrx(trx, {
       organizationId: checkout.organization_id,
       paymentAttemptId: checkout.payment_attempt_id,
@@ -454,7 +469,8 @@ export class CheckoutFinalizer {
    * of each payment is consumed from its refundable funds (`compensated_minor`, 0612), so a
    * later refund can only return what is left. While a refund of one of those payments is still
    * reserved (requested, in flight or unknown) the amount is not known: staff get REFUND_PENDING,
-   * and the automatic path leaves the checkout in recovery for staff (its exception is raised).
+   * and the automatic path leaves the checkout in recovery for staff (its exception is raised). The
+   * same holds while one of those payments is disputed (PAYMENT_DISPUTED).
    */
   private async compensateWithCredit(
     trx: Trx,
@@ -500,6 +516,16 @@ export class CheckoutFinalizer {
         reservedMinor: pending.reserved_minor,
       });
     }
+    // SPK-PAY-008, SPK-PAY-011: a credit gives money back as a refund does, so none is given while
+    // the customer's bank holds it, and what a lost dispute returned is not given twice. The rows
+    // locked above order this with the disputes' events.
+    const lost = new Map<string, number>();
+    for (const { payment_attempt_id: attemptId } of refundables) {
+      if (mode === 'automatic' && (await disputeStanding(trx, organizationId, attemptId)).open) {
+        return;
+      }
+      lost.set(attemptId, await this.disputes.lostOrRefuse(trx, organizationId, attemptId));
+    }
     const byAttempt = new Map(refundables.map((r) => [r.payment_attempt_id, r]));
     const consumed: Array<{ paymentAttemptId: string; amountMinor: number }> = [];
     let amount = 0;
@@ -513,7 +539,11 @@ export class CheckoutFinalizer {
       }
       // R4-PROVIDER-OUTCOMES-02: a refund the provider reported failed after success returned
       // nothing, so its amount counts as received again.
-      const left = funds.captured_minor - netRefundedMinor(funds) - funds.compensated_minor;
+      const left =
+        funds.captured_minor -
+        netRefundedMinor(funds) -
+        funds.compensated_minor -
+        (lost.get(funds.payment_attempt_id) ?? 0);
       if (left <= 0) continue;
       amount += left;
       consumed.push({ paymentAttemptId: funds.payment_attempt_id, amountMinor: left });
@@ -1253,7 +1283,7 @@ export class CheckoutFinalizer {
     // Every live attempt counts, an unsubmitted `created` one included (see abortInTrx).
     const live = await trx
       .selectFrom('payment_attempts')
-      .select(['id', 'status', 'submitted_at'])
+      .select(['id', 'status', 'submitted_at', 'action_closes_at'])
       .where('organization_id', '=', organizationId)
       .where('checkout_id', '=', checkoutId)
       .where('status', 'in', ['created', 'action_required', 'processing', 'unknown'])
@@ -1262,7 +1292,14 @@ export class CheckoutFinalizer {
       // Reconciliation decides first; check again later (SPK-PAY-007).
       const config = this.policy.configuration;
       let availableAt = minutesFrom(this.clock.now(), config.checkoutAbandonGraceMinutes);
-      if (live.status === 'action_required' && live.submitted_at) {
+      if (live.status === 'action_required' && live.action_closes_at) {
+        // A card page is closed when the hold ends (PaymentsService.cancelAbandoned).
+        const afterClose = minutesFrom(
+          new Date(live.action_closes_at),
+          config.checkoutAbandonGraceMinutes,
+        );
+        if (afterClose > availableAt) availableAt = afterClose;
+      } else if (live.status === 'action_required' && live.submitted_at) {
         // An open challenge is canceled at the provider once it is abandoned
         // (PaymentsService.cancelAbandoned, DEC-019 pending); look again only after that.
         const afterCancel = minutesFrom(

@@ -33,6 +33,7 @@ import {
   quoteFor,
   staff,
   type Actor,
+  savedCard,
 } from './support';
 
 describe('financial standing at arrival (FIN-03, IF-39; SPK-ENTRY-004)', () => {
@@ -169,7 +170,7 @@ describe('related standing, checkout operation and finance notices (FIN-03, FIN-
     });
     const res = await post(t, '/v1/registration-checkouts', parent.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, parent),
       authorizeFutureInstallments: true,
     });
     expect(res.status).toBe(201);

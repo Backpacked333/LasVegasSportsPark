@@ -17,6 +17,13 @@ import {
   worker,
   type Actor,
 } from './support';
+import {
+  paymentLookup,
+  paymentRequest,
+  savedMethodLookup,
+  saveMethodRequest,
+  vaultCustomer,
+} from '../testing/provider-requests';
 
 interface Method {
   id: string;
@@ -199,12 +206,9 @@ describe('saved payment methods behind the payments port (SPK-PAY-017, PA-16)', 
     expect(await listOf(dana)).toHaveLength(1);
     expect(provider(t).vaultedCount(dana.personId)).toBe(1);
     // The provider itself deduplicates on the record id.
-    const direct = await provider(t).saveMethod({
-      idempotencyKey: first.body.id,
-      setupToken: FakeSetupTokens.mastercard,
-      customerKey: dana.personId,
-      metadata: { organizationId: t.organizationId, paymentMethodId: first.body.id },
-    });
+    const direct = await provider(t).saveMethod(
+      saveMethodRequest(first.body.id, dana.personId, { setupToken: FakeSetupTokens.mastercard }),
+    );
     expect(direct).toMatchObject({ status: 'saved', display: { last4: '4242' } });
     expect(provider(t).vaultedCount(dana.personId)).toBe(1);
   });
@@ -270,7 +274,10 @@ describe('saved payment methods behind the payments port (SPK-PAY-017, PA-16)', 
     expect(paid.body.obligation.status).toBe('settled');
     const call = provider(t).paymentCalls.at(-1);
     expect(call?.paymentMethodRef).toMatch(new RegExp(`^${FAKE_SAVED_METHOD_PREFIX}`));
-    expect(call?.savedMethod).toEqual({ customerKey: dana.personId });
+    expect(call?.savedMethod).toEqual({
+      customerKey: dana.personId,
+      customerReference: expect.any(String),
+    });
     // Exactly one of a token and a saved method.
     const other = await fee(dana);
     const both = await post(t, `/v1/obligations/${other}/payments`, dana.header, {
@@ -309,7 +316,9 @@ describe('saved payment methods behind the payments port (SPK-PAY-017, PA-16)', 
       liveAttempt: null,
     });
     // The decline is a fact of the provider too: that charge never succeeded.
-    expect(await provider(t).retrievePayment(declined.body.payment.id)).toMatchObject({
+    expect(
+      await provider(t).retrievePayment(paymentLookup(declined.body.payment.id)),
+    ).toMatchObject({
       status: 'failed',
       failureReason: 'card_declined',
     });
@@ -532,28 +541,23 @@ describe('saved payment methods behind the payments port (SPK-PAY-017, PA-16)', 
   it('SPK-PAY-017: the fake vault lists a customer’s methods and charges one only for the customer it was vaulted under', async () => {
     const fake = provider(t);
     const key = 'vault-direct-0001';
-    const result = await fake.saveMethod({
-      idempotencyKey: key,
-      setupToken: FakeSetupTokens.visa,
-      customerKey: 'customer-a',
-      metadata: { organizationId: t.organizationId, paymentMethodId: key },
-    });
+    const result = await fake.saveMethod(
+      saveMethodRequest(key, 'customer-a', { setupToken: FakeSetupTokens.visa }),
+    );
     if (result.status !== 'saved') throw new Error('expected a saved method');
     // A reference never holds a run of digits that could be a card number.
     expect(result.methodReference).not.toMatch(/\d{12,19}/u);
-    expect(await fake.listSavedMethods('customer-a')).toEqual([
+    expect(await fake.listSavedMethods(vaultCustomer('customer-a'))).toEqual([
       { methodReference: result.methodReference, display: result.display },
     ]);
-    expect(await fake.listSavedMethods('customer-b')).toEqual([]);
+    expect(await fake.listSavedMethods(vaultCustomer('customer-b'))).toEqual([]);
     const charge = (idempotencyKey: string, customerKey: string) =>
-      fake.createPayment({
-        idempotencyKey,
-        amountMinor: 1_000,
-        currency: 'USD',
-        paymentMethodRef: result.methodReference,
-        savedMethod: { customerKey },
-        metadata: { organizationId: t.organizationId, paymentAttemptId: idempotencyKey },
-      });
+      fake.createPayment(
+        paymentRequest(idempotencyKey, {
+          paymentMethodRef: result.methodReference,
+          savedMethod: vaultCustomer(customerKey),
+        }),
+      );
     expect((await charge('charge-a', 'customer-a')).status).toBe('succeeded');
     expect(await charge('charge-b', 'customer-b')).toMatchObject({
       status: 'failed',
@@ -561,13 +565,17 @@ describe('saved payment methods behind the payments port (SPK-PAY-017, PA-16)', 
     });
     await fake.removeSavedMethod(result.methodReference);
     await fake.removeSavedMethod(result.methodReference);
-    expect(await fake.listSavedMethods('customer-a')).toEqual([]);
+    expect(await fake.listSavedMethods(vaultCustomer('customer-a'))).toEqual([]);
     expect(await charge('charge-c', 'customer-a')).toMatchObject({
       status: 'failed',
       failureReason: 'payment_method_unavailable',
     });
-    expect(await fake.retrieveSavedMethod(key)).toMatchObject({ status: 'saved' });
-    expect(await fake.retrieveSavedMethod('never-seen')).toBeNull();
+    expect(await fake.retrieveSavedMethod(savedMethodLookup(key, 'customer-a'))).toMatchObject({
+      status: 'saved',
+    });
+    expect(
+      await fake.retrieveSavedMethod(savedMethodLookup('never-seen', 'customer-a')),
+    ).toBeNull();
   });
 
   it('SPK-PAY-017: a saved method outlives a restart of the fake provider (its vault is not ours), still only for its own customer', async () => {
@@ -594,14 +602,12 @@ describe('saved payment methods behind the payments port (SPK-PAY-017, PA-16)', 
     // The reference is honoured for the customer it was vaulted for and nobody else, a reference
     // that was altered is not honoured at all, and a removed one never is again.
     const charge = (idempotencyKey: string, paymentMethodRef: string, customerKey: string) =>
-      fake.createPayment({
-        idempotencyKey,
-        amountMinor: 1_000,
-        currency: 'USD',
-        paymentMethodRef,
-        savedMethod: { customerKey },
-        metadata: { organizationId: t.organizationId, paymentAttemptId: idempotencyKey },
-      });
+      fake.createPayment(
+        paymentRequest(idempotencyKey, {
+          paymentMethodRef,
+          savedMethod: vaultCustomer(customerKey),
+        }),
+      );
     const unavailable = { status: 'failed', failureReason: 'payment_method_unavailable' };
     expect(await charge('restart-other', reference, 'someone-else')).toMatchObject(unavailable);
     const altered = reference.replace(/_visa_/u, '_mc_');

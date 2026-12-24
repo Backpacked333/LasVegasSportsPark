@@ -28,7 +28,9 @@ import {
   staff,
   worker,
   type Actor,
+  savedCard,
 } from './support';
+import { paymentLookup, paymentRequest } from '../testing/provider-requests';
 
 async function checkout(t: TestApp, parent: Actor, token: string, price = 10_000, capacity = 20) {
   const setup = await offering(t, {
@@ -331,7 +333,7 @@ describe('payment evidence: uncertainty, webhooks, reordering and recovery (SPK-
     });
     const res = await post(t, '/v1/registration-checkouts', parent.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, parent),
       authorizeFutureInstallments: true,
     });
     expect(res.body.status).toBe('completed');
@@ -615,13 +617,14 @@ describe('payment evidence: uncertainty, webhooks, reordering and recovery (SPK-
       .mockImplementationOnce(async (organizationId, attemptId) => {
         const row = await payments.load(t.db, organizationId, attemptId);
         if (!row) throw new Error('attempt missing');
-        await p.createPayment({
-          idempotencyKey: attemptId,
-          amountMinor: row.amount_minor,
-          currency: row.currency,
-          paymentMethodRef: row.payment_method_ref,
-          metadata: { organizationId, paymentAttemptId: attemptId },
-        });
+        await p.createPayment(
+          paymentRequest(attemptId, {
+            amountMinor: row.amount_minor,
+            currency: row.currency,
+            paymentMethodRef: row.payment_method_ref,
+            metadata: { organizationId, paymentAttemptId: attemptId },
+          }),
+        );
         return {
           attempt: row,
           changed: false,
@@ -737,7 +740,9 @@ describe('compensation ends what the order still asks and gives back applied cre
     const quote = await quoteFor(t, parent, basket.basketId, quoteExtra);
     const res = await post(t, '/v1/registration-checkouts', parent.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.timeout },
+      payment: quoteExtra['paymentPlan']
+        ? await savedCard(t, parent, FakePaymentTokens.timeout)
+        : { method: 'provider', paymentMethodToken: FakePaymentTokens.timeout },
       ...checkoutExtra,
     });
     expect(res.status).toBe(201);
@@ -1069,7 +1074,8 @@ describe('abandoned payment challenges are canceled at the provider (SPK-PAY-007
 
   it('SPK-PAY-007 / §4.12, R4-PROVIDER-OUTCOMES-04: a cancel without an answer keeps the attempt live with one owned exception; the next pass resolves the attempt and its exception', async () => {
     const { started, paymentId } = await challenge();
-    provider(t).scriptCancels('timeout', 'timeout');
+    // Giving the registration up asks for the cancel too: without an answer nothing is given up.
+    provider(t).scriptCancels('timeout', 'timeout', 'timeout');
     t.clock.advance(61 * MINUTE);
     await worker(t).runOnce();
     await worker(t).runOnce();
@@ -1083,6 +1089,7 @@ describe('abandoned payment challenges are canceled at the provider (SPK-PAY-007
       reason: 'never mind',
     });
     expect(abort.status).toBe(409);
+    expect(abort.body.details.code).toBe('PAYMENT_PAGE_NOT_CLOSED');
     await worker(t).runOnce();
     const canceled = await t.http.get(`/v1/payments/${paymentId}`).set(parent.header);
     expect(canceled.body.status).toBe('canceled');
@@ -1109,7 +1116,9 @@ describe('abandoned payment challenges are canceled at the provider (SPK-PAY-007
     );
     expect(started).toMatchObject({ status: 'awaiting_payment', payment: { status: 'unknown' } });
     const paymentId = (started['payment'] as { id: string }).id;
-    expect((await provider(t).retrievePayment(paymentId))?.status).toBe('requires_action');
+    expect((await provider(t).retrievePayment(paymentLookup(paymentId)))?.status).toBe(
+      'requires_action',
+    );
     // Before a challenge would count as abandoned, reconciliation leaves it unknown and asks
     // nothing to be canceled; no second charge is taken meanwhile.
     t.clock.advance(20 * MINUTE);
@@ -1145,7 +1154,7 @@ describe('abandoned payment challenges are canceled at the provider (SPK-PAY-007
     const aborted = await t.http.get(`/v1/registration-checkouts/${started.id}`).set(parent.header);
     expect(aborted.body.status).toBe('aborted');
     // Nothing was captured for it at the provider, and nothing was booked here.
-    expect((await provider(t).retrievePayment(paymentId))?.status).toBe('canceled');
+    expect((await provider(t).retrievePayment(paymentLookup(paymentId)))?.status).toBe('canceled');
     expect(
       await t.db
         .selectFrom('receipts')

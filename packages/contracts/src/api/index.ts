@@ -28,6 +28,7 @@ export * from './facilities-field-prep';
 export * from './facilities-wayfinding';
 export * from './facilities';
 export * from './finance-accounting';
+export * from './finance-card-payments';
 export * from './finance-desk';
 export * from './finance-money-documents';
 export * from './finance-pay-time-plans';

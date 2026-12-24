@@ -290,7 +290,7 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       amountMinor: 4_000,
-      savedMethod: { customerKey: dana.personId },
+      savedMethod: { customerKey: dana.personId, customerReference: expect.any(String) },
     });
     // The fee it replaced is canceled with its reason, never deleted; the installments are the
     // child's fees, as the fee was.
@@ -622,7 +622,10 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
       payment: { amountMinor: 10_000, status: 'succeeded', paymentMethodId: cardId },
     });
     expect(provider(t).paymentCalls.slice(callsBefore)).toEqual([
-      expect.objectContaining({ amountMinor: 10_000, savedMethod: { customerKey: dana.personId } }),
+      expect.objectContaining({
+        amountMinor: 10_000,
+        savedMethod: { customerKey: dana.personId, customerReference: expect.any(String) },
+      }),
     ]);
     const order = await t.http.get(`/v1/orders/${res.body.orderId as string}`).set(dana.header);
     const plan = await planOf(dana, order.body.installmentPlanId as string);
@@ -1133,6 +1136,33 @@ describe('installments chosen at pay time (SPK-PAY-018, PA-16)', () => {
     await worker(t).runOnce();
     expect(await collections(plan)).toHaveLength(1);
     expect((await t.http.get('/v1/me/installment-plans').set(dana.header)).body.items).toEqual([]);
+    await drain(t);
+  });
+
+  it('SPK-PAY-006, SPK-PAY-017 (§5.2): an installment is not charged to a card an earlier provider keeps; it is recorded as not collected', async () => {
+    const { dana, maya, cardId } = await family();
+    const res = await choose(dana, await fee(maya), { paymentMethodId: cardId });
+    expect(res.status).toBe(201);
+    const second = (res.body.plan as Plan).installments[1] as Installment;
+    // Another provider is selected from now on; the card's own provider never changes.
+    const selected = provider(t) as { name: string };
+    const earlier = selected.name;
+    const before = provider(t).paymentCalls.length;
+    t.clock.set(new Date(new Date(second.dueAt).getTime() + 1_000).toISOString());
+    selected.name = 'newer-payments';
+    try {
+      await worker(t).runOnce();
+    } finally {
+      selected.name = earlier;
+    }
+    expect(provider(t).paymentCalls.length).toBe(before);
+    const plan = await planOf(dana, (res.body.plan as Plan).id);
+    expect(plan.status).toBe('active');
+    expect(plan.installments[1]).toMatchObject({
+      status: 'failed',
+      attemptCount: 1,
+      lastFailureReason: 'payment_method_unavailable',
+    });
     await drain(t);
   });
 

@@ -77,9 +77,28 @@ makeups. Those screens, their states and what stays open are in
 - Refund, credit and charge amounts, installment notice days, retry attempts and intervals, credit
   expiry and permitted uses, makeup limits and expiry: the API's values, shown as sent (DEC-008,
   DEC-009, DEC-056, DEC-058, DEC-073; POL-007 to POL-010, POL-016, POL-035).
-- Payment method collection: the provider is not selected (DEC-019, Technical lead/account
-  owners). Release builds show the pending decision; development builds use the API's fake
-  provider through `dev/` (dropped from release bundles; `scripts/check-release-bundle.mjs`).
+- Whether a card is taken: the API's answer (`GET /v1/payment-configuration`, `cards/useCardOffer.ts`),
+  so cards are switched on or off in every installed app without a new release. None while no payment
+  provider is selected (**Pending decision** DEC-019, Technical lead/account owners): every pay
+  surface says "Pay at the front desk for now." Development builds use the API's fake provider
+  through `dev/` (dropped from release bundles; `scripts/check-release-bundle.mjs`).
+
+## Entering a card (`cards/`, SPK-PAY-007, §4.11, §4.14)
+
+- The card is typed on the payment provider's own page in the system browser (`card-entry.ts`,
+  expo-web-browser), which comes back through `sportspark://payment-return`. No card number, and no
+  field for one, exists in the app. The page's address is a key to one payment: it is opened only on
+  the origin the API names, and never logged, stored or shown.
+- Coming back proves nothing. `CardStep.tsx` asks the API (`POST /v1/payments/{id}/check`) and shows
+  its answer; "Check now" asks again. "Pay another way" closes the page at the provider first
+  (`POST /v1/payments/{id}/close-page`), so a payment can never be made twice.
+- "Authenticate with your bank" is the same step for a bank that wants the payer's confirmation.
+  Only the payer receives either address; anyone else reads what the payment waits for.
+- `MethodPicker.tsx` is the one choice of saved cards and the page (Pay sheet, Review, a balance, a
+  team share, paying again); `AddCard.tsx` saves a card on the provider's page. A payment plan
+  charges a saved card, never a card typed for one payment.
+- **Proposed**, not verified on a device: backgrounding while the page is open and the Android way
+  back (§6.2 native acceptance).
 - Support contact: `SPORTSPARK_SUPPORT_PHONE`, `SPORTSPARK_SUPPORT_EMAIL`,
   `SPORTSPARK_SUPPORT_HOURS` (`app.config.ts` `extra.supportContact`). Unset, SCR-C-38 shows DEC-015
   (Technical lead/operator) and never invents a number or hours.

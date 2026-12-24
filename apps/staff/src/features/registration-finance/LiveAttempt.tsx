@@ -1,7 +1,8 @@
 /**
  * FIN-01 (SPK-PAY-007, §4.7 invariant 5): the payment still on its way for an obligation or a
  * checkout, as the API reports it (`liveAttempt`). A payment that is created or processing is
- * waited for; `action_required` waits for the payer; `unknown` is never shown as paid or failed:
+ * waited for; `action_required` waits for the payer, and taking the money at the desk closes it at
+ * the provider first (SPK-PAY-012), so it never blocks the desk; `unknown` is never shown as paid or failed:
  * it is reconciled from provider evidence before anything else, and nobody pays again meanwhile.
  * Money records carry no facility, so the time is shown in UTC and named, as in the attempt list.
  */
@@ -33,7 +34,7 @@ export function LiveAttemptNotice({
               attempt.unknownSince ? ` (${formatAge(new Date(attempt.unknownSince), now)})` : ''
             }: do not take payment again until it is reconciled.`
           : attempt.status === 'action_required'
-            ? 'Waiting for the payer to complete the provider’s step; do not take payment again.'
+            ? 'Waiting for the payer to enter their card or confirm with their bank. Taking the payment at the desk stops it first.'
             : 'On its way; do not take payment again while it is processing.'}{' '}
         <Link to={`/finance/payments/${attempt.id}`}>Open the payment attempt</Link>
       </span>

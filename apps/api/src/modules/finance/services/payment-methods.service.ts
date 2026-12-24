@@ -3,6 +3,7 @@ import {
   errors,
   newId,
   type AddPaymentMethodInput,
+  type DomainError,
   type ListMyPaymentMethodsQuery,
   type MakeDefaultPaymentMethodInput,
   type Principal,
@@ -13,6 +14,7 @@ import {
 import { json, type Db, type PaymentMethodsTable } from '@sportspark/db';
 import { sql, type Selectable } from 'kysely';
 import {
+  APP_CONFIG,
   AuditWriter,
   AuthorizationService,
   CLOCK,
@@ -23,6 +25,7 @@ import {
   UnitOfWork,
   assertExpectedRevision,
   snapshotActor,
+  type AppConfig,
   type Clock,
   type Trx,
 } from '../../../kernel';
@@ -30,8 +33,10 @@ import { FinanceActions } from '../finance.actions';
 import { FinanceEvents } from '../finance.events';
 import { FINANCE_POLICY_CONFIG, type FinancePolicyConfig } from '../finance.policy';
 import {
+  HOSTED_PAGE_METHOD_REF,
   PAYMENT_PROVIDER_PORT,
   type PaymentProviderPort,
+  type ProviderActionPayload,
   type ProviderSaveMethodResult,
 } from '../finance.ports';
 import {
@@ -45,6 +50,8 @@ import {
   type Reader,
 } from '../finance.shared';
 import { SavedPaymentMethodMachine } from '../finance.state-machines';
+import { paymentReturnUrl } from './payments.service';
+import { ProviderCustomersService } from './provider-customers.service';
 
 export type PaymentMethodRow = Selectable<PaymentMethodsTable>;
 
@@ -70,6 +77,8 @@ const USABLE = ['active', 'pending', 'unknown'] as const;
 @Injectable()
 export class PaymentMethodsService {
   private readonly logger = new Logger(PaymentMethodsService.name);
+  /** When a set-up whose page is still open was last asked about (`sweep`). */
+  private readonly askedAt = new Map<string, number>();
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
@@ -82,6 +91,8 @@ export class PaymentMethodsService {
     private readonly outbox: Outbox,
     private readonly capabilities: CapabilityService,
     private readonly recovery: RecoveryMode,
+    private readonly customers: ProviderCustomersService,
+    @Inject(APP_CONFIG) private readonly appConfig: AppConfig,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -156,7 +167,11 @@ export class PaymentMethodsService {
     return byMethod;
   }
 
-  private view(row: PaymentMethodRow, inUseByPlan: boolean): SavedPaymentMethod {
+  private view(
+    row: PaymentMethodRow,
+    inUseByPlan: boolean,
+    actionRequired: ProviderActionPayload | null = null,
+  ): SavedPaymentMethod {
     return {
       id: row.id,
       status: row.status,
@@ -167,15 +182,20 @@ export class PaymentMethodsService {
       isDefault: row.is_default,
       inUseByPlan,
       failureReason: row.failure_reason,
+      actionRequired,
       revision: row.revision,
       createdAt: iso(row.created_at),
       removedAt: isoOrNull(row.removed_at),
     };
   }
 
-  private async viewOne(db: Reader, row: PaymentMethodRow): Promise<SavedPaymentMethod> {
+  private async viewOne(
+    db: Reader,
+    row: PaymentMethodRow,
+    actionRequired: ProviderActionPayload | null = null,
+  ): Promise<SavedPaymentMethod> {
     const plans = await this.plansCharging(db, row.organization_id, [row.id]);
-    return this.view(row, plans.has(row.id));
+    return this.view(row, plans.has(row.id), actionRequired);
   }
 
   /** GET /me/payment-methods: the caller's own methods, the default first. */
@@ -193,7 +213,13 @@ export class PaymentMethodsService {
       .selectAll()
       .where('organization_id', '=', organizationId)
       .where('owner_person_id', '=', personId);
-    if (query.include === 'usable') q = q.where('status', 'in', [...USABLE]);
+    if (query.include === 'usable') {
+      q = q.where('status', 'in', [...USABLE]);
+      // A card another provider keeps cannot be charged through this one, so it is not offered.
+      if (this.provider.clientConfiguration.cardEntry !== 'none') {
+        q = q.where('provider', '=', this.provider.name);
+      }
+    }
     const rows = await q
       .orderBy('is_default', 'desc')
       .orderBy('created_at', 'desc')
@@ -222,6 +248,11 @@ export class PaymentMethodsService {
       FinanceActions.savePaymentMethod,
       null,
     );
+    if (input.cardPage && !this.provider.hostsCardEntry) {
+      throw errors.resourceConflict('Cards cannot be used here at the moment.', {
+        code: 'CARDS_NOT_ACCEPTED',
+      });
+    }
     const id = newId();
     await this.uow.run(async ({ trx }) => {
       await this.capabilities.require(organizationId, CAPABILITY, trx);
@@ -272,26 +303,100 @@ export class PaymentMethodsService {
       });
     });
     // §4.11: the provider is called outside any transaction, with the row id as idempotency key.
-    let result: ProviderSaveMethodResult | null;
+    let result: ProviderSaveMethodResult | null = null;
+    let asked = false;
     try {
+      const customer = await this.customers.ensure(organizationId, personId);
+      asked = true;
       result = await this.provider.saveMethod({
+        ...customer,
         idempotencyKey: id,
-        setupToken: input.setupToken,
-        customerKey: personId,
+        // Null: the card is entered on the provider's own page.
+        setupToken: input.setupToken ?? null,
+        returnUrl: paymentReturnUrl(this.appConfig),
+        submittedAt: this.clock.now(),
         metadata: { organizationId, paymentMethodId: id },
       });
     } catch (error) {
       this.logger.warn(`payment method ${id}: set-up outcome unknown (${String(error)})`);
-      result = null;
+      // Without the customer no set-up was started, so there is nothing to find out later.
+      if (!asked) result = { status: 'failed', failureReason: 'provider_unreachable' };
     }
-    const row = await this.uow.run(({ trx }) =>
-      this.recordSetupOutcome(trx, organizationId, id, result, {
-        makeDefault: input.makeDefault,
-        actor: principal,
-        correlationId,
-      }),
+    return this.recordAndView(organizationId, id, result, {
+      makeDefault: input.makeDefault,
+      actor: principal,
+      correlationId,
+    });
+  }
+
+  /**
+   * POST /me/payment-methods/{id}/check: the person came back from the provider's page, or wants to
+   * go on with one still open. The provider says what became of it; the way back proves nothing.
+   */
+  async check(
+    principal: Principal,
+    id: string,
+    correlationId: string | null,
+  ): Promise<SavedPaymentMethod> {
+    const { organizationId, personId } = await this.requireSelf(
+      principal,
+      FinanceActions.manageOwnPaymentMethods,
+      id,
     );
-    return this.viewOne(this.db, row);
+    const row = await this.load(this.db, organizationId, id);
+    if (!row || row.owner_person_id !== personId) throw errors.protectedNotFound('payment method');
+    if (row.status !== 'pending' && row.status !== 'unknown') return this.viewOne(this.db, row);
+    let found: Awaited<ReturnType<PaymentMethodsService['lookUp']>>;
+    try {
+      found = await this.lookUp(row);
+    } catch (error) {
+      this.logger.warn(`payment method ${id}: check unanswered (${String(error)})`);
+      return this.viewOne(this.db, row);
+    }
+    // "No record" soon after the set-up began proves nothing yet; the sweep decides it later.
+    if (!found.result) return this.viewOne(this.db, row);
+    return this.recordAndView(organizationId, id, found.result, {
+      makeDefault: found.makeDefault,
+      actor: principal,
+      correlationId,
+    });
+  }
+
+  /** What the provider knows of a set-up, asked outside any transaction. */
+  private async lookUp(
+    row: PaymentMethodRow,
+  ): Promise<{ result: ProviderSaveMethodResult | null; makeDefault: boolean }> {
+    if (row.provider !== this.provider.name) {
+      throw new Error(`it was started with ${row.provider}, which is not selected now`);
+    }
+    const page = await this.db
+      .selectFrom('payment_method_setup_pages')
+      .select(['provider_reference', 'make_default'])
+      .where('organization_id', '=', row.organization_id)
+      .where('payment_method_id', '=', row.id)
+      .executeTakeFirst();
+    const result = await this.provider.retrieveSavedMethod({
+      ...(await this.customers.known(row.organization_id, row.owner_person_id)),
+      idempotencyKey: row.id,
+      setupReference: page?.provider_reference ?? null,
+      submittedAt: new Date(row.created_at),
+    });
+    return { result, makeDefault: page?.make_default ?? false };
+  }
+
+  private async recordAndView(
+    organizationId: string,
+    id: string,
+    result: ProviderSaveMethodResult | null,
+    context: { makeDefault: boolean; actor: Principal; correlationId: string | null },
+  ): Promise<SavedPaymentMethod> {
+    const row = await this.uow.run(({ trx }) =>
+      this.recordSetupOutcome(trx, organizationId, id, result, context),
+    );
+    const waits = row.status === 'pending' || row.status === 'unknown';
+    // The page's address is for the person who asked, now: it is neither stored nor listed.
+    const action = result?.status === 'requires_action' && waits ? result.actionPayload : null;
+    return this.viewOne(this.db, row, action);
   }
 
   /**
@@ -368,6 +473,23 @@ export class PaymentMethodsService {
     const row = await this.load(trx, organizationId, id, true);
     if (!row) throw errors.internal('payment method vanished');
     const now = this.clock.now();
+    if (result?.status === 'requires_action') {
+      // The card is still to be entered: only which page belongs to this set-up is kept.
+      await trx
+        .insertInto('payment_method_setup_pages')
+        .values({
+          payment_method_id: id,
+          organization_id: organizationId,
+          person_id: row.owner_person_id,
+          provider: this.provider.name,
+          provider_reference: result.setupReference,
+          opened_at: now,
+          make_default: context.makeDefault,
+        })
+        .onConflict((oc) => oc.column('payment_method_id').doNothing())
+        .execute();
+      return row;
+    }
     if (result === null) {
       if (!SavedPaymentMethodMachine.can(row.status, 'lose_track')) return row;
       await trx
@@ -648,6 +770,21 @@ export class PaymentMethodsService {
   // -------------------------------------------------------------------------------------------
 
   /**
+   * SPK-PAY-006, SPK-PAY-017: a plan's later payments are charged when nobody is there, so it needs
+   * a card the provider keeps. Where cards cannot be saved, the answer says so instead of sending
+   * the family to a step that does not exist.
+   */
+  async savedMethodRequired(organizationId: string, db?: Reader): Promise<DomainError> {
+    const canSave = await this.capabilities.isEnabled(organizationId, CAPABILITY, db);
+    return errors.resourceConflict(
+      canSave
+        ? 'A payment plan charges a saved card for the later payments. Save a card first, then choose it here.'
+        : 'A payment plan needs a saved card, and cards cannot be saved here yet. Pay in full, or ask the front desk.',
+      { code: 'SAVED_METHOD_REQUIRED' },
+    );
+  }
+
+  /**
    * The saved method a customer pays with, inside the paying command's transaction. The method
    * must be the payer's own, the payer must be the person acting (staff never charge a saved
    * method: a card on file at the desk is not built), and it must be active. Needs the
@@ -680,19 +817,26 @@ export class PaymentMethodsService {
         status: row.status,
       });
     }
+    if (row.provider !== this.provider.name) {
+      throw errors.resourceConflict(
+        'This card was saved with an earlier payment service. Save it again, or pay another way.',
+        { code: 'PAYMENT_METHOD_NOT_ACTIVE', status: row.status },
+      );
+    }
     return row;
   }
 
   /**
-   * What a paying command charges: a one-time hosted-fields token as sent, or the payer's own
-   * saved method (`requireOwnForPayment`). The contract admits exactly one of the two.
+   * What a paying command charges: the payer's own saved method (`requireOwnForPayment`), a card
+   * entered on the provider's own page, or the fake's one-time test token. The contract admits
+   * exactly one of them.
    */
   async resolveForPayment(
     trx: Trx,
     principal: Principal,
     organizationId: string,
     payerPersonId: string,
-    input: { paymentMethodToken?: string; paymentMethodId?: string },
+    input: { paymentMethodToken?: string; paymentMethodId?: string; cardPage?: true },
   ): Promise<{ paymentMethodRef: string; paymentMethodId: string | null }> {
     if (input.paymentMethodId) {
       const row = await this.requireOwnForPayment(
@@ -704,13 +848,15 @@ export class PaymentMethodsService {
       );
       return { paymentMethodRef: row.provider_method_ref as string, paymentMethodId: row.id };
     }
+    if (input.cardPage) return { paymentMethodRef: HOSTED_PAGE_METHOD_REF, paymentMethodId: null };
     if (!input.paymentMethodToken) throw errors.validation('A payment method is required.');
     return { paymentMethodRef: input.paymentMethodToken, paymentMethodId: null };
   }
 
   /**
    * The method an installment plan is authorized to charge, for a collection the system starts
-   * (an existing commitment: no capability check). Null when it is no longer active.
+   * (an existing commitment: no capability check). Null when it is no longer active, or another
+   * provider keeps it.
    */
   async activeForCollection(
     trx: Trx,
@@ -724,6 +870,7 @@ export class PaymentMethodsService {
       .where('organization_id', '=', organizationId)
       .where('id', '=', paymentMethodId)
       .where('owner_person_id', '=', payerPersonId)
+      .where('provider', '=', this.provider.name)
       .forShare()
       .executeTakeFirst();
     return row && row.status === 'active' && row.provider_method_ref ? row : null;
@@ -737,10 +884,14 @@ export class PaymentMethodsService {
     if (!row.provider_method_ref || row.status !== 'removed' || row.provider_removed_at) {
       return false;
     }
+    // Another provider's vault cannot be asked; its card is no longer charged here either way.
+    if (row.provider !== this.provider.name) return false;
     try {
       await this.provider.removeSavedMethod(row.provider_method_ref);
       // Confirmed from the vault's own list, not from the absence of an error.
-      const held = await this.provider.listSavedMethods(row.owner_person_id);
+      const held = await this.provider.listSavedMethods(
+        await this.customers.known(row.organization_id, row.owner_person_id),
+      );
       if (held.some((m) => m.methodReference === row.provider_method_ref)) return false;
     } catch (error) {
       this.logger.warn(
@@ -770,6 +921,7 @@ export class PaymentMethodsService {
     const unsettled = await this.db
       .selectFrom('payment_methods')
       .selectAll()
+      .where('provider', '=', this.provider.name)
       .where((eb) =>
         eb.or([
           eb.and([eb('status', '=', 'unknown'), eb('unknown_since', '<=', cutoff)]),
@@ -790,20 +942,29 @@ export class PaymentMethodsService {
         paused.set(row.organization_id, recovering);
       }
       if (recovering) continue;
-      let result: ProviderSaveMethodResult | null;
+      // A page may stay open for a while: it is asked about every `reconcileAfterMinutes`.
+      const last = this.askedAt.get(row.id);
+      if (last !== undefined && last > cutoff.getTime()) continue;
+      let found: Awaited<ReturnType<PaymentMethodsService['lookUp']>>;
       try {
-        result = await this.provider.retrieveSavedMethod(row.id);
+        found = await this.lookUp(row);
       } catch (error) {
         this.logger.warn(`payment method ${row.id}: lookup unanswered (${String(error)})`);
         continue;
       }
-      const outcome: ProviderSaveMethodResult = result ?? {
+      if (found.result?.status === 'requires_action') {
+        if (this.askedAt.size > 10_000) this.askedAt.clear();
+        this.askedAt.set(row.id, this.clock.now().getTime());
+        continue;
+      }
+      this.askedAt.delete(row.id);
+      const outcome: ProviderSaveMethodResult = found.result ?? {
         status: 'failed',
         failureReason: 'setup_not_received',
       };
       await this.uow.run(({ trx }) =>
         this.recordSetupOutcome(trx, row.organization_id, row.id, outcome, {
-          makeDefault: false,
+          makeDefault: found.makeDefault,
           actor: financeSystem(row.organization_id, 'finance.payment_methods'),
           correlationId: null,
         }),
@@ -814,6 +975,7 @@ export class PaymentMethodsService {
       .selectFrom('payment_methods')
       .selectAll()
       .where('status', '=', 'removed')
+      .where('provider', '=', this.provider.name)
       .where('provider_removed_at', 'is', null)
       .orderBy('updated_at')
       .orderBy('id')

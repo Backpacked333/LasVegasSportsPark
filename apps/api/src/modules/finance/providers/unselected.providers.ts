@@ -20,6 +20,9 @@ export const UNSELECTED_PROVIDER = 'none';
  */
 export const unselectedPaymentProvider: PaymentProviderPort = {
   name: UNSELECTED_PROVIDER,
+  // GET /payment-configuration: the apps offer no card, so nobody meets a page that cannot work.
+  clientConfiguration: { cardEntry: 'none', publishableKey: null, pageOrigin: null },
+  hostsCardEntry: false,
   createPayment: async (request: CreatePaymentRequest): Promise<ProviderPaymentResult> => ({
     providerReference: `none_${request.idempotencyKey}`,
     status: 'failed',
@@ -39,7 +42,7 @@ export const unselectedPaymentProvider: PaymentProviderPort = {
     failureReason: 'no_payment_provider_selected',
   }),
   retrieveRefund: async () => null,
-  verifyWebhook: () => false,
+  readWebhook: () => ({ outcome: 'invalid_signature', reason: 'no payment provider is selected' }),
   // SPK-PAY-017: nothing can be vaulted while no processor is selected.
   saveMethod: async () => ({ status: 'failed', failureReason: 'no_payment_provider_selected' }),
   retrieveSavedMethod: async () => null,

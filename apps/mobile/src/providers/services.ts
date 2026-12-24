@@ -19,6 +19,7 @@ import {
 } from '../session/managed-sign-in';
 import { SecureKnownRecordStore, type KnownRecordStore } from '../session/known-record-store';
 import { openRoute } from '../navigation/RouteNote';
+import type { CardEntry } from '../features/money/cards/card-entry';
 import type { DevicePush } from '../push/device-push';
 import { createExpoPush } from '../push/expo-push';
 import { SecurePushChoiceStore, type PushChoiceStore } from '../push/push-choice-store';
@@ -58,6 +59,8 @@ export interface AppServices {
   haptics: Haptics;
   /** Managed sign-in at the identity provider; absent when the build names no provider (DEC-018). */
   managedSignIn?: ManagedSignIn | null;
+  /** Shows the payment provider's page; the system browser when absent (SPK-PAY-007). */
+  cardEntry?: CardEntry;
   /** Notices on this phone (DEC-061); absent where this build cannot receive them. */
   push?: DevicePush | null;
   /** What the account chose about notices on this phone (absent: until the app closes). */

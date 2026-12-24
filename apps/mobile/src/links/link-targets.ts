@@ -16,6 +16,10 @@ import { appLink, APP_SCHEME } from '@sportspark/api-client';
 export const LINK_LANDING_PATH = '/link';
 /** The route the identity provider's return address (`sportspark://sign-in`) maps to. */
 export const SIGN_IN_RETURN_PATH = '/sign-in';
+/** The way back from the payment provider's page (`sportspark://payment-return`). */
+const PAYMENT_RETURN_PATH = '/payment-return';
+/** Where that address leads when nothing waits for it: the account's payments. */
+export const PAYMENTS_PATH = '/payments';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Invitation and claim tokens are 16 to 512 characters (`Token` in packages/contracts). */
@@ -203,6 +207,9 @@ export function safeSystemPath(path: string, options: SafeSystemPathOptions): st
   // hands the full address to the sign-in in progress; the router is given the sign-in screen
   // only, so the code and state in the query never reach a route or a screen.
   if (parts.scheme === APP_SCHEME && normalized === SIGN_IN_RETURN_PATH) return SIGN_IN_RETURN_PATH;
+  // The way back from the card page (`features/money/cards/card-entry.ts`) proves nothing about a
+  // payment (§4.11), so whatever the address says is dropped and the account's payments open.
+  if (parts.scheme === APP_SCHEME && normalized === PAYMENT_RETURN_PATH) return PAYMENTS_PATH;
   return UNSUPPORTED;
 }
 

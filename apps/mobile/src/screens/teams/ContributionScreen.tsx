@@ -6,9 +6,11 @@
  * from their own account; the outcome is the API's payment attempt, re-read with
  * `GET /v1/payments/{id}` while it is processing or unknown.
  *
- * The payment provider is not selected (DEC-019, Technical lead/account owners): a release build
- * cannot collect a payment method and shows the pending state. Development builds use the API's
- * fake provider (features/teams/dev).
+ * What it is paid with is the shared choice of `features/money` (a saved card or the provider's own
+ * card page, `pay-methods.ts`); a payment that waits for its payer shows that step
+ * (`features/money/cards/CardStep.tsx`). While the API takes no card (DEC-019, Technical lead/account
+ * owners) the line says to pay at the front desk. Development builds use the API's fake provider
+ * (features/teams/dev).
  *
  * A payment toward this line that is still on its way or unknown, started anywhere (another
  * device, an earlier visit), is found with `GET /v1/me/payments?purpose=contribution` (the request
@@ -47,6 +49,10 @@ import {
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { DEV_CONTRIBUTION_PAYMENT_METHODS } from '../../features/teams/dev';
+import { openPageOf } from '../../features/money/cards/card-entry';
+import { CardStep } from '../../features/money/cards/CardStep';
+import { MethodPicker, useMethodChoice } from '../../features/money/cards/MethodPicker';
+import { NoCardHere } from '../../features/money/surfaces';
 import { formatMoney } from '../../features/teams/format';
 import { ObligationTotals } from '../../features/teams/ObligationTotals';
 import { useMe, useSignedIn } from '../../features/teams/queries';
@@ -71,7 +77,6 @@ import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { spacing } from '../../ui/theme';
 import { useContributionPayments } from './MyContributionsScreen';
-import { pendingMessage } from '../../copy/pending';
 
 type ContributionRequest = Schema<'ContributionRequest'>;
 /** The published component is nullable (reported); an outcome without an attempt shows nothing. */
@@ -109,20 +114,25 @@ function PaymentProgress({
   current,
   checking,
   onCheck,
+  onStep,
   live = true,
 }: {
   current: PaymentAttempt;
   checking: boolean;
   onCheck: () => void;
+  /** After the card page, the bank's page or "Check now": read the line again. */
+  onStep: () => void;
   live?: boolean;
 }) {
+  const waits = current.status === 'action_required';
+  const step = waits ? <CardStep payment={current} onChanged={onStep} /> : null;
   const body = (
     <>
       <StatusBadge {...paymentStatus(current.status)} />
       {current.status === 'failed' ? (
         <Text variant="body">{failureWords(current.failureReason)}</Text>
       ) : null}
-      {UNSETTLED.has(current.status) ? (
+      {UNSETTLED.has(current.status) && !(waits && current.actionRequired) ? (
         <Button
           label="Check again"
           variant="secondary"
@@ -135,16 +145,20 @@ function PaymentProgress({
   );
   // Inside a view that announces it, a second live region would make TalkBack read it twice.
   return live ? (
-    <LiveRegion
-      style={styles.group}
-      testID="payment-progress"
-      announcement={paymentProgressWords(current)}
-    >
-      {body}
-    </LiveRegion>
+    <View style={styles.group}>
+      <LiveRegion
+        style={styles.group}
+        testID="payment-progress"
+        announcement={paymentProgressWords(current)}
+      >
+        {body}
+      </LiveRegion>
+      {step}
+    </View>
   ) : (
     <View style={styles.group} testID="payment-progress">
       {body}
+      {step}
     </View>
   );
 }
@@ -163,8 +177,20 @@ function PayContribution({
   const { reachable } = useConnectivity();
   const offline = reachable === false;
   const queryClient = useQueryClient();
-  const methods = DEV_CONTRIBUTION_PAYMENT_METHODS;
+  const choice = useMethodChoice();
+  const { offer, canPay, savedOn } = choice.pay;
+  // The development stand-in's scenarios are picked one by one; nothing is chosen beforehand.
+  const scenarios = offer.kind === 'test' && !savedOn ? DEV_CONTRIBUTION_PAYMENT_METHODS : null;
   const [token, setToken] = useState<string | null>(null);
+  const chosen: Schema<'PayContributionRequest'> | null = scenarios
+    ? token
+      ? { paymentMethodToken: token }
+      : null
+    : canPay
+      ? (choice.method?.body ?? null)
+      : null;
+  /** What was sent: "Check again" repeats exactly that under the same key. */
+  const [sent, setSent] = useState<Schema<'PayContributionRequest'> | null>(null);
   const pay = useApiCommand('post', '/contribution-requests/{id}/pay', {
     invalidate: PAY_EFFECT_KEYS,
   });
@@ -208,10 +234,14 @@ function PayContribution({
   const rereadPayments = () => {
     for (const queryKey of PAY_EFFECT_KEYS) void queryClient.invalidateQueries({ queryKey });
   };
-  const submit = () => {
-    if (!token) return;
+  const submit = (body: Schema<'PayContributionRequest'> | null) => {
+    if (!body) return;
+    setSent(body);
     void pay
-      .submit({ path: { id: request.id }, body: { paymentMethodToken: token } })
+      .submit({ path: { id: request.id }, body })
+      .then((answered) => {
+        if (answered.payment) openPageOf(answered.payment);
+      })
       .catch((error: ApiError) => {
         // The payment may have been made (or was, its answer lost, or a check of it could not
         // run): read what the API knows, so an attempt it recorded is shown with "Do not pay
@@ -238,6 +268,7 @@ function PayContribution({
             current={elsewhere}
             checking={known.payments.fetchStatus === 'fetching'}
             onCheck={() => void known.payments.refetch()}
+            onStep={rereadPayments}
             live={false}
           />
         </LiveRegion>
@@ -258,17 +289,11 @@ function PayContribution({
       ) : null}
     </>
   );
-  if (!methods) {
+  if (!canPay) {
     return (
       <View style={styles.group}>
         {knownState}
-        <StateView
-          variant="pending-decision"
-          subject="Paying in the app"
-          decisions={['DEC-019']}
-          owner="Technical lead/account owners"
-          message={pendingMessage('DEC-019')}
-        />
+        <NoCardHere offer={offer} />
       </View>
     );
   }
@@ -297,6 +322,7 @@ function PayContribution({
           current={current}
           checking={latest.fetchStatus === 'fetching'}
           onCheck={() => void latest.refetch()}
+          onStep={rereadPayments}
         />
       ) : null}
       {outcome?.overpaymentCreditId ? (
@@ -307,22 +333,29 @@ function PayContribution({
       ) : null}
       {!locked ? (
         <>
-          <ChoiceList
-            mode="single"
-            label="Payment method"
-            options={methods.map((m) => ({ value: m.token, label: m.label }))}
-            value={token}
-            onChange={(next) => {
-              // Paying again after a failure is a new intent with a new key.
-              if (current?.status === 'failed') pay.reset();
-              setToken(next);
-            }}
-          />
+          {scenarios ? (
+            <ChoiceList
+              mode="single"
+              label="Payment method"
+              options={scenarios.map((m) => ({ value: m.token, label: m.label }))}
+              value={token}
+              onChange={(next) => {
+                // Paying again after a failure is a new intent with a new key.
+                if (current?.status === 'failed') pay.reset();
+                setToken(next);
+              }}
+            />
+          ) : (
+            <MethodPicker choice={choice} disabled={pay.isProcessing} />
+          )}
           {offline ? <OfflineNotice what="Paying" /> : null}
           <Button
             label={`${payLabel} ${formatMoney(request.amountMinor, request.currency)}`}
-            onPress={submit}
-            disabled={offline || !token}
+            onPress={() => {
+              if (current && !UNSETTLED.has(current.status)) pay.reset();
+              submit(chosen);
+            }}
+            disabled={offline || !chosen}
             busy={pay.isProcessing}
           />
         </>
@@ -330,13 +363,13 @@ function PayContribution({
       {pay.error && checkRefused ? (
         <RefusedBeforeRunning
           error={pay.error}
-          onRetry={submit}
+          onRetry={() => submit(sent)}
           priorUnknown
           payment
           testID="contribution-check-refused"
         />
       ) : pay.error ? (
-        <CommandError wording="team" error={pay.error} onRetry={submit} />
+        <CommandError wording="team" error={pay.error} onRetry={() => submit(sent)} />
       ) : null}
     </View>
   );
