@@ -8,8 +8,12 @@
  *   busiest two hours of the day ("Peak 4-6 PM: all 8 booked");
  * - Open issues: what "Needs action" lists, how many block a start in the next hour, and the
  *   oldest one's age;
- * - Taken today: sales of the facility day by source (`GET /v1/reports/sales-by-product-line`,
- *   point of sale and online), with payment outcomes still unknown from the Today feed.
+ * - Taken today: the money received today (`GET /v1/reports/payment-reconciliation`, MET-050:
+ *   customer payments, at the desk and online, and the register), with what was taken back beside
+ *   it and payment outcomes still unknown from the Today feed. A team fee paid at the desk is no
+ *   sale of an order line, so the sales report never held it. That report is for the whole
+ *   organization: somebody who sees one facility only reads its sales, as "Sold today"
+ *   (`GET /v1/reports/sales-by-product-line`).
  *
  * A figure the viewer's role does not read has no tile, and its read is never made, so the screen
  * causes no refusal (SPK-UX-005; tour issue 15: the front desk and the sales, a financial report).
@@ -20,6 +24,7 @@ import type { Schema } from '@sportspark/api-client';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { minorDigits } from '../../features/registration-finance/format';
+import { addDaysToLocalDate, startOfLocalDay } from '../../features/schedule-facilities/time';
 import { Flash } from '../../ui/Flash';
 import { Kpi, KpiRow } from '../../ui/Page';
 import { Skeleton } from '../../ui/Skeleton';
@@ -69,6 +74,29 @@ export function salesOf(report: Report | undefined): {
   return { total: pos + online, pos, online, currency };
 }
 
+/** Money received in the period, per MET-050's own series; register returns and refunds stay apart. */
+export function moneyOf(report: Report | undefined): {
+  total: number;
+  payments: number;
+  register: number;
+  takenBack: number;
+  currency: string;
+} | null {
+  if (!report) return null;
+  const sums = { payments: 0, register: 0, takenBack: 0 };
+  let currency = 'USD';
+  for (const v of report.values) {
+    if (v.metric !== 'MET-050' || typeof v.value !== 'number') continue;
+    const series = v.dimensions['series'];
+    if (series === 'receipts') sums.payments += v.value;
+    else if (series === 'pos_card' || series === 'pos_drawer') sums.register += v.value;
+    else if (series === 'desk_taken_back') sums.takenBack += v.value;
+    else continue;
+    if (v.currency) currency = v.currency;
+  }
+  return { total: sums.payments + sums.register, ...sums, currency };
+}
+
 export function TodayKpis({
   facility,
   cards,
@@ -104,12 +132,26 @@ export function TodayKpis({
     staleTime: 5 * 60_000,
   });
   const maySeeSales = permissions.isPermitted(SALES_VIEW_ACTION, facility.facilityId);
+  const salesPermission = permissions.actionPermission(SALES_VIEW_ACTION);
+  const wholeOrganization =
+    salesPermission?.kind === 'outright' && salesPermission.facilityIds === null;
   const sales = useApiQuery({
     path: '/reports/sales-by-product-line',
     request: {
       query: { facilityId: facility.facilityId, from: facility.localDate, to: facility.localDate },
     },
-    enabled: !phone && maySeeSales === true,
+    enabled: !phone && maySeeSales === true && !wholeOrganization,
+    refetchInterval: 60_000,
+  });
+  const received = useApiQuery({
+    path: '/reports/payment-reconciliation',
+    request: {
+      query: {
+        periodStart: startOfLocalDay(facility.localDate, facility.timezone),
+        periodEnd: startOfLocalDay(addDaysToLocalDate(facility.localDate, 1), facility.timezone),
+      },
+    },
+    enabled: !phone && maySeeSales === true && wholeOrganization,
     refetchInterval: 60_000,
   });
 
@@ -126,7 +168,10 @@ export function TodayKpis({
   const blocking = cards.filter((c) => c.blocking);
   const firstBlock = blocking.find((c) => c.startAt);
   const oldest = Math.max(0, ...cards.map((c) => c.item?.ageMinutes ?? 0));
-  const taken = salesOf(sales.data);
+  const sold = salesOf(sales.data);
+  const moneyIn = moneyOf(received.data);
+  const takings = wholeOrganization ? received : sales;
+  const taken = wholeOrganization ? moneyIn : sold;
 
   const pending = (q: { isPending: boolean; error: unknown }) => q.isPending && !q.error;
 
@@ -240,9 +285,9 @@ export function TodayKpis({
         <Kpi
           icon="payments"
           tone="warning"
-          label="Taken today"
+          label={wholeOrganization ? 'Taken today' : 'Sold today'}
           value={
-            maySeeSales === undefined || pending(sales) ? (
+            maySeeSales === undefined || pending(takings) ? (
               <Skeleton width={90} height={28} />
             ) : taken ? (
               <Flash value={taken.total}>{money(taken.total, taken.currency)}</Flash>
@@ -251,7 +296,7 @@ export function TodayKpis({
             )
           }
           sub={
-            sales.error ? (
+            takings.error ? (
               'Not available to you'
             ) : unknownOutcomes > 0 ? (
               <span>
@@ -261,10 +306,17 @@ export function TodayKpis({
             ) : null
           }
           footer={
-            taken ? (
+            moneyIn ? (
               <span className="kpi-foot">
-                POS {money(taken.pos, taken.currency)} · online{' '}
-                {money(taken.online, taken.currency)}
+                payments {money(moneyIn.payments, moneyIn.currency)} · register{' '}
+                {money(moneyIn.register, moneyIn.currency)}
+                {moneyIn.takenBack > 0
+                  ? ` · taken back ${money(moneyIn.takenBack, moneyIn.currency)}`
+                  : ''}
+              </span>
+            ) : sold ? (
+              <span className="kpi-foot">
+                POS {money(sold.pos, sold.currency)} · online {money(sold.online, sold.currency)}
               </span>
             ) : null
           }
