@@ -41,8 +41,7 @@ type Stage =
   | { name: 'forms' }
   | { name: 'finishing' }
   | { name: 'returning'; address: string }
-  | { name: 'ended' }
-  | { name: 'refused' }
+  | { name: 'ended' | 'refused' }
   | { name: 'failed'; session: AccountSession; words: string };
 
 export function AccountPage(props: AccountPageProps) {
