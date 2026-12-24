@@ -534,7 +534,10 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
       title: 'Postponed: Rainers v Suns',
       body: 'Rainers v Suns on Sat, Nov 7, 10:00 AM to 11:00 AM at Field 2 is postponed. You will be told when it has a new date. Reason: Rain on the field',
       // The app reads this, so it does not call the game canceled.
-      details_after: expect.objectContaining({ waitsForDate: true }),
+      details_after: expect.objectContaining({
+        waitsForDate: true,
+        fixtureId: expect.any(String) as string,
+      }) as unknown,
     };
     expect(await loseTheEvent('postponed')).toMatchObject(postponed);
     // The game already has its new date when this notice is written, or a closure took its event and

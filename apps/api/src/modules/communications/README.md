@@ -427,7 +427,8 @@ A game that lost its calendar event but is still to be played (its fixture is `p
 `unscheduled`, or `scheduled` when it already has its new date) is announced as "Postponed: ..." and
 says that a new date will be told; only a game that was called off reads "Canceled: ..."
 (SPK-FIX-002, SPK-COMMS-005). Both keep the notice kind `cancellation`; the postponed one carries
-`waitsForDate` in its new details, so the app says "No date yet" and not "Canceled". The notice of
+`waitsForDate` and the game (`fixtureId`) in its new details, so the app says "No date yet" and not
+"Canceled", and takes the line off Home and the calendar once the game has its new date. The notice of
 a new time or a new date of a game asks its players to answer again (SPK-CAP-003).
 
 ## Policy defaults (proposed, pending operator decisions DEC-012, DEC-020, DEC-062)

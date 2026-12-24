@@ -91,16 +91,21 @@ export function describe(
 
 /**
  * The old and new details a notice carries (SPK-COMMS-005). A game that waits for a new date says
- * so (SPK-FIX-002): the app must not call it canceled next to the word "Postponed".
+ * so (SPK-FIX-002): the app must not call it canceled next to the word "Postponed", and with the
+ * game's id it knows when the game has its new date.
  */
 export function detailsOf(
-  { before, after }: Pick<EventChangedPayload, 'before' | 'after'>,
+  {
+    before,
+    after,
+    sourceId,
+  }: Pick<EventChangedPayload, 'before' | 'after'> & { sourceId?: string | null | undefined },
   { waitsForDate = false }: GameFacts = {},
 ): { detailsBefore?: Record<string, unknown>; detailsAfter?: Record<string, unknown> } {
   return {
     ...(before ? { detailsBefore: { ...before } } : {}),
     ...(waitsForDate
-      ? { detailsAfter: { ...after, waitsForDate } }
+      ? { detailsAfter: { ...after, waitsForDate, fixtureId: sourceId } }
       : after
         ? { detailsAfter: { ...after } }
         : {}),

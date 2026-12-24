@@ -14,7 +14,9 @@
  *   (`GET /v1/contribution-requests/{id}`);
  * - a place to pay at the front desk (subject the reservation, SPK-REG-006): paid, given up or
  *   released (`GET /v1/baskets/{id}`). Of several notices about one place that still waits, only
- *   the newest stays.
+ *   the newest stays;
+ * - a postponed game (`cancellation` that waits for a date, SPK-FIX-002): it has its new date, or
+ *   was called off (`GET /v1/fixtures/{id}`); a newer notice says which.
  *
  * While a read is loading or failed, the notice stays (never hidden on a guess).
  */
@@ -24,7 +26,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { waitingReservation } from '../registration/desk-words';
 import { useMyOffers } from '../registration/in-progress';
 import { useApiRecords } from '../registration/queries';
-import { reservedBasketOf } from './notices';
+import { postponedFixtureOf, reservedBasketOf } from './notices';
 
 type InboxItem = Schema<'InboxItem'>;
 
@@ -40,12 +42,16 @@ export function settledNotices(
     feeOpen: (obligationId: string) => boolean | undefined;
     shareAsked: (requestId: string) => boolean | undefined;
     placeWaits: (basketId: string) => boolean | undefined;
+    /** Per game: whether it still waits for a date (undefined while not known). */
+    gameWaits: (fixtureId: string) => boolean | undefined;
   },
 ): Set<string> {
   const out = new Set<string>();
   // The inbox is newest first: the first notice about a reserved place is the one to keep.
   const places = new Set<string>();
   for (const item of items) {
+    const postponed = postponedFixtureOf(item);
+    if (postponed && reads.gameWaits(postponed) === false) out.add(item.attemptId);
     const subject = item.subject;
     if (!subject) continue;
     if (item.kind === 'waitlist_offer' && subject.type === 'waitlist_offer') {
@@ -94,6 +100,8 @@ export function useSettledNotices(items: readonly InboxItem[]): Set<string> {
     i.kind === 'payment_attention' ? (reservedBasketOf(i) ?? []) : [],
   );
   const baskets = useApiRecords('/baskets/{id}', basketIds, basketIds.length > 0);
+  const gameIds = items.flatMap((i) => postponedFixtureOf(i) ?? []);
+  const games = useApiRecords('/fixtures/{id}', gameIds, gameIds.length > 0);
   const openOffers = useMemo(
     () =>
       offers.data
@@ -118,6 +126,10 @@ export function useSettledNotices(items: readonly InboxItem[]): Set<string> {
     placeWaits: (basketId) => {
       const basket = baskets[basketId]?.data;
       return basket ? waitingReservation(basket) !== null : undefined;
+    },
+    gameWaits: (id) => {
+      const game = games[id]?.data;
+      return game ? game.status === 'postponed' || game.status === 'unscheduled' : undefined;
     },
     paidFor: (paymentId) => {
       const payment = payments[paymentId]?.data;

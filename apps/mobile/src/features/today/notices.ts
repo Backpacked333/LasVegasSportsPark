@@ -152,6 +152,14 @@ export function scheduleChangeOf(item: InboxItem): ScheduleChange | null {
   return { kind, before, after };
 }
 
+/** The game a notice says is postponed without a new date (SPK-FIX-002), or null for others. */
+export function postponedFixtureOf(item: Pick<InboxItem, 'detailsAfter'>): string | null {
+  const details = isRecord(item.detailsAfter) ? item.detailsAfter : null;
+  return details?.waitsForDate === true && typeof details.fixtureId === 'string'
+    ? details.fixtureId
+    : null;
+}
+
 /**
  * The newest notice about a scheduling event that has not been replaced: what a screen shows as
  * the event's current practical details (§6.2 "Notification opened after its event changes").

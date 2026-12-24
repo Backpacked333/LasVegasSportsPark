@@ -12,6 +12,7 @@ const reads = (known: Partial<Parameters<typeof settledNotices>[1]>) => ({
   feeOpen: () => undefined,
   shareAsked: () => undefined,
   placeWaits: () => undefined,
+  gameWaits: () => undefined,
   ...known,
 });
 
@@ -33,6 +34,20 @@ describe('settled action notices (family walkthrough issue 29)', () => {
       settledNotices(items, reads({ openOffers: new Set([OFFER]), paidFor: () => false })),
     ).toEqual(new Set());
     // Nothing known yet: nothing hidden on a guess.
+    expect(settledNotices(items, reads({}))).toEqual(new Set());
+  });
+
+  it('SPK-FIX-002: "Postponed, no date yet" leaves Home once the game has its new date', () => {
+    const postponed = notice({
+      kind: 'cancellation',
+      subject: { type: 'event', id: PAYMENT },
+      detailsAfter: { waitsForDate: true, fixtureId: OFFER },
+    });
+    const items = [postponed] as never;
+    expect(settledNotices(items, reads({ gameWaits: (id) => id !== OFFER }))).toEqual(
+      new Set([postponed.attemptId]),
+    );
+    expect(settledNotices(items, reads({ gameWaits: () => true }))).toEqual(new Set());
     expect(settledNotices(items, reads({}))).toEqual(new Set());
   });
 
