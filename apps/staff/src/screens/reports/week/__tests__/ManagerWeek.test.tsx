@@ -237,7 +237,6 @@ describe('S 4e manager week', () => {
   it('SPK-REPORT-004: the page says what the figure counts, team fees included, and where the money taken and given back is', async () => {
     const one = createTestApp({
       routes: { ...routes(), 'GET /facilities': facilityDirectoryOf([FACILITY_A]) },
-      facilityId: FACILITY_A,
     });
     const { unmount } = render(one.at('/reports/week'));
     const kpis = await screen.findByRole('list', { name: 'The numbers' });
