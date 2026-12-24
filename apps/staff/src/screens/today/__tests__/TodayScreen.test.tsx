@@ -518,6 +518,37 @@ describe('S 1a Needs action, resolved in place', () => {
     expect(titles[0]).toMatch(/No referee/);
   });
 
+  it('SPK-UX-005, SPK-READY-002: a role that may not read bookings is not sent to one, and its payment is unknown, never "no checks needed"', async () => {
+    const rental = {
+      ...party(),
+      sourceType: 'enrollment.booking',
+      sourceId: '0192f1a0-0000-7000-8000-0000000000b9',
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /events': { status: 200, body: { items: [rental], nextCursor: null } },
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['facilities_operator'],
+          actions: [
+            ...TODAY_READS,
+            'support.read_today',
+            'scheduling.read_schedule',
+            'facilities.view_maintenance',
+          ],
+        }),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const checks = within(
+      await screen.findByRole('list', { name: "Checks for Sofia's 9th birthday" }),
+    );
+    expect(await checks.findByText('Payment unknown')).toBeInTheDocument();
+    expect(checks.queryByText('No checks needed')).toBeNull();
+    const asked = app.fake.requests.map((r) => r.route);
+    expect(asked).not.toContain('/bookings/{id}');
+    expect(asked).not.toContain('/bookings/{id}/roster');
+  });
+
   it('SPK-UX-005: support sees that a referee is missing, without candidates it may not ask', async () => {
     const app = createTestApp({
       routes: routes({
