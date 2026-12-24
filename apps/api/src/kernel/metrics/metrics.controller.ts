@@ -19,8 +19,9 @@ export const METRICS_TOKEN_HEADER = 'x-metrics-token';
 /**
  * §5.11 observability: the kernel's signal snapshot for the organization's managers
  * (`GET /v1/admin/metrics`, core.view_metrics) and, for an infrastructure scraper, the global
- * snapshot, the modules' own gauges and the count of failure reports in Prometheus text (`GET /v1/metrics`, only when METRICS_TOKEN is configured, with
- * that token in X-Metrics-Token; otherwise it does not exist).
+ * snapshot, the modules' own gauges and the count of failure reports in Prometheus text
+ * (`GET /v1/metrics`, only when METRICS_TOKEN is configured, with that token in X-Metrics-Token;
+ * otherwise it does not exist).
  */
 @Controller()
 export class MetricsController {
