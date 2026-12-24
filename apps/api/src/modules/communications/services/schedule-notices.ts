@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { systemPrincipal, type DomainEvent, type EventPayload } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
-import { FacilityDirectory, type Trx } from '../../../kernel';
+import { CLOCK, FacilityDirectory, type Clock, type Trx } from '../../../kernel';
 import type {
   ClosureImpactContribution,
   EventChanged,
@@ -15,11 +15,13 @@ import { uniqueStrings } from '../communications.shared';
 import { AudienceResolver } from './audience-resolver';
 import { CalendarEntriesService } from './calendar-entries.service';
 import { NotificationsService } from './notifications.service';
+import { OpenGroups, type OpenGroup, type SaidOfEvent } from './open-groups';
 import {
   describeTogether,
   digestItems,
   digestKey,
   digestKind,
+  inOrder,
   type DigestItem,
 } from './schedule-digest';
 import { describe, describePublication, noticeKindFor, type GameFacts } from './schedule-text';
@@ -47,6 +49,16 @@ interface DigestMessage {
   recipientPersonIds: string[];
   parties: Party[];
 }
+
+/** The changes one domain event reports: a single change, or several made together. */
+interface ChangeSet {
+  facilityId: string;
+  reason: string | null;
+  /** What a message about several of the events is about: the publication or the group. */
+  subject: { type: string; id: string };
+  items: DigestItem[];
+}
+
 /**
  * SPK-FIX-002: a game without its event that is still to be played. The notice is written after
  * the change, so the game can read `scheduled` here: it already has its new date, or the league has
@@ -54,12 +66,19 @@ interface DigestMessage {
  */
 const WAITS_FOR_DATE: ReadonlySet<string> = new Set(['postponed', 'unscheduled', 'scheduled']);
 
+const spacesOf = (resources: ReadonlyArray<{ id: string }>): string =>
+  resources
+    .map((r) => r.id)
+    .sort()
+    .join();
+
 /**
  * Outbox consumers for scheduling facts (SPK-COMMS-002 "schedule publication or change",
  * "cancellation"; SPK-COMMS-005). Each notice carries the old and new practical details, is
  * addressed to the committed parties (their guardians through `receive_messages`) and names the
- * event as its subject so a newer change suppresses an older unsent reminder. Draft events never
- * produce customer notices (SPK-SCHED-005). Every handler is idempotent under replay: the
+ * event as its subject so a newer change suppresses an older unsent reminder; a notice about
+ * several events is replaced by one that repeats what still holds (`OpenGroups`). Draft events
+ * never produce customer notices (SPK-SCHED-005). Every handler is idempotent under replay: the
  * composition is keyed on the source event id.
  */
 @Injectable()
@@ -71,6 +90,8 @@ export class ScheduleNotices {
     private readonly facilities: FacilityDirectory,
     @Inject(SESSION_AUDIENCE_PORT) private readonly sessionAudience: SessionAudiencePort,
     @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
+    @Inject(CLOCK) private readonly clock: Clock,
+    private readonly openGroups: OpenGroups,
   ) {}
 
   /** What the notice says beyond the event itself, when the event is a league game. */
@@ -121,7 +142,20 @@ export class ScheduleNotices {
       payload.commitments.filter((c) => c.partyType === 'team').map((c) => c.partyId),
     );
     if (subjectPersonIds.length === 0 && teamEntryIds.length === 0) return;
-    const text = describe(kind, payload, await this.gameFacts(trx, event.organizationId, payload));
+    const facts = await this.gameFacts(trx, event.organizationId, payload);
+    // SPK-COMMS-005: a message about several events that some people have not been told yet. The
+    // new one replaces it for them, with what it said of the other events.
+    const open = await this.openNaming(trx, event.organizationId, [{ ...payload, kind }]);
+    if (open.length > 0) {
+      await this.tell(trx, event, open, {
+        facilityId: payload.facilityId,
+        reason: payload.reason,
+        subject: { type: 'event_group', id: event.id },
+        items: [{ ...payload, revision: payload.revision ?? 1, kind, facts }],
+      });
+      return;
+    }
+    const text = describe(kind, payload, facts);
     await this.notifications.composeAndQueueIn(
       trx,
       systemPrincipal(event.organizationId, 'scheduling.notices'),
@@ -164,29 +198,67 @@ export class ScheduleNotices {
     );
     if (items.length === 0) return;
     for (const item of items) item.facts = await this.gameFacts(trx, organizationId, item);
-    const parties = await this.partiesOf(trx, organizationId, items);
-    const system = systemPrincipal(organizationId, 'scheduling.notices');
-    for (const [part, message] of (
-      await this.messagesFor(trx, organizationId, parties)
-    ).entries()) {
+    await this.tell(trx, event, await this.openNaming(trx, organizationId, items), {
+      facilityId: payload.facilityId,
+      reason: payload.reason,
+      subject: payload.publicationId
+        ? { type: 'publication', id: payload.publicationId }
+        : { type: 'event_group', id: payload.groupId },
+      items,
+    });
+  }
+
+  /**
+   * One message per set of people with the same events. Whoever still has an older grouped notice
+   * about one of these events to be told gets one message instead of two: the newest change and
+   * what the older notice said of its other events (SPK-COMMS-005).
+   */
+  private async tell(
+    trx: Trx,
+    event: DomainEvent<unknown>,
+    open: readonly OpenGroup[],
+    changes: ChangeSet,
+  ): Promise<void> {
+    const { organizationId } = event;
+    const fresh = new Set(changes.items.map((i) => i.eventId));
+    const repeated = await this.stillTrue(
+      trx,
+      organizationId,
+      open.flatMap((g) => g.events).filter((e) => !fresh.has(e.eventId)),
+    );
+    const items = inOrder([...changes.items, ...repeated]);
+    const eventsFor = (personId: string): ReadonlySet<string> => {
+      const waiting = open.filter((g) => g.personIds.has(personId)).flatMap((g) => g.events);
+      return new Set([...fresh, ...waiting.map((e) => e.eventId)]);
+    };
+    const messages = await this.messagesFor(
+      trx,
+      organizationId,
+      await this.partiesOf(trx, organizationId, items),
+      fresh,
+      eventsFor,
+    );
+    for (const [part, message] of messages.entries()) {
       const mine = items.filter((i) => message.eventIds.includes(i.eventId));
       const [only] = mine;
       const single = mine.length === 1 && only ? only : null;
-      const text = describeTogether(mine, payload.reason);
+      const text = describeTogether(mine, changes.reason);
       const ids = (type: Party['type']) =>
         message.parties.filter((p) => p.type === type).map((p) => p.id);
+      const replaces = new Map(
+        open.flatMap((g) => {
+          const people = message.recipientPersonIds.filter((p) => g.personIds.has(p));
+          return people.length > 0 ? [[g.notificationId, new Set(people)] as const] : [];
+        }),
+      );
       await this.notifications.composeAndQueueIn(
         trx,
-        system,
+        systemPrincipal(organizationId, 'scheduling.notices'),
         {
           kind: digestKind(mine),
           category: 'operational',
-          facilityId: payload.facilityId,
-          subject: single
-            ? { type: 'event', id: single.eventId }
-            : payload.publicationId
-              ? { type: 'publication', id: payload.publicationId }
-              : { type: 'event_group', id: payload.groupId },
+          facilityId: changes.facilityId,
+          subject: single ? { type: 'event', id: single.eventId } : changes.subject,
           audience: { subjectPersonIds: ids('person'), teamEntryIds: ids('team') },
           title: text.title,
           body: text.body,
@@ -198,6 +270,7 @@ export class ScheduleNotices {
         },
         {
           recipientPersonIds: message.recipientPersonIds,
+          replaces,
           ...(single
             ? {}
             : {
@@ -206,11 +279,73 @@ export class ScheduleNotices {
                   kind: i.kind,
                   before: i.before,
                   after: i.after,
+                  reason: i.reason === undefined ? changes.reason : i.reason,
+                  sourceType: i.sourceType,
+                  sourceId: i.sourceId,
+                  repeated: !fresh.has(i.eventId),
                 })),
               }),
         },
       );
     }
+  }
+
+  /** The open grouped notices these changes replace; a new event replaces nothing. */
+  private async openNaming(
+    trx: Trx,
+    organizationId: string,
+    items: ReadonlyArray<Pick<DigestItem, 'eventId' | 'kind'>>,
+  ): Promise<OpenGroup[]> {
+    return this.openGroups.naming(
+      trx,
+      organizationId,
+      items.filter((i) => i.kind !== 'schedule_published').map((i) => i.eventId),
+    );
+  }
+
+  /**
+   * What earlier grouped notices said that people still need to hear, as items of a new message.
+   * Left out: an event that is over, one that changed again since (its newer notice stands), and
+   * a postponed game that has a new date (told as an event of its own).
+   */
+  private async stillTrue(
+    trx: Trx,
+    organizationId: string,
+    said: readonly SaidOfEvent[],
+  ): Promise<DigestItem[]> {
+    // Notices come oldest first: the last word on an event counts.
+    const latest = new Map(said.map((e) => [e.eventId, e]));
+    const current = await this.entries.currentOf(trx, organizationId, [...latest.keys()]);
+    const now = this.clock.now().getTime();
+    const items: DigestItem[] = [];
+    for (const e of latest.values()) {
+      const details = e.after ?? e.before;
+      const known = current.get(e.eventId);
+      if (!details || !known || new Date(details.scheduledEnd).getTime() <= now) continue;
+      const { entry } = known;
+      const canceled = e.kind === 'cancellation';
+      const same = canceled
+        ? entry.status === 'canceled'
+        : entry.status === 'published' &&
+          new Date(entry.scheduled_start).getTime() ===
+            new Date(details.scheduledStart).getTime() &&
+          new Date(entry.scheduled_end).getTime() === new Date(details.scheduledEnd).getTime() &&
+          spacesOf(entry.resources) === spacesOf(details.resources);
+      if (!same) continue;
+      if (canceled && e.sourceType === 'fixture' && e.sourceId) {
+        const fixture = await this.fixtures.findFixture(organizationId, e.sourceId, trx);
+        if (fixture?.schedulingEventId && fixture.schedulingEventId !== e.eventId) continue;
+      }
+      const item: DigestItem = {
+        ...e,
+        change: canceled ? 'canceled' : e.kind === 'schedule_changed' ? 'moved' : 'created',
+        commitments: known.parties,
+        revision: entry.source_revision ?? 1,
+      };
+      item.facts = await this.gameFacts(trx, organizationId, item);
+      items.push(item);
+    }
+    return items;
   }
 
   /** Every person and team the events are for, each with their events. */
@@ -243,11 +378,16 @@ export class ScheduleNotices {
     return [...parties.values()];
   }
 
-  /** The people behind the parties, from current permissions, grouped by the events they share. */
+  /**
+   * The people behind the parties, from current permissions, grouped by the events they share.
+   * Only people one of the `fresh` events concerns are told, each of `eventsFor` them.
+   */
   private async messagesFor(
     trx: Trx,
     organizationId: string,
     parties: readonly Party[],
+    fresh: ReadonlySet<string>,
+    eventsFor: (personId: string) => ReadonlySet<string>,
   ): Promise<DigestMessage[]> {
     const reachedBy = new Map<string, Party[]>();
     for (const party of parties) {
@@ -267,8 +407,13 @@ export class ScheduleNotices {
       }
     }
     const messages = new Map<string, DigestMessage[]>();
-    for (const [personId, own] of [...reachedBy].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const eventIds = uniqueStrings(own.flatMap((p) => [...p.events])).sort();
+    for (const [personId, all] of [...reachedBy].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const wanted = eventsFor(personId);
+      const own = all.filter((p) => [...p.events].some((e) => wanted.has(e)));
+      const eventIds = uniqueStrings(own.flatMap((p) => [...p.events]))
+        .filter((e) => wanted.has(e))
+        .sort();
+      if (!eventIds.some((e) => fresh.has(e))) continue;
       const key = eventIds.join(',');
       const same = messages.get(key) ?? [];
       messages.set(key, same);

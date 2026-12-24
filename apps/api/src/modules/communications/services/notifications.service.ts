@@ -23,8 +23,8 @@ import {
   type RecipientPreview,
   type SuppressionReasonSchema,
 } from '@sportspark/contracts';
-import { json, type Db, type DeliveryAttemptsTable } from '@sportspark/db';
-import { sql, type Selectable } from 'kysely';
+import { json, type Database, type Db, type DeliveryAttemptsTable } from '@sportspark/db';
+import { sql, type ExpressionBuilder, type Selectable } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
@@ -107,13 +107,23 @@ export interface QueueOptions {
  */
 export interface GroupedNotice {
   recipientPersonIds?: readonly string[];
-  /** What the notice says of each event (migration 1016). */
+  /** What the notice says of each event (migrations 1016 and 1046). */
   events?: ReadonlyArray<{
     eventId: string;
     kind: 'schedule_published' | 'schedule_changed' | 'cancellation';
     before: EventDetails | null;
     after: EventDetails | null;
+    reason?: string | null;
+    sourceType?: string | null;
+    sourceId?: string | null;
+    /** Repeated from a grouped notice this one replaces: it is no newer than what was said of it. */
+    repeated?: boolean;
   }>;
+  /**
+   * The grouped notices this one replaces, with the people it replaces each for (`OpenGroups`):
+   * everything the older notice still had to tell them is in this one.
+   */
+  replaces?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 type SuppressionReason = z.infer<typeof SuppressionReasonSchema>;
@@ -313,6 +323,9 @@ export class NotificationsService {
             kind: e.kind,
             details_before: e.before ? json(e.before) : null,
             details_after: e.after ? json(e.after) : null,
+            reason: e.reason || null,
+            source_type: e.sourceType ?? null,
+            source_id: e.sourceId ?? null,
           })),
         )
         .execute();
@@ -390,8 +403,9 @@ export class NotificationsService {
       {
         wholeAudience: only === null,
         eventIds: grouped.events
-          ?.filter((e) => e.kind !== 'schedule_published')
+          ?.filter((e) => e.kind !== 'schedule_published' && !e.repeated)
           .map((e) => e.eventId),
+        groups: grouped.replaces,
       },
     );
 
@@ -1246,6 +1260,9 @@ export class NotificationsService {
    * copy); a dispatched one loses their unsent external attempts, and no hand-off or retry sends
    * it to them later. A composed staff draft covered only in part is left alone (it has no
    * recipients yet; it is resolved when staff send it).
+   *
+   * An older notice about several events is replaced only for the people named with it
+   * (`GroupedNotice.replaces`): the newer notice repeats to them what it said of the other events.
    */
   private async supersedeObsolete(
     trx: Trx,
@@ -1253,7 +1270,11 @@ export class NotificationsService {
     row: NotificationRow,
     recipients: readonly ResolvedRecipient[],
     correlationId: string | null,
-    scope: { wholeAudience: boolean; eventIds?: string[] | undefined },
+    scope: {
+      wholeAudience: boolean;
+      eventIds?: string[] | undefined;
+      groups?: GroupedNotice['replaces'];
+    },
   ): Promise<string | null> {
     if (row.subject_type === null || row.subject_id === null) return null;
     if (!this.policy.supersedingKinds.includes(row.kind)) return null;
@@ -1268,6 +1289,18 @@ export class NotificationsService {
     // Told to part of its audience, it covers the people it reaches, not the parties it names.
     const audience = scope.wholeAudience ? audienceOf(row) : null;
     const reached = new Set(recipients.map((r) => r.personId));
+    const groups = scope.groups ?? new Map<string, ReadonlySet<string>>();
+    const coverage = (old: NotificationRow) => {
+      const people = groups.get(old.id);
+      return people
+        ? this.coverageOf(trx, null, new Set([...people].filter((p) => reached.has(p))), old)
+        : this.coverageOf(trx, audience, reached, old);
+    };
+    const olderNotice = (eb: ExpressionBuilder<Database, 'notifications'>) =>
+      eb.or([
+        eb.and([eb('subject_type', '=', subject.type), eb('subject_id', 'in', subject.ids)]),
+        ...(groups.size > 0 ? [eb('id', 'in', [...groups.keys()])] : []),
+      ]);
     const now = this.clock.now();
     // Locked, so a dispatch running meanwhile is either finished first (the notice is then handled
     // as dispatched below) or waits for this transaction.
@@ -1275,8 +1308,7 @@ export class NotificationsService {
       .selectFrom('notifications')
       .selectAll()
       .where('organization_id', '=', row.organization_id)
-      .where('subject_type', '=', subject.type)
-      .where('subject_id', 'in', subject.ids)
+      .where(olderNotice)
       .where('id', '<>', row.id)
       .where('kind', 'in', supersedable)
       .where('status', 'in', ['composed', 'queued'])
@@ -1288,12 +1320,12 @@ export class NotificationsService {
     /** Older notices covered only in part: the recipients the newer notice reaches. */
     const partly = new Map<string, { status: string; recipientIds: string[] }>();
     for (const old of obsolete) {
-      const coverage = await this.coverageOf(trx, audience, reached, old);
-      if (coverage.full) {
+      const covered = await coverage(old);
+      if (covered.full) {
         await this.suppress(trx, principal, old, 'obsolete', row.id, correlationId);
         supersedes = old.id;
-      } else if (coverage.coveredRecipientIds.length > 0) {
-        partly.set(old.id, { status: old.status, recipientIds: coverage.coveredRecipientIds });
+      } else if (covered.coveredRecipientIds.length > 0) {
+        partly.set(old.id, { status: old.status, recipientIds: covered.coveredRecipientIds });
       }
     }
     // Already dispatched notices about the subject point at the newer one so inboxes can show it,
@@ -1305,8 +1337,7 @@ export class NotificationsService {
       .selectFrom('notifications')
       .selectAll()
       .where('organization_id', '=', row.organization_id)
-      .where('subject_type', '=', subject.type)
-      .where('subject_id', 'in', subject.ids)
+      .where(olderNotice)
       .where('id', '<>', row.id)
       .where('kind', 'in', supersedable)
       .where('status', '=', 'dispatched')
@@ -1317,10 +1348,10 @@ export class NotificationsService {
       .execute();
     const ids: string[] = [];
     for (const old of dispatched) {
-      const coverage = await this.coverageOf(trx, audience, reached, old);
-      if (coverage.full) ids.push(old.id);
-      else if (coverage.coveredRecipientIds.length > 0) {
-        partly.set(old.id, { status: old.status, recipientIds: coverage.coveredRecipientIds });
+      const covered = await coverage(old);
+      if (covered.full) ids.push(old.id);
+      else if (covered.coveredRecipientIds.length > 0) {
+        partly.set(old.id, { status: old.status, recipientIds: covered.coveredRecipientIds });
       }
     }
     if (ids.length > 0) {
