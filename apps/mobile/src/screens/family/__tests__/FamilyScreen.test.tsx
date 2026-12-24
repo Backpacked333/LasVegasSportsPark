@@ -185,6 +185,18 @@ describe('SCR-C-31 FamilyScreen', () => {
     );
   });
 
+  it('SPK-IAM-003, SPK-ENTRY-007: who may only collect a child sees whose permission it is, by the name on it', async () => {
+    const app = familyApp({
+      'GET /me/permissions': PICKUP_ON,
+      'GET /me/access-grants': grantsRoute([
+        grantView('collect', { subjectPersonId: CHILD_TWO, subjectDisplayName: 'Rio Morgan' }),
+      ]),
+    });
+    render(<FamilyScreen />, { wrapper: app.wrapper });
+    const second = await screen.findByTestId('person-access-1');
+    expect(await within(second).findByRole('header', { name: 'Rio Morgan' })).toBeOnTheScreen();
+  });
+
   it('empty: says that no family members are recorded yet', async () => {
     const app = emptyFamilyApp();
     render(<FamilyScreen />, { wrapper: app.wrapper });

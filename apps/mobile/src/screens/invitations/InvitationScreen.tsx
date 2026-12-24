@@ -557,7 +557,8 @@ function FamilyInvitationBody({
     }
   };
 
-  if (accept.data) return <FamilyAcceptedView result={accept.data} />;
+  if (accept.data)
+    return <FamilyAcceptedView result={accept.data} subjects={invitation.subjects} />;
   if (decline.data) return <DeclinedView />;
 
   const refusedAs = closedStateOf(accept.error) ?? closedStateOf(decline.error);
@@ -675,15 +676,19 @@ function FamilyInvitationBody({
 
 function GrantedFor({
   personId,
+  invitedFor,
   permissions,
   notGranted,
 }: {
   personId: string;
+  /** The name the invitation gave: who may only collect a child is given no other (§4.14). */
+  invitedFor?: string;
   permissions: FamilyAccepted['grants'][number]['permission'][];
   /** Requested for this person but not granted: the sender no longer holds them for this person. */
   notGranted: FamilyAccepted['grants'][number]['permission'][];
 }) {
-  const name = personNameText(usePersonName(personId));
+  const read = usePersonName(personId);
+  const name = read.status === 'unavailable' && invitedFor ? invitedFor : personNameText(read);
   const granted = permissions.length > 0 ? listPermissions(permissions) : 'no permissions';
   const left =
     notGranted.length > 0
@@ -732,7 +737,13 @@ export function grantsBySubject(
   });
 }
 
-function FamilyAcceptedView({ result }: { result: FamilyAccepted }) {
+function FamilyAcceptedView({
+  result,
+  subjects,
+}: {
+  result: FamilyAccepted;
+  subjects: FamilyView['subjects'];
+}) {
   const bySubject = grantsBySubject(result);
   const anyGranted = bySubject.some((s) => s.granted.length > 0);
   return (
@@ -747,6 +758,7 @@ function FamilyAcceptedView({ result }: { result: FamilyAccepted }) {
             <GrantedFor
               key={s.personId}
               personId={s.personId}
+              invitedFor={subjects.find((p) => p.personId === s.personId)?.displayName}
               permissions={s.granted}
               notGranted={s.notGranted}
             />

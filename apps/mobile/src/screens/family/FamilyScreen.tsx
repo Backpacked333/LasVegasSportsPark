@@ -201,14 +201,22 @@ function FamilyBody({ me }: { me: MeData }) {
           <View accessibilityRole="list" style={styles.people}>
             {people.map((authority, index) => {
               const entry = names.get(authority.subjectPersonId);
+              const grants = held.data?.filter(
+                (g) => g.subjectPersonId === authority.subjectPersonId,
+              );
+              // Who may only collect a child reads no names, but their own permission says for whom.
+              const granted =
+                entry?.state === 'unavailable'
+                  ? grants?.find((g) => g.subjectDisplayName)?.subjectDisplayName
+                  : null;
               return (
                 <ManagedPerson
                   key={authority.subjectPersonId}
                   authority={authority}
                   index={index}
-                  name={nameOf(entry)}
-                  subject={entry?.state === 'ready' ? nameOf(entry) : 'this person'}
-                  grants={held.data?.filter((g) => g.subjectPersonId === authority.subjectPersonId)}
+                  name={granted ?? nameOf(entry)}
+                  subject={granted ?? (entry?.state === 'ready' ? nameOf(entry) : 'this person')}
+                  grants={grants}
                   mayGiveUp={mayGiveUp}
                 />
               );
