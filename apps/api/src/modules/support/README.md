@@ -251,7 +251,8 @@ and `close` events of `POST /cases/{id}/transition` (there are no separate route
   the most severe of them, by severity and queue, next action `GET /v1/exceptions`, where they all
   stay). Only a listed exception stands in for the coverage slot it owns. At most
   `todayReadinessLimit` fixtures are evaluated for readiness per read, across every facility in it:
-  fixtures still to finish, soonest start first, then finished ones, latest first. Each facility's
+  fixtures still to finish, soonest start first. An activity that has ended is judged neither for
+  readiness nor for coverage: nothing can be done about either any more. Each facility's
   `competition.readiness` source counts the rest, and one `readiness-omitted:<facilityId>` warning
   names them (their readiness is unknown there, never ready, SPK-READY-002) and points at the next
   one's `GET /v1/fixtures/{id}/readiness`. A facility schedule longer than `todayEventLimit` marks

@@ -504,4 +504,22 @@ describe('Today workspace (SPK-UX-006)', () => {
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('NOT_FOUND');
   });
+
+  it('SPK-UX-006: a game that is over is no longer "not ready" and asks for no referee', async () => {
+    const own = (feed: TodayFeed) =>
+      feed.items
+        .filter((i) => i.source !== 'exception' && i.affected?.id === fixture.fixtureId)
+        .map((i) => i.source)
+        .sort();
+    expect(own(await feedOf(manager))).toEqual(['coverage', 'coverage', 'readiness']);
+    // Still today, after the final whistle.
+    const over = new Date(at(TODAY, '23:30')).getTime();
+    expect(over).toBeGreaterThan(new Date(fixture.start).getTime() + 60 * 60_000);
+    t.clock.advance(over - t.clock.now().getTime());
+    const feed = await feedOf(manager);
+    expect(own(feed)).toEqual([]);
+    for (const source of ['competition.readiness', 'workforce.coverage']) {
+      expect(sourceStatus(feed, source), source).toBe('ok');
+    }
+  });
 });

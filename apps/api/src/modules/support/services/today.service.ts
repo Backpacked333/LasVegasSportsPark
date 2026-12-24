@@ -272,7 +272,8 @@ export class TodayService {
           visible: scheduleStatus.status === 'ok',
         },
       });
-      const live = events.filter((e) => e.status !== 'canceled');
+      // What has ended can no longer be made ready or staffed: only what is still to finish.
+      const live = events.filter((e) => e.status !== 'canceled' && !finishedBy(e, now));
 
       // 2. Fixture readiness blockers (competition), for the fixtures the bound selected.
       if (scheduleStatus.status !== 'ok') {
@@ -297,7 +298,7 @@ export class TodayService {
             }
           }
           if (chosen.length > 0 && readable === 0) throw errors.accessDenied();
-          const left = fixtures.filter((e) => !evaluated.has(e.id)).sort(readinessOrder(now));
+          const left = fixtures.filter((e) => !evaluated.has(e.id)).sort(readinessOrder);
           if (left.length > 0) {
             const omitted = await this.omittedReadinessItem(principal, facility, left, {
               evaluated: chosen.length,
@@ -440,8 +441,10 @@ export class TodayService {
   private readinessSelection(days: readonly FacilitySchedule[], now: Date): Set<string> {
     const candidates = days
       .filter((d) => d.status.status === 'ok')
-      .flatMap((d) => d.events.filter((e) => e.status !== 'canceled' && isFixtureEvent(e)));
-    candidates.sort(readinessOrder(now));
+      .flatMap((d) =>
+        d.events.filter((e) => e.status !== 'canceled' && !finishedBy(e, now) && isFixtureEvent(e)),
+      );
+    candidates.sort(readinessOrder);
     return new Set(
       candidates.slice(0, Math.max(0, this.policy.todayReadinessLimit)).map((e) => e.id),
     );
@@ -772,19 +775,17 @@ function isFixtureEvent(event: Event): boolean {
   return event.sourceType === 'fixture' && event.sourceId !== null;
 }
 
+/** An activity that is over: nobody can be assigned to it and its readiness no longer applies. */
+function finishedBy(event: Event, now: Date): boolean {
+  return new Date(event.scheduledEnd).getTime() <= now.getTime();
+}
+
 /**
- * R3-PERFORMANCE-01: which fixtures' readiness matters most now — those still to finish, soonest
- * start first (in progress, then upcoming), then finished ones, latest first; ties by event id.
+ * R3-PERFORMANCE-01: which fixtures' readiness matters most now — of those still to finish, the
+ * soonest start first (in progress, then upcoming); ties by event id.
  */
-function readinessOrder(now: Date): (a: Event, b: Event) => number {
-  const finished = (e: Event) => new Date(e.scheduledEnd).getTime() <= now.getTime();
-  return (a, b) => {
-    const fa = finished(a);
-    const fb = finished(b);
-    if (fa !== fb) return fa ? 1 : -1;
-    const sa = new Date(a.scheduledStart).getTime();
-    const sb = new Date(b.scheduledStart).getTime();
-    if (sa !== sb) return fa ? sb - sa : sa - sb;
-    return a.id.localeCompare(b.id);
-  };
+function readinessOrder(a: Event, b: Event): number {
+  const sa = new Date(a.scheduledStart).getTime();
+  const sb = new Date(b.scheduledStart).getTime();
+  return sa !== sb ? sa - sb : a.id.localeCompare(b.id);
 }
