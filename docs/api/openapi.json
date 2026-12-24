@@ -29306,6 +29306,12 @@
                 "type": "null"
               }
             ]
+          },
+          "playedAgain": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
           }
         },
         "required": [

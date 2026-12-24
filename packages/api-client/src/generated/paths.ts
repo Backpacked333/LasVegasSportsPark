@@ -78905,6 +78905,8 @@ export type components = {
             endsAt: string | null;
             fields: string[];
             home: string;
+            /** @enum {boolean} */
+            playedAgain?: true;
             round: number | null;
             score: components["schemas"]["PublicScore"] | null;
             /** Format: date-time */

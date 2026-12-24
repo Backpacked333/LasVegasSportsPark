@@ -293,6 +293,31 @@ describe('SPK-SCHED-010 public pages (no sign-in)', () => {
     ).toBeInTheDocument();
   });
 
+  it('SPK-RESULT-005: a game that was played again says that its result does not count', async () => {
+    const view = season();
+    const game = view.divisions[0]!.fixtures.find((f) => f.score !== null)!;
+    const divisions = [
+      {
+        ...view.divisions[0]!,
+        fixtures: [
+          { ...game, playedAgain: true },
+          { ...game, score: { home: 1, away: 2 } },
+        ],
+      },
+    ];
+    const app = createTestApp({
+      session: null,
+      routes: { [SEASON_ROUTE]: ok(season({ divisions })) },
+    });
+    render(app.at(`/public/${ORG}/seasons/${SEASON_CODE}/results`));
+    const rows = within(await screen.findByRole('table'))
+      .getAllByRole('row')
+      .slice(1);
+    expect(rows[0]).toHaveTextContent('5 : 3Played again: this result does not count.');
+    expect(rows[1]).toHaveTextContent('1 : 2');
+    expect(rows[1]).not.toHaveTextContent('Played again');
+  });
+
   it('SPK-SCHED-010: a public competition lists its seasons by public code', async () => {
     const app = createTestApp({
       session: null,

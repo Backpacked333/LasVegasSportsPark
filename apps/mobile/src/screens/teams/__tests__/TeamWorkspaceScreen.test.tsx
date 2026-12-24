@@ -197,7 +197,7 @@ describe('SCR-C-22 TeamWorkspaceScreen', () => {
     ).toBeOnTheScreen();
   });
 
-  it('shows the empty games state when nothing is scheduled yet', async () => {
+  it('SPK-CAP-001: without a game ahead (before the schedule, or after the last game) it says so, and never that there were none', async () => {
     const app = createTestApp({
       routes: routes({
         'GET /team-entries/{id}': { status: 200, body: workspace({ upcomingFixtures: [] }) },
@@ -206,7 +206,7 @@ describe('SCR-C-22 TeamWorkspaceScreen', () => {
     render(<TeamWorkspaceScreen entryId={IDS.entry} />, { wrapper: app.wrapper });
     expect(
       await screen.findByText(
-        'No games yet. They appear here once the league publishes the schedule.',
+        'No games ahead. A new game appears here once the league publishes it.',
       ),
     ).toBeOnTheScreen();
   });

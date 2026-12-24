@@ -238,7 +238,7 @@ export function WorkspaceContent({ workspace, viewer }: { workspace: Workspace; 
       <Section title="Games" testID="workspace-games">
         {games.length === 0 ? (
           <Text variant="body">
-            No games yet. They appear here once the league publishes the schedule.
+            No games ahead. A new game appears here once the league publishes it.
           </Text>
         ) : (
           <View accessibilityRole="list">

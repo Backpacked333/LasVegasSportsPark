@@ -39,6 +39,11 @@ export const PublicFixtureSchema = z
     away: z.string().nullable(),
     /** The official result; null until one is published. */
     score: PublicScoreSchema.nullable(),
+    /**
+     * SPK-RESULT-005: true when this game was played again and the later game's result counts in
+     * the standings instead of this one. Absent otherwise.
+     */
+    playedAgain: z.literal(true).optional(),
   })
   .openapi('PublicFixture');
 export type PublicFixture = z.infer<typeof PublicFixtureSchema>;

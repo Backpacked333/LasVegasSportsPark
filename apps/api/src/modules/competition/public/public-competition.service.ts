@@ -42,6 +42,7 @@ import {
 import { CompetitionActions } from '../competition.actions';
 import { CompetitionEvents } from '../competition.events';
 import { organizationOf } from '../competition.shared';
+import { gamesReplayedBy } from '../matches/standings.calculator';
 import { StandingsService } from '../services/standings.service';
 import { publicationBlockers, shownSeasonIds } from './publication-rule';
 
@@ -209,6 +210,11 @@ export class PublicCompetitionService {
       organization.id,
       fixtures.map((f) => f.id),
     );
+    // SPK-RESULT-005: as in the standings, a game counts until its replay has an official result.
+    const replayOf = new Map(
+      fixtures.flatMap((f) => (f.replay_of_fixture_id ? [[f.id, f.replay_of_fixture_id]] : [])),
+    );
+    const playedAgain = new Set([...scores.keys()].flatMap((id) => gamesReplayedBy(id, replayOf)));
     const publicFixture = (fixture: Selectable<FixturesTable>): PublicFixture => ({
       round: fixture.round,
       startsAt: isoOrNull(fixture.scheduled_start),
@@ -219,6 +225,7 @@ export class PublicCompetitionService {
       home: teamNames.get(fixture.home_entry_id) ?? 'Team',
       away: fixture.away_entry_id ? (teamNames.get(fixture.away_entry_id) ?? 'Team') : null,
       score: scores.get(fixture.id) ?? null,
+      ...(playedAgain.has(fixture.id) ? { playedAgain: true as const } : {}),
     });
     const publicDivisions = [];
     for (const division of divisions) {
