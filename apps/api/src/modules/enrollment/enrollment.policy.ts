@@ -194,6 +194,24 @@ export function intentsOfCapability(capability: CapabilityId): RegistrationInten
   );
 }
 
+/**
+ * Whether an offering takes an intent (SPK-REG-001, SPK-COMP-001): its kind does, and an offering
+ * that counts only team places (`team_entries`, no seats) sells teams, so a single player or a
+ * child cannot be registered for it: they would pay the team's price and hold no place.
+ */
+export function offeringTakesIntent(
+  offering: { kind: IntentOfferingKind; capacityUnits: readonly { unit: string }[] },
+  intent: RegistrationIntent,
+): boolean {
+  if (!INTENT_OFFERING_KINDS[intent].includes(offering.kind)) return false;
+  if (intent !== 'individual_league' && intent !== 'youth') return true;
+  const units = offering.capacityUnits.map((u) => u.unit);
+  return (
+    !units.includes('team_entries') ||
+    INTENT_CAPACITY_UNITS[intent].some((unit) => units.includes(unit))
+  );
+}
+
 /** ENR-10 (SPK-COND-003): intents that exist only with their reservation (POST /bookings). */
 export const BOOKING_INTENTS: readonly RegistrationIntent[] = ['rental_request', 'party_request'];
 

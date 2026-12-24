@@ -794,6 +794,33 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     ).toEqual({ participantPersonIds: PERSON_ID });
   });
 
+  it('SPK-COMP-001: a new team is never a line here; the screen says where a team is entered', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/registration-options': ok({
+          offeringId: OFFERING_ID,
+          availableIntents: ['join_team', 'create_team_entry'],
+          unavailableIntents: [],
+          seasonId: null,
+          participants: [],
+        }),
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    const f = within(await screen.findByRole('form', { name: 'Add a participant and offering' }));
+    await waitFor(() =>
+      expect(f.getByRole('option', { name: 'Spring academy' })).toBeInTheDocument(),
+    );
+    await user.selectOptions(f.getByLabelText('Offering: program'), PROGRAM_ID);
+    await waitFor(() =>
+      expect(f.getByRole('option', { name: /Spring academy U10/ })).toBeInTheDocument(),
+    );
+    await user.selectOptions(f.getByLabelText('Offering: offering'), OFFERING_ID);
+    expect(await f.findByText(/A new team is not added here/)).toBeInTheDocument();
+    expect(f.queryByRole('option', { name: 'Create a team entry' })).not.toBeInTheDocument();
+  });
+
   it('CAPABILITIES-07 / DEC-016: an intent whose switch is off is not offered; the turned-off reason is shown and a stale choice is refused before sending', async () => {
     const user = userEvent.setup();
     const app = createTestApp({

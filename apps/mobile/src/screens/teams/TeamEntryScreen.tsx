@@ -268,15 +268,22 @@ function EntryForm({
   seasons,
   competitions,
   prior,
+  suggestedSeasonId,
 }: {
   seasons: Season[];
   competitions: Map<string, string>;
   prior: Workspace | null;
+  /** The season of the league page the captain came from: chosen already when it takes teams. */
+  suggestedSeasonId: string | null;
 }) {
   const { reachable } = useConnectivity();
   const offline = reachable === false;
   const now = useNow();
-  const [seasonId, setSeasonId] = useState<string | null>(null);
+  const [seasonId, setSeasonId] = useState<string | null>(() =>
+    seasons.some((s) => s.id === suggestedSeasonId && entriesOpen(s, now) === 'open')
+      ? suggestedSeasonId
+      : null,
+  );
   const [teamName, setTeamName] = useState('');
   const [attempted, setAttempted] = useState(false);
   // The new entry is listed on SCR-C-21 from `GET /v1/me/team-entries` once created.
@@ -388,7 +395,13 @@ function EntryForm({
   );
 }
 
-function EntryContent({ prior }: { prior: Workspace | null }) {
+function EntryContent({
+  prior,
+  suggestedSeasonId = null,
+}: {
+  prior: Workspace | null;
+  suggestedSeasonId?: string | null;
+}) {
   const signedIn = useSignedIn();
   const seasons = useApiQuery({
     path: '/seasons',
@@ -406,7 +419,14 @@ function EntryContent({ prior }: { prior: Workspace | null }) {
         empty={{ title: 'No seasons', description: 'No season is open.' }}
         unavailableOffline={['entering or renewing a team']}
       >
-        {(list) => <EntryForm seasons={list} competitions={names} prior={prior} />}
+        {(list) => (
+          <EntryForm
+            seasons={list}
+            competitions={names}
+            prior={prior}
+            suggestedSeasonId={suggestedSeasonId}
+          />
+        )}
       </QueryBoundary>
     </View>
   );
@@ -454,9 +474,12 @@ function RenewContent({ priorEntryId }: { priorEntryId: string }) {
 
 export function TeamEntryScreen({
   renewFrom,
+  seasonId = null,
 }: {
   /** The prior entry id, `null` to create, or `'invalid'` for a malformed renewal link. */
   renewFrom: string | null | 'invalid';
+  /** The season to start with, from a league's own page; anything not open is ignored. */
+  seasonId?: string | null;
 }) {
   const router = useRouter();
   return (
@@ -473,21 +496,22 @@ export function TeamEntryScreen({
         ) : renewFrom ? (
           <RenewContent priorEntryId={renewFrom} />
         ) : (
-          <EntryContent prior={null} />
+          <EntryContent prior={null} suggestedSeasonId={seasonId} />
         )}
       </RequireSession>
     </Screen>
   );
 }
 
-/** Route component for app/team/new.tsx (`?renewFrom=<prior entry id>`). */
+/** Route component for app/team/new.tsx (`?renewFrom=<prior entry id>`, `?season=<season id>`). */
 export function TeamEntryRoute() {
-  const raw = useLocalSearchParams<{ renewFrom?: string }>().renewFrom;
+  const params = useLocalSearchParams<{ renewFrom?: string; season?: string }>();
+  const raw = params.renewFrom;
   const renewFrom = raw === undefined ? null : (idParam(raw) ?? 'invalid');
   return (
     <>
       <Stack.Screen options={{ title: renewFrom ? 'Renew team' : 'Enter a new team' }} />
-      <TeamEntryScreen renewFrom={renewFrom} />
+      <TeamEntryScreen renewFrom={renewFrom} seasonId={idParam(params.season)} />
     </>
   );
 }

@@ -16,7 +16,9 @@
  *   The choices (and the cart made) are kept in memory for 30 minutes (`draft.ts`).
  *
  * Activities that are not registered through a cart (trials, pickup sessions, rentals, parties,
- * makeups, joining a known team) keep their own chooser (`RegistrationIntentScreen`).
+ * makeups, joining a known team, a league that takes whole teams only) keep their own chooser
+ * (`RegistrationIntentScreen`). A league that also takes new teams says so on Who and opens the
+ * team's own form (SCR-C-27).
  */
 import type { Schema } from '@sportspark/api-client';
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -45,10 +47,9 @@ import {
   wholeMoney,
   weekLabel,
 } from '../../features/register/fit';
-import { useWho } from '../../features/register/useWho';
+import { adultsOnly, basketIntentsOf, useWho } from '../../features/register/useWho';
 import { useCampWeeks, weekChoosable } from '../../features/registration/CampWeeks';
 import type { RegistrationIntent } from '../../features/registration/format';
-import { INTENT_HANDLING } from '../../features/registration/intents';
 import {
   EMPTY_SELECTION,
   missingChoices,
@@ -57,6 +58,7 @@ import {
 } from '../../features/registration/PurchaseChoices';
 import { useApiRecords } from '../../features/registration/queries';
 import { param } from '../../features/registration/routes';
+import { teamRoutes } from '../../features/teams/routes';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { useApp, useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
@@ -113,7 +115,8 @@ function Flow({ offering, personParam }: { offering: Offering; personParam: stri
   const now = useNow();
   const zone = useKnownFacilityZone(offering.facility.timezone).zone;
   const [chosenIntent, setChosenIntent] = useState<RegistrationIntent | null>(null);
-  const who = useWho(offering.id, zone, true, chosenIntent);
+  const forAdults = adultsOnly(offering);
+  const who = useWho(offering.id, zone, true, chosenIntent, forAdults);
   const [draft, setDraftState] = useState<RegisterDraft>(
     () => readDraft(offering.id, now) ?? emptyDraft(offering.id),
   );
@@ -164,8 +167,8 @@ function Flow({ offering, personParam }: { offering: Offering; personParam: stri
   const tierOptions = lead && lead.tiers.length > 0 ? lead : null;
   const addons = lead?.addons.filter((a) => a.status === 'active') ?? [];
   const needsOptions = isCamp || tierOptions !== null || addons.length > 0;
-  const basketIntents =
-    who.options.data?.availableIntents.filter((i) => INTENT_HANDLING[i] === 'basket') ?? [];
+  const basketIntents = basketIntentsOf(who.options.data?.availableIntents ?? [], forAdults);
+  const takesTeams = who.options.data?.availableIntents.includes('create_team_entry') === true;
   const intent = who.intent;
   // A child's place: the account holder is listed only when they could join (handoff 1e).
   const rows = who.rows.filter(
@@ -297,6 +300,11 @@ function Flow({ offering, personParam }: { offering: Offering; personParam: stri
         intents={basketIntents.includes('youth') ? [] : basketIntents}
         intent={intent}
         onIntent={setChosenIntent}
+        onEnterTeam={
+          takesTeams
+            ? () => router.push(teamRoutes.newEntry(who.options.data?.seasonId ?? null))
+            : undefined
+        }
         loading={who.loading}
         onContinue={() => (needsOptions ? setStep('options') : setStep('review'))}
         onClose={() => (router.canGoBack() ? router.back() : router.replace('/discover'))}
