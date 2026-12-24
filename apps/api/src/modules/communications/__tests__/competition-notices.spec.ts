@@ -467,6 +467,7 @@ describe('competition notices and team role holders (COM-03, COM-06)', () => {
         commitments: [home, away].map((side) => ({
           partyType: 'team' as const,
           partyId: side.teamEntryId,
+          role: side === home ? 'home_team' : 'away_team',
         })),
       });
       await dispatchOutbox(t.app);
