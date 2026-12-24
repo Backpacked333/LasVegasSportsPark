@@ -33,6 +33,9 @@
  *   lists it under `unavailableIntents` with its reason, shown as "turned off" with its decisions,
  *   and while the options are not read the permission view (`GET /v1/me/permissions`) keeps a
  *   switched-off intent out of the choices. The API still refuses the line (CAPABILITY_DISABLED).
+ * - The API works out an open basket's eligibility each time it is read (SPK-REG-002), so the
+ *   basket is read again when staff come back to the page and on "Check again": a waiver or form
+ *   the parent signs in the app shows without a reload.
  * - Offline: commands are disabled and what was typed is kept.
  * - A quote line priced per session or with a member price evaluated (SPK-PAY-013, SPK-PAY-015;
  *   proposed amendments PA-02 and PA-04) shows the basis the quote stored: the per-class price,
@@ -92,7 +95,6 @@ import { OfferingPicker } from '../../features/registration-finance/OfferingPick
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
-import { PENDING } from '../../features/registration-finance/pending';
 import {
   basketLinePrice,
   lineKindLabel,
@@ -115,6 +117,7 @@ import { TenderFields, useTender } from '../../features/registration-finance/Ten
 import { useNow } from '../../providers/AppProviders';
 import { outcomePending, useSameRequest } from '../../features/registration-finance/sameRequest';
 import { Button } from '../../ui/Button';
+import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 import '../../features/grow/grow.css';
@@ -247,8 +250,8 @@ function StartBasket() {
           />
         </div>
         <p className="caption">
-          Fulfillment: all or nothing. Partial fulfillment needs the customer&apos;s own acceptance
-          and is pending a decision (owner: {PENDING.basketFulfillment.owner}).
+          Everything in the basket is registered together. If one place cannot be had, none is taken
+          and nothing is charged.
         </p>
         <div className="rf-actions">
           <Button type="submit" busy={create.isProcessing} disabled={!online}>
@@ -369,6 +372,7 @@ function AddLine({ basket }: { basket: Basket }) {
       query: participantId ? { participantPersonIds: participantId } : {},
     },
     enabled: offeringId !== '',
+    refetchOnWindowFocus: 'always',
   });
   const permissions = usePermissions();
   const available = options.data?.availableIntents;
@@ -631,11 +635,11 @@ function QuoteView({ quote }: { quote: Quote }) {
         data-refund-policy-version-id={quote.policies.refundPolicyVersionId ?? undefined}
         data-overpayment-policy-version-id={quote.policies.overpaymentPolicyVersionId ?? undefined}
       >
-        Refunds: {quote.policies.refundPolicyVersionId ? 'the approved policy' : 'no policy yet'};
-        overpayments:{' '}
-        {quote.policies.overpaymentPolicyVersionId ? 'the approved policy' : 'no policy yet'}.
+        Refunds: {quote.policies.refundPolicyVersionId ? 'the approved terms' : 'standard terms'}.
+        Overpayments:{' '}
+        {quote.policies.overpaymentPolicyVersionId ? 'the approved terms' : 'standard terms'}.
         {quote.policies.defaults.length > 0
-          ? ` Standard settings apply where no policy is approved yet: ${quote.policies.defaults.map(humanize).join(', ')}.`
+          ? ` Standard settings are used for: ${quote.policies.defaults.map(humanize).join(', ')}.`
           : ''}
       </p>
     </div>
@@ -921,8 +925,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
             </Button>
           </div>
           <p className="caption">
-            Prices come from the server&apos;s price rules, never from this screen. Installment
-            plans are pending a decision (owner: {PENDING.installments.owner}).
+            Prices come from the price rules of each offering, never from this screen.
           </p>
         </>
       ) : null}
@@ -1013,7 +1016,45 @@ function PriceAndPay({ basket }: { basket: Basket }) {
   );
 }
 
-function BasketView({ basket }: { basket: Basket }) {
+/**
+ * SPK-REG-009: a line that still lacks something may be settled on the parent's own phone while
+ * staff wait. The page reads the basket again when it is opened again; this does it on request.
+ */
+function CheckAgain({ checking, onCheck }: { checking: boolean; onCheck: () => void }) {
+  return (
+    <div className="rf-actions">
+      <CommandButton variant="secondary" busy={checking} onClick={onCheck}>
+        Check again
+      </CommandButton>
+      <span className="caption">
+        When the parent signs a form or accepts a waiver in the app, it shows here when you come
+        back to this page or check again.
+      </span>
+    </div>
+  );
+}
+
+/** What the family settles in the app while the basket stays open: a form or a waiver to sign. */
+const SIGNED_IN_THE_APP: readonly string[] = ['complete_acknowledgment', 'accept_waiver'];
+
+function waitsForFamily(basket: Basket): boolean {
+  return (
+    basket.status === 'open' &&
+    basket.lines.some((line) =>
+      line.eligibility?.reasons.some((r) => SIGNED_IN_THE_APP.includes(r.requiredAction)),
+    )
+  );
+}
+
+function BasketView({
+  basket,
+  checking,
+  onCheck,
+}: {
+  basket: Basket;
+  checking: boolean;
+  onCheck: () => void;
+}) {
   const instant = useInstant();
   const online = useOnline();
   const now = useNow();
@@ -1064,6 +1105,7 @@ function BasketView({ basket }: { basket: Basket }) {
             ))}
           </ul>
         )}
+        {waitsForFamily(basket) ? <CheckAgain checking={checking} onCheck={onCheck} /> : null}
         {basket.status === 'open' ? <AddLine basket={basket} /> : null}
       </section>
       {basket.holds.length > 0 ? (
@@ -1161,6 +1203,7 @@ export function AssistedRegistrationScreen() {
     path: '/baskets/{id}',
     request: { path: { id: basketId ?? '' } },
     enabled: basketId !== undefined,
+    refetchOnWindowFocus: 'always',
   });
   if (basketId === undefined) {
     return (
@@ -1184,7 +1227,13 @@ export function AssistedRegistrationScreen() {
         empty={{ title: '', description: '' }}
         unavailableOffline={['adding lines', 'holding places', 'pricing', 'checking out']}
       >
-        {(data) => <BasketView basket={data} />}
+        {(data) => (
+          <BasketView
+            basket={data}
+            checking={basket.isFetching}
+            onCheck={() => void basket.refetch()}
+          />
+        )}
       </QueryBoundary>
     </section>
   );

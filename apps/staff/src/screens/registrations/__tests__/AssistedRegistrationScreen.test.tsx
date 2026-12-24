@@ -7,11 +7,13 @@
  * its operation, checkout and the order's payment attempts (FIN-04, ENR-06).
  */
 import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { chooseFacility } from '../../../features/registration-finance/__tests__/choose-facility';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import {
   ADULT_ID,
   BASKET_ID,
@@ -58,7 +60,9 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     render(app.at('/registrations/assisted'));
     await user.type(await screen.findByLabelText(/^Household adult/), ADULT_ID);
     expect(await screen.findByText('Sam Rivera')).toBeInTheDocument();
-    expect(screen.getAllByText(/pending a decision/)[0]).toBeInTheDocument();
+    expect(
+      screen.getByText(/Everything in the basket is registered together\./),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start basket' }));
     expect(await screen.findByRole('list', { name: 'Basket lines' })).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.method === 'POST' && r.route === '/baskets');
@@ -85,6 +89,65 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     expect(await within(facts).findByText('Front desk 1')).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): words, no code, id or raw state.
     // Household adult and payer (the adult, as no other payer is named).
     expect(await within(facts).findAllByText('Sam Rivera')).toHaveLength(2);
+  });
+
+  describe('SPK-REG-009: a waiver the parent signs in the app while the desk has the basket open', () => {
+    const waiting = {
+      ...basket(),
+      lines: basket().lines.map((line) => ({
+        ...line,
+        eligibility: {
+          ...eligibility(false),
+          reasons: [
+            {
+              code: 'waiver_missing',
+              severity: 'blocking' as const,
+              message: '"Liability waiver" has not been accepted for the participant.',
+              source: { type: 'waiver' as const, id: null },
+              requiredAction: 'accept_waiver',
+            },
+          ],
+        },
+      })),
+    };
+    /** The API evaluates an open basket when it is read: refused until the parent signs. */
+    function deskWithParentSigning() {
+      let signed = false;
+      const app = createTestApp({
+        routes: routes({
+          'GET /baskets/{id}': () => fakeResponse(200, signed ? basket() : waiting),
+        }),
+      });
+      return { app, sign: () => (signed = true) };
+    }
+    const MISSING = /has not been accepted for the participant/;
+
+    it('shows it when the desk comes back to the page', async () => {
+      const { app, sign } = deskWithParentSigning();
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      expect(await screen.findByText(MISSING)).toBeInTheDocument();
+      sign();
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(screen.queryByText(MISSING)).toBeNull());
+      expect(screen.getByText('Eligible')).toBeInTheDocument();
+      focusManager.setFocused(undefined);
+    });
+
+    it('shows it on "Check again", which is offered only while something is missing', async () => {
+      const user = userEvent.setup();
+      const { app, sign } = deskWithParentSigning();
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      const again = await screen.findByRole('button', { name: 'Check again' });
+      await user.click(again);
+      expect(await screen.findByText(MISSING)).toBeInTheDocument();
+      sign();
+      await user.click(screen.getByRole('button', { name: 'Check again' }));
+      await waitFor(() => expect(screen.queryByText(MISSING)).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+    });
   });
 
   it('adds a line through the same command customers use, then holds the places', async () => {
@@ -142,9 +205,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     const totals = within(quoteGroup).getByLabelText('Quote totals');
     const dueNow = within(totals).getByText('Due now').closest('div') as HTMLElement;
     expect(within(dueNow).getByText('$125.00')).toBeInTheDocument();
-    expect(
-      within(quoteGroup).getByText(/Standard settings apply where no policy is approved yet/),
-    ).toBeInTheDocument();
+    expectNothingUndecided();
     expect(app.fake.requests.find((r) => r.route === '/registration-quotes')?.body).toEqual({
       basketId: BASKET_ID,
       discountCodes: [],

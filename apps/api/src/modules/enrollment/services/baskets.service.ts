@@ -242,7 +242,72 @@ export class BasketsService implements BasketPort {
       await this.lineFacilities(undefined, organizationId, id),
       'any',
     );
-    return this.view(this.db, organizationId, row);
+    const basket = await this.view(this.db, organizationId, row);
+    return row.status === 'open'
+      ? { ...basket, lines: await this.withCurrentEligibility(organizationId, basket) }
+      : basket;
+  }
+
+  /**
+   * SPK-REG-002, SPK-REG-009: an open basket shows the eligibility of now, not of the moment its
+   * lines were added: a parent signs a form or accepts a waiver on another device while the desk has
+   * the basket open. Read only, with the facts and the override rule a hold uses; the stored result
+   * stays as the record of the add, and the hold still evaluates again before it takes a place.
+   */
+  private async withCurrentEligibility(
+    organizationId: string,
+    basket: Basket,
+  ): Promise<BasketLine[]> {
+    const rows = await this.lineRows(this.db, organizationId, basket.id);
+    const sessions = await this.sessions.many(
+      organizationId,
+      rows.map((l) => ({ offeringId: l.offering_id, sessionId: l.session_id })),
+    );
+    const current = new Map<string, EligibilityResult>();
+    for (const line of rows) {
+      const person = await this.evaluator.participantOrNull(
+        undefined,
+        organizationId,
+        line.participant_person_id,
+      );
+      if (!person) continue;
+      const evaluation = await this.evaluator.evaluate(undefined, organizationId, {
+        snapshot: await this.evaluator.snapshot(undefined, organizationId, line.offering_id),
+        person,
+        intent: line.intent,
+        teamEntryId: line.team_entry_id,
+        session: line.session_id ? (sessions.get(line.session_id) ?? null) : undefined,
+      });
+      const application = line.application_id
+        ? await this.applications.load(this.db, organizationId, line.application_id)
+        : undefined;
+      const scope = this.scopedOverride(application, line, evaluation.result);
+      current.set(line.id, this.resultWithOverride(evaluation.result, scope));
+    }
+    return basket.lines.map((line) => ({
+      ...line,
+      eligibility: current.get(line.id) ?? line.eligibility,
+    }));
+  }
+
+  /** The result as shown and stored: eligible by override where one covers every reason. */
+  private resultWithOverride(
+    result: EligibilityResult,
+    scope: { overridden: boolean; covered: string[] },
+  ): EligibilityResult {
+    if (!scope.overridden) return result;
+    const covered = new Set(scope.covered);
+    return {
+      ...result,
+      eligible: true,
+      overridden: true,
+      // The reasons the override covers no longer block (as the override command records them).
+      reasons: result.reasons.map((r) =>
+        covered.has(r.code) && (r.severity === 'blocking' || r.severity === 'unknown')
+          ? { ...r, severity: 'info' as const }
+          : r,
+      ),
+    };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -1059,20 +1124,7 @@ export class BasketsService implements BasketPort {
       expiresAt,
       correlationId,
     });
-    const covered = new Set(scope.covered);
-    const result: EligibilityResult = overridden
-      ? {
-          ...evaluation.result,
-          eligible: true,
-          overridden: true,
-          // The reasons the override covers no longer block (as the override command records them).
-          reasons: evaluation.result.reasons.map((r) =>
-            covered.has(r.code) && (r.severity === 'blocking' || r.severity === 'unknown')
-              ? { ...r, severity: 'info' as const }
-              : r,
-          ),
-        }
-      : evaluation.result;
+    const result = this.resultWithOverride(evaluation.result, scope);
     const enrollment = await this.enrollments.createPending(trx, organizationId, {
       offeringId: snapshot.offering.id,
       participantPersonId: person.id,
