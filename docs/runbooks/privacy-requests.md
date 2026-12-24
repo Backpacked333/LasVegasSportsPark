@@ -71,6 +71,7 @@ owner.
    | -------------------------------------------------- | ------------------------------------------------------------------------------- |
    | Money is owed; a payment plan is running           | Collect it, cancel it or write it off                                           |
    | A payment or a refund has no final answer          | Wait for it, or finish the reconciliation                                       |
+   | A bank is still deciding about a card payment      | Answer it on the payment provider's site and wait for the decision              |
    | They have credit left                              | Pay it back, or revoke it if they agree in writing                              |
    | Registered, on a waitlist, applied, booked, rented | Cancel it as the family wants; the refund rules are the usual ones              |
    | On a roster, or captain or manager of a team       | Take them off, or give the team to someone else                                 |

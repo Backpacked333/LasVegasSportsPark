@@ -120,6 +120,20 @@ export const financePersonalData: PersonalDataMap = {
       .where('payer_person_id', 'in', people)
       .where('status', 'in', ['created', 'action_required', 'processing', 'unknown'])
       .execute();
+    // Until the bank decides, finance has to answer it with who paid and for what (SPK-PAY-011).
+    const disputed = await trx
+      .selectFrom('payment_disputes as d')
+      .innerJoin('payment_attempts as p', (join) =>
+        join
+          .onRef('p.organization_id', '=', 'd.organization_id')
+          .onRef('p.id', '=', 'd.payment_attempt_id'),
+      )
+      .select('p.payer_person_id as person_id')
+      .distinct()
+      .where('d.organization_id', '=', scope.organizationId)
+      .where('p.payer_person_id', 'in', people)
+      .where('d.resolved_at', 'is', null)
+      .execute();
     const refunding = await trx
       .selectFrom('refund_attempts as r')
       .innerJoin('payment_attempts as p', 'p.id', 'r.payment_attempt_id')
@@ -159,6 +173,11 @@ export const financePersonalData: PersonalDataMap = {
         paying,
         'PAYMENT_IN_PROGRESS',
         'A payment has no final answer yet. Wait for it first.',
+      ),
+      ...say(
+        disputed,
+        'PAYMENT_DISPUTED',
+        'Their bank is still deciding about a card payment. Wait for its answer first.',
       ),
       ...say(
         refunding,
