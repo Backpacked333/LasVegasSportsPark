@@ -321,12 +321,19 @@ describe('the officials a schedule plan asks for on each game (SPK-STAFF-002, SP
       .select(['division_id', 'home_entry_id', 'away_entry_id'])
       .where('id', '=', game!.fixtureId)
       .executeTakeFirstOrThrow();
-    const add = async (divisionId: string, home: string, away: string, start: string) => {
+    const add = async (
+      divisionId: string,
+      home: string,
+      away: string,
+      start: string,
+      replayOfFixtureId?: string,
+    ) => {
       const res = await post(t, '/v1/fixtures', leagueManager, {
         seasonId,
         divisionId,
         homeEntryId: home,
         awayEntryId: away,
+        ...(replayOfFixtureId ? { replayOfFixtureId } : {}),
         schedule: {
           facilityId: t.facilityId,
           resourceIds: [pitch.pitchId],
@@ -346,6 +353,20 @@ describe('the officials a schedule plan asks for on each game (SPK-STAFF-002, SP
         '2027-04-07T02:00:00.000Z',
       ),
     ).toMatchObject([{ role: 'referee', requiredCount: 2, mustBeAccepted: true }]);
+    await t.db
+      .updateTable('fixtures')
+      .set({ status: 'played' })
+      .where('id', '=', game!.fixtureId)
+      .execute();
+    expect(
+      await add(
+        first.division_id!,
+        first.away_entry_id!,
+        first.home_entry_id,
+        '2027-04-09T02:00:00.000Z',
+        game!.fixtureId,
+      ),
+    ).toMatchObject([{ role: 'referee', requiredCount: 2 }]);
     expect(await add(unplanned, teams[0]!, teams[1]!, '2027-04-08T02:00:00.000Z')).toMatchObject([
       { requiredCount: 2 },
     ]);
