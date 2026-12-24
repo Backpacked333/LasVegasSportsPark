@@ -71,6 +71,7 @@ export class SessionCanceledFollowUp {
       sessionId,
       SESSION_CANCELED_EVENT_REASON,
       correlationId,
+      event.payload.schedulingEventId,
     );
     await this.notices.sessionCanceled(trx, event);
   }

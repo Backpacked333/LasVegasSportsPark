@@ -124,6 +124,12 @@ export interface GroupedNotice {
    * everything the older notice still had to tell them is in this one.
    */
   replaces?: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * The scheduling event that is over for this notice's subjects, when the notice is about their
+   * own record behind it (a session of theirs that was canceled): what an older notice about the
+   * event told somebody for these subjects alone no longer holds and is withdrawn (SPK-COMMS-005).
+   */
+  endsEventId?: string | null;
 }
 
 type SuppressionReason = z.infer<typeof SuppressionReasonSchema>;
@@ -406,6 +412,7 @@ export class NotificationsService {
           ?.filter((e) => e.kind !== 'schedule_published' && !e.repeated)
           .map((e) => e.eventId),
         groups: grouped.replaces,
+        endsEventId: grouped.endsEventId ?? null,
       },
     );
 
@@ -1263,6 +1270,10 @@ export class NotificationsService {
    *
    * An older notice about several events is replaced only for the people named with it
    * (`GroupedNotice.replaces`): the newer notice repeats to them what it said of the other events.
+   *
+   * A notice about a person's own record behind an event (`GroupedNotice.endsEventId`) covers what
+   * was said of the event to those who were told for its subjects alone: a parent whose other child
+   * still takes part in the event keeps the older notice.
    */
   private async supersedeObsolete(
     trx: Trx,
@@ -1274,6 +1285,7 @@ export class NotificationsService {
       wholeAudience: boolean;
       eventIds?: string[] | undefined;
       groups?: GroupedNotice['replaces'];
+      endsEventId?: string | null;
     },
   ): Promise<string | null> {
     if (row.subject_type === null || row.subject_id === null) return null;
@@ -1290,7 +1302,11 @@ export class NotificationsService {
     const audience = scope.wholeAudience ? audienceOf(row) : null;
     const reached = new Set(recipients.map((r) => r.personId));
     const groups = scope.groups ?? new Map<string, ReadonlySet<string>>();
+    const endsEventId = scope.endsEventId ?? null;
+    const ended = (old: NotificationRow) =>
+      endsEventId !== null && old.subject_type === 'event' && old.subject_id === endsEventId;
     const coverage = (old: NotificationRow) => {
+      if (ended(old)) return this.coverageOf(trx, null, reached, old, audienceOf(row));
       const people = groups.get(old.id);
       return people
         ? this.coverageOf(trx, null, new Set([...people].filter((p) => reached.has(p))), old)
@@ -1300,6 +1316,9 @@ export class NotificationsService {
       eb.or([
         eb.and([eb('subject_type', '=', subject.type), eb('subject_id', 'in', subject.ids)]),
         ...(groups.size > 0 ? [eb('id', 'in', [...groups.keys()])] : []),
+        ...(endsEventId !== null
+          ? [eb.and([eb('subject_type', '=', 'event'), eb('subject_id', '=', endsEventId)])]
+          : []),
       ]);
     const now = this.clock.now();
     // Locked, so a dispatch running meanwhile is either finished first (the notice is then handled
@@ -1446,30 +1465,38 @@ export class NotificationsService {
    * notice is still to tell (still unresolved for a composed notice: resolved now, from current
    * permissions; for a queued or dispatched one, its recipients neither revoked nor already
    * replaced by another notice). Otherwise only the recipients it reaches are covered (none for a
-   * composed notice, which has no recipients yet).
+   * composed notice, which has no recipients yet). With `onBehalfOf`, a recipient counts as reached
+   * only when everyone the older notice was sent to them for is one of its subjects.
    */
   private async coverageOf(
     trx: Trx,
     newer: Audience | null,
     reached: ReadonlySet<string>,
     old: NotificationRow,
+    onBehalfOf?: Audience,
   ): Promise<{ full: boolean; coveredRecipientIds: string[] }> {
+    const covers = (personId: string, subjects: readonly string[]): boolean =>
+      reached.has(personId) &&
+      (!onBehalfOf || (subjects.length > 0 && within(subjects, onBehalfOf.subjectPersonIds)));
     if (newer && audienceIncludes(newer, audienceOf(old)))
       return { full: true, coveredRecipientIds: [] };
     if (old.status === 'composed') {
       const resolved = await this.resolver.resolve(old.organization_id, audienceOf(old), trx);
-      return { full: resolved.every((r) => reached.has(r.personId)), coveredRecipientIds: [] };
+      return {
+        full: resolved.every((r) => covers(r.personId, r.subjectPersonIds)),
+        coveredRecipientIds: [],
+      };
     }
     const rows = await trx
       .selectFrom('notification_recipients')
-      .select(['id', 'person_id'])
+      .select(['id', 'person_id', 'subject_person_ids'])
       .where('organization_id', '=', old.organization_id)
       .where('notification_id', '=', old.id)
       .where('status', '<>', 'revoked')
       .where('superseded_by_notification_id', 'is', null)
       .orderBy('id')
       .execute();
-    const covered = rows.filter((r) => reached.has(r.person_id)).map((r) => r.id);
+    const covered = rows.filter((r) => covers(r.person_id, r.subject_person_ids)).map((r) => r.id);
     return { full: covered.length === rows.length, coveredRecipientIds: covered };
   }
 
