@@ -20,6 +20,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandButton } from './CommandButton';
 import { CommandError } from './CommandError';
 import { keys, SuccessNote, useRefetch } from './feedback';
+import { useMayManageCompetitions } from './permissions';
 
 type Publication = Schema<'CompetitionPublication'>;
 type PublicationSeason = Publication['seasons'][number];
@@ -108,6 +109,8 @@ function Controls({ publication }: { publication: Publication }) {
     invalidate: PUBLICATION_KEYS,
   });
   const reload = useRefetch(['/competitions/{id}/publication']);
+  // The roles that manage competitions are the ones that publish them.
+  const manages = useMayManageCompetitions();
   const request = {
     path: { id: publication.competitionId },
     body: { expectedRevision: publication.revision },
@@ -156,23 +159,25 @@ function Controls({ publication }: { publication: Publication }) {
             {publication.blockers.map((blocker, index) => (
               <li key={`${index}-${blocker.scope}-${blocker.reason}`}>
                 <span>{blocker.message}</span>
-                <CorrectionLink blocker={blocker} />
+                {manages ? <CorrectionLink blocker={blocker} /> : null}
               </li>
             ))}
           </ul>
         </div>
       ) : null}
-      <div className="actions">
-        {publication.visibility === 'private' ? (
-          <CommandButton busy={publish.isProcessing} disabled={blocked} onClick={doPublish}>
-            Make public
-          </CommandButton>
-        ) : (
-          <CommandButton variant="secondary" busy={unpublish.isProcessing} onClick={doUnpublish}>
-            Make private
-          </CommandButton>
-        )}
-      </div>
+      {manages ? (
+        <div className="actions">
+          {publication.visibility === 'private' ? (
+            <CommandButton busy={publish.isProcessing} disabled={blocked} onClick={doPublish}>
+              Make public
+            </CommandButton>
+          ) : (
+            <CommandButton variant="secondary" busy={unpublish.isProcessing} onClick={doUnpublish}>
+              Make private
+            </CommandButton>
+          )}
+        </div>
+      ) : null}
       {publish.data ? <SuccessNote>Competition is public</SuccessNote> : null}
       {unpublish.data ? <SuccessNote>Competition is private</SuccessNote> : null}
       <CommandError

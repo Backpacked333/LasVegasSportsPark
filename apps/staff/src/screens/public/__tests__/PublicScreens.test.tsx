@@ -429,7 +429,10 @@ describe('SPK-SCHED-010 staff controls', () => {
     ...overrides,
   });
   const competitionRoutes = {
-    'GET /me/permissions': mePermissions({ enabled: ['public_schedule'] }),
+    'GET /me/permissions': mePermissions({
+      enabled: ['public_schedule'],
+      actions: ['competition.manage_competitions'],
+    }),
     'GET /competitions/{id}': ok(competition()),
     'GET /seasons': ok([]),
     'GET /rule-sets': ok([]),

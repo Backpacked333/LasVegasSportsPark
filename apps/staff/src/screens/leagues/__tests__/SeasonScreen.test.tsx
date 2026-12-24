@@ -26,7 +26,9 @@ import { describeCriteria } from '../SeasonScreen';
 import { expectDecisions } from '../../../testing/decisions';
 import { getErrorCode } from '../../../testing/error-code';
 
+const MANAGE = 'competition.manage_competitions';
 const routes = {
+  'GET /me/permissions': mePermissions({ actions: [MANAGE] }),
   'GET /seasons/{id}': ok(season()),
   'GET /divisions': ok([division()]),
   'GET /rule-sets/{id}': ok(ruleSet()),
@@ -255,12 +257,28 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     });
   });
 
+  it('SPK-UX-005 / §4.14: a role that may only read the season is offered no change to it, not even by the link to a form', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /me/permissions': mePermissions({ actions: ['competition.read_competitions'] }),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}?edit=season`));
+    const list = await screen.findByRole('list', { name: 'Divisions' });
+    expect(within(list).getByText('Division A')).toBeInTheDocument();
+    for (const name of [/^Edit /, 'New division', 'Open the season', 'Archive']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.queryByRole('form', { name: 'Edit Autumn 2026' })).toBeNull();
+  });
+
   it('SPK-SCHED-010: while the competition is public, a new division without a minimum age of 18 warns that its season is not shown', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
         ...routes,
-        'GET /me/permissions': mePermissions({ enabled: ['public_schedule'] }),
+        'GET /me/permissions': mePermissions({ enabled: ['public_schedule'], actions: [MANAGE] }),
         'GET /competitions/{id}/publication': ok({
           competitionId: ID.competition,
           visibility: 'public',
