@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Inbox } from '../../../kernel';
 import type { TestApp } from '../../../testing';
+import { PAYMENT_PROVIDER_PORT, type PaymentProviderPort } from '../finance.ports';
 import { fakeFeeFor } from '../providers/fake-payment.provider';
 import { ProviderCustomersService } from '../services/provider-customers.service';
 import { createObligationFixture } from '../testing/finance-fixtures';
@@ -207,18 +208,37 @@ describe('card payments under concurrency (PGlite and TEST_DATABASE_URL)', () =>
   });
 
   it('SPK-PAY-017: two cards added at once share one customer record at the provider', async () => {
-    const payer = await adult(t);
     const customers = t.app.get(ProviderCustomersService);
-    const found = await Promise.all(
-      [1, 2, 3].map(() => customers.ensure(t.organizationId, payer.personId)),
-    );
-    expect(new Set(found.map((c) => c.customerReference)).size).toBe(1);
+    // Many rounds: the database reports the clash of two equal rows in either of two ways.
+    for (let round = 0; round < 40; round += 1) {
+      const { personId } = await adult(t);
+      const found = await Promise.all(
+        [1, 2, 3, 4, 5].map(() => customers.ensure(t.organizationId, personId)),
+      );
+      expect(new Set(found.map((c) => c.customerReference)).size).toBe(1);
+    }
+    const payer = await adult(t);
+    const { customerReference } = await customers.ensure(t.organizationId, payer.personId);
     await savedCard(t, payer);
     const rows = await t.db
       .selectFrom('payment_provider_customers')
       .select('customer_ref')
       .where('person_id', '=', payer.personId)
       .execute();
-    expect(rows).toEqual([{ customer_ref: found[0]?.customerReference }]);
+    expect(rows).toEqual([{ customer_ref: customerReference }]);
+  });
+
+  it('SPK-PAY-017: a customer record of somebody else is refused, never used', async () => {
+    const customers = t.app.get(ProviderCustomersService);
+    const [first, second] = [await adult(t), await adult(t)];
+    const { customerReference } = await customers.ensure(t.organizationId, first.personId);
+    const answer = vi
+      .spyOn(t.app.get<Required<PaymentProviderPort>>(PAYMENT_PROVIDER_PORT), 'createCustomer')
+      .mockResolvedValue({ customerReference: customerReference! });
+    await expect(customers.ensure(t.organizationId, second.personId)).rejects.toMatchObject({
+      code: 'INTERNAL_ERROR',
+    });
+    answer.mockRestore();
+    expect((await customers.known(t.organizationId, second.personId)).customerReference).toBeNull();
   });
 });

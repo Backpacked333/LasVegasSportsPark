@@ -58,9 +58,15 @@ export class ProviderCustomersService {
           provider: this.provider.name,
           customer_ref: customerReference,
         })
-        .onConflict((oc) => oc.columns(['organization_id', 'person_id', 'provider']).doNothing())
+        // No target: two requests at once save the same row, and PostgreSQL may report either of the
+        // table's two rules, one customer per person or one person per customer.
+        .onConflict((oc) => oc.doNothing())
         .execute();
     });
-    return this.known(organizationId, personId);
+    const kept = await this.known(organizationId, personId);
+    if (!kept.customerReference) {
+      throw errors.internal('the payment provider named a customer that belongs to another person');
+    }
+    return kept;
   }
 }
