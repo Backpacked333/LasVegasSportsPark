@@ -317,7 +317,7 @@ export class EnrollmentNotices {
     trx: Trx,
     event: DomainEvent<EventPayload<typeof CatalogEvents.sessionRetimed>>,
   ): Promise<void> {
-    if (event.payload.schedulingEventId) return;
+    if (event.payload.schedulingEventId && !event.payload.spaceBooked) return;
     const organizationId = event.organizationId;
     await this.announceSession(trx, event, async (session, offering) => {
       if (session.status !== 'scheduled' || session.revision !== event.payload.revision)

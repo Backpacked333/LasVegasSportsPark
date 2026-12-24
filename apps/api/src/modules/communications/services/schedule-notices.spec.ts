@@ -44,6 +44,25 @@ describe('schedule notice composition (SPK-COMMS-002, SPK-COMMS-005)', () => {
     ).toBe('schedule_published');
     expect(noticeKindFor(payload({ change: 'moved' }))).toBe('schedule_changed');
     expect(noticeKindFor(payload({ change: 'resource_changed' }))).toBe('schedule_changed');
+    // a new name, or the space it already had: nothing a family needs to hear
+    const now = details();
+    expect(
+      noticeKindFor(
+        payload({ change: 'updated', before: now, after: { ...now, title: 'U10 final' } }),
+      ),
+    ).toBeNull();
+    expect(
+      noticeKindFor(payload({ change: 'resource_changed', before: now, after: now })),
+    ).toBeNull();
+    expect(
+      noticeKindFor(
+        payload({
+          change: 'resource_changed',
+          before: now,
+          after: { ...now, resources: [{ id: newId(), name: 'Pitch 2' }] },
+        }),
+      ),
+    ).toBe('schedule_changed');
     expect(
       noticeKindFor(payload({ change: 'canceled', after: details({ status: 'canceled' }) })),
     ).toBe('cancellation');

@@ -37,6 +37,7 @@ import type {
   ImportEventInput,
   FindAvailableSlotsInput,
   MoveEventInput,
+  RenameEventInput,
   ReservationQuery,
   ReservationQueryPort,
 } from '../ports';
@@ -436,6 +437,66 @@ export class EventsService implements EventSchedulingPort, AvailabilityPort, Res
           before,
           after: await this.writer.details(trx, updated),
           reason: input.reason ?? null,
+          correlationId: input.correlationId ?? null,
+        });
+      }
+      return this.writer.view(updated);
+    });
+  }
+
+  async renameEvent(
+    principal: Principal,
+    eventId: string,
+    input: RenameEventInput,
+  ): Promise<Event> {
+    const organizationId = organizationOf(principal);
+    return this.uow.run(async ({ trx }) => {
+      const event = await this.writer.loadEvent(trx, organizationId, eventId, { forUpdate: true });
+      if (!event) throw errors.protectedNotFound('event');
+      await this.authorization.require(principal, SchedulingActions.manageEvents, {
+        type: 'event',
+        id: event.id,
+        organizationId,
+        facilityId: event.facility_id,
+      });
+      await this.writer.assertScheduleAuthority(trx, organizationId, event.facility_id);
+      this.writer.assertBookingPrincipal(principal, event.source_type);
+      if (event.status === 'canceled')
+        throw errors.invalidTransition('Event', 'canceled', 'rename');
+      if (event.title === input.title) return this.writer.view(event);
+      const before = await this.writer.details(trx, event);
+      const published = event.status === 'published';
+      const updated = await trx
+        .updateTable('events')
+        .set({
+          title: input.title,
+          revision: event.revision + 1,
+          published_revision: published ? event.revision + 1 : null,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', event.id)
+        .where('revision', '=', event.revision)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: 'scheduling.event_renamed',
+        targetType: 'event',
+        targetId: event.id,
+        beforeRevision: event.revision,
+        afterRevision: updated.revision,
+        correlationId: input.correlationId ?? null,
+        details: { title: { before: event.title, after: input.title } },
+      });
+      if (published) {
+        await this.writer.notifyChanged(trx, {
+          organizationId,
+          event: updated,
+          change: 'updated',
+          before,
+          after: await this.writer.details(trx, updated),
+          reason: null,
           correlationId: input.correlationId ?? null,
         });
       }

@@ -324,6 +324,70 @@ describe('the sessions of a program hold their space (assembled application)', (
     expect(await warnings()).toEqual([]);
   });
 
+  it('SPK-AT-009 / SPK-COMMS-005: a renamed session is renamed on the calendar too, and families hear only of a time or space that really changed', async () => {
+    const pitch = await pitchNamed('Field E2');
+    const offeringId = await clinic('Toddler time');
+    const family = await enrolledFamily(offeringId);
+    const [session] = await ok<Session[]>(
+      batch(offeringId, { sessions: [slot('2027-02-17')], resourceIds: [pitch.pitchId] }),
+      201,
+    );
+    await drain(t);
+    const before = (await inboxOf(family)).length;
+    const renamed = await ok<Session>(
+      patch(t, `/v1/sessions/${session!.id}`, manager.header, {
+        title: 'Parents play too',
+        expectedRevision: session!.revision,
+      }),
+    );
+    const eventId = session!.schedulingEventId as string;
+    expect((await eventOf(eventId)).title).toBe('Toddler time: Parents play too');
+    // choosing the space it already has changes nothing for anybody
+    const same = await ok<Session>(
+      patch(t, `/v1/sessions/${session!.id}`, manager.header, {
+        resourceIds: [pitch.pitchId],
+        expectedRevision: renamed.revision,
+      }),
+    );
+    await drain(t);
+    expect(await inboxOf(family)).toHaveLength(before);
+    const entry = await t.db
+      .selectFrom('calendar_entries')
+      .select('title')
+      .where('event_id', '=', eventId)
+      .executeTakeFirstOrThrow();
+    expect(entry.title).toBe('Toddler time: Parents play too');
+    // the name taken away: the calendar shows the program again
+    await ok(
+      patch(t, `/v1/sessions/${session!.id}`, manager.header, {
+        title: null,
+        expectedRevision: same.revision,
+      }),
+    );
+    expect((await eventOf(eventId)).title).toBe('Toddler time');
+  });
+
+  it('SPK-COMMS-005: a new time given together with the first space tells the family the old time and the new one', async () => {
+    const pitch = await pitchNamed('Field E3');
+    const offeringId = await clinic('Winter futsal');
+    const family = await enrolledFamily(offeringId);
+    const [session] = await ok<Session[]>(
+      batch(offeringId, { sessions: [slot('2027-02-18')] }),
+      201,
+    );
+    await ok(
+      patch(t, `/v1/sessions/${session!.id}`, manager.header, {
+        ...slot('2027-02-18', '19:00', '20:00'),
+        resourceIds: [pitch.pitchId],
+        expectedRevision: session!.revision,
+      }),
+    );
+    await drain(t);
+    const changed = (await inboxOf(family)).filter((n) => n.title.startsWith('Schedule changed'));
+    expect(changed).toHaveLength(1);
+    expect(changed[0]?.body).toMatch(/Was: .*5:00.*Now: .*7:00/s);
+  });
+
   it('SPK-FAC-003 / SPK-AT-002: closing the field cancels the session a program manager made there and tells its family once', async () => {
     const pitch = await pitchNamed('Field F');
     const offeringId = await clinic('Goalkeeping');

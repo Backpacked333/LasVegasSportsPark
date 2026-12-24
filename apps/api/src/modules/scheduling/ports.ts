@@ -76,6 +76,11 @@ export interface MoveEventInput {
   correlationId?: string | null;
 }
 
+export interface RenameEventInput {
+  title: string;
+  correlationId?: string | null;
+}
+
 export interface CancelEventInput {
   expectedRevision?: number;
   reason: string;
@@ -139,6 +144,11 @@ export interface EventSchedulingPort {
    */
   createEvents(principal: Principal, input: CreateEventsInput): Promise<Event[]>;
   moveEvent(principal: Principal, eventId: string, input: MoveEventInput): Promise<Event>;
+  /**
+   * SPK-AT-009: the owning record was renamed, so the calendar shows the new name. The time, the
+   * space and their reservation stay, so nothing is checked for conflicts and nobody is told.
+   */
+  renameEvent(principal: Principal, eventId: string, input: RenameEventInput): Promise<Event>;
   cancelEvent(principal: Principal, eventId: string, input: CancelEventInput): Promise<Event>;
   getEvent(principal: Principal, eventId: string): Promise<Event>;
   /**

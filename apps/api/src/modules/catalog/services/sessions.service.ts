@@ -561,6 +561,9 @@ export class SessionsService {
       const title = body.title === undefined ? current.title : body.title;
       const times = { scheduledStart: start.toISOString(), scheduledEnd: end.toISOString() };
       let eventId = current.scheduling_event_id;
+      if (eventId && title !== current.title) {
+        await this.renameLinkedEvent(principal, offering, eventId, title, correlationId);
+      }
       if (eventId && (retimed || body.resourceIds)) {
         await this.moveLinkedEvent(principal, organizationId, eventId, {
           ...times,
@@ -623,6 +626,7 @@ export class SessionsService {
             offeringId: current.offering_id,
             sequence: current.sequence,
             schedulingEventId: eventId,
+            ...(eventId && !current.scheduling_event_id ? { spaceBooked: true } : {}),
             ...moved,
             revision: updated.revision,
             // The staff's own words stay in the audit record; families read the times (§4.14).
@@ -632,6 +636,24 @@ export class SessionsService {
         });
       }
       return toOfferingSession(updated);
+    });
+  }
+
+  /** The calendar shows the session's name, so an event the program booked is renamed with it. */
+  private async renameLinkedEvent(
+    principal: Principal,
+    offering: OfferingRow,
+    eventId: string,
+    title: string | null,
+    correlationId: string | null,
+  ): Promise<void> {
+    const event = await this.currentEvent(offering.organization_id, eventId);
+    // A game or a booking the session was linked to keeps its own name.
+    if (event?.sourceType !== 'offering' || event.sourceId !== offering.id) return;
+    if (event.status === 'canceled') return;
+    await this.events.renameEvent(principal, eventId, {
+      title: sessionEventTitle(offering.name, title),
+      correlationId,
     });
   }
 

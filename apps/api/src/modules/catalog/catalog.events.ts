@@ -119,6 +119,11 @@ export const CatalogEvents = {
       sequence: z.number().int(),
       /** Null when the session holds no space: staff changed its time in the catalog. */
       schedulingEventId: z.uuid().nullable(),
+      /**
+       * True when the same change booked the session's first space. The calendar then announces a
+       * new activity, never the old time, so enrollment tells the families (SPK-COMMS-005).
+       */
+      spaceBooked: z.boolean().optional(),
       previousStart: z.string(),
       previousEnd: z.string(),
       scheduledStart: z.string(),
