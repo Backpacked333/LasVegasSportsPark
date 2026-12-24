@@ -725,6 +725,13 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
               session(4, '24'),
             ],
           },
+          'GET /makeup-entitlements': {
+            status: 200,
+            body: [
+              { id: ORDER, originatingEnrollmentId: FROM, status: 'active' },
+              { id: TO, originatingEnrollmentId: FROM, status: 'exhausted' },
+            ],
+          },
         },
       });
       render(app.at(PATH));
@@ -737,6 +744,12 @@ describe('SCR-S-02 ExceptionDetailScreen', () => {
       );
       expect(money).toHaveTextContent('Kickers');
       expect(money).toHaveTextContent(rule);
+      // SPK-YOUTH-004: the canceled session is not paid back and made up as well.
+      expect(money).toHaveTextContent('One makeup given for this place can still be used.');
+      expect(within(money).getByRole('link', { name: 'the registration' })).toHaveAttribute(
+        'href',
+        `/registrations/enrollments/${FROM}`,
+      );
     });
 
     it('SPK-PAY-004: charges the price difference to the payer, filled in, and resolves the follow-up', async () => {

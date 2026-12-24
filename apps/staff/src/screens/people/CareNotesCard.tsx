@@ -139,10 +139,10 @@ function AddNote({ personId, onDone }: { personId: string; onDone: (m: string) =
 
 /** The roles by name; coaches and officials read them only for the people of their own activities. */
 function visibleTo(roles: Schema<'PersonCareNotes'>['visibleToRoles']): string[] {
-  const assigned = roles.filter((r) => r === 'coach' || r === 'official');
+  const assigned = (role: string) => role === 'coach' || role === 'official';
   return [
-    ...roles.filter((r) => !assigned.includes(r)).map((r) => roleLabel(r)),
-    ...(assigned.length > 0
+    ...roles.filter((r) => !assigned(r)).map((r) => roleLabel(r)),
+    ...(roles.some(assigned)
       ? ['coaches and officials for the people in their own activities']
       : []),
   ];

@@ -72,7 +72,9 @@ export function poolsOf(offeringId: string, pools: readonly Pool[]): Pool[] {
  * are the same numbers (SPK-REG-008, SPK-YOUTH-002). Seats of single sessions are not counted here.
  */
 export function placesOf(
-  offering: Pick<ListedOffering, 'id' | 'capacity' | 'staff'>,
+  offering: Pick<ListedOffering, 'id' | 'capacity'> & {
+    staff?: Pick<Schema<'OfferingStaffDetails'>, 'capacityUnits'> | null;
+  },
   pools: readonly Pool[],
 ): PoolFacts[] {
   const made = poolsOf(offering.id, pools);

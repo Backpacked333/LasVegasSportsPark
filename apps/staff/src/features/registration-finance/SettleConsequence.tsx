@@ -116,8 +116,9 @@ export function SettleConsequence({
 
 /**
  * Whose place it was, and how many of its sessions were held before it ended: what the amount is
- * decided from when the policy leaves it to staff (SPK-REG-010). Nothing for a role that may not
- * read the registration.
+ * decided from when the policy leaves it to staff (SPK-REG-010). A makeup the place gave outlives it
+ * until staff take it back (SPK-YOUTH-004), so it is named here: its session is not paid back and
+ * made up as well. Nothing for a role that may not read the registration.
  */
 function WhatWasBought({ enrollmentId }: { enrollmentId: string | null }) {
   const enrollment = useApiQuery({
@@ -131,7 +132,16 @@ function WhatWasBought({ enrollmentId }: { enrollmentId: string | null }) {
     request: { path: { id: offeringId ?? '' } },
     enabled: offeringId !== undefined,
   });
+  const participant = enrollment.data?.participantPersonId;
+  const makeups = useApiQuery({
+    path: '/makeup-entitlements',
+    request: { query: { participantPersonId: participant ?? '' } },
+    enabled: participant !== undefined,
+  });
   if (!enrollment.data) return null;
+  const usable = (makeups.data ?? []).filter(
+    (m) => m.originatingEnrollmentId === enrollmentId && m.status === 'active',
+  ).length;
   const { participantPersonId, offering, canceledAt, selectedSessionIds } = enrollment.data;
   const mine = (sessions.data ?? []).filter(
     (s) => !selectedSessionIds || selectedSessionIds.includes(s.id),
@@ -149,6 +159,15 @@ function WhatWasBought({ enrollmentId }: { enrollmentId: string | null }) {
           <br />
           {held} of {mine.length} sessions were held before the registration ended
           {canceled > 0 ? `; ${canceled} ${canceled === 1 ? 'was' : 'were'} canceled` : ''}.
+        </>
+      ) : null}
+      {usable > 0 ? (
+        <>
+          <br />
+          {usable === 1 ? 'One makeup' : `${usable} makeups`} given for this place can still be
+          used. Leave {usable === 1 ? 'its session' : 'those sessions'} out of the amount, or have{' '}
+          {usable === 1 ? 'it' : 'them'} taken back on{' '}
+          <Link to={`/registrations/enrollments/${enrollmentId}`}>the registration</Link>.
         </>
       ) : null}
     </p>
