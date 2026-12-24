@@ -341,6 +341,26 @@ describe('replays (SPK-RESULT-001, SPK-RESULT-005)', () => {
     expect(await nodeOf(node.body.id)).toMatchObject({ winner_entry_id: bears });
   });
 
+  it('SPK-RESULT-005 / §4.12: two league managers add the replay at the same moment: one replay, and the second is told', async () => {
+    const first = await added(game(blue, green));
+    await played(first, 2, 1);
+    const answers = await Promise.all(
+      [1, 2].map(() =>
+        post('/fixtures', {
+          seasonId: season.seasonId,
+          divisionId,
+          homeEntryId: blue,
+          awayEntryId: green,
+          replayOfFixtureId: first,
+        }),
+      ),
+    );
+    expect(answers.map((a) => a.status).sort()).toEqual([201, 409]);
+    expect(answers.find((a) => a.status === 409)?.body.message).toBe(
+      'This game already has a replay.',
+    );
+  });
+
   it('SPK-RESULT-005: the database keeps one live replay per game, of the same season and teams, and never re-links it', async () => {
     const first = await added(game(red, blue));
     await played(first, 1, 0);
