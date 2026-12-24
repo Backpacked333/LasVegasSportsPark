@@ -374,7 +374,8 @@ the parent app from the reference it holds; this module has no route, table or c
   waivers of the season's registration offering; a player who may not play the game, by the rule
   the referee's match sheet shows, is `may_not_play` and not cleared, without the reason,
   SPK-DISC-004). Not listed: a coach's or captain's game when they
-  are not on the roster.
+  are not on the roster. A roster row held under a person merged into the arriving one counts as
+  theirs (SPK-IAM-007, `game-arrivals.spec.ts`).
 - The collector check and releases by field staff are for coaches only
   (`entry.record_assigned_release` is held by `coach`); officials are refused, as for releases.
 - `GET /me/passes` lists person passes only; household passes are staff-managed.
