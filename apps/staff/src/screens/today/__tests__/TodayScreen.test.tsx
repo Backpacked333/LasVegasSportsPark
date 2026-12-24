@@ -609,6 +609,27 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     expect(screen.getByTestId('last-updated')).toHaveTextContent('Evaluated just now');
   });
 
+  it('SPK-UX-008 / §5.8: a field board that cannot be read does not call itself Live', async () => {
+    let away = false;
+    const app = createTestApp({
+      routes: routes({
+        'GET /facilities/{id}/operating-status': () =>
+          away
+            ? fakeResponse(503, apiErrorBody('SERVICE_UNAVAILABLE'))
+            : fakeResponse(200, OPERATING_STATUS.body),
+      }) as never,
+    });
+    render(app.at('/today'));
+    const board = await screen.findByRole('region', { name: 'Field board' });
+    expect(within(board).getByText('Live')).toBeInTheDocument();
+    away = true;
+    await act(() =>
+      app.queryClient.refetchQueries({ queryKey: ['api', '/facilities/{id}/operating-status'] }),
+    );
+    expect(await within(board).findByText(/could not be loaded/)).toBeInTheDocument();
+    expect(within(board).queryByText('Live')).not.toBeInTheDocument();
+  });
+
   it('SPK-UX-008: a refusal is an answer: the badge stays Live when something is not for this person', async () => {
     const app = createTestApp({
       routes: routes({

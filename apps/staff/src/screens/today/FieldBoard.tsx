@@ -175,10 +175,12 @@ export function FieldBoard({
       <div className="card-head">
         <span className="field-board-title">
           <h3 id="field-board-title">Field board</h3>
-          <span className="live-chip" aria-hidden="true">
-            <span className="live-dot" />
-            Live
-          </span>
+          {error ? null : (
+            <span className="live-chip" aria-hidden="true">
+              <span className="live-dot" />
+              Live
+            </span>
+          )}
         </span>
         {compact ? null : (
           <span className="board-legend" aria-hidden="true">
