@@ -223,6 +223,8 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     is no longer needed), `finance.notify_obligation_created` on `finance.obligation_created` (a
     team fee, to its captain and the responsible payer, or a charge staff recorded for a person, to
     whoever pays it; not for a checkout or installment obligation, nor an imported opening balance),
+    `finance.notify_obligation_canceled` on `finance.obligation_canceled` (those told of such a
+    charge hear that it was canceled),
     `finance.notify_desk_payment` on its timer `finance.desk_payment_notice_due` (the payer: what the
     front desk received, once per payment),
     `finance.notify_desk_payment_reversed` on `finance.cash_tender_reversed` (the payer: a voided
@@ -238,6 +240,8 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     the counter, not a refund that failed),
     `finance.notify_refund_reversed` on `finance.refund_reversed` (R4-PROVIDER-OUTCOMES-02: the
     payer who was told a refund was made is told that it did not go through after all);
+  - `finance.flag_withdrawn_team_money` on `competition.team_entry_status_changed` (a team left the
+    season: finance decides about what it paid and owes, SPK-UX-006);
 
   - `finance.follow_person_merge` on `identity.persons_merged` (R2-LIFECYCLES-02, below).
 
