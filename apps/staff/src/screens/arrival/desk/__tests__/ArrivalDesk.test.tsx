@@ -656,6 +656,29 @@ describe('S 3c the tablet handed to the parent', () => {
     expect(await screen.findByRole('button', { name: 'Check in Alex and Blake' })).toBeEnabled();
   });
 
+  it('SPK-REG-011: an adult signs for themselves and is not called a parent', async () => {
+    const user = userEvent.setup();
+    const alone = {
+      ...scanPerson(ADULT, 'Sam', 'adult', 'holder', [
+        { ...sessionActivity(SESSION_1, 'Evening clinic'), issues: [waiverIssue] },
+      ]),
+      careNotes: [],
+    };
+    const app = createTestApp({
+      now: DESK_NOW,
+      routes: routes({
+        'POST /passes/scan': { status: 200, body: { ...deskScan(), people: [alone] } },
+        'GET /policy-versions/{id}': policy,
+      }),
+    });
+    render(app.at('/arrival'));
+    await scan(user);
+    await user.click(await screen.findByRole('button', { name: 'Sam signs on this tablet' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Liability waiver' });
+    expect(within(sheet).getByText('Sam Rivera')).toBeInTheDocument();
+    expect(within(sheet).queryByText(/parent/)).toBeNull();
+  });
+
   it('SPK-REG-009: a required form the class asks for is named by its title and signed on the tablet as an acknowledgment', async () => {
     const user = userEvent.setup();
     const form = {

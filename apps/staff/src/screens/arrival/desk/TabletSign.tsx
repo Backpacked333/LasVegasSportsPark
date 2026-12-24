@@ -236,7 +236,10 @@ export function TabletSign({
                     strokes={strokes}
                     onChange={setStrokes}
                     labelledBy="tablet-pad-label"
-                    signerLine={`${signerName} · parent`}
+                    // A league player signs for themselves (SPK-REG-011): not a parent then.
+                    signerLine={
+                      signerId === person.personId ? signerName : `${signerName} · parent`
+                    }
                   />
                   <button type="button" className="desk-text-button" onClick={() => setTyped('')}>
                     Type your name instead
