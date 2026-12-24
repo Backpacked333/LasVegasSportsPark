@@ -66,6 +66,7 @@ import {
   InstallmentFailed,
   InstallmentNotice,
   InstallmentNoticeDue,
+  ObligationCanceled,
   ObligationCreated,
   PaymentFailed,
   PaymentReminderRequested,
@@ -480,6 +481,13 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       'finance.notify_obligation_created',
       (event, ctx) =>
         runWithTransaction(ctx.trx, () => this.deskMoneyNotices.charged(ctx.trx, event)),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof ObligationCanceled>>(
+      ObligationCanceled.type,
+      'finance.notify_obligation_canceled',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskMoneyNotices.chargeCanceled(ctx.trx, event)),
       { failureOwner: 'finance_operator' },
     );
     this.registry.on<EventPayload<typeof ContributionRequestClosed>>(

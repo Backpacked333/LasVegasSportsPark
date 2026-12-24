@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   errors,
   newId,
+  type CancelObligationInput,
   type ContributionRequest,
   type ContributionSummary,
   type CreateContributionRequestInput,
@@ -22,6 +23,7 @@ import {
   DATABASE,
   Outbox,
   UnitOfWork,
+  assertExpectedRevision,
   snapshotActor,
   type AuthorizationTargetInput,
   type Clock,
@@ -41,6 +43,7 @@ import {
   keysetAt,
   keysetPage,
   organizationOf,
+  outcomeUnknownDetails,
   staffAuthority,
   toLiveAttempt,
   toPaymentAttempt,
@@ -451,6 +454,99 @@ export class ObligationsService {
           policyReferences: input.policyReferences ?? [],
         },
       });
+      return this.view(trx, principal, row);
+    });
+  }
+
+  /**
+   * SPK-PAY-004, SPK-PAY-010: a fee staff recorded is no longer asked for, because it was entered
+   * wrong or the team left. What is open is canceled and nobody is asked for a share of it any
+   * more; what was paid stays paid (returning it is its own command). A corrected fee is a new
+   * obligation: the canceled one no longer holds its source.
+   */
+  async cancel(
+    principal: Principal,
+    id: string,
+    input: CancelObligationInput,
+    correlationId: string | null,
+  ): Promise<Obligation> {
+    const organizationId = organizationOf(principal);
+    return this.uow.run(async ({ trx }) => {
+      await this.authorization.require(principal, FinanceActions.manageObligations, {
+        type: 'obligation',
+        id,
+        organizationId,
+      });
+      await refuseDuringRecovery(this.recovery, organizationId, trx);
+      const obligation = await this.facts.loadObligation(trx, organizationId, id, true);
+      if (!obligation) throw errors.protectedNotFound('obligation');
+      if (obligation.source_kind !== 'team_fee' && obligation.source_kind !== 'manual') {
+        // A registration's or a payment plan's balance ends with the registration or the plan.
+        throw errors.resourceConflict(
+          'This balance belongs to a registration or a payment plan; cancel it there.',
+          { code: 'OBLIGATION_HAS_OWNER', sourceKind: obligation.source_kind },
+        );
+      }
+      if (obligation.status !== 'open') {
+        throw errors.resourceConflict('Nothing of this fee is open any more.', {
+          code: 'OBLIGATION_NOT_OPEN',
+          status: obligation.status,
+        });
+      }
+      assertExpectedRevision(input.expectedRevision, obligation.revision);
+      const live = await trx
+        .selectFrom('payment_attempts')
+        .select(['id', 'organization_id', 'status', 'purpose', 'payer_person_id'])
+        .where('organization_id', '=', organizationId)
+        .where('obligation_id', '=', obligation.id)
+        .where('status', 'in', [...LIVE_ATTEMPT_STATES])
+        .executeTakeFirst();
+      if (live) {
+        // SPK-PAY-007: money may be on its way; its outcome is known before the fee ends.
+        throw errors.paymentOutcomeUnknown(
+          await outcomeUnknownDetails(this.authorization, principal, live),
+        );
+      }
+      const paidMinor = Number(obligation.allocated_minor);
+      const canceledMinor = Number(obligation.amount_minor) - paidMinor;
+      await this.facts.cancelObligation(trx, obligation, input.reason, principal, correlationId, {
+        keepPaid: true,
+      });
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: FinanceActions.manageObligations.id,
+        targetType: 'obligation',
+        targetId: obligation.id,
+        beforeRevision: obligation.revision,
+        afterRevision: obligation.revision + 1,
+        reason: input.reason,
+        correlationId,
+        details: {
+          event: 'canceled',
+          canceledMinor,
+          paidMinor,
+          currency: obligation.currency,
+          policyReferences: input.policyReferences ?? [],
+        },
+      });
+      await this.outbox.enqueue(trx, FinanceEvents.obligationCanceled, {
+        organizationId,
+        aggregateType: 'obligation',
+        aggregateId: obligation.id,
+        correlationId,
+        payload: {
+          organizationId,
+          obligationId: obligation.id,
+          debtorKind: obligation.debtor_kind,
+          debtorId: (obligation.debtor_person_id ?? obligation.debtor_team_entry_id) as string,
+          canceledMinor,
+          paidMinor,
+          currency: obligation.currency,
+        },
+      });
+      const row = await this.facts.loadObligation(trx, organizationId, id);
+      if (!row) throw errors.internal('obligation vanished');
       return this.view(trx, principal, row);
     });
   }

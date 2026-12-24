@@ -837,6 +837,16 @@ export const CreateObligationBody = withCommandMeta({
   .openapi('CreateObligationRequest');
 export type CreateObligationInput = z.infer<typeof CreateObligationBody>;
 
+/**
+ * A fee staff recorded is no longer asked for (SPK-PAY-004, SPK-PAY-010): it was entered wrong, or
+ * the team left. What was paid stays paid; only the rest is canceled.
+ */
+export const CancelObligationBody = withCommandMeta({})
+  .extend({ reason: Reason, expectedRevision: Revision })
+  .strict()
+  .openapi('CancelObligationRequest');
+export type CancelObligationInput = z.infer<typeof CancelObligationBody>;
+
 export const ListObligationsQuery = PageRequestSchema.extend({
   debtorPersonId: z.uuid().optional(),
   teamEntryId: z.uuid().optional(),
@@ -1715,6 +1725,12 @@ command(
   '/obligations',
   'Create an obligation (individual or team)',
   CreateObligationBody,
+  ObligationSchema,
+);
+command(
+  '/obligations/{id}/cancel',
+  'Stop asking for a fee that staff recorded: what is still open is canceled, what was paid stays paid (SPK-PAY-004, SPK-PAY-010)',
+  CancelObligationBody,
   ObligationSchema,
 );
 query('/obligations', 'List obligations', ListObligationsQuery, pageSchema(ObligationSchema));

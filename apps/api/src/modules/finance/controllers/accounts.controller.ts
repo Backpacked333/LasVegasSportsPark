@@ -3,6 +3,7 @@ import {
   ApproveCreditBody,
   CollectInstallmentBody,
   CreateContributionRequestBody,
+  CancelObligationBody,
   CreateObligationBody,
   CreateSettlementReconciliationBody,
   CurrencyCode,
@@ -82,6 +83,17 @@ export class ObligationsController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
   ): Promise<Obligation> {
     return this.obligations.get(principal, params.id);
+  }
+
+  @Post('obligations/:id/cancel')
+  @Idempotent()
+  cancel(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(CancelObligationBody) body: z.infer<typeof CancelObligationBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<Obligation> {
+    return this.obligations.cancel(principal, params.id, body, correlationId);
   }
 
   @Post('obligations/:id/payments')

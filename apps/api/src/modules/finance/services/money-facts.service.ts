@@ -330,13 +330,17 @@ export class MoneyFacts {
     return row;
   }
 
-  /** Cancels an open obligation (an order that was never paid); its posting is reversed. */
+  /**
+   * Cancels an open obligation (an order that was never paid); its posting is reversed. With
+   * `keepPaid`, what was paid stays paid: only the rest is taken back from the ledger.
+   */
   async cancelObligation(
     trx: Trx,
     obligation: ObligationRow,
     reason: string,
     actor: Principal,
     correlationId: string | null,
+    options: { keepPaid?: boolean } = {},
   ): Promise<void> {
     if (obligation.status !== 'open') return;
     const now = this.clock.now();
@@ -352,16 +356,44 @@ export class MoneyFacts {
       .where('id', '=', obligation.id)
       .where('status', '=', 'open')
       .execute();
-    await this.ledger.reverse(trx, {
+    const posting = {
       organizationId: obligation.organization_id,
       sourceType: 'obligation',
       sourceId: obligation.id,
-      purpose: 'obligation_created',
-      reversalPurpose: 'obligation_canceled',
       description: `Canceled: ${obligation.description}`,
       actor,
       correlationId,
-    });
+    };
+    const paidMinor = Number(obligation.allocated_minor);
+    if (options.keepPaid && paidMinor > 0) {
+      const restMinor = Number(obligation.amount_minor) - paidMinor;
+      await this.ledger.post(trx, {
+        ...posting,
+        purpose: 'obligation_canceled',
+        currency: obligation.currency,
+        lines: [
+          {
+            account: 'deferred_revenue',
+            debitMinor: restMinor,
+            orderId: obligation.order_id,
+            obligationId: obligation.id,
+          },
+          {
+            account: 'customer_receivable',
+            creditMinor: restMinor,
+            personId: obligation.debtor_person_id ?? obligation.responsible_payer_person_id,
+            orderId: obligation.order_id,
+            obligationId: obligation.id,
+          },
+        ],
+      });
+    } else {
+      await this.ledger.reverse(trx, {
+        ...posting,
+        purpose: 'obligation_created',
+        reversalPurpose: 'obligation_canceled',
+      });
+    }
     await this.closeRequests(trx, obligation, 'obligation_canceled', actor, correlationId);
   }
 

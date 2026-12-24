@@ -16,6 +16,7 @@ import { FinanceNotices } from './finance-notices.service';
 import { NOTHING_TO_PAY, amount, howToPay, localDateTime, moneyBack } from './notice-words';
 
 type Charged = EventPayload<typeof FinanceEvents.obligationCreated>;
+type Canceled = EventPayload<typeof FinanceEvents.obligationCanceled>;
 type ShareClosed = EventPayload<typeof FinanceEvents.contributionRequestClosed>;
 type TakenBack = EventPayload<typeof FinanceEvents.cashTenderReversed>;
 
@@ -24,7 +25,7 @@ const PAID_BY = { cash: 'cash', check: 'check', external_terminal: 'card' } as c
 
 /**
  * What a team and a payer hear about money that staff handled (SPK-COMMS-002): a charge that was
- * recorded, a share that is no longer needed, and a desk payment that was taken back.
+ * recorded or canceled, a share that is no longer needed, and a desk payment that was taken back.
  * Composed like every finance notice (`FinanceNotices.compose`): protected, one per event, and it
  * says only what the recorded facts say when it is written.
  */
@@ -78,6 +79,55 @@ export class DeskMoneyNotices {
       owes: 'You owe',
       description: obligation.description,
     });
+  }
+
+  /**
+   * finance.obligation_canceled → who had to pay it (SPK-PAY-004): staff canceled the fee, so it is
+   * not asked for any more. What was paid is named only as still paid: returning it is a payment
+   * notice of its own.
+   */
+  async chargeCanceled(trx: Trx, event: DomainEvent<Canceled>): Promise<void> {
+    const { payload, organizationId } = event;
+    const obligation = await trx
+      .selectFrom('obligations')
+      .select(['description', 'debtor_person_id', 'responsible_payer_person_id'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', payload.obligationId)
+      .executeTakeFirst();
+    if (!obligation) return;
+    const captains =
+      payload.debtorKind === 'team_entry'
+        ? await this.teams.roleHolders(
+            organizationId,
+            payload.debtorId,
+            ['captain'],
+            this.clock.now(),
+            trx,
+          )
+        : [];
+    const payer = obligation.responsible_payer_person_id ?? obligation.debtor_person_id;
+    const subjectPersonIds = [
+      ...new Set([...captains.map((holder) => holder.personId), ...(payer ? [payer] : [])]),
+    ];
+    if (subjectPersonIds.length === 0) return;
+    const rest = amount(payload.canceledMinor, payload.currency);
+    await this.notices.compose(
+      trx,
+      financeSystem(organizationId, 'finance.notify_obligation_canceled'),
+      event,
+      {
+        kind: 'payment_attention',
+        subject: { type: 'obligation', id: payload.obligationId },
+        audience: { subjectPersonIds },
+        protected: true,
+        title: 'A fee was canceled',
+        body:
+          payload.paidMinor > 0
+            ? `The remaining ${rest} for ${obligation.description} does not have to be paid any more. ${amount(payload.paidMinor, payload.currency)} was paid before.`
+            : `${rest} for ${obligation.description} does not have to be paid any more.`,
+        detailsAfter: NOTHING_TO_PAY,
+      },
+    );
   }
 
   /** A team's charge → its captain and the responsible payer. */
