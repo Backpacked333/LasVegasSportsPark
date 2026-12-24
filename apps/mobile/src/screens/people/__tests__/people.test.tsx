@@ -2,6 +2,8 @@
  * Handoff M 2f You, M 3e Child profile, M 5c Care notes and M 3h Add a child (INTERACTIONS 2f;
  * SPK-IAM-001, SPK-IAM-003, SPK-REG-011, SPK-DISC-005, §4.10, §4.14).
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { obligation } from '../../../features/money/testing/fixtures';
@@ -11,6 +13,7 @@ import { pickDate } from '../../../testing/ui';
 import { YouHub } from '../../account/YouHub';
 import {
   AddChildScreen,
+  GUARDIAN_STATEMENT,
   addLabel,
   coloursInUse,
   nextFreeColour,
@@ -433,7 +436,7 @@ describe('handoff M 3e Child profile', () => {
     ).toBeOnTheScreen();
     expect(
       await screen.findByLabelText(
-        'Who can pick up: You can pick up Maya. To let another adult pick up, invite them from Family with Collect; the front desk keeps the full list.',
+        'Who can pick up: You can pick up Maya. To let another adult pick up, invite them from Family with Collect. Managers can change this list too.',
       ),
     ).toBeOnTheScreen();
     expect(app.fake.requests.some((r) => r.route === '/people/{id}/authority')).toBe(false);
@@ -614,9 +617,11 @@ describe('handoff M 3e Child profile', () => {
     expect(feedbackWords(2)).toBe('2 shared with you');
   });
 
-  it('tour issue 10: without the pickup grant the line says the desk keeps the list', () => {
-    expect(pickupWords('Leo', false)).toBe(
-      'The front desk keeps the list of who may pick up Leo. Ask them to see or change it.',
+  it('tour issue 10: the pickup line names whoever may collect and says who changes the list', () => {
+    expect(pickupWords('Leo', false)).toBe('Managers can change this list. Ask at the front desk.');
+    expect(pickupWords('Leo', true, ['Jo Park'])).toMatch(/^You and Jo Park can pick up Leo\./);
+    expect(pickupWords('Leo', false, ['Jo Park', 'Sam Ortiz'])).toBe(
+      'Jo Park and Sam Ortiz can pick up Leo. Managers can change this list. Ask at the front desk.',
     );
   });
 
@@ -669,6 +674,10 @@ describe('handoff M 5c Care notes', () => {
     });
     render(<CareNotesEditorScreen personId={CHILD} />, { wrapper: app.wrapper });
     expect(await screen.findByText('✕ Peanuts · severe')).toBeOnTheScreen();
+    // §4.14: who will read it is said before the first field, not after the last.
+    const order = JSON.stringify(screen.toJSON());
+    expect(order.indexOf('Who sees this')).toBeGreaterThan(-1);
+    expect(order.indexOf('Who sees this')).toBeLessThan(order.indexOf('Allergies'));
     // The child's name is a read of its own: it may arrive after the notes.
     expect(
       await within(screen.getByTestId('care-who-sees')).findByText(/the desk and Maya's coaches/),
@@ -796,6 +805,45 @@ describe('handoff M 5c Care notes', () => {
 });
 
 describe('handoff M 3h Add a child', () => {
+  /** What the API answers once the statement is recorded; the screen reads nothing from it. */
+  const STATEMENT_KEPT = {
+    status: 201,
+    body: { version: null, documents: [], toAccept: [], accepted: [] },
+  };
+  const tickStatement = () =>
+    fireEvent.press(screen.getByRole('checkbox', { name: "I am this child's parent or guardian" }));
+
+  it('SPK-IAM-001 §4.14: nobody is added until the parent says they are the parent or guardian; the words match the ones the API records', async () => {
+    const app = createTestApp({ routes: routes() });
+    render(<AddChildScreen />, { wrapper: app.wrapper });
+    await screen.findByTestId('add-child-submit');
+    // The birth date says what it is used for and who sees it.
+    expect(
+      screen.getByText('Used for age groups and to find an existing record. Staff can see it.'),
+    ).toBeOnTheScreen();
+    fireEvent.changeText(screen.getByLabelText('First name'), 'Sofia');
+    pickDate(screen, 'Birth date', '2019-05-02');
+    const statement = screen.getByRole('checkbox', {
+      name: "I am this child's parent or guardian",
+    });
+    expect(statement).not.toBeChecked();
+    const add = () => screen.getByRole('button', { name: 'Add Sofia' });
+    expect(add()).toBeDisabled();
+    fireEvent.press(add());
+    fireEvent.press(statement);
+    await waitFor(() => expect(add()).toBeEnabled());
+    tickStatement();
+    await waitFor(() => expect(add()).toBeDisabled());
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+
+    const contract = fs.readFileSync(
+      path.resolve(__dirname, '../../../../../../packages/contracts/src/api/identity-privacy.ts'),
+      'utf8',
+    );
+    expect(contract).toContain(`version: '${GUARDIAN_STATEMENT.version}'`);
+    expect(contract).toContain(GUARDIAN_STATEMENT.text);
+  });
+
   it('the button stays grey until first name and birth date, and names the child', async () => {
     const created = {
       id: '0192f1a0-0000-7000-8000-00000000b003',
@@ -814,6 +862,7 @@ describe('handoff M 3h Add a child', () => {
       routes: routes({
         'POST /people': { status: 201, body: created },
         'POST /relationships': { status: 201, body: {} },
+        'POST /me/agreements': STATEMENT_KEPT,
         'POST /households/{id}/members': { status: 201, body: {} },
       }),
       toasts: true,
@@ -824,6 +873,7 @@ describe('handoff M 3h Add a child', () => {
     fireEvent.changeText(screen.getByLabelText('First name'), 'Sofia');
     expect(screen.getByRole('button', { name: 'Add Sofia' })).toBeDisabled();
     pickDate(screen, 'Birth date', '2019-05-02');
+    tickStatement();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add Sofia' })).toBeEnabled());
     // SPK-UX-011: no photo control, and no colours to look at while they cannot be chosen.
     expect(screen.queryByText(/photo|colour|proposed/i)).toBeNull();
@@ -850,7 +900,18 @@ describe('handoff M 3h Add a child', () => {
     expect(join?.params.id).toBe(HOUSEHOLD);
     expect(join?.body).toEqual({ personId: created.id });
     const order = app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.route);
-    expect(order).toEqual(['/people', '/relationships', '/households/{id}/members']);
+    expect(order).toEqual([
+      '/people',
+      '/relationships',
+      '/me/agreements',
+      '/households/{id}/members',
+    ]);
+    // The statement names the child it is about.
+    const statement = app.fake.requests.find((r) => r.route === '/me/agreements');
+    expect(statement?.body).toEqual({
+      accept: [{ document: 'guardian_statement', version: '1', childPersonId: created.id }],
+      client: 'ios',
+    });
     // The account is read again, so the new chip appears everywhere.
     expect(app.fake.requests.filter((r) => r.route === '/me').length).toBeGreaterThan(1);
   });
@@ -874,6 +935,7 @@ describe('handoff M 3h Add a child', () => {
       routes: routes({
         'POST /people': { status: 201, body: created },
         'POST /relationships': { status: 201, body: {} },
+        'POST /me/agreements': STATEMENT_KEPT,
         'POST /households/{id}/members': () => {
           joins += 1;
           return joins === 1
@@ -887,6 +949,7 @@ describe('handoff M 3h Add a child', () => {
     await screen.findByTestId('add-child-submit');
     fireEvent.changeText(screen.getByLabelText('First name'), 'Sofia');
     pickDate(screen, 'Birth date', '2019-05-02');
+    tickStatement();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add Sofia' })).toBeEnabled());
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));
@@ -900,6 +963,7 @@ describe('handoff M 3h Add a child', () => {
     const posts = app.fake.requests.filter((r) => r.method === 'POST').map((r) => r.route);
     expect(posts.filter((r) => r === '/people')).toHaveLength(1);
     expect(posts.filter((r) => r === '/relationships')).toHaveLength(1);
+    expect(posts.filter((r) => r === '/me/agreements')).toHaveLength(1);
     expect(joins).toBe(2);
   });
 
@@ -923,6 +987,7 @@ describe('handoff M 3h Add a child', () => {
         'GET /me/permissions': mePermissions({ enabled: ['person_colours'] }),
         'POST /people': { status: 201, body: created },
         'POST /relationships': { status: 201, body: {} },
+        'POST /me/agreements': STATEMENT_KEPT,
         'POST /households/{id}/members': { status: 201, body: {} },
       }),
       toasts: true,
@@ -942,6 +1007,7 @@ describe('handoff M 3h Add a child', () => {
     expect(within(picker).getByText(/^Teal\./)).toBeOnTheScreen();
     fireEvent.changeText(screen.getByLabelText('First name'), 'Sofia');
     pickDate(screen, 'Birth date', '2019-05-02');
+    tickStatement();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add Sofia' })).toBeEnabled());
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Add Sofia' }));

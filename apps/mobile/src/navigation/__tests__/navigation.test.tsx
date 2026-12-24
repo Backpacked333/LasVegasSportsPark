@@ -8,8 +8,9 @@
  * account with no record of its own reaches account setup before any screen about a person asks
  * the API for anything, and can always sign out.
  */
-import type { FakeHandler } from '@sportspark/api-client/testing';
+import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { Linking } from 'react-native';
 import { apiError, me, ok } from '../../screens/account/__tests__/fixtures';
 import { MemoryPassStore, PassStoreContext } from '../../screens/pass/pass-store';
 import { groupReference } from '../../screens/pass/PassScreen';
@@ -108,6 +109,7 @@ describe('an account with no record of its own (SCR-C-01, SPK-IAM-001, SPK-IAM-0
       'invitations/index',
       'link',
       'onboarding',
+      'privacy',
       'public/schedule',
       'public/standings',
       'recovery',
@@ -185,6 +187,127 @@ describe('an account known to have a record, when the account cannot be read (SC
     });
     expect(await screen.findByRole('tab', { name: "I'm new here" })).toBeOnTheScreen();
     expect(app.knownRecordStore.read()).toBeNull();
+  });
+});
+
+/** §4.14, SPK-IAM-001: the operator's documents, agreed to once per version. */
+describe('agreeing to the privacy notice and terms (§4.14)', () => {
+  const document = (name: 'privacy' | 'terms', accepted: boolean) => ({
+    document: name,
+    url: `https://www.example.org/${name}`,
+    accepted,
+  });
+  const agreements = (options: { version: string; agreed?: boolean; before?: string }) => ({
+    version: options.version,
+    documents: [
+      document('privacy', options.agreed === true),
+      document('terms', options.agreed === true),
+    ],
+    toAccept: options.agreed ? [] : ['privacy', 'terms'],
+    accepted: options.before
+      ? [
+          {
+            id: '0192f1a0-0000-7000-8000-00000000ab01',
+            document: 'privacy',
+            version: options.before,
+            childPersonId: null,
+            acceptedAt: '2026-10-01T10:00:00.000Z',
+          },
+        ]
+      : [],
+  });
+
+  it('a new account reads both documents and agrees before anything about it opens; the version on screen is recorded', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    let agreed = false;
+    const { app } = renderApp('/', {
+      'GET /me/agreements': () => fakeResponse(200, agreements({ version: '2026-11-01', agreed })),
+      'POST /me/agreements': () => {
+        agreed = true;
+        return fakeResponse(201, agreements({ version: '2026-11-01', agreed }));
+      },
+    });
+    expect(await screen.findByRole('header', { name: 'Before you start' })).toBeOnTheScreen();
+    expect(screen.queryByTestId('tab-index')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: /^Privacy notice/ }));
+    fireEvent.press(screen.getByRole('button', { name: /^Terms/ }));
+    expect(open.mock.calls).toEqual([
+      ['https://www.example.org/privacy'],
+      ['https://www.example.org/terms'],
+    ]);
+    fireEvent.press(screen.getByRole('button', { name: 'Agree and continue' }));
+    expect(await screen.findByTestId('tab-index')).toBeOnTheScreen();
+    expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
+      accept: [
+        { document: 'privacy', version: '2026-11-01' },
+        { document: 'terms', version: '2026-11-01' },
+      ],
+      client: 'ios',
+    });
+    open.mockRestore();
+  });
+
+  it('a new version asks again and says so; signing out and deleting the account stay possible', async () => {
+    const { router } = renderApp('/account', {
+      'GET /me/agreements': ok(agreements({ version: '2027-02-01', before: '2026-11-01' })),
+      'GET /me/privacy-requests': ok({
+        requests: [],
+        options: {
+          answeredWithinDays: 30,
+          paymentsKeptYears: 7,
+          formsKeptUntilAge: 21,
+          children: [],
+        },
+      }),
+    });
+    expect(await screen.findByRole('header', { name: 'Our documents changed' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Get my data or delete my account' }));
+    expect(router.getPathname()).toBe('/privacy');
+    expect(await screen.findByRole('button', { name: /^Delete my account/ })).toBeOnTheScreen();
+  });
+
+  it('another version came into force meanwhile: it is refused, and the new one is asked', async () => {
+    let version = '2026-11-01';
+    const { app } = renderApp('/', {
+      'GET /me/agreements': () => fakeResponse(200, agreements({ version })),
+      'POST /me/agreements': () => {
+        version = '2026-11-02';
+        return apiError(409, 'RESOURCE_CONFLICT', {
+          details: { code: 'AGREEMENT_VERSION_CHANGED' },
+        });
+      },
+    });
+    const agree = await screen.findByRole('button', { name: 'Agree and continue' });
+    fireEvent.press(agree);
+    await waitFor(() =>
+      expect(app.fake.requests.filter((r) => r.route === '/me/agreements')).toHaveLength(3),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Agree and continue' })).toBeEnabled(),
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Agree and continue' }));
+    await waitFor(() =>
+      expect(
+        app.fake.requests
+          .filter((r) => r.method === 'POST')
+          .map((r) => (r.body as { accept: { version: string }[] }).accept[0]?.version),
+      ).toEqual(['2026-11-01', '2026-11-02']),
+    );
+  });
+
+  it('nothing is asked while no document is published, or when the answer cannot be read; the pass never waits', async () => {
+    renderApp('/', {
+      'GET /me/agreements': ok({ version: null, documents: [], toAccept: [], accepted: [] }),
+    });
+    expect(await screen.findByTestId('tab-index')).toBeOnTheScreen();
+    screen.unmount();
+    renderApp('/', { 'GET /me/agreements': () => apiError(503, 'INTEGRATION_UNAVAILABLE') });
+    expect(await screen.findByTestId('tab-index')).toBeOnTheScreen();
+    screen.unmount();
+    renderApp('/pass', { 'GET /me/agreements': ok(agreements({ version: '2026-11-01' })) });
+    expect(await screen.findByTestId('pass-content')).toBeOnTheScreen();
+    expect(screen.queryByTestId('agreements')).toBeNull();
   });
 });
 

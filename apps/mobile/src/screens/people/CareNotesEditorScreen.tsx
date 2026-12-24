@@ -6,8 +6,9 @@
  *   (a name and mild / moderate / severe). Allergies are what the desk and coaches see as red
  *   flags (staff 2a, 2d).
  * - "If it happens": the instruction a coach reads in an emergency; "Other notes for coaches".
- * - The blue box says who can read the notes, from the roles the API names (`visibleToRoles`),
- *   and that every read is logged (`readAudited`).
+ * - The blue box, above the fields so it is read before anything is typed, says who can read the
+ *   notes, from the roles the API names (`visibleToRoles`), and that every read is logged
+ *   (`readAudited`).
  * - "Flag at check-in": with the organization's `care_note_flags` capability on (SPK-IAM-009
  *   **Proposed**, amendment PA-21, DEC-126) every note has its own switch: a flagged note shows at
  *   the desk and on the coach's list as a flag, an unflagged one is there only when staff open the
@@ -210,6 +211,18 @@ function Editor({
       </View>
 
       <View style={styles.body}>
+        <View
+          style={[styles.info, { backgroundColor: theme.toneBackgrounds.info }]}
+          accessible
+          testID="care-who-sees"
+        >
+          <Icon name="visibility" size={20} color={theme.colors.info} />
+          <Text style={[styles.infoText, { color: theme.colors.info }]}>
+            <Text style={styles.bold}>Who sees this: </Text>
+            {`${whoSees(givenName, notes.visibleToRoles)}, when they need them.${notes.readAudited ? " Each time someone reads it, it's logged." : ''}`}
+          </Text>
+        </View>
+
         <Text style={styles.label} accessibilityRole="header">
           Allergies
         </Text>
@@ -284,18 +297,6 @@ function Editor({
           maxLength={500}
           testID="care-other"
         />
-
-        <View
-          style={[styles.info, { backgroundColor: theme.toneBackgrounds.info }]}
-          accessible
-          testID="care-who-sees"
-        >
-          <Icon name="visibility" size={20} color={theme.colors.info} />
-          <Text style={[styles.infoText, { color: theme.colors.info }]}>
-            <Text style={styles.bold}>Who sees this: </Text>
-            {`${whoSees(givenName, notes.visibleToRoles)}, when they need them.${notes.readAudited ? " Each time someone reads it, it's logged." : ''}`}
-          </Text>
-        </View>
 
         {flagsOn ? (
           <View style={styles.flags} testID="care-flags">

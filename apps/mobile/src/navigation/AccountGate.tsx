@@ -18,12 +18,16 @@
  * - with no connection the facility pass opens for any signed-in account not known to have no
  *   record: it is kept on the phone and shows itself, or says it needs a connection.
  *
+ * An account with a record is then asked to agree to the operator's privacy notice and terms, once
+ * per version (`features/privacy/AgreementGate`, §4.14). The facility pass never waits for that.
+ *
  * It is closed by default: a new screen is behind it unless it is named in `OPEN_SCREENS`. A
  * signed-out visitor passes; each screen asks for the sign-in itself (`session/RequireSession`).
  */
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
+import { AgreementGate } from '../features/privacy/AgreementGate';
 import { useMe } from '../features/today/queries';
 import { useApp, useConnectivity } from '../providers/AppProviders';
 import { Button } from '../ui/Button';
@@ -45,6 +49,8 @@ export const OPEN_SCREENS: ReadonlySet<string> = new Set([
   'recovery',
   // Resolves a link and moves on; it reads only an operation this account itself started.
   'link',
+  // Asking for a copy of one's data or to delete the account: also without a record (§4.13).
+  'privacy',
   // Public information, and "Link not available".
   'public/schedule',
   'public/standings',
@@ -81,6 +87,7 @@ export function AccountGate({ screen, children }: { screen: string; children: Re
       if (hasRecord === false) {
         return screen === TABS ? <Redirect href="/onboarding" /> : <SetUpFirst />;
       }
+      if (screen !== PASS) return <AgreementGate>{children}</AgreementGate>;
     }
   }
   return <>{children}</>;

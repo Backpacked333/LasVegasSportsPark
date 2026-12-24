@@ -10,6 +10,8 @@ import { NavigationContext } from 'expo-router/build/react-navigation/core/Navig
 import { useContext, useEffect, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { onboardingArtwork } from '../../artwork/manifest';
+import { DOCUMENT_TITLES, openDocument } from '../../features/privacy/documents';
+import { useDocuments } from '../../features/privacy/queries';
 import {
   callFacility,
   emailFacility,
@@ -65,6 +67,7 @@ export function NightWelcome({ children, testID }: { children: ReactNode; testID
         <Text style={styles.place}>Sportspark Las Vegas</Text>
         {children}
         <NightContact />
+        <NightDocuments />
       </View>
     </View>
   );
@@ -185,6 +188,27 @@ function NightContact() {
           onPress={() => emailFacility(email)}
         />
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The operator's privacy notice and terms (§4.14), to read before signing in. Nothing in a build
+ * that names no address for them.
+ */
+function NightDocuments() {
+  const documents = useDocuments();
+  if (documents.length === 0) return null;
+  return (
+    <View testID="welcome-documents">
+      {documents.map(({ document, url }) => (
+        <NightLink
+          key={document}
+          label={DOCUMENT_TITLES[document]}
+          accessibilityHint="Opens a web page"
+          onPress={() => openDocument(url)}
+        />
+      ))}
     </View>
   );
 }

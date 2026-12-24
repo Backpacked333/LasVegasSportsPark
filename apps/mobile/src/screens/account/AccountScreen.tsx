@@ -16,6 +16,8 @@
  *   FormsScreen; forms still to sign are presented within a registration, SCR-C-13).
  * - Settings: Notifications and calendar, Appearance (the Legends mode switch: dark with a gold
  *   accent, kept on this device), Account setup, Access after recovery.
+ * - Privacy: the operator's privacy notice and terms (`features/privacy`, only those this build has
+ *   an address for), "Get my data" and "Delete my account" (`/privacy`, §4.13, §4.14).
  * - Help: Support.
  *
  * Family counts the people the Family screen lists: those the API says this account may act for
@@ -30,8 +32,9 @@
  * the customer already holds stay readable at their own links. Cart shows while `GET
  * /v1/me/baskets` lists a basket in progress (the header's Cart button reads the same list).
  *
- * Account deletion and data requests are DEC-059 (Operator/privacy owner): not offered, and not
- * shown.
+ * "Get my data" and "Delete my account" open the question on the privacy screen at once, also for an
+ * account that has no record yet. How long staff take and what is kept are the operator's settings
+ * (DEC-059, DEC-060, Operator/privacy owner).
  *
  * States: loading; empty (new account: not linked yet, "Finish setting up"); ready; validation
  * failure: not applicable; permission restriction (rows depend on the person's record and grants
@@ -53,6 +56,8 @@ import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
 import { packageGRoutes } from '../../features/package-g/routes';
+import { DocumentRows } from '../../features/privacy/documents';
+import { useDocuments } from '../../features/privacy/queries';
 import { basketInProgress, useMyBaskets } from '../../features/registration/in-progress';
 import { registrationRoutes } from '../../features/registration/routes';
 import { FacilityContact } from '../../features/support/FacilityContact';
@@ -217,6 +222,25 @@ const SETUP_ROWS: readonly HubRow[] = [
     href: '/recovery',
     needsPerson: false,
     testID: 'account-recovery-access',
+  },
+];
+
+const PRIVACY_ROWS: readonly HubRow[] = [
+  {
+    key: 'my-data',
+    title: 'Get my data',
+    detail: 'A copy of what we keep about you',
+    href: '/privacy?ask=export',
+    needsPerson: false,
+    testID: 'account-my-data',
+  },
+  {
+    key: 'delete-account',
+    title: 'Delete my account',
+    detail: 'What is deleted, and what we have to keep',
+    href: '/privacy?ask=delete',
+    needsPerson: false,
+    testID: 'account-delete',
   },
 ];
 
@@ -388,6 +412,7 @@ function AccountHub({ me }: { me: MeData }) {
   });
   const conditional = useConditionalRows(linked);
   const cart = useCartInProgress(linked);
+  const documents = useDocuments();
   const row = (r: HubRow, detail?: string) => (
     <Row key={r.key} row={r} linked={linked} detail={detail} />
   );
@@ -430,6 +455,10 @@ function AccountHub({ me }: { me: MeData }) {
         {row(NOTIFICATIONS_ROW)}
         {linked ? null : <LegendsModeRow />}
         {SETUP_ROWS.map((r) => row(r))}
+      </Group>
+      <Group title="Privacy">
+        <DocumentRows documents={documents} />
+        {PRIVACY_ROWS.map((r) => row(r))}
       </Group>
       <Group title="Help">{HELP_ROWS.map((r) => row(r))}</Group>
       <View style={styles.actions}>
