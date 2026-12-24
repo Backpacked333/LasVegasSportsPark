@@ -1,4 +1,9 @@
-import type { FamilyCalendar, InboxItem, SessionCancelPreview } from '@sportspark/contracts';
+import type {
+  FamilyCalendar,
+  FamilyReason,
+  InboxItem,
+  SessionCancelPreview,
+} from '@sportspark/contracts';
 import { newId, systemPrincipal } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -120,8 +125,17 @@ describe('a canceled session is announced to its families (SPK-AT-009, SPK-COMMS
     };
   }
 
-  const cancel = async (sessionId: string, actor: Actor = manager) => {
-    await ok(post(t, `/v1/sessions/${sessionId}/cancel`, actor.header, { reason: STAFF_REASON }));
+  const cancel = async (
+    sessionId: string,
+    actor: Actor = manager,
+    choice: { familyReason?: FamilyReason } = {},
+  ) => {
+    await ok(
+      post(t, `/v1/sessions/${sessionId}/cancel`, actor.header, {
+        reason: STAFF_REASON,
+        ...choice,
+      }),
+    );
     await drain(t);
   };
 
@@ -190,6 +204,35 @@ describe('a canceled session is announced to its families (SPK-AT-009, SPK-COMMS
     await cancel(off, scheduler);
     const notices = await canceledNotices(f.header!);
     expect(notices.map((n) => n.subject)).toEqual([{ type: 'event', id: eventId }]);
+  });
+
+  it('§4.14 / SPK-COMMS-002: families read the reason staff chose for them, with or without an event, and never the staff reason; "other" says nothing about why', async () => {
+    const pitch = await seedPitchWithHalves(t.db, {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      name: 'Pitch reasons',
+    });
+    for (const [day, familyReason, onCalendar, words] of [
+      ['2027-03-06', 'weather', true, 'Bad weather.'],
+      ['2027-03-13', 'no_coach', false, 'No coach is available.'],
+      ['2027-03-20', 'other', false, SESSION_CANCELED_EVENT_REASON],
+    ] as const) {
+      const { offeringId } = await youthOffering(`Reasons ${familyReason}`);
+      const eventId = onCalendar ? await publishedEvent(offeringId, pitch.pitchId, day) : undefined;
+      const off = await session(offeringId, day, eventId);
+      const f = await family(offeringId);
+      await drain(t);
+      await cancel(off, onCalendar ? scheduler : manager, { familyReason });
+      const notices = await canceledNotices(f.header!);
+      expect(notices, familyReason).toHaveLength(1);
+      expect(notices[0]!.body).toContain(words);
+      expect(JSON.stringify(notices[0])).not.toContain('Emma');
+    }
+    const refused = await post(t, `/v1/sessions/${newId()}/cancel`, manager.header, {
+      reason: STAFF_REASON,
+      familyReason: 'the coach is ill',
+    });
+    expect(refused.status).toBe(400);
   });
 
   it('SPK-SCHED-005 / SPK-AT-009: a session canceled right after its draft event is announced on its own: nobody heard of the draft', async () => {

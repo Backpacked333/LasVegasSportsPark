@@ -227,7 +227,8 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   in depth for that read-then-commit window; it applies once the session has pools, which every
   booked session has). **Verified**, `__tests__/session-canceled.spec.ts` (PGlite and
   `TEST_DATABASE_URL`).
-  The canceled bookings carry the catalog's customer-safe reason (`SESSION_CANCELED_EVENT_REASON`),
+  The canceled bookings carry the catalog's customer-safe reason (`sessionCanceledWords`: the words
+  of the `familyReason` staff chose, or `SESSION_CANCELED_EVENT_REASON`),
   never the staff-only reason of the catalog cancel, because a booking's `cancelReason` is shown to
   the family (§4.14; `__tests__/session-canceled.spec.ts`, first test).
 - `enrollment.follow_session_retimed` on `catalog.session_retimed` (R2-JOURNEYS-03, SPK-AT-009,

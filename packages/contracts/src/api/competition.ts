@@ -1,5 +1,5 @@
 import { z } from '../zod';
-import { Revision, withCommandMeta } from '../commands';
+import { FamilyReason, Revision, withCommandMeta } from '../commands';
 import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { PageRequestSchema, pageSchema } from '../pagination';
 import { StaffRole } from '../principal';
@@ -1190,8 +1190,17 @@ export const UpdateFixtureBody = withCommandMeta({
   round: z.number().int().min(1).nullable().optional(),
   divisionId: z.uuid().nullable().optional(),
   notes: Note.nullable().optional(),
+  /**
+   * What the teams and families read about why the game is called off or postponed; `reason` then
+   * stays with staff (§4.14). Without it they read `reason`.
+   */
+  familyReason: FamilyReason.optional(),
 })
   .extend({ expectedRevision: Revision })
+  .refine((b) => !b.familyReason || b.action === 'cancel' || b.action === 'postpone', {
+    message: 'familyReason is for canceling or postponing',
+    path: ['familyReason'],
+  })
   .refine(
     (b) => !(b.action === 'schedule' || b.action === 'reschedule') || b.schedule !== undefined,
     { message: 'schedule is required for this action', path: ['schedule'] },

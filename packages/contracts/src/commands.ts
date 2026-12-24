@@ -25,6 +25,28 @@ export function withCommandMeta<T extends z.ZodRawShape>(shape: T) {
   return z.object({ ...shape, ...CommandMetaSchema.shape });
 }
 
+/**
+ * §4.14, SPK-COMMS-002: what families may read about why something was canceled. A short closed
+ * list beside staff's own reason, which stays with staff; `other` says nothing about why.
+ */
+export const FamilyReason = z
+  .enum(['weather', 'field_closed', 'no_coach', 'too_few_players', 'other'])
+  .openapi('FamilyReason');
+export type FamilyReason = z.infer<typeof FamilyReason>;
+
+const FAMILY_REASON_WORDS: Record<FamilyReason, string | null> = {
+  weather: 'Bad weather.',
+  field_closed: 'The field is closed.',
+  no_coach: 'No coach is available.',
+  too_few_players: 'There are too few players.',
+  other: null,
+};
+
+/** The sentence families read for a choice; null when nothing is said about why. */
+export function familyReasonWords(reason: FamilyReason | null | undefined): string | null {
+  return reason ? FAMILY_REASON_WORDS[reason] : null;
+}
+
 export const OperationStatus = z.enum([
   'pending',
   'running',

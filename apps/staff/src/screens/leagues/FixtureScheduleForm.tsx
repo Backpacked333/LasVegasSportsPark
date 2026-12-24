@@ -24,6 +24,7 @@ import {
   type TimeConflict,
 } from '../../features/schedule-facilities/error-details';
 import { Button } from '../../ui/Button';
+import { FamilyReasonField, type FamilyReason } from '../../ui/FamilyReasonField';
 import {
   FixtureTimeFields,
   readFixtureTime,
@@ -232,6 +233,7 @@ function ReasonForm({
   onCancel: () => void;
 }) {
   const [reason, setReason] = useState('');
+  const [familyReason, setFamilyReason] = useState<FamilyReason | ''>('');
   const [missing, setMissing] = useState(false);
   const update = useApiCommand('patch', '/fixtures/{id}', { invalidate: FIXTURE_READS });
   const refetch = useRefetch(['/fixtures/{id}']);
@@ -245,7 +247,12 @@ function ReasonForm({
     settle(
       update.submit({
         path: { id: fixture.id },
-        body: { action: move, expectedRevision: fixture.revision, reason: reason.trim() },
+        body: {
+          action: move,
+          expectedRevision: fixture.revision,
+          reason: reason.trim(),
+          ...(familyReason ? { familyReason } : {}),
+        },
       }),
     );
   };
@@ -265,9 +272,17 @@ function ReasonForm({
           ? `The game leaves the calendar and waits for a new date.${told}`
           : `The game will not be played and cannot be brought back. It counts for neither team.${told}`}
       </p>
+      {told ? (
+        <FamilyReasonField
+          label="What teams and families read about why (optional)"
+          hint="Once you choose, they read this choice and never the reason you write below."
+          value={familyReason}
+          onChange={setFamilyReason}
+        />
+      ) : null}
       <TextAreaField
         label="Reason"
-        hint={told ? TEAMS_READ_REASON : undefined}
+        hint={told ? (familyReason ? 'This stays with staff.' : TEAMS_READ_REASON) : undefined}
         value={reason}
         onChange={(next) => {
           setReason(next);

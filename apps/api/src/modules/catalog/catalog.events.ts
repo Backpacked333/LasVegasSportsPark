@@ -1,6 +1,7 @@
 import {
   CapacityUnitSchema,
   defineEvent,
+  FamilyReason,
   Instant,
   OfferingKindSchema,
   PolicyKindSchema,
@@ -114,6 +115,8 @@ export const CatalogEvents = {
        * recorded before the field existed.
        */
       announcedByEvent: z.boolean().optional(),
+      /** What families may read about why (§4.14); `reason` is staff's own and stays with staff. */
+      familyReason: FamilyReason.optional(),
     }),
   ),
   /**

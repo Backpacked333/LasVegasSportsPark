@@ -396,7 +396,8 @@ describe('S 1a Today: KPI tiles, strip and field board', () => {
     const app = createTestApp({
       routes: routes({
         'GET /facilities/{id}/occupancy': { status: 500, body: apiErrorBody('INTERNAL_ERROR') },
-        'GET /reports/sales-by-product-line': {
+        // the figure an organization-wide role reads for its money (SPK-PAY-012)
+        'GET /reports/payment-reconciliation': {
           status: 403,
           body: apiErrorBody('ACCESS_DENIED'),
         },
@@ -1153,7 +1154,7 @@ describe('S 3a session drawer and S 3b weather cancellation', () => {
     expect(app.fake.requests.some((r) => r.method === 'PATCH')).toBe(false);
   });
 
-  it('SPK-AT-009 (S 3b): with a class session chosen, the dialog says its families are not told the reason or the line', async () => {
+  it('SPK-AT-009 (S 3b): with a class session chosen, the dialog says what its families read: the short reason, not the line (§4.14)', async () => {
     const user = userEvent.setup();
     const practice = {
       ...scheduledEvent(PARTY, '2026-10-24T12:45:00.000Z', '2026-10-24T13:45:00.000Z'),
@@ -1172,10 +1173,15 @@ describe('S 3a session drawer and S 3b weather cancellation', () => {
     const { drawer } = await openDrawer(user);
     await user.click(within(drawer).getByRole('button', { name: 'Cancel game' }));
     const dialog = await screen.findByRole('dialog', { name: 'Cancel games' });
-    const note = /Families in class sessions are told only that it is canceled/;
+    const note = /Families in class sessions read only “Bad weather\.”, not your line/;
     const session = within(dialog).getByRole('checkbox', { name: /U10 Skills/ });
     expect(session).toBeChecked();
     expect(within(dialog).getByText(note)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Other' }));
+    expect(
+      within(dialog).getByText(/Families in class sessions are told only that it is canceled/),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'Lightning' }));
     await user.click(session);
     expect(within(dialog).queryByText(note)).toBeNull();
   });

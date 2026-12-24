@@ -1,5 +1,5 @@
 import { z } from '../zod';
-import { Revision, withCommandMeta } from '../commands';
+import { FamilyReason, Revision, withCommandMeta } from '../commands';
 import { CurrencyCode } from '../money';
 import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { PageRequestSchema, pageSchema } from '../pagination';
@@ -1467,7 +1467,8 @@ export const UpdateOfferingSessionBody = withCommandMeta({
   .openapi('UpdateOfferingSessionRequest');
 export type UpdateOfferingSessionInput = z.infer<typeof UpdateOfferingSessionBody>;
 
-export const CancelOfferingSessionBody = withCommandMeta({})
+/** `reason` stays with staff (§4.14); families read `familyReason`, or nothing about why. */
+export const CancelOfferingSessionBody = withCommandMeta({ familyReason: FamilyReason.optional() })
   .extend({ reason: Reason })
   .openapi('CancelOfferingSessionRequest');
 export type CancelOfferingSessionInput = z.infer<typeof CancelOfferingSessionBody>;

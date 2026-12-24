@@ -4,6 +4,7 @@ import {
   decodeCursor,
   encodeCursor,
   errors,
+  familyReasonWords,
   newId,
   z,
   type AvailabilitySummary,
@@ -99,6 +100,9 @@ type ChangeKind = z.infer<typeof CompetitionEvents.fixtureChanged.payload>['chan
 
 const Cursor = z.object({ start: z.string().nullable(), id: z.string() });
 
+/** What teams read when staff chose to say nothing about why a game is off. */
+const GAME_CANNOT_GO_AHEAD = 'The game cannot go ahead.';
+
 interface Plan {
   fixture: FixtureRow;
   operationId: string;
@@ -107,6 +111,8 @@ interface Plan {
   change: ChangeKind;
   schedule?: FixtureSchedule;
   reason: string | null;
+  /** §4.14: what teams and families read instead of `reason`, when staff chose it. */
+  told?: string | null;
 }
 
 /**
@@ -399,6 +405,9 @@ export class FixturesService implements FixturePort {
         });
         assertExpectedRevision(input.expectedRevision, fixture.revision);
         const reason = input.reason ?? null;
+        const told = input.familyReason
+          ? (familyReasonWords(input.familyReason) ?? GAME_CANNOT_GO_AHEAD)
+          : null;
         const operationId = await this.operations.create(trx, {
           organizationId,
           kind: `competition.${input.action}_fixture`,
@@ -491,6 +500,7 @@ export class FixturesService implements FixturePort {
               nextStatus: next,
               change: 'postponed',
               reason,
+              told,
             };
           }
           case 'unschedule': {
@@ -513,6 +523,7 @@ export class FixturesService implements FixturePort {
               nextStatus: next,
               change: 'canceled',
               reason,
+              told,
             };
           }
         }
@@ -581,7 +592,7 @@ export class FixturesService implements FixturePort {
         canceledFacilityId = current.facilityId;
         if (current.status !== 'canceled') {
           await this.scheduling.cancelEvent(principal, fixture.scheduling_event_id, {
-            reason: plan.reason ?? `fixture ${plan.change}`,
+            reason: plan.told ?? plan.reason ?? `fixture ${plan.change}`,
             correlationId,
           });
         }

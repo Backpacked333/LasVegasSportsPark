@@ -4,6 +4,7 @@ import {
   DomainError,
   encodeCursor,
   errors,
+  familyReasonWords,
   newId,
   systemPrincipal,
   z,
@@ -15,6 +16,7 @@ import {
   type CapacityUnit,
   type FacilitySession,
   type FacilitySessionLocation,
+  type FamilyReason,
   type ListFacilitySessionsQuery,
   type OfferingLocation,
   type OfferingSession,
@@ -73,10 +75,16 @@ const EVENT_SOURCES_WITH_OWN_LIFECYCLE: ReadonlySet<string> = new Set([
  * R2-JOURNEYS-02, §4.14: the reason the scheduling event of a session canceled in the catalog
  * carries. Scheduling shows an event's cancel reason to its participants and communications puts
  * it in the families' "Canceled" notice, while the catalog's own cancel reason is staff-only (the
- * child-safe session view hides it), so the event gets this fixed, customer-safe text and the
- * staff reason stays in the catalog session and its audit record.
+ * child-safe session view hides it), so the event gets this fixed, customer-safe text, or the
+ * words of the reason staff chose for families, and the staff reason stays in the catalog session
+ * and its audit record.
  */
 export const SESSION_CANCELED_EVENT_REASON = 'The program canceled this session.';
+
+/** What families read about why a session was canceled in the catalog. */
+export function sessionCanceledWords(familyReason: FamilyReason | null | undefined): string {
+  return familyReasonWords(familyReason) ?? SESSION_CANCELED_EVENT_REASON;
+}
 
 /** What a catalog cancel did with the scheduling event that reserved the session's space. */
 export type LinkedEventOutcome =
@@ -864,6 +872,7 @@ export class SessionsService {
             organizationId,
             current.id,
             current.scheduling_event_id,
+            sessionCanceledWords(body.familyReason),
             correlationId,
           )
         : null;
@@ -890,9 +899,20 @@ export class SessionsService {
         afterRevision: updated.revision,
         reason: body.reason,
         correlationId,
-        details: release
-          ? { schedulingEvent: { id: current.scheduling_event_id, outcome: release.outcome } }
-          : undefined,
+        details:
+          release || body.familyReason
+            ? {
+                ...(release
+                  ? {
+                      schedulingEvent: {
+                        id: current.scheduling_event_id,
+                        outcome: release.outcome,
+                      },
+                    }
+                  : {}),
+                ...(body.familyReason ? { familyReason: body.familyReason } : {}),
+              }
+            : undefined,
       });
       await this.outbox.enqueue(trx, CatalogEvents.sessionCanceled, {
         organizationId,
@@ -907,6 +927,7 @@ export class SessionsService {
           scheduledStart: new Date(current.scheduled_start).toISOString(),
           scheduledEnd: new Date(current.scheduled_end).toISOString(),
           announcedByEvent: release?.announced ?? false,
+          ...(body.familyReason ? { familyReason: body.familyReason } : {}),
         },
         correlationId,
       });
@@ -1032,7 +1053,8 @@ export class SessionsService {
    * resulting `scheduling.event_changed` 'canceled' frees the space, updates the calendar
    * projection and ICS feeds, tells the session's families once and leaves no reminder;
    * `catalog.follow_scheduling_event` then finds no scheduled session to cancel. The event is
-   * canceled with `SESSION_CANCELED_EVENT_REASON`, never the catalog's staff-only reason (§4.14).
+   * canceled with what families may read (`sessionCanceledWords`), never the catalog's staff-only
+   * reason (§4.14).
    * Any refusal from scheduling refuses the whole cancel, so a session is never canceled while the
    * event it should release silently stays live. The event is kept, and the audit says so, when
    * another scheduled session still uses it (the last one to go releases it; the per-event lock
@@ -1046,6 +1068,7 @@ export class SessionsService {
     organizationId: string,
     sessionId: string,
     eventId: string,
+    reason: string,
     correlationId: string | null,
   ): Promise<LinkedEventRelease> {
     const event = await this.currentEvent(organizationId, eventId);
@@ -1069,7 +1092,7 @@ export class SessionsService {
       .executeTakeFirst();
     if (sibling) return { outcome: 'kept_shared', announced: false };
     await this.events.cancelEvent(principal, eventId, {
-      reason: SESSION_CANCELED_EVENT_REASON,
+      reason,
       correlationId,
     });
     // A draft was never announced, so its cancellation is not announced either (SPK-SCHED-005).

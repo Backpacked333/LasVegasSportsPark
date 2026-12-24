@@ -69,7 +69,9 @@ PostgreSQL (`TEST_DATABASE_URL`). Statements below are verified unless marked pr
   `SUSPENSION_CHECK_IMPL` elsewhere takes precedence.
 - Outbox handler `competition.sync_fixture_schedule` on `scheduling.event_changed`: keeps a
   fixture's copied instants in step when scheduling moves the event, and marks it `postponed` when
-  scheduling cancels the event directly. A postponement by a cancellation outside a draft (a
+  scheduling cancels the event directly. `postpone` and `cancel` take an optional `familyReason`:
+  teams and families then read its short sentence, and `reason` stays in the audit record (§4.14);
+  without it they read `reason`. A postponement by a cancellation outside a draft (a
   closure, a direct cancel) opens (or keeps) the season's `competition.incomplete_season`
   exception with owner and deadline; a draft's cancellation was already counted by its
   publication and is only reconciled. A sync that places an unplaced fixture's game and leaves the
