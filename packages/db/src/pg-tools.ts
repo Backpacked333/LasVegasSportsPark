@@ -39,7 +39,10 @@ export function pgTool(name: PgTool, serverMajor: number): string {
       `${name} is not installed: run this command from the operations image, or install the PostgreSQL ${serverMajor} client tools`,
     );
   }
-  const fits = name === 'pg_restore' ? found < 17 || serverMajor >= 17 : found >= serverMajor;
+  // psql only sends the SQL it is given, so any version will do.
+  const fits =
+    name === 'psql' ||
+    (name === 'pg_restore' ? found < 17 || serverMajor >= 17 : found >= serverMajor);
   if (!fits) {
     throw new Error(
       `${name} ${found} cannot work with a PostgreSQL ${serverMajor} server: install the PostgreSQL ${serverMajor} client tools, or run this command from the operations image`,
@@ -97,10 +100,14 @@ function watched(child: ChildProcess): { said: () => string; exited: Promise<num
   return { said: () => withoutRows(stderr), exited };
 }
 
-/** A program that stops reading early closes the pipe; its exit code says whether that was right. */
+/**
+ * Gives a program its input. One that stops reading early, or dies, closes the pipe: which error a
+ * write then gets (EPIPE, ECONNRESET, ECANCELED) is chance, and only its exit code and its own
+ * words say why. An input that cannot be read is an error of its own.
+ */
 async function feed(input: Readable, stdin: Writable): Promise<void> {
   await pipeline(input, stdin).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'EPIPE' && error.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error;
+    if (error.syscall !== 'write' && !error.code?.startsWith('ERR_STREAM_')) throw error;
   });
 }
 
@@ -145,18 +152,23 @@ export async function loadArchive(options: {
   env: NodeJS.ProcessEnv;
 }): Promise<void> {
   const { serverMajor, entries, input, env } = options;
+  const [restore, psql] = [pgTool('pg_restore', serverMajor), pgTool('psql', serverMajor)];
   const reader = spawn(
-    pgTool('pg_restore', serverMajor),
+    restore,
     ['--no-owner', '--no-privileges', `--use-list=${entries}`, '--file=-'],
     { env: process.env, stdio: ['pipe', 'pipe', 'pipe'] },
   );
   const read = watched(reader);
   const writer = spawn(
-    pgTool('psql', serverMajor),
-    ['--no-psqlrc', '--quiet', '--set=ON_ERROR_STOP=1', '--file=-'],
+    psql,
+    // Terse: the message without its DETAIL, HINT and CONTEXT, which may quote a row.
+    ['--no-psqlrc', '--quiet', '--set=ON_ERROR_STOP=1', '--set=VERBOSITY=terse', '--file=-'],
     { env, stdio: ['pipe', 'ignore', 'pipe'] },
   );
   const written = watched(writer);
+  // Once psql has ended nobody takes what pg_restore writes, and it would wait for that for ever.
+  writer.once('close', () => reader.kill());
+  const fed = feed(input, reader.stdin);
 
   async function* script(): AsyncGenerator<Buffer | string> {
     yield 'BEGIN;\n';
@@ -177,24 +189,32 @@ export async function loadArchive(options: {
     }
     if ((await read.exited) !== 0) throw new Error('pg_restore did not finish');
     if (!started) throw new Error('the archive does not set its search path as expected');
+    await fed;
     yield 'COMMIT;\n';
   }
 
-  const [, loading, readCode, writeCode] = await Promise.all([
-    feed(input, reader.stdin),
-    pipeline(script, writer.stdin).then(
+  // All four, so that no program is still at work when this answers.
+  const failure = (work: Promise<unknown>): Promise<unknown> =>
+    work.then(
       () => null,
       (error: unknown) => error,
-    ),
+    );
+  const [unreadable, loading, readCode, writeCode] = await Promise.all([
+    failure(fed),
+    failure(pipeline(script, writer.stdin)),
     read.exited,
     written.exited,
   ]);
-  // When psql stops, pg_restore only complains that nobody reads what it writes.
-  const unread = writeCode !== 0 && (readCode === null || /broken pipe/i.test(read.said()));
-  const failures = [
-    ...(readCode !== 0 && !unread ? [`pg_restore failed (exit ${readCode}): ${read.said()}`] : []),
-    ...(writeCode !== 0 ? [`psql failed (exit ${writeCode}): ${written.said()}`] : []),
-  ];
-  if (failures.length > 0) throw new Error(failures.join('\n'));
+  if (unreadable) throw unreadable;
+  // The one that failed first has the reason. When psql stops, pg_restore only complains that
+  // nobody reads what it writes; when pg_restore stops, psql complains about half a row.
+  const unread =
+    reader.killed ||
+    reader.signalCode === 'SIGPIPE' ||
+    /broken pipe|connection reset by peer/i.test(read.said());
+  if (readCode !== 0 && !(writeCode !== 0 && unread)) {
+    throw new Error(`pg_restore failed (exit ${readCode}): ${read.said()}`);
+  }
+  if (writeCode !== 0) throw new Error(`psql failed (exit ${writeCode}): ${written.said()}`);
   if (loading) throw loading;
 }
