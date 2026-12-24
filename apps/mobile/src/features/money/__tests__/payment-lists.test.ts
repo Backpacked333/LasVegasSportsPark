@@ -96,6 +96,19 @@ describe('SCR-C-34 payment list wording', () => {
     );
   });
 
+  it('SPK-PAY-012: an order whose desk payment was taken back is not shown as paid or complete', () => {
+    const owed = anOrder({ owedAgainMinor: 4000 });
+    expect(orderStatus(owed)).toEqual({
+      tone: 'warning',
+      label: 'Not paid any more. $40.00 to pay',
+    });
+    expect(orderPaymentStatus(owed).label).toBe('Not paid any more. $40.00 to pay');
+    // A place given up and paid back still says that first.
+    expect(
+      orderStatus(anOrder({ owedAgainMinor: 4000, fulfillmentStatus: 'compensated' })).label,
+    ).toBe('Payment returned. Registration was not completed.');
+  });
+
   it('SPK-PAY-007: an unpaid order asks nothing of the payer; its payment on its way is named instead', () => {
     const unpaid = anOrder({ paymentStatus: 'awaiting_payment', fulfillmentStatus: 'pending' });
     expect(ORDER_PAYMENT_STATUS.awaiting_payment.label).toBe('Not paid yet');
