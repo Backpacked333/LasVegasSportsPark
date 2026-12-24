@@ -218,6 +218,7 @@ that looks generous for one phone shuts out a registration evening. `RATE_LIMITS
 | `public_catalog`       | 1200 a minute     | reading the programs without signing in                                                                |
 | `public_views`         | 120 a minute      | lobby screens and the public schedule                                                                  |
 | `calendar_feeds`       | 120 a minute      | phones reading private calendars                                                                       |
+| `payment_checks`       | 300 a minute      | the app asking whether a card payment went through                                                     |
 | `client_reports`       | 60 in 10 minutes  | the app or the staff site telling that a page failed; past it reports are dropped, which costs nothing |
 | `dev_tokens`           | 10 a minute       | staging only                                                                                           |
 

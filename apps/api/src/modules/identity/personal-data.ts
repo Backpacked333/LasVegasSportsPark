@@ -50,6 +50,16 @@ export const identityPersonalData: PersonalDataMap = {
       },
     },
     {
+      // Deleted by `PrivacyErasureService`, like the contact details above.
+      table: 'person_emergency_contacts',
+      about: `t.person_id = any ($1)`,
+      copy: {
+        title: 'Emergency contacts',
+        person: 't.person_id',
+        columns: { name: 't.name', relationship: 't.relationship', phone: 't.phone' },
+      },
+    },
+    {
       table: 'person_care_notes',
       about: `t.person_id = any ($1)`,
       erase: ['body', 'retired_reason'],

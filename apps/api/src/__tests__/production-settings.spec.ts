@@ -191,7 +191,8 @@ describe('the settings file of a production server (§4.14, SPK-READY-001)', () 
   });
 
   it('docs/deploy/production.md says what happens without each pilot setting, in the words staff read', () => {
-    const table = production.slice(production.indexOf('### 3c. Pilot settings (Proposed)'));
+    const from = production.indexOf('### 3c. Pilot settings (Proposed)');
+    const table = production.slice(from, production.indexOf('\n##', from + 1));
     const rows = new Map(
       [...table.matchAll(/^\| `([A-Z0-9_]+)`(.*)\|\s*$/gm)].map((m) => [m[1], m[2] ?? '']),
     );

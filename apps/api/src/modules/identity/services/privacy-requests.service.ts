@@ -635,6 +635,30 @@ export class PrivacyRequestsService {
         }
       }
     }
+    // Another family's child may have one of them on its emergency list. That number is for the
+    // child's safety: the family names somebody else first, instead of finding the list empty.
+    const listed = await trx
+      .selectFrom('person_emergency_contacts as e')
+      .innerJoin('contact_points as c', (join) =>
+        join
+          .onRef('c.organization_id', '=', 'e.organization_id')
+          .on('c.kind', '=', 'phone')
+          .on('c.person_id', 'in', people)
+          .on(sql<boolean>`right(regexp_replace(c.value, '[^0-9]', '', 'g'), 10)
+            = right(regexp_replace(e.phone, '[^0-9]', '', 'g'), 10)`),
+      )
+      .select('e.person_id')
+      .distinct()
+      .where('e.organization_id', '=', organizationId)
+      .where('e.person_id', 'not in', people)
+      .execute();
+    for (const { person_id } of listed) {
+      found.push({
+        code: 'EMERGENCY_CONTACT',
+        text: "Is an emergency contact on this child's record. Ask that family who to phone instead, and change the list first.",
+        personId: person_id,
+      });
+    }
     return [...found, ...(await this.personalData.blockers(trx, scope))];
   }
 

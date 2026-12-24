@@ -67,18 +67,19 @@ owner.
    deletes the child's record only: the parent's account, address and sign-in stay.
 2. Settle what the page says has to be settled first. The deletion is refused until the list is empty:
 
-   | What it says                                       | What to do                                                              |
-   | -------------------------------------------------- | ----------------------------------------------------------------------- |
-   | Money is owed; a payment plan is running           | Collect it, cancel it or write it off                                   |
-   | A payment or a refund has no final answer          | Wait for it, or finish the reconciliation                               |
-   | They have credit left                              | Pay it back, or revoke it if they agree in writing                      |
-   | Registered, on a waitlist, applied, booked, rented | Cancel it as the family wants; the refund rules are the usual ones      |
-   | On a roster, or captain or manager of a team       | Take them off, or give the team to someone else                         |
-   | Checked in                                         | Check them out                                                          |
-   | An access review or a support case is open         | Close it. A disagreement between parents is never settled by a deletion |
-   | Has a staff role                                   | End the staff role                                                      |
-   | Another parent looks after the child               | Decline, or settle it with both parents                                 |
-   | A child would be left without a parent or guardian | Ask the family for a new request that covers the child                  |
+   | What it says                                       | What to do                                                                      |
+   | -------------------------------------------------- | ------------------------------------------------------------------------------- |
+   | Money is owed; a payment plan is running           | Collect it, cancel it or write it off                                           |
+   | A payment or a refund has no final answer          | Wait for it, or finish the reconciliation                                       |
+   | They have credit left                              | Pay it back, or revoke it if they agree in writing                              |
+   | Registered, on a waitlist, applied, booked, rented | Cancel it as the family wants; the refund rules are the usual ones              |
+   | On a roster, or captain or manager of a team       | Take them off, or give the team to someone else                                 |
+   | Checked in                                         | Check them out                                                                  |
+   | An access review or a support case is open         | Close it. A disagreement between parents is never settled by a deletion         |
+   | Has a staff role                                   | End the staff role                                                              |
+   | Another parent looks after the child               | Decline, or settle it with both parents                                         |
+   | A child would be left without a parent or guardian | Ask the family for a new request that covers the child                          |
+   | Is an emergency contact on another child's record  | Ask that family who to phone instead, and change the list on the child's record |
 
 3. A system administrator presses **Delete for good** and types a reason. This cannot be undone.
 4. The page then shows the **sign-ins to remove**, once. Remove each of them at the sign-in service by
@@ -93,7 +94,7 @@ the email they used.
 
 ### What goes and what stays (**Verified**, `journeys/privacy-erasure.spec`)
 
-- **Gone everywhere:** names, birth dates, emails, phone numbers, care notes, messages written by or to
+- **Gone everywhere:** names, birth dates, emails, phone numbers, a child's emergency contacts, care notes, messages written by or to
   the family, notifications and the ones still waiting to be sent, code emails, calendar links, phones
   registered for notifications, stored cards, sign-ins, names typed by staff into reasons and notes, and
   names in search columns, records of changes and stored answers. The person's record stays as "Removed person" so

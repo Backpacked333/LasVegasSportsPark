@@ -15,6 +15,8 @@ const KEPT_AS_EVIDENCE = [
   // Signed waivers and incident reports stay as they were written, until the date on the request.
   'acknowledgments',
   'incidents',
+  // Who of the family was phoned about an injury: part of the incident report.
+  'incident_family_contacts',
 ];
 /** Set up by staff about the facility, its programs, prices, rules and devices; never by a family. */
 const CONFIGURATION = [
@@ -92,8 +94,8 @@ const CODES = new Set(
    applied_credits applied_payload_hash applied_record_id applied_record_type
    applies_to_offering_ids applies_to_program_ids approval_reference attributes audience basis
    brand breakdown bucket_key business_date cancellation_consequence capacity_override category
-   causation_id charge_lines checked_items collector_permissions flags format required_areas charges checksum client client_observation_id code colors
-   consumed_by_type content_digest context_type control_totals correlation_id counts currency
+   causation_id charge_reference charge_lines checked_items collector_permissions flags format required_areas charges checksum client client_observation_id code colors
+   consumed_by_type content_digest context_type control_totals correlation_id counts currency customer_ref
    declared_checksum decision_reference dedupe_key device_id discount_codes discount_lines
    discounts document download_token_hash eligible_offering_ids eligible_program_ids
    enrollment_ids equivalence_key error_code event_type expected_handlers external_account_ref
@@ -119,11 +121,15 @@ const REMOVED_BY_IDENTITY = new Set([
   'persons.given_name',
   'persons.family_name',
   'contact_points.value',
+  'person_emergency_contacts.name',
+  'person_emergency_contacts.phone',
+  'person_emergency_contacts.relationship',
 ]);
 /** The same word as a code elsewhere, but free text in this table: it has to be declared. */
 const TEXT_DESPITE_ITS_NAME = new Set(['households.name', 'teams.name', 'slot_holds.purpose']);
 const ELSEWHERE = new Map([
   ['duplicate_candidates.reasons', 'codes of the comparison, such as same_birth_date'],
+  ['payment_disputes.reason', "the card network's word for the reason, such as fraudulent"],
   ['offering_sessions.title', "the program's own title of a session"],
 ]);
 

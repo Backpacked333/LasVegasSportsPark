@@ -598,6 +598,89 @@ describe('requests to delete or copy data (§4.14)', () => {
     expect((await get('/me/privacy-requests', header)).status).toBe(200);
   });
 
+  it("SPK-ENTRY-004, §4.14: a deleted child's emergency contacts go with it, and nobody adds one afterwards", async () => {
+    const { header, childId } = await family();
+    const save = (expectedRevision: number) =>
+      t.http
+        .put(`/v1/people/${childId}/emergency-contacts`)
+        .set(header)
+        .set('Idempotency-Key', `k-${newId()}`)
+        .send({
+          expectedRevision,
+          contacts: [{ name: 'Imogen Fairweather', phone: '702-555-0171', relationship: 'aunt' }],
+        });
+    expect((await save(0)).status).toBe(200);
+    const copy = (
+      await post('/me/privacy-requests', header, { kind: 'export', childPersonId: childId })
+    ).body.id as string;
+    await post(`/privacy-requests/${copy}/start`, manager, {});
+    expect(JSON.stringify((await get(`/privacy-requests/${copy}/data`, manager)).body)).toContain(
+      'Imogen Fairweather',
+    );
+    const id = (
+      await post('/me/privacy-requests', header, { kind: 'delete', childPersonId: childId })
+    ).body.id as string;
+    await post(`/privacy-requests/${id}/start`, manager, {});
+    const erased = await post(`/privacy-requests/${id}/erase`, admin, { reason: 'Reviewed' });
+    expect(erased.status, JSON.stringify(erased.body)).toBe(200);
+    expect(erased.body.removed).toMatchObject({ person_emergency_contacts: 1 });
+    const left = () =>
+      t.db
+        .selectFrom('person_emergency_contacts')
+        .select('id')
+        .where('person_id', '=', childId)
+        .execute();
+    expect(await left()).toEqual([]);
+    expect((await save(1)).status).toBeGreaterThanOrEqual(400);
+    // The database refuses it too, whichever command forgets to look.
+    await expect(
+      t.db
+        .insertInto('person_emergency_contacts')
+        .values({
+          id: newId(),
+          organization_id: t.organizationId,
+          person_id: childId,
+          position: 1,
+          name: 'Too Late',
+          phone: '702-555-0172',
+          relationship: 'uncle',
+        })
+        .execute(),
+    ).rejects.toThrow(/was deleted on request/);
+    expect(await left()).toEqual([]);
+  });
+
+  it("SPK-ENTRY-004, §4.14: somebody on another child's emergency list is taken off it by that family first", async () => {
+    const leaving = await family();
+    await createContactPointFixture(t, {
+      personId: leaving.parentId,
+      kind: 'phone',
+      value: '+17025550173',
+    });
+    const staying = await family();
+    const save = (expectedRevision: number, phone: string) =>
+      t.http
+        .put(`/v1/people/${staying.childId}/emergency-contacts`)
+        .set(staying.header)
+        .set('Idempotency-Key', `k-${newId()}`)
+        .send({
+          expectedRevision,
+          contacts: [{ name: 'A friend', phone, relationship: 'friend' }],
+        });
+    expect((await save(0, '(702) 555-0173')).status).toBe(200);
+    const id = (await post('/me/privacy-requests', leaving.header, { kind: 'delete' })).body
+      .id as string;
+    const started = await post(`/privacy-requests/${id}/start`, manager, {});
+    expect(started.body.blockers).toMatchObject([
+      { code: 'EMERGENCY_CONTACT', person: { personId: staying.childId } },
+    ]);
+    const refused = await post(`/privacy-requests/${id}/erase`, admin, { reason: 'Reviewed' });
+    expect(refused.status).toBe(409);
+    expect((await save(1, '702-555-0174')).status).toBe(200);
+    const erased = await post(`/privacy-requests/${id}/erase`, admin, { reason: 'Reviewed' });
+    expect(erased.status, JSON.stringify(erased.body)).toBe(200);
+  });
+
   it('§4.7: nothing is attached to a deleted record, whoever asks', async () => {
     const { header, parentId } = await family();
     const id = (await post('/me/privacy-requests', header, { kind: 'delete' })).body.id as string;

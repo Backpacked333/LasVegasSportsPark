@@ -141,16 +141,17 @@ run in a checkout of this repository.
 - [ ] Only the switches the pilot uses are on (DEC-016, DEC-046): Administration, Capability switches, by a system
       administrator, naming the decision. All of them start off. Proposed:
 
-  | Switch                                                                                   | Pilot | Why                                                                                                                     |
-  | ---------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
-  | `liability_waivers`                                                                      | on    | Before step 11: without it no waiver can be written, asked for or checked at the desk                                   |
-  | `pass_symbol`                                                                            | on    | The pass in the app shows a code the desk can scan. Off, it shows only a reference to type                              |
-  | `per_session_pricing`, `price_tiers_addons`, `uniforms`                                  | off   | Turn one on only when the pilot's own price list needs it                                                               |
-  | `expected_absence`, `waitlist_offer_rules`, `contact_log`, `slot_holds`, `team_waitlist` | off   | Desk helpers. Later, one at a time, when the desk asks for one                                                          |
-  | `public_schedule`                                                                        | off   | Shows team names and results to anyone. First decide what may be public                                                 |
-  | `saved_payment_methods`, `pay_time_installments`                                         | off   | Useless without an online payment provider                                                                              |
-  | `supervised_pickup`, `installments`, `retention_tools`, `advanced_fairness`              | off   | Record a decision only; they switch nothing                                                                             |
-  | every other one                                                                          | off   | Not part of the pilot: rentals, parties, memberships, tournaments, point of sale, doors, messages to coaches, and so on |
+  | Switch                                                                                   | Pilot | Why                                                                                                                                   |
+  | ---------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
+  | `liability_waivers`                                                                      | on    | Before step 11: without it no waiver can be written, asked for or checked at the desk                                                 |
+  | `pass_symbol`                                                                            | on    | The pass in the app shows a code the desk can scan. Off, it shows only a reference to type                                            |
+  | `per_session_pricing`, `price_tiers_addons`, `uniforms`                                  | off   | Turn one on only when the pilot's own price list needs it                                                                             |
+  | `expected_absence`, `waitlist_offer_rules`, `contact_log`, `slot_holds`, `team_waitlist` | off   | Desk helpers. Later, one at a time, when the desk asks for one                                                                        |
+  | `public_schedule`                                                                        | off   | Shows team names and results to anyone. First decide what may be public                                                               |
+  | `saved_payment_methods`, `pay_time_installments`                                         | off   | Useless without an online payment provider                                                                                            |
+  | `supervised_pickup`                                                                      | off   | Staff check who collects each child. First approve who checks, how, and what happens when a child is not collected (DEC-005, DEC-075) |
+  | `installments`, `retention_tools`, `advanced_fairness`                                   | off   | Record a decision only; they switch nothing                                                                                           |
+  | every other one                                                                          | off   | Not part of the pilot: rentals, parties, memberships, tournaments, point of sale, doors, messages to coaches, and so on               |
 
 - [ ] The device at the desk, tried with a real pass:
 

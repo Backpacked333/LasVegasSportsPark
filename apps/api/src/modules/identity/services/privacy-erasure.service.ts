@@ -44,8 +44,8 @@ const BUSY: ReadonlySet<string> = new Set(['55P03', '57014']);
  * Carries out a reviewed deletion (§4.14, §4.7, migration 0133): `POST /v1/privacy-requests/{id}/erase`,
  * a system administrator only, in one transaction.
  *
- * Removed: names, birth dates, colours, email addresses and phone numbers, sign-ins, care notes,
- * households, access, notices, messages, devices, calendar links, notes and answers in every
+ * Removed: names, birth dates, colours, email addresses and phone numbers, a child's emergency
+ * contacts, sign-ins, care notes, households, access, notices, messages, devices, calendar links, notes and answers in every
  * module, and the people's names and contacts wherever else they were typed, the audit record's
  * own words included. Kept: payments, signed waivers and incident reports, results and attendance,
  * each pointing at a person record that is called "Removed person". Every module names its own
@@ -442,6 +442,13 @@ export class PrivacyErasureService {
         .where('person_id', 'in', ids)
         .executeTakeFirst();
       count('contact_points', contacts.numDeletedRows);
+      // Who to phone about the child: other people's names and numbers, kept for the child alone.
+      const emergency = await trx
+        .deleteFrom('person_emergency_contacts')
+        .where('organization_id', '=', organizationId)
+        .where('person_id', 'in', ids)
+        .executeTakeFirst();
+      count('person_emergency_contacts', emergency.numDeletedRows);
       const households = await trx
         .deleteFrom('household_memberships')
         .where('organization_id', '=', organizationId)
