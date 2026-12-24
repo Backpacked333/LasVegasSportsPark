@@ -236,7 +236,9 @@ and `close` events of `POST /cases/{id}/transition` (there are no separate route
   (failed urgent communications, unknown financial outcomes, overdue maintenance, uncovered
   assignments raised by the owning modules), today's fixture readiness blockers (competition, the
   officials check excluded because coverage reports it), uncovered required assignments of today's
-  activities (workforce, unless an exception the viewer sees owns the slot), and maintenance
+  activities (workforce, unless an exception the viewer sees owns the slot), teams that applied to
+  a season and wait for a decision (competition `TeamEntriesService.listAwaitingDecision`, for the
+  roles that decide them, `today-team-applications.spec.ts`), and maintenance
   restrictions in effect or proposed today (facilities). Every item has title, severity, affected
   record, owner queue, age, deadline, revision, the next actions the viewer is permitted to take
   (decided with their principal, each with its verb) and resolution history. "Today" is the
@@ -255,7 +257,9 @@ and `close` events of `POST /cases/{id}/transition` (there are no separate route
   readiness nor for coverage: nothing can be done about either any more. Each facility's
   `competition.readiness` source counts the rest, and one `readiness-omitted:<facilityId>` warning
   names them (their readiness is unknown there, never ready, SPK-READY-002) and points at the next
-  one's `GET /v1/fixtures/{id}/readiness`. A facility schedule longer than `todayEventLimit` marks
+  one's `GET /v1/fixtures/{id}/readiness`. At most `todayTeamApplicationLimit` team applications
+  are listed, oldest first; when there are more, one `team-applications-omitted` item leads to
+  them. A facility schedule longer than `todayEventLimit` marks
   its schedule, readiness and coverage sources `truncated` with `omitted: null` (number unknown).
   The coverage source reads the required roles and coverage of a facility's live activities in one
   batched workforce read (`RequirementsService.listForTargets`: two queries and one authorization

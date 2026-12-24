@@ -32,6 +32,9 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
     // SPK-SCHED-009: the events a closure displaced; SPK-PAY-004: the fee of a team that left.
     [`/v1/closures/${ID}`, `/schedule/closures/${ID}`],
     [`/v1/obligations/${ID}`, `/finance/obligations/${ID}`],
+    // SPK-COMP-004: a team that applied is decided among the season's applications.
+    [`/v1/team-entries?seasonId=${ID}&status=applied`, `/teams/seasons/${ID}/entries?show=applied`],
+    [`/v1/team-entries/${ID}`, `/teams/entries/${ID}/roster`],
   ])('%s opens %s', (href, screen) => {
     expect(staffScreenFor(action(href))).toBe(screen);
   });
@@ -53,6 +56,9 @@ describe('SPK-UX-006: a task on Today opens the staff screen that does the work'
   it('SPK-RESULT-005: the dispute and replay tasks read as work, not as codes', () => {
     expect(exceptionCategoryLabel('competition.dispute_open')).toBe('Dispute to decide');
     expect(exceptionCategoryLabel('competition.replay_to_schedule')).toBe('Replay to add');
+    expect(exceptionCategoryLabel('competition.team_application_waiting')).toBe(
+      'Team application to decide',
+    );
   });
 
   it('SPK-SUPPORT-002: a customer request opens its case and reads as work', () => {

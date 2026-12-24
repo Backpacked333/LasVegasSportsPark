@@ -41,6 +41,11 @@ export interface SupportPolicy {
    * there, never shown as ready, SPK-READY-002). Proposed: 10; pending DEC-036.
    */
   todayReadinessLimit: number;
+  /**
+   * SPK-UX-006, SPK-COMP-004: the most team applications waiting for a decision that one Today
+   * read lists, oldest first; when there are more, one item leads to the rest. Proposed: 10.
+   */
+  todayTeamApplicationLimit: number;
   /** Priority given to a case opened by an escalated disputed-access review (SPK-IAM-005). */
   accessEscalationPriority: CasePriority;
   /**
@@ -75,6 +80,7 @@ export const DEFAULT_SUPPORT_POLICY: SupportPolicy = {
   todayEventLimit: 200,
   todayExceptionLimit: 50,
   todayReadinessLimit: 10,
+  todayTeamApplicationLimit: 10,
   accessEscalationPriority: 'high',
   helperOutcomeGraceMinutes: 15,
   customerRequestQueues: {

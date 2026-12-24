@@ -22,7 +22,13 @@ import {
   type OpenExceptionsSummary,
   listFacilityScope,
 } from '../../../kernel';
-import { MatchActions, ReadinessService } from '../../competition';
+import {
+  CompetitionActions,
+  MatchActions,
+  ReadinessService,
+  TeamEntriesService,
+  type AwaitingEntry,
+} from '../../competition';
 import { FacilitiesActions, RestrictionsService } from '../../facilities';
 import { EventsService, addDays, localDateOf, resolveLocal } from '../../scheduling';
 import {
@@ -106,6 +112,7 @@ function groupOf(category: string): TodayItem['group'] {
  *   - today's fixture readiness blockers (competition `ReadinessService.evaluate`);
  *   - uncovered required assignments of today's activities (workforce `RequirementsService`), unless
  *     an open exception the viewer sees already covers the slot;
+ *   - teams that applied to a season and wait for a decision (competition `TeamEntriesService`);
  *   - maintenance restrictions in effect or proposed today (facilities `RestrictionsService`).
  * A source the viewer may not read is reported `not_permitted` and contributes nothing. Every item
  * carries title, severity, affected record, owner queue, age, deadline, the next actions the
@@ -127,6 +134,7 @@ export class TodayService {
     private readonly nextActions: NextActions,
     private readonly events: EventsService,
     private readonly readiness: ReadinessService,
+    private readonly teamEntries: TeamEntriesService,
     private readonly requirements: RequirementsService,
     private readonly restrictions: RestrictionsService,
     private readonly facilityDirectory: FacilityDirectory,
@@ -226,6 +234,28 @@ export class TodayService {
         return { count: listed.length, truncated: omitted > 0, omitted };
       }, items);
       sources.push({ source: 'kernel.operational_exceptions', facilityId: null, ...status });
+    }
+
+    // Teams that applied and wait for a decision (competition), for those who decide them.
+    {
+      const status = await this.attempt(async () => {
+        const limit = Math.max(0, this.policy.todayTeamApplicationLimit);
+        const waiting = (
+          await this.teamEntries.listAwaitingDecision(principal, {
+            limit: limit + 1,
+            facilityIds: facilities.map((f) => f.id),
+          })
+        ).items;
+        const listed = waiting.slice(0, limit);
+        for (const entry of listed) {
+          items.push(await this.teamApplicationItem(principal, entry, now));
+        }
+        const next = waiting[limit];
+        if (next) items.push(await this.omittedTeamApplicationsItem(principal, next));
+        // How many more wait is not counted here.
+        return { count: listed.length, truncated: next !== undefined, omitted: null };
+      }, items);
+      sources.push({ source: 'competition.team_applications', facilityId: null, ...status });
     }
 
     // Today's activities of every facility in scope, read first so that the readiness budget is
@@ -493,6 +523,54 @@ export class TodayService {
         bySeverity: rest.bySeverity,
         byQueue: rest.byQueue,
       },
+    };
+  }
+
+  /** SPK-COMP-004: a team that applied, with the way to the decision and to the team itself. */
+  private async teamApplicationItem(
+    principal: Principal,
+    entry: AwaitingEntry,
+    now: Date,
+  ): Promise<TodayItem> {
+    return {
+      ...TEAM_APPLICATION,
+      id: `team-application:${entry.id}`,
+      title: `${entry.teamName} applied to ${entry.seasonName}`,
+      facilityId: entry.facilityId,
+      affected: { type: 'team_entry', id: entry.id },
+      openedAt: entry.appliedAt,
+      ageMinutes: minutesBetween(entry.appliedAt, now),
+      nextActions: await this.nextActions.permitted(principal, [
+        decideOnTeams(entry, 'Accept or decline the team'),
+        {
+          definition: CompetitionActions.readTeamEntry,
+          label: 'Open the team',
+          method: 'GET',
+          href: `/v1/team-entries/${entry.id}`,
+          facilityId: entry.facilityId,
+        },
+      ]),
+      details: { teamEntryId: entry.id, seasonId: entry.seasonId },
+    };
+  }
+
+  /** The applications the bound left out, with the way to the longest waiting of them. */
+  private async omittedTeamApplicationsItem(
+    principal: Principal,
+    next: AwaitingEntry,
+  ): Promise<TodayItem> {
+    return {
+      ...TEAM_APPLICATION,
+      id: 'team-applications-omitted',
+      title: 'More teams applied and are not listed here',
+      facilityId: next.facilityId,
+      affected: { type: 'season', id: next.seasonId },
+      openedAt: null,
+      ageMinutes: null,
+      nextActions: await this.nextActions.permitted(principal, [
+        decideOnTeams(next, `Open the teams that applied to ${next.seasonName}`),
+      ]),
+      details: { listed: this.policy.todayTeamApplicationLimit, seasonId: next.seasonId },
     };
   }
 
@@ -793,6 +871,31 @@ export class TodayService {
       return { status: 'unavailable', ...failed };
     }
   }
+}
+
+/** What every item about waiting team applications has in common (SPK-COMP-004). */
+const TEAM_APPLICATION = {
+  source: 'team_application',
+  group: 'registration',
+  category: 'competition.team_application_waiting',
+  severity: 'warning',
+  ownerQueue: 'league_manager',
+  status: 'unresolved',
+  deadlineAt: null,
+  overdue: false,
+  revision: null,
+  history: [],
+} satisfies Partial<TodayItem>;
+
+/** The way to a season's waiting applications, where each is accepted or declined. */
+function decideOnTeams(entry: AwaitingEntry, label: string) {
+  return {
+    definition: CompetitionActions.approveTeamEntry,
+    label,
+    method: 'GET' as const,
+    href: `/v1/team-entries?seasonId=${entry.seasonId}&status=applied`,
+    facilityId: entry.facilityId,
+  };
 }
 
 /** A fixture's scheduling event (the readiness source evaluates the fixture it names). */
