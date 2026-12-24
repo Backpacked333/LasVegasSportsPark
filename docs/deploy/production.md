@@ -264,6 +264,15 @@ nobody in.
 | `VITE_AUTH_AUDIENCE`, `VITE_AUTH_SCOPE`, `VITE_AUTH_BEARER` | provider     | when the identity provider needs them                                                                                                                                                                                                                                 |
 | `VITE_LINK_HOST`                                            | with the app | the host in the invitation links staff hand out, without `https://`; equal to `SPORTSPARK_LINK_HOST` of the app's build and to the API's `IDENTITY_APP_LINK_HOST`. Unset, staff hand out links that only an installed app opens                                       |
 
+Three more variables of the staff site have a default, and neither the `web` image nor the Deploy workflow
+passes them on, so a released site always runs on it. `VITE_OFFLINE_ROSTER_MAX_AGE_MINUTES`: how old a saved
+arrival list may be before the desk and the coach's page stop recording from it without a connection. While
+it is unset there is no limit; the API still marks what was recorded from a list older than two hours for
+review (DEC-033, **Pending decision**). `VITE_STALE_DATA_THRESHOLD_MINUTES`: after how many minutes shown
+data is called out of date; while unset, pages say only when it was loaded. `VITE_OFFLINE_PAGE`: `false`
+leaves out the page that opens without a connection. To set one of them, add it to the `web` stage of the
+`Dockerfile` and to the build step of `.github/workflows/deploy.yml` first.
+
 **The page behind the app's links** (`/link`), the page about deleting an account (`/delete-account/`), and
 the files that let the app open the links. The same values as
 the app's own build; [the app release runbook](../runbooks/app-release.md) says where each comes from.

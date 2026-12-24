@@ -121,7 +121,7 @@ run in a checkout of this repository.
   | Finance operator                | Finance: the daily count, refunds, mistakes at the desk, payments without an answer. Enters prices, approves the cancellation and refund terms                                                         |
   | Program manager, league manager | Their programs or leagues, teams, registrations and waitlists. Approve who may register and the waiver                                                                                                 |
   | Scheduler, facilities operator  | The schedule and its publication; the fields, their closures and maintenance                                                                                                                           |
-  | General manager                 | All of the above except approving policies, plus every report. Sees who has which role; cannot change roles or switches                                                                                |
+  | General manager                 | All of the above, approving policies included, plus every report. Sees who has which role; cannot change roles or switches                                                                             |
   | System administrator            | Administration: invitations, roles, switches, settings. Two people, so that one can be away                                                                                                            |
   | Coach, official                 | The schedule, and the sessions and games they are assigned to                                                                                                                                          |
 
@@ -205,8 +205,9 @@ run in a checkout of this repository.
       its test link or store on a real iPhone and a real Android phone (§6.2). Once it is in the stores:
       `node scripts/check-staff-headers.mjs https://<address> --app-links`.
 - [ ] The desk knows where a disputed card payment is answered: in the card terminal's own portal, by the finance
-      person, before the date the portal names. The staff site does not know about disputes, and its
-      totals do not change by themselves when one is lost. Portal: [address]. Who can sign in: [name], [name].
+      person, before the date the portal names. The staff site lists disputes only of cards paid in the app; it does
+      not know about those of the terminal, and its totals do not change by themselves when one is lost. Portal:
+      [address]. Who can sign in: [name], [name].
 - **Check:** the results are in the evidence ledger, with who did them.
 
 ## 3. Go or no go
