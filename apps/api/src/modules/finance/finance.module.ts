@@ -21,6 +21,7 @@ import {
   providerSelection,
   type AppConfig,
   type IntegrationRegistryPort,
+  personalData,
 } from '../../kernel';
 import { CatalogModule } from '../catalog';
 import { CommunicationsModule } from '../communications';
@@ -121,6 +122,7 @@ import { QuotesService } from './services/quotes.service';
 import { ReconciliationService } from './services/reconciliation.service';
 import { RefundsService } from './services/refunds.service';
 import { financeRecoveryBlockers } from './services/finance-recovery.check';
+import { financePersonalData } from './personal-data';
 
 /**
  * RECORD_AUTHORITY_PORT (§5.6, §4.7 invariant 11): the migration module's authority guard, found
@@ -234,6 +236,7 @@ const providers: Provider[] = [
   PosOpenAmountService,
   // FIN-07: accounting export (capability accounting, DEC-016, DEC-081; connection DEC-022).
   moduleSettings(FinanceSettings.module),
+  personalData(financePersonalData),
   AccountingExportService,
 ];
 

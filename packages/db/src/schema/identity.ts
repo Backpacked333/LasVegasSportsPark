@@ -25,6 +25,8 @@ export interface PersonsTable {
   created_by_person_id: string | null;
   /** Migration 0182 (SPK-IAM-008, PA-21): the colour the family chose; null = not chosen. */
   colour: Generated<PersonColour | null>;
+  /** Migration 0133 (§4.14): set when the person was erased on request; the name is a placeholder. */
+  erased_at: NullableTimestamp;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
@@ -381,7 +383,8 @@ export type CodeMailPurpose =
   | 'claim'
   | 'person_invitation'
   | 'team_invitation'
-  | 'booking_roster_invitation';
+  | 'booking_roster_invitation'
+  | 'privacy_request';
 export type CodeMailStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'unknown' | 'withdrawn';
 export interface IdentityCodeMailsTable {
   id: string;

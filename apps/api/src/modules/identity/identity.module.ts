@@ -1,5 +1,10 @@
 import { Module } from '@nestjs/common';
-import { PRINCIPAL_RESOLVER_IMPL, RELATIONSHIP_AUTHORITY_IMPL, moduleSettings } from '../../kernel';
+import {
+  PRINCIPAL_RESOLVER_IMPL,
+  RELATIONSHIP_AUTHORITY_IMPL,
+  moduleSettings,
+  personalData,
+} from '../../kernel';
 import { AccessReviewsController } from './controllers/access-reviews.controller';
 import { AccountsController } from './controllers/accounts.controller';
 import { ClaimsController } from './controllers/claims.controller';
@@ -8,6 +13,7 @@ import { HouseholdsController } from './controllers/households.controller';
 import { InvitationsController } from './controllers/invitations.controller';
 import { MeController } from './controllers/me.controller';
 import { PeopleController } from './controllers/people.controller';
+import { MyPrivacyController, PrivacyRequestsController } from './controllers/privacy.controller';
 import { RelationshipsController } from './controllers/relationships.controller';
 import { CareNotesController, StaffAccessController } from './controllers/staff-access.controller';
 import {
@@ -22,6 +28,7 @@ import {
 import { IdentitySettings } from './identity.settings';
 import { AccessReviewsService } from './services/access-reviews.service';
 import { AccountsService } from './services/accounts.service';
+import { AgreementsService } from './services/agreements.service';
 import { AuthorityReadsService } from './services/authority-reads.service';
 import { ClaimsService } from './services/claims.service';
 import { CodeMailsService } from './services/code-mails.service';
@@ -30,12 +37,15 @@ import { HouseholdsService } from './services/households.service';
 import { IdentityJobs } from './services/identity-jobs';
 import { InvitationsService } from './services/invitations.service';
 import { PeopleService } from './services/people.service';
+import { PrivacyErasureService } from './services/privacy-erasure.service';
+import { PrivacyRequestsService } from './services/privacy-requests.service';
 import { PrincipalResolver } from './services/principal-resolver.service';
 import { RelationshipAuthority } from './services/relationship-authority.service';
 import { RelationshipsService } from './services/relationships.service';
 import { StaffMembershipsService } from './services/staff-memberships.service';
 import { CareNotesService } from './services/care-notes.service';
 import { StaffAccessService } from './services/staff-access.service';
+import { identityPersonalData } from './personal-data';
 
 /**
  * IdentityModule (specification §3.1 SPK-IAM-001..007, §4.4 Identity, §4.5, §4.14).
@@ -58,9 +68,12 @@ import { StaffAccessService } from './services/staff-access.service';
     MeController,
     CareNotesController,
     StaffAccessController,
+    MyPrivacyController,
+    PrivacyRequestsController,
   ],
   providers: [
     moduleSettings(IdentitySettings.module),
+    personalData(identityPersonalData),
     CodeMailsService,
     PeopleService,
     AccountsService,
@@ -74,6 +87,9 @@ import { StaffAccessService } from './services/staff-access.service';
     StaffAccessService,
     DuplicatesService,
     AuthorityReadsService,
+    AgreementsService,
+    PrivacyRequestsService,
+    PrivacyErasureService,
     IdentityJobs,
     PrincipalResolver,
     RelationshipAuthority,

@@ -1,7 +1,13 @@
 import { Inject, Module, type OnModuleInit, type Provider } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { EventPayload } from '@sportspark/contracts';
-import { EventHandlerRegistry, lazyPort, MODULE_SETTINGS, moduleSettings } from '../../kernel';
+import {
+  EventHandlerRegistry,
+  lazyPort,
+  MODULE_SETTINGS,
+  moduleSettings,
+  personalData,
+} from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
 import { CommunicationsModule } from '../communications';
 import {
@@ -58,10 +64,12 @@ import {
   workforcePolicyFromSettings,
 } from './workforce.policy';
 import { WorkforceSettings, type WorkforceSettingsValue } from './workforce.settings';
+import { workforcePersonalData } from './personal-data';
 
 const providers: Provider[] = [
   // WRK-06 (DEC-011 / POL-033 pending): policy values are module settings with no default.
   moduleSettings(WorkforceSettings.module),
+  personalData(workforcePersonalData),
   {
     provide: WORKFORCE_POLICY,
     inject: [MODULE_SETTINGS(WorkforceSettings.module)],

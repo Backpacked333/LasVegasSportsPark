@@ -15,6 +15,7 @@ import { CommunicationsActions } from '../../communications';
 import { MatchActions } from '../../competition';
 import { FacilitiesActions } from '../../facilities';
 import { FinanceActions } from '../../finance';
+import { IdentityActions } from '../../identity';
 import { WorkforceActions } from '../../workforce';
 
 export type ExceptionRow = OperationalExceptionRow;
@@ -179,6 +180,34 @@ export class NextActions {
         }
         return out;
       }
+      // §4.14: a request to delete or copy data is answered on its own page; carrying a reviewed
+      // deletion out is the system administrator's.
+      case 'identity.privacy_request':
+      case 'identity.privacy_erasure_due':
+        return row.affected_type === 'privacy_request' && affectedId
+          ? [
+              {
+                definition: IdentityActions.handlePrivacyRequest,
+                label: 'Open the request',
+                method: 'GET',
+                href: `/v1/privacy-requests/${affectedId}`,
+                facilityId,
+              },
+            ]
+          : [];
+      // SPK-IAM-005: what a parent asked staff to look at is decided on its review.
+      case 'identity.access_review_asked':
+        return row.affected_type === 'access_review' && affectedId
+          ? [
+              {
+                definition: IdentityActions.readAccessReview,
+                label: 'Open the review',
+                method: 'GET',
+                href: `/v1/access-reviews/${affectedId}`,
+                facilityId,
+              },
+            ]
+          : [];
       // R4-OPS-MODULES-02 / SPK-FAC-004: a restriction whose interval ended (or is about to)
       // without a release is settled by the authorized release, which keeps its inspection gate.
       case 'facilities.restriction_unreleased_at_end':

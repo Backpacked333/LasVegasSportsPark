@@ -1,6 +1,11 @@
 import { Module, type OnModuleInit, type Provider } from '@nestjs/common';
 import type { EventPayload } from '@sportspark/contracts';
-import { EventHandlerRegistry, moduleSettings, runWithTransaction } from '../../kernel';
+import {
+  EventHandlerRegistry,
+  moduleSettings,
+  runWithTransaction,
+  personalData,
+} from '../../kernel';
 import { CommunicationsModule, NotificationDispatched } from '../communications';
 import { CompetitionModule } from '../competition';
 import { EnrollmentModule } from '../enrollment';
@@ -39,10 +44,12 @@ import { HelperOutcomeDue } from './support.events';
 import { DEFAULT_SUPPORT_POLICY, SUPPORT_POLICY } from './support.policy';
 import { SUPPORT_CASES_PORT } from './support.ports';
 import './support.settings';
+import { supportPersonalData } from './personal-data';
 
 const providers: Provider[] = [
   { provide: SUPPORT_POLICY, useValue: DEFAULT_SUPPORT_POLICY },
   moduleSettings('support'),
+  personalData(supportPersonalData),
   ExceptionQueuesService,
   NextActions,
   AuditEvidence,

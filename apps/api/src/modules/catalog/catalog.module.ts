@@ -1,6 +1,6 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import type { EventPayload } from '@sportspark/contracts';
-import { EventHandlerRegistry } from '../../kernel';
+import { EventHandlerRegistry, personalData } from '../../kernel';
 import { FacilitiesModule } from '../facilities';
 import { IdentityModule } from '../identity';
 import { EventChanged, PublicScheduleTitles, SchedulingModule } from '../scheduling';
@@ -25,6 +25,7 @@ import { ProgramsService } from './services/programs.service';
 import { SessionsService } from './services/sessions.service';
 import { WaiverStatusReader } from './services/waiver-status.reader';
 import { WaiversService } from './services/waivers.service';
+import { catalogPersonalData } from './personal-data';
 
 /**
  * CatalogModule (specification §3.2 SPK-CAT-001..004, §3.15 SPK-PAY-001..003 price rules and
@@ -52,6 +53,7 @@ import { WaiversService } from './services/waivers.service';
     WaiversController,
   ],
   providers: [
+    personalData(catalogPersonalData),
     ProgramsService,
     EntitlementDefinitionsService,
     PoliciesService,

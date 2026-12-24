@@ -1,6 +1,6 @@
 import { Logger, Module, type Provider } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { moduleSettings } from '../../kernel';
+import { moduleSettings, personalData } from '../../kernel';
 import { ConflictDetector } from './conflicts/conflict-detector';
 import { PartyCommitmentSources } from './conflicts/party-commitment-sources';
 import { ClosureImpactController, ClosuresController } from './controllers/closures.controller';
@@ -38,6 +38,7 @@ import { ResourcesService } from './services/resources.service';
 import { ScheduleDraftsService } from './services/schedule-drafts.service';
 import { ScheduleInsightsService } from './services/schedule-insights.service';
 import { SlotHoldsService } from './services/slot-holds.service';
+import { schedulingPersonalData } from './personal-data';
 
 /**
  * Resolves the competition module's fixture-obligation implementation lazily (no import cycle);
@@ -94,6 +95,7 @@ const providers: Provider[] = [
   PublicScheduleTitles,
   PublicScheduleService,
   moduleSettings(SchedulingSettings.module),
+  personalData(schedulingPersonalData),
   { provide: EVENT_SCHEDULING_PORT, useExisting: EventsService },
   { provide: AVAILABILITY_PORT, useExisting: EventsService },
   { provide: RESERVATION_QUERY_PORT, useExisting: EventsService },

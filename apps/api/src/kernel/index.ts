@@ -31,6 +31,8 @@ export * from './http/idempotency.interceptor';
 export * from './http/idempotency-sweeper';
 export * from './audit/audit.writer';
 export * from './outbox/event-handler.registry';
+export * from './privacy/erasure-terms';
+export * from './privacy/personal-data.registry';
 export * from './outbox/outbox';
 export * from './outbox/outbox-dispatcher';
 export * from './inbox/inbox';

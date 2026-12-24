@@ -1099,6 +1099,8 @@ export class PeopleService implements PersonDirectoryPort {
         sql<string>`lower(given_name)`.as('sort_given'),
       ])
       .where('organization_id', '=', organizationId)
+      // §4.14: a record whose data was deleted on request is nobody to look up any more.
+      .where('erased_at', 'is', null)
       .where((eb) => {
         const given = eb.fn<string>('lower', ['given_name']);
         const family = eb.fn<string>('lower', ['family_name']);
@@ -1469,12 +1471,14 @@ export class PeopleService implements PersonDirectoryPort {
     return out;
   }
 
+  /** A record deleted on request (§4.14) is not there any more: it can be neither read nor changed. */
   async loadPerson(db: Db | Trx, organizationId: string, id: string): Promise<PersonRow | null> {
     const row = await db
       .selectFrom('persons')
       .select(personColumns)
       .where('persons.organization_id', '=', organizationId)
       .where('persons.id', '=', id)
+      .where('persons.erased_at', 'is', null)
       .executeTakeFirst();
     return (row as PersonRow | undefined) ?? null;
   }

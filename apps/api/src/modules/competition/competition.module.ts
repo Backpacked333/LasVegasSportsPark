@@ -9,6 +9,7 @@ import {
   moduleSettings,
   runWithTransaction,
   type Trx,
+  personalData,
 } from '../../kernel';
 import { IdentityEvents, IdentityModule } from '../identity';
 import {
@@ -106,6 +107,7 @@ import {
   TeamWaitlistService,
 } from './services/team-waitlist.service';
 import { TeamsService } from './services/teams.service';
+import { competitionPersonalData } from './personal-data';
 
 /**
  * SUSPENSION_CHECK_PORT: an external SUSPENSION_CHECK_IMPL when one is registered, else the
@@ -146,6 +148,7 @@ function suspensionAuthority(moduleRef: ModuleRef): SuspensionCheckPort {
 const providers: Provider[] = [
   // K-15: COMPETITION_* settings (competition.settings.ts).
   moduleSettings(CompetitionSettings.module),
+  personalData(competitionPersonalData),
   TeamAuthority,
   // Kernel registration: the authorization step "team role" reads effective team_roles rows.
   { provide: TEAM_AUTHORITY_IMPL, useExisting: TeamAuthority },

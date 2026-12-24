@@ -73,6 +73,8 @@ const MAX_MAILS = 5;
 /** Emails one customer's invitations may send in a day; more invitations are shared by hand. */
 const MAX_CUSTOMER_MAILS_PER_DAY = 60;
 const DAY_MS = 86_400_000;
+/** Stands where an address was, in the row of an email that is finished with (§4.14). */
+const REMOVED_ADDRESS = '[removed]';
 
 /** §4.14: a provider's error may repeat the email it was sent, and that holds a working code. */
 const failureOf = (reason: string) =>
@@ -160,6 +162,39 @@ export class CodeMailsService {
       .execute();
     this.sender?.kick();
     return { emailDelivery: 'queued', emailedTo: maskContactValue('email', recipientEmail) };
+  }
+
+  /**
+   * §4.14: tells the person that their request is finished. It holds no code. The address is taken
+   * out of the row once the email has gone or was given up on (`move`): by then the person's
+   * contact details are deleted, and this row must not be the one place that still has them.
+   */
+  async queuePrivacyAnswer(
+    trx: Trx,
+    principal: Principal,
+    mail: {
+      organizationId: string;
+      requestId: string;
+      recipientEmail: string;
+      subject: string;
+      body: string;
+    },
+    correlationId: string | null,
+  ): Promise<CodeEmail> {
+    return this.queue(
+      trx,
+      principal,
+      {
+        organizationId: mail.organizationId,
+        purpose: 'privacy_request',
+        referenceId: mail.requestId,
+        recipientEmail: mail.recipientEmail,
+        subject: mail.subject,
+        body: mail.body,
+        expiresAt: new Date(this.clock.now().getTime() + 7 * DAY_MS),
+      },
+      correlationId,
+    );
   }
 
   /**
@@ -487,11 +522,20 @@ export class CodeMailsService {
       failure?: string | null;
     },
   ): Promise<void> {
+    const status = CodeMailMachine.next(row.status, event);
     await trx
       .updateTable('identity_code_mails')
-      .set({ ...set, status: CodeMailMachine.next(row.status, event) })
+      .set({ ...set, status })
       .where('id', '=', row.id)
       .where('status', '=', row.status)
       .execute();
+    if (status !== 'queued' && status !== 'sending') {
+      await trx
+        .updateTable('identity_code_mails')
+        .set({ recipient_email: REMOVED_ADDRESS })
+        .where('id', '=', row.id)
+        .where('purpose', '=', 'privacy_request')
+        .execute();
+    }
   }
 }

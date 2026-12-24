@@ -18,6 +18,7 @@ import {
   moduleSettings,
   type AppConfig,
   type IntegrationRegistryPort,
+  personalData,
 } from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
 import {
@@ -113,11 +114,13 @@ import { MessageThreadsService } from './threads/message-threads.service';
 import { DEFAULT_MESSAGING_POLICY, MESSAGING_POLICY } from './threads/messaging.policy';
 import { ThreadNotices } from './threads/thread-notices';
 import { ThreadParties } from './threads/thread-parties';
+import { communicationsPersonalData } from './personal-data';
 
 const providers: Provider[] = [
   { provide: COMMUNICATIONS_POLICY, useValue: DEFAULT_COMMUNICATIONS_POLICY },
   // K-15, IF-43: the communication policy's settings without defaults (DEC-012).
   moduleSettings('communications'),
+  personalData(communicationsPersonalData),
   // Provider-selection gate (§5.2, DEC-020): one deterministic fake per external channel.
   FakePushProvider,
   FakeEmailProvider,

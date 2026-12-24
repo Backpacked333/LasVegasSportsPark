@@ -1,9 +1,22 @@
 import { z } from '@sportspark/contracts';
-import { defineModuleSettings, technicalSetting, type ModuleSettingsOf } from '../../kernel';
+import {
+  defineModuleSettings,
+  policySetting,
+  technicalSetting,
+  type ModuleSettingsOf,
+} from '../../kernel';
+
+const documentUrl = z
+  .string()
+  .trim()
+  .refine((value) => /^https:\/\/[^\s/?#]+\.[^\s/?#]+([/?#]\S*)?$/.test(value), {
+    message: 'the https address of the published page, such as https://example.org/privacy',
+  });
 
 /**
  * Identity's settings section (K-15, IF-43): environment variables `IDENTITY_<KEY>`, validated at
- * boot. Technical values only.
+ * boot. The addresses and the version of the privacy notice and the terms wait on the owner's
+ * documents; the periods below carry proposed defaults the owner has to confirm (§4.14).
  */
 export const IdentitySettings = defineModuleSettings('identity', {
   /**
@@ -43,5 +56,26 @@ export const IdentitySettings = defineModuleSettings('identity', {
       }),
     '',
   ),
+  /** Where the owner's privacy notice is published; the customer app links to it. */
+  PRIVACY_NOTICE_URL: policySetting(
+    documentUrl,
+    'The app shows no privacy notice and asks nobody to accept one.',
+  ),
+  /** Where the owner's terms are published; the customer app links to them. */
+  TERMS_URL: policySetting(documentUrl, 'The app shows no terms and asks nobody to accept them.'),
+  /**
+   * The version of the published privacy notice and terms, such as the date they took effect. A new
+   * version asks every account again.
+   */
+  AGREEMENTS_VERSION: policySetting(
+    z.string().trim().min(1).max(60),
+    'Nobody is asked to accept the privacy notice or the terms.',
+  ),
+  /** Days within which a request to delete or copy data is answered and carried out (proposed). */
+  PRIVACY_REQUEST_DAYS: technicalSetting(z.coerce.number().int().min(1).max(90), 30),
+  /** Years payment records are kept after a deletion (proposed). */
+  PAYMENT_RECORDS_KEPT_YEARS: technicalSetting(z.coerce.number().int().min(1).max(30), 7),
+  /** Age until which a child's signed waivers and incident reports are kept (proposed). */
+  FORMS_KEPT_UNTIL_AGE: technicalSetting(z.coerce.number().int().min(18).max(40), 21),
 });
 export type IdentitySettingsValue = ModuleSettingsOf<typeof IdentitySettings>;

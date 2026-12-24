@@ -13,6 +13,7 @@ import {
   providerSelection,
   type AppConfig,
   type IntegrationRegistryPort,
+  personalData,
 } from '../../kernel';
 import { CatalogEvents, CatalogModule } from '../catalog';
 import { CompetitionModule } from '../competition';
@@ -76,6 +77,7 @@ import { ParticipantCareService } from './services/participant-care.service';
 import { ReleasesService } from './services/releases.service';
 import { StaffScope } from './services/staff-scope';
 import { VisitsService } from './services/visits.service';
+import { entryPersonalData } from './personal-data';
 
 const providers: Provider[] = [
   // Policy values the specification leaves to operators (DEC-005, DEC-033, DEC-034, DEC-056,
@@ -134,6 +136,7 @@ const providers: Provider[] = [
   EntryFollowUps,
   // ENT-05: access hardware (capability access_hardware, DEC-016, DEC-080; vendor DEC-023).
   moduleSettings(EntrySettings.module),
+  personalData(entryPersonalData),
   DeviceCommandQueue,
   AccessDevicesService,
   DeviceDeliveryService,
