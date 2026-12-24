@@ -215,6 +215,16 @@ describe('SCR-C-03 Home', () => {
     expect(screen.queryByText(/device's time zone/)).toBeNull();
   });
 
+  it('SPK-UX-004: a long status goes under the time on the card, never over it', async () => {
+    const app = createTestApp({ routes: routes() });
+    render(<HomeScreen />, { wrapper: app.wrapper });
+    const tags = await screen.findByTestId('hero-tags');
+    const time = within(tags).getByTestId('hero-countdown');
+    const status = within(tags).getByTestId('next-activity-card-status');
+    expect(tags).toHaveStyle({ flexWrap: 'wrap', left: 14, right: 14 });
+    for (const tag of [time, status]) expect(tag).not.toHaveStyle({ position: 'absolute' });
+  });
+
   it("SPK-UX-004 (family walkthrough issue 13): the card names the place the calendar names, the session's space before the offering's label", async () => {
     const app = createTestApp({
       routes: routes({
