@@ -418,6 +418,24 @@ describe('SPK-REG-006, §4.14: one account cannot keep many places without payin
     }
   });
 
+  it('SPK-REG-006: a hold that ran out no longer counts, even before the worker released it', async () => {
+    const t = await enrollmentTestApp({
+      env: { ENROLLMENT_MAX_UNPAID_PLACES: '1', ENROLLMENT_DESK_MAX_PLACES: '1' },
+    });
+    try {
+      const parent = await adult(t);
+      const setup = await offering(t);
+      const first = await held(t, parent, setup);
+      await expect(held(t, parent, setup)).rejects.toThrow(/UNPAID_PLACES_LIMIT/);
+      t.clock.set(new Date(Date.parse(first.holdExpiresAt as string) + 1_000));
+      const second = await held(t, parent, setup);
+      expect(second.status).toBe('held');
+      expect((await reserve(t, parent.header, second)).status).toBe(200);
+    } finally {
+      await t.close();
+    }
+  });
+
   it('two concurrent holds of one account cannot pass the limit together', async () => {
     const t = await enrollmentTestApp({ env: { ENROLLMENT_MAX_UNPAID_PLACES: '1' } });
     try {

@@ -836,8 +836,9 @@ finance's usual quote and checkout.
   offer) is not shortened.
 - **Limits:** an account holds at most 8 places it has not paid for, and reserves at most 4 of them
   for the desk; the refusal is `RESOURCE_CONFLICT` with detail code `UNPAID_PLACES_LIMIT`, the limit
-  and the unpaid baskets. An account lock makes concurrent holds count each other. Places staff
-  hold or reserve are not limited.
+  and the unpaid baskets. A hold that ran out no longer counts, even before the worker releases it.
+  An account lock makes concurrent holds count each other. Places staff hold or reserve are not
+  limited.
 - **Refused:** a basket that is not held, that owes nothing, that waits for an approval, that is a
   rental or party booking, or that is already reserved.
 - **Told to the family** by communications (`services/desk-reservation-notices.ts` there): the code

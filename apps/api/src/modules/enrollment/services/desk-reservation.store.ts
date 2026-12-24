@@ -241,7 +241,16 @@ export class DeskReservationStore {
       .select((eb) => eb.fn.sum<string>('basket_lines.quantity').as('places'))
       .where('baskets.organization_id', '=', organizationId)
       .where('baskets.owner_person_id', '=', ownerPersonId)
-      .where('baskets.status', 'in', ['held', 'checking_out'])
+      .where((eb) =>
+        eb.or([
+          eb('baskets.status', '=', 'checking_out'),
+          // A hold that ran out keeps nothing, also in the moment before the worker releases it.
+          eb.and([
+            eb('baskets.status', '=', 'held'),
+            eb('baskets.hold_expires_at', '>', this.clock.now()),
+          ]),
+        ]),
+      )
       .where('baskets.assisted_by_person_id', 'is', null)
       .where('basket_lines.outcome', '=', 'held')
       .groupBy('baskets.id')
