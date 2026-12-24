@@ -99,6 +99,18 @@ describe('§4.14, DEC-091, SPK-IAM-006: notices addressed to a role that needs t
     expect((await act('read', whole)).status).toBe(200);
   });
 
+  it('a notice for several roles is served to a sign-in that carries one of them', async () => {
+    const both = await createStaffMemberFixture(t, { roles: ['general_manager'] });
+    await createStaffMemberFixture(t, { personId: both.personId, roles: ['coach'] });
+    const passwordOnly = await signIn(both.accountId, PASSWORD_ONLY);
+    await tell({ staffRoles: ['general_manager', 'coach'] }, 'For managers and coaches');
+    await tell({ staffRoles: ['general_manager'] }, 'For managers alone');
+    const inbox = await t.http.get('/v1/me/inbox').set(passwordOnly);
+    expect(inbox.body.items.map((i: { title: string }) => i.title)).toEqual([
+      'For managers and coaches',
+    ]);
+  });
+
   it('a role that needs no second step reads its notices with a password alone', async () => {
     const coach = await createStaffMemberFixture(t, { roles: ['coach'] });
     await tell({ staffRoles: ['coach'] }, 'For the coaches');
