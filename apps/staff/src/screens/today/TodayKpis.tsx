@@ -13,10 +13,11 @@
  *
  * A figure the viewer's role does not read has no tile, and its read is never made, so the screen
  * causes no refusal (SPK-UX-005; tour issue 15: the front desk and the sales, a financial report).
- * A read the API refuses all the same shows "Not available to you", never zero (§4.10). A changed
+ * A read the API refuses all the same shows "Not available to you", never zero (§4.10); one that
+ * failed says so, so that an outage is not taken for a missing role (SPK-UX-006). A changed
  * figure flashes for 1 s (`Flash`).
  */
-import type { Schema } from '@sportspark/api-client';
+import type { ApiError, Schema } from '@sportspark/api-client';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { minorDigits } from '../../features/registration-finance/format';
@@ -30,6 +31,11 @@ type Report = Schema<'ReportResponse'>;
 const SALES_VIEW_ACTION = 'reporting.view_financial_reports';
 const OCCUPANCY_VIEW_ACTION = 'entry.read_occupancy';
 const ARRIVALS_VIEW_ACTION = 'reporting.view_operations_reports';
+
+const unreadable = (error: ApiError): string =>
+  error.isPermissionRestriction
+    ? 'Not available to you'
+    : 'Not updated: the service did not answer';
 
 /** A tile amount from minor units with the currency's own exponent (SPK-PAY-001). */
 function money(minor: number, currency: string): string {
@@ -148,7 +154,7 @@ export function TodayKpis({
           }
           sub={
             occupancy.error
-              ? 'Not available to you'
+              ? unreadable(occupancy.error)
               : expectedCount !== null
                 ? phone
                   ? `/ ${expectedCount}`
@@ -252,7 +258,7 @@ export function TodayKpis({
           }
           sub={
             sales.error ? (
-              'Not available to you'
+              unreadable(sales.error)
             ) : unknownOutcomes > 0 ? (
               <span>
                 <span aria-hidden="true">▲</span> {unknownOutcomes}{' '}

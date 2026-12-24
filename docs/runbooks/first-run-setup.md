@@ -25,7 +25,8 @@ product.
 ## 2. Run it
 
 Use the same environment as the API (`docs/deploy/production.md` section 3), and a database user
-that owns the tables. Start with a dry run:
+that owns the tables. On the server, in `/opt/sportspark`, that is `./stack.sh run --rm --no-deps api` in
+front of the command. Start with a dry run:
 
 ```bash
 node dist/cli/bootstrap.js \
@@ -39,7 +40,8 @@ node dist/cli/bootstrap.js \
 
 The dry run prints every record it would create and changes nothing. Run it again without
 `--dry-run` to create them. The same values can come from a JSON file with `--file setup.json`;
-`--help` lists every option.
+`--help` lists every option. On the server the command sees only files that are handed to it:
+`./stack.sh run --rm --no-deps -v "$PWD/setup.json:/setup.json:ro" api node dist/cli/bootstrap.js --file /setup.json`.
 
 In one transaction it creates the organization, the facility, the administrator (a person with a
 verified email, their sign-in and their staff roles), two ready-made entitlement definitions and one
@@ -70,8 +72,9 @@ then whoever knows the password could set the step up on a phone of their own. S
 administrator the same day, so that each can help the other (section 5). Then, in this order:
 
 1. **Administration, Accounts and roles:** "Invite staff" for everybody else, with their own email
-   address and their roles. Each person opens the link, signs up or signs in with that same address,
-   and accepts. Somebody who already has an account can be given a role without an invitation.
+   address and their roles ([launch.md](launch.md) step 9). Each person opens the link, signs up or
+   signs in with that same address, and accepts. Somebody who already has an account is given a role,
+   or another one, in the same place without an invitation.
 2. **Schedule, Resource inventory:** add the fields, their halves if you use them separately, and the
    operating hours.
 3. **Administration, Capability switches:** turn on what the pilot uses. Liability waivers must be on

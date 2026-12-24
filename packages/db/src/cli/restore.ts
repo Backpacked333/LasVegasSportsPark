@@ -26,7 +26,7 @@ import { failCommand } from './fail';
  * with. The target is an empty database, or a managed one that holds only its provider's schemas:
  * the application's tables must not be there yet.
  *
- * Restores in one transaction (pg_restore --single-transaction), then compares the applied
+ * Restores in one transaction (pg_restore and psql), then compares the applied
  * migrations and every table's row count with the manifest and the schema with this build's
  * migrations. When rows and migrations match the backup, a `database_restores` row records the
  * backup id, the restore instant, the operator (`--operator`, or RESTORE_OPERATOR) and the build

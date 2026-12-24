@@ -18,6 +18,8 @@
  * R3-OPERATIONS-03); "Mark resolved" on it before the replay settles is refused
  * (`dead_letter_replay_required`) and says to replay first, or close with a reason.
  *
+ * Recovery mode after a restore offers its way out here (`RecoveryResume.tsx`, §5.8, SPK-AT-028).
+ *
  * The follow-up of a canceled or changed place is settled here (`SettleConsequence`, SPK-REG-010):
  * the difference is charged, or the money taken at the desk goes back.
  */
@@ -53,6 +55,7 @@ import { AffectedRecordState } from './AffectedRecordState';
 import { AuditHistory } from './AuditHistory';
 import { DeadLetterReplay, ReplayRequiredNotice, isReplayRequired } from './DeadLetterReplay';
 import { NextActionLink } from './NextActionLink';
+import { RecoveryResume } from './RecoveryResume';
 import { useFacilityDirectory } from './useFacilityDirectory';
 
 type OperationalException = Schema<'OperationalException'>;
@@ -292,6 +295,7 @@ function ExceptionView({ exception }: { exception: OperationalException }) {
           onResolved={() => void queryClient.invalidateQueries({ queryKey: ATTENTION_KEY })}
         />
         <DeadLetterReplay exception={exception} />
+        <RecoveryResume exception={exception} />
         <section className="panel" aria-labelledby="history-title">
           <h3 id="history-title">Resolution history</h3>
           <ol aria-label="Resolution history">

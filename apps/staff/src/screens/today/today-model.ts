@@ -364,8 +364,10 @@ export function issueCards(
     cards.push({
       id: item.id,
       kind,
+      // SPK-READY-002: games the server did not check have no messages and keep their own title;
+      // "has 0 blocking issues" would read as ready.
       title:
-        kind === 'readiness' && event
+        kind === 'readiness' && event && messages.length > 0
           ? `${event.title} ${messages.length === 1 ? 'is not ready' : `has ${messages.length} blocking issues`}`
           : item.title,
       eventId: event?.id ?? null,

@@ -207,11 +207,27 @@ describe('§4.14 what a PostgreSQL program says reaches the log without the rows
     await expect(failure).rejects.toThrow(/COPY failed for table "persons"/);
     await expect(failure).rejects.not.toThrow(/Robin|2017/);
   });
+
+  it('drops the row also when the context names a function first', async () => {
+    const said = [
+      'psql:<stdin>:90: ERROR:  function is_whole(jsonb) does not exist',
+      "QUERY:  is_whole(terms->'days')",
+      'CONTEXT:  PL/pgSQL function terms_valid(jsonb) line 6 at RETURN',
+      'COPY persons, line 7: "Robin 2017-04-05"',
+      'psql:<stdin>:91: ERROR:  another one',
+    ].join('\n');
+    const failure = runPgTool('sh', ['-c', 'printf "%s" "$SAID" >&2; exit 1'], {
+      env: { ...process.env, SAID: said },
+    });
+    await expect(failure).rejects.toThrow(/is_whole\(terms->'days'\)\n.*another one/);
+    await expect(failure).rejects.not.toThrow(/Robin|2017/);
+  });
 });
 
 const url = process.env['TEST_DATABASE_URL'];
 
 describe.skipIf(!url)('SPK-AT-028: backup and restore with the PostgreSQL tools', () => {
+  const PARK = '01a1c000-0000-7000-8000-0000000000c1';
   const suffix = `${process.pid}_${Math.floor(Number(process.hrtime.bigint() % 1_000_000n))}`;
   const names = { source: `spk_backup_src_${suffix}`, target: `spk_backup_dst_${suffix}` };
   const connection = (name: string): { connectionString: string } => {
@@ -229,6 +245,41 @@ describe.skipIf(!url)('SPK-AT-028: backup and restore with the PostgreSQL tools'
     await sql`insert into auth.users values (1)`.execute(db);
   }
 
+  /** One catalog entry of every kind whose terms a constraint checks (migration 0209). */
+  async function catalogEntries(db: Db): Promise<void> {
+    const resource = '01a1c000-0000-7000-8000-0000000000d1';
+    const resources = { count: 1, resourceIds: [resource] };
+    const scopes = {
+      rental_resource: {
+        resources,
+        staffing: [{ kind: 'supervisor', role: 'lead', count: 1, qualifications: [] }],
+      },
+      membership_benefit: {
+        attendance: { mode: 'none' },
+        term: { kind: 'from_confirmation', lengthDays: 365 },
+        renewal: { noticeLeadDays: 14 },
+      },
+      package_credits: {
+        credits: 10,
+        appliesTo: { offeringIds: [resource] },
+        expiry: { kind: 'days_after_issue', days: 90 },
+      },
+      party_package: {
+        resources,
+        staffing: [],
+        durationMinutes: 120,
+        guestLimit: 20,
+        equipmentAssetIds: [],
+      },
+    };
+    for (const [n, [kind, scope]] of Object.entries(scopes).entries()) {
+      await sql`insert into entitlement_definitions
+                  (id, organization_id, name, kind, scope, equivalence_scope, created_by)
+                values (${`01a1c000-0000-7000-8000-0000000000e${n}`}, ${PARK}, ${kind}, ${kind},
+                  ${JSON.stringify(scope)}::jsonb, 'none', '{"kind":"system"}'::jsonb)`.execute(db);
+    }
+  }
+
   beforeAll(async () => {
     admin = createPgDatabase({ connectionString: url as string, max: 1 });
     for (const name of Object.values(names)) {
@@ -240,9 +291,8 @@ describe.skipIf(!url)('SPK-AT-028: backup and restore with the PostgreSQL tools'
     await providerObjects(source.db);
     await providerObjects(target.db);
     await sql`insert into organizations (id, slug, name)
-              values ('01a1c000-0000-7000-8000-0000000000c1', 'park', 'The Park')`.execute(
-      source.db,
-    );
+              values (${PARK}, 'park', 'The Park')`.execute(source.db);
+    await catalogEntries(source.db);
   }, 120_000);
   afterAll(async () => {
     await source?.close();
@@ -305,6 +355,28 @@ describe.skipIf(!url)('SPK-AT-028: backup and restore with the PostgreSQL tools'
     // The provider's own table was neither dumped nor touched.
     const auth = await sql<{ n: string }>`select count(*) as n from auth.users`.execute(target.db);
     expect(Number(auth.rows[0]?.n)).toBe(1);
+  }, 120_000);
+
+  it('SPK-AT-028: a copy that ends too early leaves nothing behind in the target', async () => {
+    const directory = mkdtempSync(path.join(os.tmpdir(), 'spk-cut-'));
+    const whole = path.join(directory, 'whole.dump');
+    const { manifest } = await writeBackup(source.db, connection(names.source), { file: whole });
+    const cut = path.join(directory, 'cut.dump');
+    const content = readFileSync(whole);
+    writeFileSync(cut, content.subarray(0, content.length - 2000));
+    const name = `${names.target}_cut`;
+    await sql.raw(`create database ${name}`).execute(admin.db);
+    const empty = createPgDatabase({ ...connection(name), max: 1 });
+    try {
+      await expect(
+        restoreBackup(empty.db, connection(name), { file: cut, manifest }),
+      ).rejects.toThrow(/pg_restore failed/);
+      const left = await sql`select 1 from pg_tables where schemaname = 'public'`.execute(empty.db);
+      expect(left.rows).toEqual([]);
+    } finally {
+      await empty.close();
+      await sql.raw(`drop database if exists ${name} with (force)`).execute(admin.db);
+    }
   }, 120_000);
 
   it('§5.8: a copy whose upload failed is sent again, not taken again until the disk is full', async () => {
