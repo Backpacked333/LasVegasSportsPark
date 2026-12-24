@@ -88,16 +88,23 @@ describe('Finance overview', () => {
   });
 
   it('SPK-PAY-001: past-due obligations and open balances come from the API, marked as loaded so far', async () => {
-    render(createTestApp({ routes: routes() }).at('/finance'));
+    const app = createTestApp({ routes: routes() });
+    render(app.at('/finance'));
     const table = await screen.findByRole('table', { name: 'Past-due obligations' });
     expect(table).toHaveTextContent('Spring academy U10 installments');
     expect(table).toHaveTextContent('$75.00');
     const kpis = screen.getByRole('group', { name: 'Finance at a glance' });
     // The API has more pages: the count says so.
     expect(kpis).toHaveTextContent('1+');
-    // The reconciliation card reads the month in the records' currency.
+    // The reconciliation card reads the month in the records' currency, in days at the facility
+    // (SPK-SCHED-008), the same as the Reconciliation screen.
     expect(await screen.findByRole('progressbar', { name: 'Settlements balanced' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Reconciliation' })).toHaveTextContent('USD');
+    const card = screen.getByRole('region', { name: 'Reconciliation' });
+    expect(card).toHaveTextContent('Month to date · USD');
+    const reports = app.fake.requests.filter((r) => r.route === '/finance/reconciliation-report');
+    expect(reports.map((r) => r.query)).toEqual([
+      { from: '2026-10-01T07:00:00.000Z', to: '2026-10-25T07:00:00.000Z', currency: 'USD' },
+    ]);
   });
 
   it('SPK-COMMS-002: a finance operator reminds the debtor of a past-due obligation; a recent reminder is shown, not repeated', async () => {

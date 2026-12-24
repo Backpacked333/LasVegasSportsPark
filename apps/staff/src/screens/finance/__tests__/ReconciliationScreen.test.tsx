@@ -86,7 +86,6 @@ describe('SCR-S-38 ReconciliationScreen', () => {
   });
 
   it('SPK-PAY-010/011: card disputes show what banks hold, what was lost, the fees and the next answer due, and open their list', async () => {
-    const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
         'GET /finance/reconciliation-report': ok(
@@ -104,7 +103,6 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       }),
     });
     render(app.at('/finance/reconciliation'));
-    await user.type(await screen.findByLabelText(/^Report currency/), 'USD');
     const disputes = await screen.findByRole('region', { name: 'Disputes' });
     for (const words of ['$120.00', '$80.00', '$30.00', /Nov 2, 2026/]) {
       expect(within(disputes).getByText(words)).toBeInTheDocument();
@@ -138,13 +136,20 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       ledger: [],
     });
     const app = createTestApp({
-      routes: routes({ 'GET /finance/reconciliation-report': ok(empty) }),
+      routes: routes({
+        'GET /organization': ok({ id: 'org', name: 'Park', defaultCurrency: null, revision: 1 }),
+        'GET /finance/reconciliation-report': ok(empty),
+      }),
     });
     render(app.at('/finance/reconciliation'));
-    // No default currency is known here: none is assumed, and the screen says what to enter.
-    expect(await screen.findByText(/Enter a period/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/^Report currency/), 'usd');
+    // The organization has set no currency: the desk's is filled in, and can be changed.
     expect(await screen.findByRole('heading', { name: 'No movements' })).toBeInTheDocument();
+    const currency = screen.getByLabelText(/^Report currency/);
+    expect(currency).toHaveValue('USD');
+    await user.clear(currency);
+    expect(screen.getByText(/Enter a period/)).toBeInTheDocument();
+    await user.type(currency, 'cad');
+    await waitFor(() => expect(app.fake.requests.at(-1)?.query).toMatchObject({ currency: 'CAD' }));
   });
 
   it('SPK-PAY-011: counts cash, checks and the card terminal each on its own line, for the facility day', async () => {
@@ -422,7 +427,6 @@ describe('SCR-S-38 ReconciliationScreen', () => {
   });
 
   it('shows a report the viewer may not read as not available', async () => {
-    const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
         'GET /finance/reconciliation-report': apiError(403, 'ACCESS_DENIED', {
@@ -431,7 +435,6 @@ describe('SCR-S-38 ReconciliationScreen', () => {
       }),
     });
     render(app.at('/finance/reconciliation'));
-    await user.type(await screen.findByLabelText(/^Report currency/), 'USD');
     expect(await screen.findByText('Not available')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Subledger balances' })).toBeNull();
   });

@@ -11,7 +11,7 @@
  * the finance operator queue. Money is taken on the balance itself (SCR-S-35, `TakePayment`), not
  * here. Accounting export is pending DEC-022. The days of the report and of a
  * settlement are days at the facility the viewer works in (SPK-SCHED-008), and the currency starts
- * as the organization's own (SPK-PAY-001). Without one known time zone they are UTC days, and the
+ * as the organization's own (SPK-PAY-001), the desk's while none is set. Without one known time zone they are UTC days, and the
  * form says so. Unknown payment and refund outcomes open their
  * lists (`GET /v1/payments?status=unknown`, `GET /v1/refunds?status=unknown`, FIN-02); export
  * batches are SCR-S-57, used only when the `accounting` switch is on (DEC-016, DEC-081).
@@ -50,7 +50,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
-import { CountedKinds, DeskCount } from './DeskCount';
+import { CountedKinds, DESK_CURRENCY, DeskCount } from './DeskCount';
 import { providerLabel } from '../../ui/codes';
 type Report = Schema<'ReconciliationReport'>;
 
@@ -304,7 +304,7 @@ function RecordSettlement() {
   const [provider, setProvider] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [currency, setCurrency] = useCurrencyField();
+  const [currency, setCurrency] = useCurrencyField(null, DESK_CURRENCY);
   const [reported, setReported] = useState('');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
@@ -450,7 +450,7 @@ export function ReconciliationScreen() {
   const [chosenTo, setTo] = useState<string | null>(null);
   const from = chosenFrom ?? `${today.slice(0, 8)}01`;
   const to = chosenTo ?? today;
-  const [currency, setCurrency] = useCurrencyField();
+  const [currency, setCurrency] = useCurrencyField(null, DESK_CURRENCY);
   const code = currency.trim().toUpperCase();
   const fromInstant = localDayToInstant(from, zone);
   const toInstant = localDayToInstant(to, zone, true);

@@ -55,7 +55,8 @@ const KINDS: readonly { kind: Kind; label: string; hint: string }[] = [
     hint: 'The day total the terminal prints, after refunds. With a minus sign when it is below zero.',
   },
 ];
-const CURRENCY = 'USD';
+/** The currency of the desk, and of this screen's other forms until the organization sets one. */
+export const DESK_CURRENCY = 'USD';
 
 /** What was counted, in minor units; "-600" on a day that gave back more than it took. */
 function countedMinor(text: string): number | null {
@@ -64,7 +65,7 @@ function countedMinor(text: string): number | null {
     string,
     string,
   ];
-  const minor = parseMoneyInput(amount, CURRENCY, true);
+  const minor = parseMoneyInput(amount, DESK_CURRENCY, true);
   return minus && minor ? -minor : minor;
 }
 
@@ -202,7 +203,7 @@ export function DeskCount() {
           facilityId,
           periodStart,
           periodEnd,
-          currency: CURRENCY,
+          currency: DESK_CURRENCY,
           counted: amounts,
           ...(notes.trim() ? { notes: notes.trim() } : {}),
           ...(accept ? { acceptDifference: true, reason: reason.trim() } : {}),
@@ -267,7 +268,7 @@ export function DeskCount() {
             {KINDS.map(({ kind, label, hint }) => (
               <TextField
                 key={kind}
-                label={`${label} (${CURRENCY})`}
+                label={`${label} (${DESK_CURRENCY})`}
                 inputMode="decimal"
                 required
                 hint={hint}
@@ -370,7 +371,7 @@ export function DeskCount() {
             </p>
           </div>
         ) : (
-          <CommandError error={count.error} currency={CURRENCY} onRetry={same.retry} />
+          <CommandError error={count.error} currency={DESK_CURRENCY} onRetry={same.retry} />
         )}
       </form>
       {facilityId && periodStart && periodEnd && periodStart < periodEnd ? (
