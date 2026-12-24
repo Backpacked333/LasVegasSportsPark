@@ -228,6 +228,28 @@ describe('handoff M 4a Payments & receipts', () => {
     expect(mockPush).toHaveBeenCalledWith(`/payments/${teamFee.id}`);
   });
 
+  it('SPK-PAY-012: money taken at the front desk is in the history, with a check the bank returned', async () => {
+    const atDesk = { sourceKind: 'cash_tender', paymentAttemptId: null, cashTenderId: IDS.credit };
+    const { wrapper } = createTestApp({
+      routes: routes({
+        'GET /me/payments': ok({ items: [], nextCursor: null }),
+        'GET /me/receipts': ok({
+          items: [
+            receipt({ ...atDesk, id: IDS.enrollment, amountMinor: 25000 }),
+            receipt({ ...atDesk, id: IDS.enrollmentB, amountMinor: 60000, reversedMinor: 60000 }),
+          ],
+          nextCursor: null,
+        }),
+      }),
+    });
+    render(<PaymentsHomeScreen />, { wrapper });
+    const history = await screen.findByTestId('payments-history');
+    expect(within(history).getAllByText('Paid at the front desk')).toHaveLength(2);
+    expect(within(history).getByText('$250.00')).toBeOnTheScreen();
+    expect(within(history).getByText(/\$600\.00 of it no longer counts/)).toBeOnTheScreen();
+    expect(screen.queryByText('No payments yet')).toBeNull();
+  });
+
   it('SPK-PAY-018 (Proposed): with instalment plans on, Manage plan opens the plans; saved cards has its row', async () => {
     const app = createTestApp({
       routes: routes({

@@ -16,7 +16,8 @@
  *   capability `money_documents`); with the capability off the link is absent.
  * - Saved cards (SPK-PAY-017 **Proposed**, PA-16; capability `saved_payment_methods`): a row that
  *   opens the account's saved cards (`/payments/methods`), shown while the capability is on.
- * - History: payments that went through (`GET /v1/me/payments`), each named by what it paid for
+ * - History: payments that went through (`GET /v1/me/payments`) and money taken at the front desk
+ *   (`GET /v1/me/receipts`), each online payment named by what it paid for
  *   and who it was for, with that person's avatar in their colour (`receipts-model.ts`); refunds
  *   green with a "+". A row opens its receipt (M 4b). "Filter" opens every money view (what's due,
  *   payments, receipts, orders, your share: `/payments/all`).
@@ -196,10 +197,12 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
         return (
           <Pressable
             key={row.key}
-            onPress={() => router.push(receiptRoute(row.paymentId))}
+            onPress={() =>
+              router.push(row.paymentId ? receiptRoute(row.paymentId) : ('/payments/all' as Href))
+            }
             accessibilityRole="button"
             accessibilityLabel={`${row.title}, ${person ? `${person.givenName}, ` : ''}${when}, ${refund ? 'refunded ' : ''}${rowAmount(row)}`}
-            accessibilityHint="Opens the receipt"
+            accessibilityHint={row.paymentId ? 'Opens the receipt' : 'Opens all your receipts'}
             style={({ pressed }) => [
               styles.row,
               index > 0 ? styles.divider : null,
@@ -225,7 +228,7 @@ function HistoryList({ rows }: { rows: HistoryRow[] }) {
                 variant="footnote"
                 style={refund ? { color: theme.colors.success } : styles.muted}
               >
-                {refund ? `✓ ${when}` : when}
+                {refund ? `✓ ${when}` : [when, row.note].filter(Boolean).join('. ')}
               </Text>
             </View>
             <Text style={[styles.amount, refund ? { color: theme.colors.success } : null]}>
@@ -253,6 +256,10 @@ function PaymentsHome() {
     request: { path: { id: selfId ?? '' } },
     enabled: !!selfId,
   });
+  const receipts = useApiQuery({
+    path: '/me/receipts',
+    request: { query: { limit: 20 } },
+  });
   const items = payments.data?.items ?? [];
   const details = useApiRecords(
     '/payments/{id}',
@@ -272,9 +279,9 @@ function PaymentsHome() {
   // A row is named by what it paid for; until those reads answered (or failed) the history waits,
   // so it never reads "Payment · Today" first and the names a moment later (family walkthrough
   // issue 35).
-  const naming = [details, orders, obligations].some((records) =>
-    Object.values(records).some((r) => r.loading),
-  );
+  const naming =
+    receipts.isLoading ||
+    [details, orders, obligations].some((records) => Object.values(records).some((r) => r.loading));
   const dataOf = <T,>(records: Record<string, { data?: T }>) =>
     Object.fromEntries(Object.entries(records).map(([id, r]) => [id, r.data]));
   const rows = historyRows(
@@ -282,6 +289,7 @@ function PaymentsHome() {
     dataOf(details as never),
     dataOf(orders as never),
     dataOf(obligations as never),
+    receipts.data?.items,
   );
   // Counted as the "Everyone" total of All payments counts it (`money/due`).
   const open = openFees(reads.obligations);

@@ -8,11 +8,14 @@
  *   (`GET /v1/obligations/{id}`: its description and debtor).
  * - A refund is its own row, green with a "+" (`GET /v1/payments/{id}` `refunds`, succeeded only:
  *   one being processed is never shown as money back).
+ * - Money taken at the front desk is a row of its own (`GET /v1/me/receipts`, SPK-PAY-012): those
+ *   reads name no fee, so it reads "Paid at the front desk", with what was taken back or handed back.
  * - Only payments that went through are history; one being processed or unknown is shown on the
  *   older Payments views with "Do not pay again" (SPK-PAY-007), never as paid here.
  */
 import type { Schema } from '@sportspark/api-client';
 import { feeName } from '../../features/money/format';
+import { receiptAmounts } from '../../features/money/payment-lists';
 
 type PaymentAttempt = Schema<'PaymentAttempt'>;
 type PaymentDetail = Schema<'PaymentDetail'>;
@@ -21,13 +24,16 @@ type Obligation = Schema<'Obligation'>;
 
 export interface HistoryRow {
   key: string;
-  kind: 'payment' | 'refund';
-  paymentId: string;
+  kind: 'payment' | 'refund' | 'desk';
+  /** Null for a payment at the desk, which has no page of its own. */
+  paymentId: string | null;
   title: string;
   personId: string | null;
   at: string;
   amountMinor: number;
   currency: string;
+  /** What happened to a desk payment since ("… no longer counts"), under its title. */
+  note?: string;
 }
 
 /**
@@ -64,8 +70,21 @@ export function historyRows(
   details: Readonly<Record<string, PaymentDetail | undefined>>,
   orders: Readonly<Record<string, Order | undefined>>,
   obligations: Readonly<Record<string, Obligation | undefined>>,
+  receipts: readonly Schema<'Receipt'>[] = [],
 ): HistoryRow[] {
-  const rows: HistoryRow[] = [];
+  const rows: HistoryRow[] = receipts
+    .filter((r) => r.sourceKind === 'cash_tender')
+    .map((r) => ({
+      key: r.id,
+      kind: 'desk',
+      paymentId: null,
+      title: 'Paid at the front desk',
+      personId: null,
+      at: r.receivedAt,
+      amountMinor: r.amountMinor,
+      currency: r.currency,
+      ...((r.reversedMinor ?? 0) + (r.returnedMinor ?? 0) > 0 ? { note: receiptAmounts(r) } : {}),
+    }));
   for (const payment of payments) {
     if (payment.status !== 'succeeded') continue;
     const what = paidFor(
