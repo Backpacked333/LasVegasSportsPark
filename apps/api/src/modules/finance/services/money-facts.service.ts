@@ -518,6 +518,16 @@ export class MoneyFacts {
     }
   }
 
+  /** What is still to pay of an open share, counted as `settleRequests` counts it. */
+  async leftOfShare(
+    trx: Trx,
+    obligation: ObligationRow,
+    request: { id: string; requested_person_id: string; amount_minor: number; created_at: Date },
+  ): Promise<number> {
+    const paid = await this.paidTowardShare(trx, obligation, request);
+    return Math.max(0, request.amount_minor - paid.totalMinor);
+  }
+
   /**
    * What counts toward one share: the money that names it, whoever paid, and the player's own money
    * that names no share, since it was asked. Money taken back does not count, and neither does a

@@ -5,6 +5,7 @@
  * (SPK-YOUTH-007).
  */
 import type { Schema } from '@sportspark/api-client';
+import { noticeVerb } from '../../../screens/home/home-layout';
 import { STATUS_GLYPHS } from '../../../ui/StatusBadge';
 import {
   calendarWindowQuery,
@@ -331,6 +332,12 @@ describe('SPK-UX-003 notices on Home', () => {
   it('SPK-PAY-004, SPK-UX-003: a share that is no longer needed asks for nothing', () => {
     const closed = notice({ kind: 'payment_attention', detailsAfter: { nothingToPay: true } });
     expect(noticeSection(asItem(closed), NOW)).toBeNull();
+  });
+
+  it('SPK-COMMS-002, SPK-UX-003: the receipt of a payment at the front desk asks for nothing', () => {
+    const receipt = notice({ kind: 'payment_attention', detailsAfter: { paymentReceived: true } });
+    expect(noticeSection(asItem(receipt), NOW)).toBeNull();
+    expect(noticeVerb(receipt)).toBe('View');
   });
 
   it('SPK-DISC-001, SPK-UX-003: an injury report is urgent on Home until it was opened', () => {

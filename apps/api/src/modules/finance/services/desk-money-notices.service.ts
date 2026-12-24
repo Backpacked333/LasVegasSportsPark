@@ -12,16 +12,22 @@ import { TEAM_ENTRY_QUERY_PORT, type TeamEntryQueryPort } from '../../competitio
 import type { FinanceEvents } from '../finance.events';
 import { financeSystem } from '../finance.shared';
 import { FinanceCustomerScope } from './customer-scope';
+import { DeskPaymentNotices } from './desk-payment-notices.service';
 import { FinanceNotices } from './finance-notices.service';
-import { NOTHING_TO_PAY, amount, howToPay, localDateTime, moneyBack } from './notice-words';
+import {
+  NOTHING_TO_PAY,
+  PAID_BY,
+  aboutPeople,
+  amount,
+  howToPay,
+  localDateTime,
+  moneyBack,
+} from './notice-words';
 
 type Charged = EventPayload<typeof FinanceEvents.obligationCreated>;
 type Canceled = EventPayload<typeof FinanceEvents.obligationCanceled>;
 type ShareClosed = EventPayload<typeof FinanceEvents.contributionRequestClosed>;
 type TakenBack = EventPayload<typeof FinanceEvents.cashTenderReversed>;
-
-/** What the desk calls each kind of money, in a customer's words. */
-const PAID_BY = { cash: 'cash', check: 'check', external_terminal: 'card' } as const;
 
 /**
  * What a team and a payer hear about money that staff handled (SPK-COMMS-002): a charge that was
@@ -33,6 +39,7 @@ const PAID_BY = { cash: 'cash', check: 'check', external_terminal: 'card' } as c
 export class DeskMoneyNotices {
   constructor(
     private readonly notices: FinanceNotices,
+    private readonly payments: DeskPaymentNotices,
     private readonly scope: FinanceCustomerScope,
     private readonly facilities: FacilityDirectory,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -238,31 +245,11 @@ export class DeskMoneyNotices {
     );
   }
 
-  /** What a checkout paid for, as the family knows it: the activity, never "Registration order". */
-  private async orderInWords(
-    trx: Trx,
-    organizationId: string,
-    orderId: string,
-  ): Promise<string | null> {
-    const lines = await trx
-      .selectFrom('order_lines')
-      .select('description')
-      .where('organization_id', '=', organizationId)
-      .where('order_id', '=', orderId)
-      .where('line_kind', '=', 'registration')
-      .orderBy('sequence')
-      .execute();
-    const names = [...new Set(lines.map((line) => line.description))];
-    return names.length > 1
-      ? `your registration for ${names[0]} and ${names.length - 1} more`
-      : (names[0] ?? null);
-  }
-
   /**
    * finance.cash_tender_reversed → the payer (SPK-PAY-012, SPK-PAY-010): a payment recorded by
    * mistake no longer counts, a check came back unpaid, or money was handed back; and what is owed
-   * again because of it. A registration the desk could not complete is told by
-   * `checkoutCompensated`.
+   * again because of it, naming the money in the words its receipt used (`DeskPaymentNotices`). A
+   * registration the desk could not complete is told by `checkoutCompensated`.
    */
   async deskMoneyTakenBack(trx: Trx, event: DomainEvent<TakenBack>): Promise<void> {
     const organizationId = event.organizationId;
@@ -278,7 +265,6 @@ export class DeskMoneyNotices {
       .select([
         'cash_tender_reversals.facility_id',
         'cash_tender_reversals.reopened_minor',
-        'obligations.description',
         'obligations.order_id',
         'obligations.status',
         'obligations.amount_minor',
@@ -289,10 +275,14 @@ export class DeskMoneyNotices {
       .executeTakeFirst();
     if (!reversal) return;
     const money = amount(payload.amountMinor, payload.currency);
-    const named = reversal.order_id
-      ? await this.orderInWords(trx, organizationId, reversal.order_id)
-      : reversal.description;
-    const what = named ? ` for ${named}` : '';
+    const paidFor = await this.payments.paidFor(
+      trx,
+      organizationId,
+      { obligationId: payload.obligationId, orderId: reversal.order_id ?? payload.orderId },
+      payload.payerPersonId,
+    );
+    const what = paidFor.text ? ` for ${paidFor.text}` : '';
+    const about = aboutPeople(paidFor.personIds);
     const paidBy = PAID_BY[payload.tenderKind];
     const base = {
       kind: 'payment_attention' as const,
@@ -308,7 +298,7 @@ export class DeskMoneyNotices {
         subject: paid,
         title: 'Your refund was made',
         body: `The front desk gave back ${money} of your ${paidBy} payment${what}.`,
-        detailsAfter: moneyBack('made'),
+        detailsAfter: { ...moneyBack('made'), ...about },
       });
       return;
     }
@@ -337,7 +327,7 @@ export class DeskMoneyNotices {
         payload.kind === 'void'
           ? `The front desk took back the ${paidBy} payment of ${money}${what}, so it no longer counts.${again} Ask the front desk if you did not expect this.`
           : `The bank returned your check of ${money}${what}, so it no longer counts.${again}`,
-      ...(share || owed > 0 ? {} : { detailsAfter: NOTHING_TO_PAY }),
+      detailsAfter: { ...(share || owed > 0 ? {} : NOTHING_TO_PAY), ...about },
     });
   }
 

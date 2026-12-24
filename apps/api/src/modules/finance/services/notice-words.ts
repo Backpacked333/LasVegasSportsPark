@@ -36,6 +36,23 @@ export function moneyBack(refund: 'made' | 'credited' | 'failed') {
 /** The same for a notice about money that asks for nothing: a share that is no longer needed. */
 export const NOTHING_TO_PAY = { nothingToPay: true } as const;
 
+/** The same for a receipt: the money was taken, whatever is still to pay beside it. */
+export const PAYMENT_RECEIVED = { paymentReceived: true } as const;
+
+/** What a desk calls each kind of money, in a customer's words. */
+export const PAID_BY = { cash: 'cash', check: 'check', external_terminal: 'card' } as const;
+
+/** Whom a text names beside the people it goes to; communications guards those names (§4.14). */
+export function aboutPeople(personIds: readonly string[]): { aboutPersonIds?: string[] } {
+  return personIds.length > 0 ? { aboutPersonIds: [...new Set(personIds)] } : {};
+}
+
+/** "A", "A and B", "A, B and C". */
+export function listed(names: readonly string[]): string {
+  if (names.length < 2) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 /**
  * How a customer pays what a notice names (SPK-PAY-012): in the app only when a card provider is
  * connected, and always at the front desk.

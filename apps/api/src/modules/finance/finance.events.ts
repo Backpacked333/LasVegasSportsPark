@@ -309,6 +309,15 @@ export const CashTenderRecorded = defineEvent(
   }),
 );
 
+/**
+ * Timer of a desk payment's notice (SPK-COMMS-002): enqueued with the payment, available once the
+ * other fees the same payment covered are recorded as well (`DeskPaymentNotices`).
+ */
+export const DeskPaymentNoticeDue = defineEvent(
+  'finance.desk_payment_notice_due',
+  z.object({ ...Org, cashTenderId: z.uuid() }),
+);
+
 /** SPK-PAY-012: a desk payment was voided, its check returned, or money of it handed back. */
 export const CashTenderReversed = defineEvent(
   'finance.cash_tender_reversed',
@@ -478,6 +487,7 @@ export const FinanceEvents = {
   installmentNoticeDue: InstallmentNoticeDue,
   installmentNotice: InstallmentNotice,
   cashTenderRecorded: CashTenderRecorded,
+  deskPaymentNoticeDue: DeskPaymentNoticeDue,
   cashTenderReversed: CashTenderReversed,
   settlementReconciled: SettlementReconciled,
   accountingMappingChanged: AccountingMappingChanged,

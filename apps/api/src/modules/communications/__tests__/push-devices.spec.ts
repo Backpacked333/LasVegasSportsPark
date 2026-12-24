@@ -278,6 +278,18 @@ describe('push devices (COM-01: SPK-UX-001, SPK-COMMS-003/004, SPK-AT-025)', () 
     });
     await deliverQueued(t.app);
     expect(fakes.push.sent.map((r) => r.body)).toEqual(['Open the app to read it.']);
+    // A receipt goes to who paid and names the child it was for (`aboutPersonIds`).
+    fakes.push.reset();
+    await composeAndDispatch(t.app, system, {
+      kind: 'payment_attention',
+      audience: { subjectPersonIds: [parent.personId] },
+      protected: true,
+      title: 'Your payment was received',
+      body: 'The front desk received your cash payment of $50.00 for Camp (Marisol).',
+      detailsAfter: { paymentReceived: true, aboutPersonIds: [child] },
+    });
+    await deliverQueued(t.app);
+    expect(fakes.push.sent.map((r) => r.body)).toEqual(['Open the app to read it.']);
   });
 
   it('a person with no active device gets a failed push (NO_ADDRESS) and no front-desk exception; the in-app notice is delivered', async () => {

@@ -223,6 +223,8 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
     is no longer needed), `finance.notify_obligation_created` on `finance.obligation_created` (a
     team fee, to its captain and the responsible payer, or a charge staff recorded for a person, to
     whoever pays it; not for a checkout or installment obligation, nor an imported opening balance),
+    `finance.notify_desk_payment` on its timer `finance.desk_payment_notice_due` (the payer: what the
+    front desk received, once per payment),
     `finance.notify_desk_payment_reversed` on `finance.cash_tender_reversed` (the payer: a voided
     desk payment, a returned check, money handed back), `finance.notify_payment_reminder` on
     `finance.payment_reminder_requested` (park UI redesign payment reminders), `finance.notify_checkout_recovery` on
@@ -259,7 +261,7 @@ obligation they pay whatever staff roles they also hold (R4-AUTHZ-TARGETS-05).
 `obligation_created`, `obligation_settled`, `contribution_requested`,
 `contribution_request_closed`, `installment_paid`,
 `installment_failed`, `installment_notice_due`, `installment_notice`, `cash_tender_recorded`,
-`cash_tender_reversed`, `settlement_reconciled`. Payloads carry identifiers and amounts only (§4.14).
+`desk_payment_notice_due`, `cash_tender_reversed`, `settlement_reconciled`. Payloads carry identifiers and amounts only (§4.14).
 
 ## Behaviour notes — verified
 
@@ -597,8 +599,16 @@ Verified by `__tests__/money-reads.spec.ts`, `standing-notices.spec.ts`, `point-
   do at the desk (SPK-PAY-004, SPK-PAY-012, `__tests__/desk-money-notices.spec.ts`): a team fee was
   charged (amount, due date, how to pay), a share is no longer needed, a desk payment was taken
   back or its check came back, with what is owed again. A notice says "in the app" only when a card
-  provider is connected (`howToPay`). One that asks for nothing carries `nothingToPay` (or
-  `refund`) in its details, so the app does not list it as a payment. Each is keyed by its source event,
+  provider is connected (`howToPay`). `DeskPaymentNotices` is its counterpart for money received
+  (SPK-PAY-012, same spec): what was paid, for whom, how much, how, and what is left of the fee, of
+  the payer's share, or of the registration. A payment that covers several fees is recorded as one
+  tender each, so the notice waits 90 seconds, and tenders of one payer, taken by one person the
+  same way with the same reference within a minute of each other, are told as one payment. A tender
+  taken back meanwhile, or whose registration could not be completed, is left to its own notice. A
+  sale at the counter tells nobody (the receipt is in the hand). One that asks for nothing carries
+  `nothingToPay`, `paymentReceived` or `refund` in its details, so the app does not list it as a
+  payment; one that names a child it is not addressed by lists the child in `aboutPersonIds`, which
+  keeps the name off a locked screen (§4.14). Each is keyed by its source event,
   so a replay queues nothing new. Kind `payment_attention`; the wording is not a policy value
   (communication policy DEC-012 **Pending decision**).
 - **A team that leaves the season** (SPK-PAY-004, SPK-UX-006; `services/withdrawn-team-money.service.ts`,

@@ -134,6 +134,12 @@ export interface GroupedNotice {
 
 type SuppressionReason = z.infer<typeof SuppressionReasonSchema>;
 
+/** The people a notice's text names although it is not addressed by them (`aboutPersonIds`). */
+function namedBeside(details: unknown): string[] {
+  const ids = (details as { aboutPersonIds?: unknown } | null)?.aboutPersonIds;
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+}
+
 const within = (values: readonly string[], of: readonly string[]): boolean =>
   values.every((value) => of.includes(value));
 
@@ -1012,7 +1018,9 @@ export class NotificationsService {
    * child the notice is about, whichever family it goes to and whether or not anybody could be
    * told for that child. What staff write to people picked by name or to other staff says nowhere
    * which children it is about, and what they mark as private is not for a locked screen at all:
-   * neither shows its words there. Email, text and the inbox keep the whole text.
+   * neither shows its words there. Email, text and the inbox keep the whole text. A module whose
+   * text names a child it does not address the notice by (whom a payment was for) says so with
+   * `aboutPersonIds` in the details.
    */
   async pushWords(notification: NotificationRow): Promise<NoticeWords> {
     const audience = audienceOf(notification);
@@ -1034,6 +1042,7 @@ export class NotificationsService {
       ...new Set([
         ...recipients.flatMap((r) => r.subject_person_ids),
         ...subjects.map((s) => s.personId),
+        ...namedBeside(notification.details_after),
       ]),
     ]);
     const children = [...names.values()].filter((person) => person.kind === 'child');

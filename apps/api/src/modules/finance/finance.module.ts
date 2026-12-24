@@ -63,6 +63,7 @@ import {
   CheckoutRecoveryRequired,
   ContributionRequestClosed,
   ContributionRequested,
+  DeskPaymentNoticeDue,
   InstallmentFailed,
   InstallmentNotice,
   InstallmentNoticeDue,
@@ -109,6 +110,7 @@ import { FinanceCustomerScope } from './services/customer-scope';
 import { PersonMergeMoneyFollowUp } from './services/person-merge-follow-up';
 import { FinanceDeskService } from './services/finance-desk.service';
 import { DeskMoneyNotices } from './services/desk-money-notices.service';
+import { DeskPaymentNotices } from './services/desk-payment-notices.service';
 import { WithdrawnTeamMoney } from './services/withdrawn-team-money.service';
 import { FinanceNotices } from './services/finance-notices.service';
 import { FinancialStandingService } from './services/financial-standing.service';
@@ -250,6 +252,7 @@ const providers: Provider[] = [
   // FIN-05: finance-owned customer notices (IF-22).
   FinanceNotices,
   DeskMoneyNotices,
+  DeskPaymentNotices,
   WithdrawnTeamMoney,
   // Park UI redesign: payment reminders, person money summary, basket prices.
   FinanceDeskService,
@@ -350,6 +353,7 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
     private readonly recoveryChecks: RecoveryChecks,
     private readonly notices: FinanceNotices,
     private readonly deskMoneyNotices: DeskMoneyNotices,
+    private readonly deskPaymentNotices: DeskPaymentNotices,
     private readonly withdrawnTeamMoney: WithdrawnTeamMoney,
     private readonly posSales: PosSaleFinalizer,
     private readonly accounting: AccountingExportService,
@@ -475,7 +479,7 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
       { failureOwner: 'finance_operator' },
     );
     // SPK-PAY-004, SPK-PAY-012, SPK-COMMS-002: a team fee or another charge was recorded by staff, a
-    // share is no longer needed, a desk payment was taken back or its check came back.
+    // share is no longer needed, a desk payment was received, taken back or its check came back.
     this.registry.on<EventPayload<typeof ObligationCreated>>(
       ObligationCreated.type,
       'finance.notify_obligation_created',
@@ -497,6 +501,13 @@ export class FinanceModule implements OnModuleInit, OnModuleDestroy {
         runWithTransaction(ctx.trx, () =>
           this.deskMoneyNotices.shareNoLongerNeeded(ctx.trx, event),
         ),
+      { failureOwner: 'finance_operator' },
+    );
+    this.registry.on<EventPayload<typeof DeskPaymentNoticeDue>>(
+      DeskPaymentNoticeDue.type,
+      'finance.notify_desk_payment',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.deskPaymentNotices.received(ctx.trx, event)),
       { failureOwner: 'finance_operator' },
     );
     this.registry.on<EventPayload<typeof CashTenderReversed>>(
