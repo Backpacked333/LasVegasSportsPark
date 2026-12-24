@@ -26,7 +26,7 @@ import {
   type Clock,
   type Trx,
 } from '../../../kernel';
-import { CARE_NOTE_STAFF, IdentityActions } from '../identity.actions';
+import { CARE_NOTE_ASSIGNED_STAFF, CARE_NOTE_STAFF, IdentityActions } from '../identity.actions';
 import { IdentityEvents } from '../identity.events';
 import { CareNoteMachine } from '../identity.machines';
 import { lockPersonsForShare } from '../identity.shared';
@@ -125,7 +125,7 @@ export class CareNotesService {
       return {
         personId,
         notes: rows.map((r) => toCareNote(r, personId)),
-        visibleToRoles: [...CARE_NOTE_STAFF],
+        visibleToRoles: [...CARE_NOTE_STAFF, ...CARE_NOTE_ASSIGNED_STAFF],
         readAudited: true as const,
       };
     });

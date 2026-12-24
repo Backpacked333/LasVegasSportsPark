@@ -14,6 +14,8 @@
  *   (`POST /v1/attendance-observations/{id}/corrections`); nothing is overwritten.
  * - Conflicting observations (for example two offline devices) are shown as conflicts for review,
  *   never resolved silently; each conflicting observation can be corrected with a reason.
+ * - A participant with an allergy or another care note says so on their row, as on the coach's tiles;
+ *   the text is read (audited) when it is opened (SPK-ENTRY-004, `CareNotes`).
  * - Counts are observed attendance, never verified occupancy (SPK-ENTRY-008).
  * - A child without an emergency contact on file says so, and "Call family" opens the numbers of
  *   the adults to phone, on the activity's day and audited (`FamilyContacts`, SPK-ENTRY-004).
@@ -36,6 +38,7 @@ import {
   CallFamilyButton,
   useEmergencyContactFlags,
 } from '../../features/operations/FamilyContacts';
+import { CareNotesButton, useCareFlags, type CareKind } from '../../features/operations/CareNotes';
 import { useExpectedFallback } from '../../features/operations/expected';
 import { CommandError } from '../../features/operations/feedback';
 import { TextAreaField, fieldErrorsOf } from '../../features/operations/fields';
@@ -63,6 +66,7 @@ export interface AttendancePanelProps {
   title: string;
 }
 
+const NO_KINDS: readonly CareKind[] = [];
 const ATTENDANCE_KEY = ['api', '/attendance'] as const;
 
 export function AttendancePanel({ activity, facilityId, timezone, title }: AttendancePanelProps) {
@@ -123,6 +127,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
 
   const personIds = useMemo(() => people.map((p) => p.personId), [people]);
   const contactFlags = useEmergencyContactFlags(activity, personIds);
+  const careFlags = useCareFlags(activity, personIds);
 
   // One snapshot per roster load: queued items name the roster they were observed against. The
   // snapshot and every observation queued against it are dated on one clock, the service's as
@@ -263,6 +268,7 @@ export function AttendancePanel({ activity, facilityId, timezone, title }: Atten
                   personId={personId}
                   activity={activity}
                   hasEmergencyContact={contactFlags.get(personId) ?? null}
+                  careKinds={careFlags.get(personId) ?? NO_KINDS}
                   record={rec}
                   timezone={timezone}
                   online={online}
@@ -287,6 +293,7 @@ function AttendanceRow({
   personId,
   activity,
   hasEmergencyContact,
+  careKinds,
   record,
   timezone,
   online,
@@ -300,6 +307,8 @@ function AttendanceRow({
   activity: ActivityRef;
   /** For a child on the activity's day; null for an adult, another day or a role without it. */
   hasEmergencyContact: boolean | null;
+  /** What operational care notes there are, by kind; empty for a role that may not read them. */
+  careKinds: readonly CareKind[];
   record: PersonAttendance | null;
   timezone: string | null;
   online: boolean;
@@ -358,6 +367,12 @@ function AttendanceRow({
         ) : (
           <StatusBadge tone="neutral" label="Not recorded" />
         )}
+        {careKinds.length > 0 ? (
+          <StatusBadge
+            tone={careKinds.includes('allergy') ? 'danger' : 'info'}
+            label={careKinds.includes('allergy') ? 'Allergy' : 'Care note'}
+          />
+        ) : null}
         {hasEmergencyContact === false ? (
           <StatusBadge tone="warning" label="No emergency contact" />
         ) : null}
@@ -408,6 +423,9 @@ function AttendanceRow({
           ))}
         </div>
       )}
+      {careKinds.length > 0 ? (
+        <CareNotesButton activity={activity} personId={personId} name={name} />
+      ) : null}
       {hasEmergencyContact !== null ? (
         <CallFamilyButton activity={activity} personId={personId} name={name} />
       ) : null}

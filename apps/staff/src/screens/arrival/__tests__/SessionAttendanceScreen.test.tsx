@@ -274,6 +274,52 @@ describe('SCR-S-29 SessionAttendanceScreen', () => {
     });
   });
 
+  it('SPK-ENTRY-004, SPK-DISC-005: a child with an allergy says so on the attendance list; the note is read only when it is opened', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['program_manager'],
+          actions: [
+            'enrollment.read_enrollment',
+            'enrollment.read_capacity',
+            'identity.read_care_notes',
+          ],
+        }),
+        'GET /attendance/care-flags': {
+          status: 200,
+          body: { items: [{ personId: CHILD_2, kinds: ['allergy'], missingForms: [] }] },
+        },
+        'GET /attendance/care-notes': {
+          status: 200,
+          body: {
+            personId: CHILD_2,
+            notes: [
+              { id: OBS_1, kind: 'allergy', body: 'Peanuts · severe', flagAtCheckIn: true },
+              {
+                id: OBS_2,
+                kind: 'care_instruction',
+                body: 'EpiPen in the bag',
+                flagAtCheckIn: true,
+              },
+            ],
+            readAt: '2026-10-23T12:00:00.000Z',
+          },
+        },
+      }),
+    });
+    render(app.at(SESSION_URL));
+    const blake = await screen.findByRole('listitem', { name: 'Blake Rivera' });
+    expect(await within(blake).findByText('Allergy')).toBeInTheDocument();
+    const alex = screen.getByRole('listitem', { name: 'Alex Rivera' });
+    expect(within(alex).queryByText('Allergy')).toBeNull();
+    // §4.14: the audited read waits until somebody opens the note.
+    expect(app.fake.requests.some((r) => r.route === '/attendance/care-notes')).toBe(false);
+    await user.click(within(blake).getByRole('button', { name: 'Care notes: Blake Rivera' }));
+    expect(await within(blake).findByText('Peanuts · severe')).toBeInTheDocument();
+    expect(within(blake).getByText('EpiPen in the bag')).toBeInTheDocument();
+  });
+
   it('shows conflicting observations for review and offers to correct each one', async () => {
     const app = createTestApp({
       routes: routes({

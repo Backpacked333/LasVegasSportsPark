@@ -667,6 +667,9 @@ describe('handoff M 5c Care notes', () => {
       'Peanuts allergy · EpiPen in the front pocket of her bag',
     );
     expect(whoSees('Maya', ['front_desk', 'coach'])).toBe("the desk and Maya's coaches");
+    expect(
+      whoSees('Maya', ['front_desk', 'program_manager', 'general_manager', 'coach', 'official']),
+    ).toBe("the desk, program managers, managers, Maya's coaches and officials");
   });
 
   it('saving retires a removed allergy with its revision and records new text; who sees it is said', async () => {

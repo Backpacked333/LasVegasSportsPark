@@ -59,6 +59,11 @@ export const CARE_NOTE_STAFF: readonly StaffRole[] = [
   'program_manager',
   'general_manager',
 ];
+/**
+ * Who also reads them, only for the people of an activity assigned to them (the coach's attendance
+ * list, `entry.read_assigned_attendance`): the family is told so (`visibleToRoles`).
+ */
+export const CARE_NOTE_ASSIGNED_STAFF: readonly StaffRole[] = ['coach', 'official'];
 const REVIEW_DECIDERS: readonly StaffRole[] = [
   'general_manager',
   'system_administrator',

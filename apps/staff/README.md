@@ -624,10 +624,11 @@ issue (competition, migration 0472; workforce implements the `sessionCoverage` p
 it):
 
 - Assigned coaches read the operational care notes of their own session's participants (each read
-  audited). Identity's care-note readers stay the desk and the managers; whether coaches should
-  read them is a privacy decision for the operator.
+  audited), from the tiles and from the attendance list. Identity's care-note readers stay the desk
+  and the managers; the family is told that the activity's coaches and officials read them too
+  (`visibleToRoles`). Whether coaches should read them is a privacy decision for the operator.
 - The injury report takes a typed note; no voice note is offered (the API stores no attachments).
-  The parent's name and a "Call" button are not shown: the coach reads no contacts.
+  On the day of the activity the coach also reads whom to phone (`GET /attendance/contacts`).
 - Desk check-in time on the manager week (no timing is recorded); a "past players" audience for
   Promote (the composer opens without it; a bulk-message composer is not specified yet).
 - The 40-hour weekly limit of a swap check (`WEEKLY_HOURS_LIMIT`, a constant, not a policy);
