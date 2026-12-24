@@ -8,6 +8,7 @@ const root = path.resolve(__dirname, '../../../..');
 const signIn = {
   VITE_AUTH_ISSUER: 'https://identity.example.test/',
   VITE_AUTH_CLIENT_ID: 'staff-site',
+  VITE_ORGANIZATION_SLUG: 'example',
 };
 
 describe('§4.13 a release of the staff site is refused unless its settings are complete', () => {
@@ -48,6 +49,21 @@ describe('§4.13 a release of the staff site is refused unless its settings are 
     ).toEqual(['VITE_AUTH_ISSUER must be an https address']);
     expect(settingsProblems({ ...api, VITE_ALLOW_NO_SIGN_IN: 'true' })).toEqual([]);
     expect(settingsProblems({ ...api, ...signIn, VITE_ALLOW_NO_SIGN_IN: 'true' })).toHaveLength(1);
+  });
+
+  it('SPK-IAM-004: names the organization a first sign-in belongs to, or no invited colleague gets in', () => {
+    const api = { VITE_API_SAME_ORIGIN: 'true' };
+    for (const slug of [undefined, '', ' ']) {
+      expect(
+        settingsProblems({ ...api, ...signIn, VITE_ORGANIZATION_SLUG: slug }),
+        JSON.stringify(slug),
+      ).toEqual([expect.stringMatching(/^VITE_ORGANIZATION_SLUG is not set: .*invit/)]);
+    }
+    // Staging with the real sign-in is there to try exactly this; with the passcode it is not used.
+    expect(
+      settingsProblems({ ...api, ...signIn, VITE_STAGING: 'true', VITE_ORGANIZATION_SLUG: '' }),
+    ).toHaveLength(1);
+    expect(settingsProblems({ ...api, VITE_STAGING: 'true' })).toEqual([]);
   });
 
   it('refuses a source map or development code in the served folder', () => {

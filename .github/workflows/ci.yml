@@ -44,6 +44,7 @@ jobs:
           VITE_API_SAME_ORIGIN: 'true'
           VITE_AUTH_ISSUER: https://identity.example.test
           VITE_AUTH_CLIENT_ID: continuous-integration
+          VITE_ORGANIZATION_SLUG: example
       - name: Expo export smoke check (bundles only; not native acceptance, spec §6.2)
         run: pnpm export:mobile
         env:
