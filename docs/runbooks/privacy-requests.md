@@ -52,7 +52,8 @@ not told what stands in the way of a deletion; the person who handles the reques
 5. Give it to them in person or in a way only they can open. Do not send it to an address they have not
    verified.
 6. Write the answer the family will read ("Handed over at the desk on March 3") and press **Finish**.
-   Delete your own copy of the file.
+   Delete your own copy of the file. The answer is also emailed to them, if an address is known and
+   email sending is set up; it is not the copy.
 
 **Not in the file** (**Verified**, `journeys/privacy-copy.spec`): injury reports, notes staff keep for
 themselves, coaching notes that were never published, support cases staff opened, and what another

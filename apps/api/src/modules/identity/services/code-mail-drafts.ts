@@ -165,15 +165,17 @@ export function privacyRequestFinishedText(input: {
         paymentsKeptUntil: string;
         formsKeptUntil: string;
       }
-    | { kind: 'declined' };
+    | { kind: 'copied' | 'declined' };
   answer: string | null;
 }): CodeMailText {
   const park = phrase(input.organizationName, 'the park');
-  if (input.outcome.kind === 'declined') {
+  if (input.outcome.kind !== 'deleted') {
     return {
       subject: `Your request to ${park}`,
       body: [
-        `We could not do what you asked with your data at ${park}.`,
+        input.outcome.kind === 'copied'
+          ? `You asked ${park} for a copy of your data. This is our answer:`
+          : `We could not do what you asked with your data at ${park}.`,
         ...(input.answer ? ['', input.answer.replace(/[{}]/g, '')] : []),
       ].join('\n'),
     };
