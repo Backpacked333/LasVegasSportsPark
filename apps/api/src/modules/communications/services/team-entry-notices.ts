@@ -102,7 +102,12 @@ export class TeamEntryNotices implements OnModuleInit {
     const { title, body } = left
       ? {
           title: 'Team withdrawn: ',
-          body: `${team} was taken out of ${league} and plays no more games in it. Ask the front desk about anything that was paid for the team, or if you did not expect this.`,
+          // Its games stay on the schedule until a person decides about each.
+          body: `${team} was taken out of ${league} and plays no more games in it.${
+            previousStatus === 'approved'
+              ? ' If the team still has games on the schedule, the league decides what happens to each one.'
+              : ''
+          } Ask the front desk about anything that was paid for the team, or if you did not expect this.`,
         }
       : status === 'approved'
         ? {
