@@ -498,6 +498,41 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       ).toBeInTheDocument();
       expect(screen.getByText('The card payment did not go through')).toBeInTheDocument();
       expect(screen.queryByTestId('checkout-in-progress')).toBeNull();
+      // The operation runs while the checkout waits for money: nothing warns against taking it.
+      await waitFor(() =>
+        expect(app.fake.requests.some((r) => r.route === '/operations/{id}')).toBe(true),
+      );
+      expect(await screen.findByText('Operation running')).toBeInTheDocument();
+      expect(screen.queryByText(/do not take payment again/i)).toBeNull();
+    });
+
+    it('SPK-AT-006: takes no money once the held place ran out, and says what to do instead', async () => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /me/permissions': desk(),
+          'GET /baskets/{id}': ok({
+            ...HELD,
+            status: 'checking_out',
+            holdExpiresAt: '2026-10-24T11:59:00.000Z',
+            orderRef: ORDER_ID,
+            lastOperationId: OPERATION_ID,
+          }),
+          'GET /operations/{id}': ok(operation({ status: 'running' })),
+          'GET /payments': ok({ items: [paymentAttempt({ status: 'failed' })], nextCursor: null }),
+          'GET /registration-checkouts/{id}': ok(waiting),
+          'GET /orders/{id}': ok(order()),
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      const state = await screen.findByRole('region', {
+        name: 'Card payment that did not go through',
+      });
+      expect(state).toHaveTextContent(/Do not take money for it here/);
+      expect(within(state).getByRole('link', { name: 'close it now' })).toHaveAttribute(
+        'href',
+        `/finance/checkouts/${waiting.id}`,
+      );
+      expect(screen.queryByRole('form', { name: 'Take payment at the desk' })).toBeNull();
     });
 
     it('offers no payment while the card payment can still go through', async () => {

@@ -667,9 +667,10 @@ function CheckoutById({ checkoutId }: { checkoutId: string }) {
 /**
  * FIN-04, ENR-06 (SPK-UX-001): the checkout a basket started, from the basket's own references:
  * the checkout operation's state and outcome, the checkout it names once known, and the order's
- * payment attempts. Nothing here retries a payment.
+ * payment attempts. Nothing here retries a payment. A checkout whose card did not go through keeps
+ * its operation running while it waits for money, so nothing here warns against taking it.
  */
-function CheckoutTrace({ basket }: { basket: Basket }) {
+function CheckoutTrace({ basket, waitsForMoney }: { basket: Basket; waitsForMoney: boolean }) {
   const orderId = basket.orderRef && UUID.test(basket.orderRef) ? basket.orderRef : null;
   const operation = useOperation(basket.lastOperationId);
   const op = operation.data;
@@ -708,7 +709,7 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
           ],
         ]}
       />
-      {op && (op.status === 'pending' || op.status === 'running') ? (
+      {op && (op.status === 'pending' || op.status === 'running') && !waitsForMoney ? (
         <p role="status">
           The checkout is still running; this updates when it finishes. Do not take payment again.
         </p>
@@ -859,7 +860,11 @@ function PriceAndPay({ basket }: { basket: Basket }) {
         </>
       ) : null}
       {finishAtDesk && !checkout.data ? (
-        <FinishCheckoutAtDesk checkout={started} facilityId={basket.deskReservation?.facility.id} />
+        <FinishCheckoutAtDesk
+          checkout={started}
+          facilityId={basket.deskReservation?.facility.id}
+          heldUntil={basket.holdExpiresAt}
+        />
       ) : basket.status === 'checking_out' && !checkout.data && !checkout.error ? (
         // SPK-PAY-007 recovery: a checkout in flight (for example after a reload) is never a
         // reason to take payment again.
@@ -879,7 +884,7 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       ) : null}
       {basket.status !== 'held' && !checkout.data && basket.orderRef ? (
         // The checkout sets the order reference and its operation together (FIN-04).
-        <CheckoutTrace basket={basket} />
+        <CheckoutTrace basket={basket} waitsForMoney={finishAtDesk} />
       ) : null}
       <CommandError error={quote.error} onRequote={requote} />
       {current && !unresolved ? <QuoteView quote={current} /> : null}

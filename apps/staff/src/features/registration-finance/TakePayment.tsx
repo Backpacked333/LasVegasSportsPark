@@ -10,11 +10,16 @@
  *   API answered; while the answer is unknown the form stays locked (`sameRequest.tsx`).
  * - Offered only to the roles that may record money (`finance.record_tender`), and only while the
  *   balance is open and no card payment for it is on its way.
+ * - The balance of a registration that is still being paid is paid on that registration, which
+ *   confirms the place with it (§4.11, SPK-PAY-005): the API takes no money for it here, so this
+ *   links there instead of showing a form.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
+import { useApiQuery } from '../../api/useApiQuery';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { nameOf, usePersonNames } from '../operations/context';
@@ -40,7 +45,29 @@ export function TakePayment({ obligation }: { obligation: Obligation }) {
   const [taken, setTaken] = useState<CashTender | null>(null);
   const payable =
     obligation.status === 'open' && obligation.totals.remainingMinor > 0 && !obligation.liveAttempt;
-  if (!mayTake || (!payable && !taken)) return null;
+  const order = useApiQuery({
+    path: '/orders/{id}',
+    request: { path: { id: obligation.orderId ?? '' } },
+    enabled: mayTake && payable && obligation.orderId !== null,
+  });
+  if (!mayTake || (!payable && !taken) || (!taken && order.isLoading)) return null;
+  if (!taken && order.data?.paymentStatus === 'awaiting_payment') {
+    return (
+      <section className="rf-panel" aria-labelledby="take-payment-title">
+        <h3 id="take-payment-title">Take a payment</h3>
+        <p>
+          This is for a registration or booking that is not finished yet. Take the payment there, so
+          the place is confirmed with it.
+        </p>
+        <Link
+          className="button button-primary"
+          to={`/registrations/assisted/${order.data.basketId}`}
+        >
+          Go to the payment
+        </Link>
+      </section>
+    );
+  }
   return (
     <section className="rf-panel" aria-labelledby="take-payment-title">
       <h3 id="take-payment-title">Take a payment</h3>

@@ -3,15 +3,18 @@
  * §4.11): the same checkout is paid with cash, a check or the complex's own terminal
  * (`POST /v1/registration-checkouts/{id}/payments` with `tender`), so the held place, the order and
  * the price stay the ones the family saw. Never offered while a card payment is on its way or its
- * result is unknown; the API refuses it then too.
+ * result is unknown, nor once the held place ran out; the API refuses it then too.
  */
 import type { Schema } from '@sportspark/api-client';
+import { Link } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { CommandError } from './CommandError';
+import { useInstant } from './facilities';
 import { formatMoney } from './format';
 import { OfflineCaption, useOnline } from './offline';
 import { LockedNote, outcomePending, useSameRequest } from './sameRequest';
@@ -42,11 +45,16 @@ export function existingCheckoutOf(
 export function FinishCheckoutAtDesk({
   checkout,
   facilityId,
+  heldUntil,
 }: {
   checkout: Checkout;
   facilityId?: string | null;
+  /** When the held place runs out; after that nothing may be taken for it (SPK-AT-006). */
+  heldUntil: string | null;
 }) {
   const online = useOnline();
+  const now = useNow();
+  const instant = useInstant();
   const mayTake = usePermissions().isPermitted('finance.record_tender') === true;
   const tender = useTender(facilityId);
   const order = useApiQuery({ path: '/orders/{id}', request: { path: { id: checkout.orderId } } });
@@ -62,7 +70,28 @@ export function FinishCheckoutAtDesk({
   });
   const same = useSameRequest(pay.submit);
   const locked = outcomePending(pay.error);
-  if (!canFinishAtDesk(checkout) || !mayTake) return null;
+  if (!canFinishAtDesk(checkout)) return null;
+  const placeGone = heldUntil !== null && new Date(heldUntil) <= now;
+  if (placeGone || !mayTake) {
+    return (
+      <section className="rf-panel" aria-label="Card payment that did not go through">
+        <p>
+          <StatusBadge tone="warning" label="The card payment did not go through" />
+        </p>
+        {placeGone ? (
+          <p>
+            Nothing was charged, and the place was only held until {instant(heldUntil)}. Do not take
+            money for it here. This registration closes by itself a few minutes after that, or{' '}
+            <Link to={`/finance/checkouts/${checkout.id}`}>close it now</Link>; then register again.
+          </p>
+        ) : (
+          <p>
+            Nothing was charged. A colleague who takes payments can finish the registration here.
+          </p>
+        )}
+      </section>
+    );
+  }
   const due = order.data ? formatMoney(order.data.dueNowMinor, order.data.currency) : null;
   return (
     <form

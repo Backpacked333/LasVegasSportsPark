@@ -326,6 +326,24 @@ describe('SCR-S-35 ObligationsScreen', () => {
     });
   });
 
+  it('SPK-PAY-005: the balance of a registration still being paid is paid on that registration, not here', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ actions: ['finance.record_tender'] }),
+        'GET /obligations/{id}': ok(obligation({ orderId: ORDER_ID, status: 'open' })),
+        'GET /orders/{id}': ok(
+          order({ paymentStatus: 'awaiting_payment', fulfillmentStatus: 'pending', paidAt: null }),
+        ),
+      }),
+    });
+    render(app.at(`/finance/obligations/${OBLIGATION_ID}`));
+    expect(await screen.findByRole('link', { name: 'Go to the payment' })).toHaveAttribute(
+      'href',
+      `/registrations/assisted/${order().basketId}`,
+    );
+    expect(screen.queryByRole('form', { name: 'Take a payment' })).toBeNull();
+  });
+
   it('an obligation lists its payment attempts; a viewer without the finance read sees them as not available', async () => {
     const app = createTestApp({
       routes: routes({
