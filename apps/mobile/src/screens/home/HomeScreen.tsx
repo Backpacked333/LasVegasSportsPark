@@ -89,6 +89,7 @@ import {
   type SignOutcome,
   type SignPerson,
 } from '../../features/waivers/SignSheet';
+import { waiverIsDue } from '../../features/waivers/waivers';
 import { HeaderActions } from '../../navigation/HeaderActions';
 import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { PushInvite } from '../../push/PushInvite';
@@ -497,7 +498,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
 
   const signPerson = (personId: string): SignPerson | null => {
     const list = todo.waivers.find((w) => w.personId === personId)?.waivers ?? [];
-    const waiver = list.find((w) => w.status !== 'current' && w.currentVersion !== null);
+    const waiver = list.find((w) => waiverIsDue(w) && w.currentVersion !== null);
     const person = personOf(personId);
     return waiver && person ? { id: personId, givenName: person.givenName, waiver } : null;
   };

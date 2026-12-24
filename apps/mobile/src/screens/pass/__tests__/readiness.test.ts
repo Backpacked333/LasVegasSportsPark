@@ -35,6 +35,10 @@ describe('tour issue 7: an unsigned waiver blocks check-in only when its rule bl
     expect(readinessOf(of(waiver('missing', 'block')))).toBe('waiver');
     expect(readinessOf(of(waiver('current', 'block')))).toBe('cleared');
     expect(readinessOf(undefined)).toBe('unknown');
+    // SPK-REG-011: a waiver nothing the child is in needs holds them at no desk.
+    expect(readinessOf(of({ ...waiver('missing', 'block'), needed: false } as never))).toBe(
+      'cleared',
+    );
   });
 
   it('Home\'s hero says "can\'t check in" only for a blocking waiver', () => {

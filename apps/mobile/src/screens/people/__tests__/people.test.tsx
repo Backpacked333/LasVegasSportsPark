@@ -646,6 +646,8 @@ describe('handoff M 3e Child profile', () => {
     const missing = waiver({ policyKey: 'photo', title: 'Photo consent' });
     expect(formToShow([current, missing] as never)?.title).toBe('Photo consent');
     expect(formToShow([current] as never)?.status).toBe('current');
+    // SPK-REG-011: one that nothing the child is in needs is not shown as "To sign".
+    expect(formToShow([waiver({ needed: false })] as never)).toBeNull();
   });
 });
 

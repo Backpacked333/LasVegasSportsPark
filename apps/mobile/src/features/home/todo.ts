@@ -9,7 +9,8 @@
  *   the account holds `pay` over (SPK-PAY-004/005); a balance with nothing left to pay is not a
  *   to-do;
  * - forms: `GET /v1/people/{id}/waivers` for each person the account may complete forms for
- *   (SPK-REG-011): a waiver `missing` or `lapsed` with a version in force; and the forms a coming
+ *   (SPK-REG-011): a waiver `missing` or `lapsed` with a version in force that something the person
+ *   is in now needs (`waiverIsDue`); and the forms a coming
  *   activity asks for that the person has not signed (`activity-forms.ts`, SPK-REG-009: an
  *   activity's own form, which a waiver accepted elsewhere does not cover; tour issue 4-1);
  * - invitations: `GET /v1/me/team-invitations?status=pending` (CMP-03), the ones still open.
@@ -32,6 +33,7 @@ import { useKnownFacilityZone } from '../today/known-zone';
 import { useNow } from '../../providers/AppProviders';
 import { useActivityForms, type ActivityForm } from './activity-forms';
 import { snoozedInvitations } from '../teams/JoinTeamSheet';
+import { waiverIsDue } from '../waivers/waivers';
 import { holds, useHousehold, type HouseholdPerson } from './household';
 
 type Obligation = Schema<'Obligation'>;
@@ -150,7 +152,7 @@ export function todoItems(input: {
     });
   const sign: TodoItem[] = input.waivers.flatMap(({ personId, waivers }) =>
     waivers
-      .filter((w) => w.status !== 'current' && w.currentVersion !== null)
+      .filter((w) => waiverIsDue(w) && w.currentVersion !== null)
       .map((w): TodoItem => ({
         kind: 'sign',
         id: `sign:${personId}:${w.policyKey}`,

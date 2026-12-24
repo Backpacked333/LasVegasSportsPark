@@ -39,7 +39,7 @@ import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { holds, lacks, useHousehold } from '../../features/home/household';
 import { SignSheet } from '../../features/waivers/SignSheet';
-import { formatCalendarDate } from '../../features/waivers/waivers';
+import { formatCalendarDate, waiverIsDue } from '../../features/waivers/waivers';
 import { PERSON_COLOURS_CAPABILITY } from '../../features/today/queries';
 import { formatDay } from '../../features/today/time';
 import { useNow } from '../../providers/AppProviders';
@@ -95,8 +95,12 @@ export function birthWords(birth: string): string {
   }).format(new Date(`${birth}T12:00:00Z`));
 }
 
-/** The form to show on the profile: one to sign first, else the one ending soonest. */
-export function formToShow(waivers: readonly PersonWaiver[]): PersonWaiver | null {
+/**
+ * The form to show on the profile: one to sign first, else the one ending soonest. One nobody
+ * needs yet (`waiverIsDue`) is not shown.
+ */
+export function formToShow(all: readonly PersonWaiver[]): PersonWaiver | null {
+  const waivers = all.filter((w) => w.status === 'current' || waiverIsDue(w));
   const toSign = waivers.find((w) => w.status !== 'current' && w.currentVersion !== null);
   if (toSign) return toSign;
   return (

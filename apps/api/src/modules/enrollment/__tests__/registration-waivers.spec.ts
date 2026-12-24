@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
 import {
   createAcknowledgmentFixture,
+  createOfferingSessionFixture,
   createPolicyVersionFixture,
   fixtureWaiverContent,
   requireWaiverFixture,
@@ -14,6 +15,10 @@ import {
 } from '../../competition/testing/competition-fixtures';
 import { createPersonFixture } from '../../identity';
 import { CompetitionFormsCheck } from '../services/competition-forms-check';
+import {
+  createEnrollmentFixture,
+  createSessionBookingFixture,
+} from '../testing/enrollment-fixtures';
 import {
   acknowledge,
   adult,
@@ -92,6 +97,96 @@ describe('registration and roster readiness with required waivers (SPK-REG-011, 
   });
   afterAll(async () => {
     await t.close();
+  });
+
+  it('SPK-REG-011: a waiver is needed by a child who is registered, booked or on a team now, and by nobody who is registered for nothing', async () => {
+    const policyKey = waiverKey();
+    await waiver(policyKey);
+    const needed = async (personId: string) => {
+      const res = await t.http.get(`/v1/people/${personId}/waivers`).set(parent.header);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const mine = (
+        res.body.waivers as Array<{ policyKey: string; status: string; needed: boolean | null }>
+      ).find((w) => w.policyKey === policyKey);
+      expect(mine?.status).toBe('missing');
+      return mine?.needed;
+    };
+    const today = t.clock.now();
+    const days = (n: number) => new Date(today.getTime() + n * 86_400_000);
+    const date = (n: number) => days(n).toISOString().slice(0, 10);
+    const requiring = async (startsOn: string, endsOn: string) => {
+      const setup = await offering(t, { startsOn, endsOn });
+      await requireWaiverFixture(t, { offeringId: setup.offeringId, policyKey });
+      return setup.offeringId;
+    };
+    const running = await requiring(date(-30), date(0));
+    const over = await requiring(date(-60), date(-3));
+    const without = (await offering(t)).offeringId;
+
+    const nothing = await child(t, [parent]);
+    expect(await needed(nothing)).toBe(false);
+
+    // A registration: while it stands and the activity has not ended (its last day included).
+    const registered = async (offeringId: string, status?: 'pending' | 'canceled') => {
+      const kid = await child(t, [parent]);
+      await createEnrollmentFixture(t, { offeringId, participantPersonId: kid, status });
+      return needed(kid);
+    };
+    expect(await registered(running)).toBe(true);
+    expect(await registered(running, 'pending')).toBe(true);
+    expect(await registered(running, 'canceled')).toBe(false);
+    expect(await registered(over)).toBe(false);
+    expect(await registered(without)).toBe(false);
+
+    // An application that waits for a decision counts too.
+    const applicant = await child(t, [parent]);
+    const blocking = waiverKey();
+    await waiver(blocking, { enforcement: 'block' });
+    const open = await offeringRequiring(policyKey);
+    await requireWaiverFixture(t, { offeringId: open.offeringId, policyKey: blocking });
+    expect((await apply(open, applicant)).status).toBe('submitted');
+    expect(await needed(applicant)).toBe(true);
+
+    // A booked session: until it is over.
+    const booked = async (from: number) => {
+      const kid = await child(t, [parent]);
+      const times = { scheduledStart: days(from), scheduledEnd: days(from + 0.05) };
+      const sessionId = await createOfferingSessionFixture(t, {
+        offeringId: running,
+        sequence: from + 10,
+        ...times,
+      });
+      await createSessionBookingFixture(t, {
+        offeringId: running,
+        sessionId,
+        participantPersonId: kid,
+        ...times,
+      });
+      return needed(kid);
+    };
+    expect(await booked(2)).toBe(true);
+    expect(await booked(-2)).toBe(false);
+
+    // A place on a team: the season's registration offering, for its players and while it runs.
+    const team = async (startsOn: string, endsOn: string, playerId: string) => {
+      const { seasonId } = await createSeasonFixture(t, {
+        startsOn,
+        endsOn,
+        registrationOfferingRef: await requiring(startsOn, endsOn),
+      });
+      const { teamEntryId } = await createTeamEntryFixture(t, {
+        seasonId,
+        captainPersonId: parent.personId,
+      });
+      await addRosterMemberFixture(t, { teamEntryId, personId: playerId });
+    };
+    const player = await child(t, [parent]);
+    await team(date(-90), date(-3), player);
+    expect(await needed(player)).toBe(false);
+    await team(date(-3), date(30), player);
+    expect(await needed(player)).toBe(true);
+    // The captain who is not on the roster plays in no game.
+    expect(await needed(parent.personId)).toBe(false);
   });
 
   it('SPK-REG-011: registration shows a missing waiver as a warning when the approved rule warns, and the application is still accepted', async () => {

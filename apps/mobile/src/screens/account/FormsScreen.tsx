@@ -48,7 +48,7 @@ import { registrationRoutes } from '../../features/registration/routes';
 import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { SCHEDULE_WINDOW_DAYS, useCalendarWindow } from '../../features/today/queries';
 import { WaiverCard } from '../../features/waivers/WaiverCard';
-import { formatCalendarDate, type PersonWaiver } from '../../features/waivers/waivers';
+import { formatCalendarDate, waiverIsDue, type PersonWaiver } from '../../features/waivers/waivers';
 import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
@@ -268,8 +268,8 @@ function usePersonWaivers(personId: string, enabled: boolean) {
 }
 
 /**
- * The waivers still to accept for one person (not accepted yet, or due again), each judged by the
- * API now (SPK-REG-011, proposed). Nothing is drawn for a person with nothing to sign.
+ * The waivers still to accept for one person (not accepted yet, or due again) that something they
+ * are in now needs, each judged by the API now (SPK-REG-011, proposed). Nothing is drawn for a person with nothing to sign.
  */
 function PersonToSign({
   subject,
@@ -287,7 +287,7 @@ function PersonToSign({
   const waivers = usePersonWaivers(subject.personId, true);
   const pending =
     waivers.data && waivers.data.evaluated
-      ? waivers.data.waivers.filter((w) => w.status !== 'current')
+      ? waivers.data.waivers.filter(waiverIsDue)
       : waivers.data
         ? []
         : null;

@@ -200,6 +200,35 @@ export interface PolicyPort {
   ): Promise<Set<string>>;
 }
 
+/**
+ * SPK-REG-011: what a person takes part in now, as offering ids, for "which waivers do they still
+ * need". `registered` offerings count until their own last day; `reserved` ones (a booked session,
+ * a rental, a place on a team) are over when the implementer no longer names them.
+ *
+ * Enrollment and competition own these records and depend on this module, so the reader is
+ * registered under CURRENT_PARTICIPATION_IMPL and resolved lazily; without one the answer is null
+ * (not known), never "nothing".
+ */
+export interface CurrentParticipationPort {
+  offeringsOf(
+    organizationId: string,
+    personId: string,
+    at: Date,
+    trx?: Trx,
+  ): Promise<{ registered: string[]; reserved: string[] } | null>;
+}
+export const CURRENT_PARTICIPATION_PORT = Symbol('CURRENT_PARTICIPATION_PORT');
+export const CURRENT_PARTICIPATION_IMPL = Symbol('CURRENT_PARTICIPATION_IMPL');
+export const participationUnknown: CurrentParticipationPort = { offeringsOf: async () => null };
+
+/**
+ * Whether a calendar date (`YYYY-MM-DD`) has ended at every facility: the date is over anywhere in
+ * the Americas 12 hours after it is in UTC, so nothing is dropped on its last day.
+ */
+export function lastDayIsOver(date: string, at: Date): boolean {
+  return Date.parse(`${date}T00:00:00.000Z`) + 36 * 3_600_000 <= at.getTime();
+}
+
 export interface EvaluateDiscountsRequest {
   currency: string;
   at: Date;

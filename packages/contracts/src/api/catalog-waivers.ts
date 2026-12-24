@@ -157,6 +157,11 @@ export type WaiverOverride = z.infer<typeof WaiverOverrideSchema>;
 
 export const PersonWaiverSchema = WaiverStatusSchema.extend({
   title: z.string(),
+  /**
+   * Whether something the person is in now asks for this waiver: a registration, a reservation or
+   * a place on a team. False: it is only asked for once they register. Null: not known.
+   */
+  needed: z.boolean().nullable(),
   /** Every acceptance of the family for this person, newest first, withdrawn ones included. */
   history: z.array(WaiverAcceptanceSchema),
   /** Staff only; empty for the person and their guardians. */

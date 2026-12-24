@@ -40,7 +40,7 @@ import { formWording } from '../registration/forms';
 import { useKnownFacilityZone } from '../today/known-zone';
 import { useMe } from '../today/queries';
 import { localDayKey } from '../today/time';
-import { formatCalendarDate, PERSON_WAIVERS_KEY, type PersonWaiver } from './waivers';
+import { formatCalendarDate, PERSON_WAIVERS_KEY, waiverIsDue, type PersonWaiver } from './waivers';
 
 /** Days before a sibling's waiver ends that "Also sign" offers to renew it (handoff 2c). */
 export const ALSO_SIGN_WITHIN_DAYS = 30;
@@ -59,7 +59,7 @@ export interface SignPerson {
 /** Whether a sibling's waiver is one "Also sign" should offer: same form, and due within 30 days. */
 export function offersAlsoSign(main: PersonWaiver, sibling: PersonWaiver, now: Date): boolean {
   if (sibling.policyKey !== main.policyKey) return false;
-  if (sibling.status !== 'current') return sibling.currentVersion !== null;
+  if (sibling.status !== 'current') return waiverIsDue(sibling) && sibling.currentVersion !== null;
   if (!sibling.validUntil) return false;
   return Date.parse(sibling.validUntil) - now.getTime() <= ALSO_SIGN_WITHIN_DAYS * DAY_MS;
 }

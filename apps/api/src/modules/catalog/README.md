@@ -610,6 +610,11 @@ Routes (contracts in `packages/contracts/src/api/catalog-waivers.ts`):
 | `GET /v1/offerings/{id}/required-waivers`  | any signed-in person once the offering is published; staff before; else 404   |
 | `POST /v1/offerings/{id}/required-waivers` | `catalog.manage_required_waivers`                                             |
 
+`GET /v1/people/{id}/waivers` lists every waiver in force and says with `needed` whether a current
+registration, reservation or team place of the person asks for it (`false`: only once they
+register; `null`: not known). Enrollment answers what the person takes part in, through
+`CURRENT_PARTICIPATION_PORT`; a registration counts until its offering's last day.
+
 `POST /v1/acknowledgments` refuses a waiver version (`USE_WAIVER_ACCEPTANCE`), so a waiver
 acceptance always carries its method and always checks the capability.
 
