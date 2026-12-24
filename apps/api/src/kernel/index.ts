@@ -11,6 +11,7 @@ export * from './database/revision';
 export * from './auth/identity-provider.port';
 export * from './auth/local-jwt.identity-provider';
 export * from './auth/oidc-jwks.identity-provider';
+export * from './auth/second-step';
 export * from './auth/principal-resolver.port';
 export * from './auth/public.decorator';
 export * from './auth/principal.decorator';

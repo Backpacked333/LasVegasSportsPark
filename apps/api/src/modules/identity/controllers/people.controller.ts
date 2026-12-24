@@ -88,6 +88,7 @@ export class PeopleController {
         personId: principal.personId,
         staffRoles: principal.staffRoles,
         facilityIds: principal.facilityIds,
+        ...(principal.withheldStaffRoles ? { secondStepRequired: true } : {}),
       },
       person,
       staffMemberships,

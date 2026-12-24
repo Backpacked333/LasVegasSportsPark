@@ -11,6 +11,7 @@
 export const API_ERROR_CODES = [
   'AUTHENTICATION_REQUIRED',
   'ACCESS_DENIED',
+  'SECOND_STEP_REQUIRED',
   'PARTICIPANT_AUTHORITY_REQUIRED',
   'NOT_FOUND',
   'VALIDATION_FAILED',
@@ -174,6 +175,15 @@ export class ApiError extends Error {
   get isPermissionRestriction(): boolean {
     if (this.isCapabilityDisabled || this.isLegacyAuthority) return false;
     return this.code === 'ACCESS_DENIED' || this.code === 'PARTICIPANT_AUTHORITY_REQUIRED';
+  }
+
+  /**
+   * SECOND_STEP_REQUIRED (§4.14, DEC-091): this person's staff role would allow it, but they signed
+   * in without the second step the role needs. The staff site leads to that step; the customer app
+   * has none and says where to go.
+   */
+  get isSecondStepRequired(): boolean {
+    return this.code === 'SECOND_STEP_REQUIRED';
   }
 
   /**

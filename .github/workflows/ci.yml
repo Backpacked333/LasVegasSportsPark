@@ -134,7 +134,7 @@ jobs:
           set +e
           out=$(docker run --rm --network host -e NODE_ENV=production -e AUTH_MODE=oidc \
             -e AUTH_JWKS_URL=https://identity.example.test/jwks.json -e AUTH_ISSUER=https://identity.example.test \
-            -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL "$IMAGE" 2>&1)
+            -e AUTH_SECOND_STEP_CLAIMS=aal=aal2,amr=mfa -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL "$IMAGE" 2>&1)
           status=$?
           set -e
           echo "$out" | tail -5
@@ -149,7 +149,7 @@ jobs:
           setup() {
             docker run --rm --network host -e NODE_ENV=production -e AUTH_MODE=oidc \
               -e AUTH_JWKS_URL=https://identity.example.test/jwks.json -e AUTH_ISSUER=https://identity.example.test \
-              -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
+              -e AUTH_SECOND_STEP_CLAIMS=aal=aal2,amr=mfa -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
               -e PAYMENT_PROVIDER=none -e ACCOUNTING_PROVIDER=none -e ACCESS_DEVICE_PROVIDER=none \
               -e MESSAGING_PUSH_PROVIDER=none -e MESSAGING_EMAIL_PROVIDER=none -e MESSAGING_SMS_PROVIDER=none \
               "$IMAGE" node dist/cli/bootstrap.js --org-slug example-park --org-name "Example Park" --currency USD \
@@ -164,7 +164,7 @@ jobs:
         run: |
           docker run -d --name api --network host -e NODE_ENV=production -e AUTH_MODE=oidc \
             -e AUTH_JWKS_URL=https://identity.example.test/jwks.json -e AUTH_ISSUER=https://identity.example.test \
-            -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
+            -e AUTH_SECOND_STEP_CLAIMS=aal=aal2,amr=mfa -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
             -e PAYMENT_PROVIDER=none -e ACCOUNTING_PROVIDER=none -e ACCESS_DEVICE_PROVIDER=none \
             -e MESSAGING_PUSH_PROVIDER=none -e MESSAGING_EMAIL_PROVIDER=none -e MESSAGING_SMS_PROVIDER=none \
             -e BACKUP_ARRANGEMENT=managed "$IMAGE"
@@ -190,7 +190,7 @@ jobs:
             --health-cmd 'node dist/cli/worker-health.js' --health-interval 5s --health-timeout 10s \
             --health-start-period 5s --health-retries 30 -e NODE_ENV=production -e AUTH_MODE=oidc \
             -e AUTH_JWKS_URL=https://identity.example.test/jwks.json -e AUTH_ISSUER=https://identity.example.test \
-            -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
+            -e AUTH_SECOND_STEP_CLAIMS=aal=aal2,amr=mfa -e PROVIDER_DECISIONS=identity=DEC-018 -e DATABASE_URL -e TRUST_PROXY=false \
             -e PAYMENT_PROVIDER=none -e ACCOUNTING_PROVIDER=none -e ACCESS_DEVICE_PROVIDER=none \
             -e MESSAGING_PUSH_PROVIDER=none -e MESSAGING_EMAIL_PROVIDER=none -e MESSAGING_SMS_PROVIDER=none \
             "$IMAGE" node dist/worker.js

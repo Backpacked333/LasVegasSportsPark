@@ -192,6 +192,41 @@ describe('configuration security boundaries', () => {
     ).toThrow(/AUTH_JWKS_URL must be an https URL in production/);
   });
 
+  it('§4.14, DEC-091: production refuses to start without a decision on the second sign-in step', () => {
+    const { AUTH_SECOND_STEP_CLAIMS: _c, ...undecided } = PRODUCTION_CONFIG_ENV;
+    expect(() => loadConfig(undecided)).toThrow(
+      /AUTH_SECOND_STEP_CLAIMS must say how.*system_administrator, finance_operator, general_manager need it.*AUTH_SECOND_STEP_ROLES=none/,
+    );
+    // An empty line of an env file is no decision either.
+    expect(() => loadConfig({ ...undecided, AUTH_SECOND_STEP_CLAIMS: ' ' })).toThrow(
+      /AUTH_SECOND_STEP_CLAIMS must say how/,
+    );
+    expect(() => loadConfig({ ...undecided, AUTH_SECOND_STEP_ROLES: '' })).toThrow(
+      /AUTH_SECOND_STEP_CLAIMS must say how/,
+    );
+    expect(loadConfig(PRODUCTION_CONFIG_ENV)).toMatchObject({
+      AUTH_SECOND_STEP_ROLES: ['system_administrator', 'finance_operator', 'general_manager'],
+      AUTH_SECOND_STEP_CLAIMS: [
+        { name: 'aal', value: 'aal2' },
+        { name: 'amr', value: 'mfa' },
+      ],
+    });
+    expect(
+      loadConfig({ ...undecided, AUTH_SECOND_STEP_ROLES: 'none' }).AUTH_SECOND_STEP_ROLES,
+    ).toEqual([]);
+  });
+
+  it('§4.14: a misspelt role or claim of the second step refuses to start instead of asking nobody', () => {
+    const with_ = (extra: NodeJS.ProcessEnv) => () =>
+      loadConfig({ ...PRODUCTION_CONFIG_ENV, ...extra });
+    expect(with_({ AUTH_SECOND_STEP_ROLES: 'administrator' })).toThrow(/is not a staff role/);
+    expect(with_({ AUTH_SECOND_STEP_ROLES: 'none,coach' })).toThrow(/is not a staff role/);
+    expect(with_({ AUTH_SECOND_STEP_ROLES: ',' })).toThrow(/names no role/);
+    for (const claims of ['aal2', '=aal2', 'aal=']) {
+      expect(with_({ AUTH_SECOND_STEP_CLAIMS: claims })).toThrow(/must be <claim>=<value>/);
+    }
+  });
+
   it('§5.2: PROVIDER_DECISIONS names one decision record per gate', () => {
     const env = { NODE_ENV: 'test', AUTH_LOCAL_SECRET: 'x'.repeat(40) };
     expect(loadConfig(env).PROVIDER_DECISIONS).toEqual({});

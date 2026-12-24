@@ -50,6 +50,7 @@ export interface RecoveryAction {
 export const RECOVERY_ACTION_LABELS: Readonly<Record<string, { label: string; retry: boolean }>> = {
   authenticate: { label: 'Sign in again', retry: false },
   contact_support_or_request_access: { label: 'Contact support', retry: false },
+  complete_second_step: { label: 'Sign in with the second step', retry: false },
   request_participant_authority: { label: 'Request access', retry: false },
   verify_reference: { label: 'Check the link', retry: false },
   correct_input: { label: 'Review your entries', retry: false },

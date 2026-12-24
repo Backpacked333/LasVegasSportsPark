@@ -270,6 +270,11 @@ export const MeResponse = z
       personId: z.uuid().nullable(),
       staffRoles: z.array(StaffRole),
       facilityIds: z.array(z.uuid()),
+      /**
+       * True when this person holds staff roles that this sign-in does not carry because it lacks
+       * the second step they need (§4.14, DEC-091); absent otherwise.
+       */
+      secondStepRequired: z.boolean().optional(),
     }),
     person: PersonSchema.nullable(),
     staffMemberships: z.array(StaffMembershipSchema),
