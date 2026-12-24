@@ -295,6 +295,13 @@ docker logs $name-inbox 2>&1 | tail -n 8
 told 'back to normal' || fail 'no message that it is over'
 
 step 'a backup is checked, then restored into a second database over TLS'
+# A rental in the price list: the constraint on its terms once stopped every restore.
+sql $name-db "insert into organizations (id, slug, name)
+    values ('01a1c000-0000-7000-8000-0000000000c1', 'rehearsal', 'Rehearsal');
+  insert into entitlement_definitions (id, organization_id, name, kind, scope, equivalence_scope, created_by)
+    values ('01a1c000-0000-7000-8000-0000000000e1', '01a1c000-0000-7000-8000-0000000000c1', 'Field rental',
+      'rental_resource', '{\"staffing\": [], \"resources\": {\"count\": 1, \"resourceIds\": [\"any\"]}}', 'none',
+      '{\"kind\": \"system\"}')" >/dev/null
 ./stack.sh run --rm --no-deps backup node dist/cli/backup-service.js --once
 ./stack.sh run --rm --no-deps backup node dist/cli/backup-service.js --check
 [ "$(sql $name-db 'select bool_and(passed) from database_backup_checks')" = t ] || fail 'the check was not recorded'
@@ -307,6 +314,7 @@ grep -aq 'btree_gist\|CREATE TABLE' "backups/$newest_backup" 2>/dev/null && fail
   fail 'the restore was not recorded as complete'
 [ "$(sql $name-db2 'select count(*) from schema_migrations')" = "$(sql $name-db 'select count(*) from schema_migrations')" ] ||
   fail 'the restored database has other migrations'
+[ "$(sql $name-db2 'select count(*) from entitlement_definitions')" = 1 ] || fail 'the rental was not restored'
 [ "$(sql $name-db2 'select count(*) from auth.users')" = 1 ] || fail 'the second provider’s schema was touched'
 
 step 'the newest backup is damaged on the disk: its check fails and a person is told'
