@@ -5,7 +5,14 @@
  */
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { actionLabel, actorWords, decisionWords, providerLabel, withoutCodes } from '../codes';
+import {
+  actionLabel,
+  actorWords,
+  decisionWords,
+  isStandInProvider,
+  providerLabel,
+  withoutCodes,
+} from '../codes';
 import { ErrorReference, supportReference } from '../ErrorReference';
 import { SelectField } from '../FormFields';
 import { RecordRef } from '../RecordRef';
@@ -92,5 +99,11 @@ describe('plain words for codes, actions, decisions and providers (walkthrough w
     expect(providerLabel('FakePaymentProvider')).toBe('Payment provider (test)');
     expect(providerLabel('fake-loyalty-points')).toBe('Loyalty points provider (test)');
     expect(providerLabel(null)).toBe('Not recorded');
+  });
+
+  it('§5.2: a selected payment provider is named as the operator knows it, and is no stand-in', () => {
+    expect(providerLabel('stripe')).toBe('Stripe');
+    expect(isStandInProvider('stripe')).toBe(false);
+    expect([isStandInProvider('none'), isStandInProvider('fake-payments')]).toEqual([true, true]);
   });
 });

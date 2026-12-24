@@ -43,7 +43,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
 import { useInstant } from '../../features/registration-finance/facilities';
-import { providerLabel } from '../../ui/codes';
+import { isStandInProvider, providerLabel } from '../../ui/codes';
 import { PaymentDisputes } from './PaymentDisputes';
 const PAYMENT_KEY = ['api', '/payments/{id}'] as const;
 
@@ -233,15 +233,20 @@ export function PaymentAttemptScreen() {
                 <Link
                   to={`/finance/payments?view=events&provider=${encodeURIComponent(data.provider)}`}
                 >
-                  Events from the {providerLabel(data.provider).toLowerCase()}
+                  Events from{' '}
+                  {isStandInProvider(data.provider)
+                    ? `the ${providerLabel(data.provider).toLowerCase()}`
+                    : providerLabel(data.provider)}
                 </Link>
               </section>
-              <StateView
-                variant="pending-decision"
-                subject="Evidence from a selected payment processor"
-                decisions={PENDING.paymentProvider.ids}
-                owner={PENDING.paymentProvider.owner}
-              />
+              {isStandInProvider(data.provider) ? (
+                <StateView
+                  variant="pending-decision"
+                  subject="Evidence from a selected payment processor"
+                  decisions={PENDING.paymentProvider.ids}
+                  owner={PENDING.paymentProvider.owner}
+                />
+              ) : null}
             </>
           );
         }}

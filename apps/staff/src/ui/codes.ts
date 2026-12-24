@@ -188,8 +188,8 @@ export function withoutCodes(text: string): string {
 /**
  * A provider or adapter name in words (walkthrough wording, §5.2): the deterministic test adapters
  * ("fake-payments", "fake-messaging") read as "Payment provider (test)", the local development
- * sign-in ("local-hs256") as "Local sign-in (development)". A selected provider's own name is
- * shown as the API records it.
+ * sign-in ("local-hs256") as "Local sign-in (development)". A selected provider is named as the
+ * operator knows it, or as the API records it.
  */
 const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   fake: 'Test provider',
@@ -199,7 +199,13 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   'fake-access-control': 'Access device provider (test)',
   'fake-assistant': 'Assistant provider (test)',
   'local-hs256': 'Local sign-in (development)',
+  stripe: 'Stripe',
 };
+
+/** A record made while no real payment provider ran: by a test adapter, or with none selected. */
+export function isStandInProvider(name: string): boolean {
+  return name === 'none' || /^fake/iu.test(name);
+}
 
 export function providerLabel(name: string | null | undefined): string {
   const text = (name ?? '').trim();

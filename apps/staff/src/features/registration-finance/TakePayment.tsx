@@ -125,6 +125,9 @@ function TakePaymentForm({
       ['api', '/obligations/{id}'],
       ['api', '/cash-tenders'],
       ['api', '/orders/{id}'],
+      // A card page the family had open is stopped by it (SPK-PAY-012).
+      ['api', '/payments'],
+      ['api', '/payments/{id}'],
       ['api', '/finance/reconciliation-report'],
     ],
   });

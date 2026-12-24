@@ -19,7 +19,6 @@ import {
   disputeNextStep,
   disputeReason,
 } from '../../features/registration-finance/labels';
-import { ProviderReference } from '../../features/registration-finance/ProviderReference';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -65,7 +64,7 @@ export function DisputeRow({ dispute, linked = true }: { dispute: Dispute; linke
         </span>
         {money ? <span className="caption">{money}</span> : null}
         <span className="caption">
-          At the payment provider: <ProviderReference reference={dispute.providerReference} />
+          Find it at the payment provider as {dispute.providerReference}
         </span>
         {linked ? (
           <Link to={`/finance/payments/${dispute.paymentAttemptId}`}>Open the payment attempt</Link>

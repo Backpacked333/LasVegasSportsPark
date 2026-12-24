@@ -80,6 +80,8 @@ describe('card disputes (SPK-PAY-008, SPK-PAY-011)', () => {
     expect(row).toHaveTextContent('Send the evidence at the payment provider.');
     expect(row).toHaveTextContent(/answer by Mon, Nov 2, 2026/);
     expect(row).toHaveTextContent('$120.00 held by the bank · $15.00 dispute fee');
+    // The evidence is sent there, so its number there is shown.
+    expect(row).toHaveTextContent('Find it at the payment provider as dispute-reference-1');
     expect(within(row).getByRole('link', { name: 'Open the payment attempt' })).toHaveAttribute(
       'href',
       `/finance/payments/${PAYMENT_ID}`,
@@ -92,7 +94,7 @@ describe('card disputes (SPK-PAY-008, SPK-PAY-011)', () => {
   it('a lost dispute says who decides next, on the payment itself', async () => {
     const app = createTestApp({
       routes: routes({
-        'GET /payments/{id}': ok(paymentDetail(paymentAttempt())),
+        'GET /payments/{id}': ok(paymentDetail(paymentAttempt({ provider: 'stripe' }))),
         'GET /payment-disputes': ok({
           items: [
             dispute({
@@ -111,6 +113,9 @@ describe('card disputes (SPK-PAY-008, SPK-PAY-011)', () => {
     expect(list).toHaveTextContent('Decide whether they still owe it.');
     expect(list).toHaveTextContent('$120.00 lost');
     expect(list).not.toHaveTextContent('answer by');
+    // §6.7: a payment a selected provider took says nothing about a provider still to be chosen.
+    expect(screen.getByRole('link', { name: 'Events from Stripe' })).toBeInTheDocument();
+    expect(screen.queryByText(/selected payment processor/)).toBeNull();
   });
 
   it('SPK-UX-005: a role that may not read disputes is not offered them', async () => {

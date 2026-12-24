@@ -21,6 +21,7 @@ import {
   obligation,
   ok,
   order,
+  paymentAttempt,
 } from '../../../features/registration-finance/__tests__/fixtures';
 
 const FINANCE = ['finance.record_tender', 'finance.read_tenders', 'finance.refund'];
@@ -112,6 +113,37 @@ describe('taking a payment on a balance (SCR-S-35)', () => {
     await user.click(screen.getByRole('button', { name: 'Print receipt' }));
     expect(print).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
+  });
+
+  it('SPK-PAY-012: money taken here stops an open card page, so the attempts are read again', async () => {
+    const user = userEvent.setup();
+    let taken = false;
+    const app = createTestApp({
+      routes: routes(FINANCE, {
+        'GET /payments': () =>
+          fakeResponse(200, {
+            items: [
+              paymentAttempt({
+                status: taken ? 'canceled' : 'action_required',
+                waitingFor: taken ? null : 'card_page',
+              }),
+            ],
+            nextCursor: null,
+          }),
+        'POST /cash-tenders': () => {
+          taken = true;
+          return fakeResponse(201, cashTender({ amountMinor: 7500 }));
+        },
+      }),
+    });
+    render(app.at(`/finance/obligations/${OBLIGATION_ID}`));
+    const f = await paymentForm();
+    expect(await screen.findByText('Attempt waiting for the payer')).toBeInTheDocument();
+    await user.selectOptions(f.getByLabelText(/^Payment method/), 'cash');
+    await chooseFacility(user, f);
+    await user.click(f.getByRole('button', { name: 'Record the payment' }));
+    expect(await screen.findByText('Attempt canceled')).toBeInTheDocument();
+    expect(screen.queryByText('Attempt waiting for the payer')).toBeNull();
   });
 
   it('SPK-PAY-005: more than is owed is asked about before it is sent', async () => {
