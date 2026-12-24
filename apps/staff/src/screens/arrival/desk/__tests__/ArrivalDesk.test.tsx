@@ -401,7 +401,8 @@ describe('S 2a arrival desk', () => {
     await user.click(screen.getByRole('button', { name: 'Check in Alex' }));
 
     expect(await screen.findByRole('heading', { name: 'Checked in' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Checked in: Alex.');
+    const done = screen.getByRole('region', { name: 'Checked in' });
+    expect(within(done).getByRole('status')).toHaveTextContent('Checked in: Alex.');
     const visits = app.fake.requests.filter((r) => r.route === '/visits');
     expect(visits.map((r) => r.body)).toEqual([
       {
