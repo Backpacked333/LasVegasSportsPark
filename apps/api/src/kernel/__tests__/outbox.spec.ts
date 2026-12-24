@@ -1,4 +1,4 @@
-import { defineEvent, z, type DomainEvent } from '@sportspark/contracts';
+import { defineEvent, newId, z, type DomainEvent } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { staffPrincipal } from '../../testing/principals';
 import { createTestApp, type TestApp } from '../../testing/test-app';
@@ -170,6 +170,33 @@ describe('transactional outbox and durable dispatch (§4.12, SPK-AT-023)', () =>
     expect(received.filter((r) => r.event.id === event.id).map((r) => r.handler)).toEqual([
       'flaky',
     ]);
+  });
+
+  it('§4.12: events of one instant are handled in the order they were recorded', async () => {
+    const Counted = defineEvent('test.counted', z.object({ n: z.number() }));
+    const order: number[] = [];
+    registry.on(Counted.type, 'counter', async (event) => {
+      order.push((event.payload as { n: number }).n);
+    });
+    // The clock stands still, and the rows are stored from the last to the first.
+    const recorded = Date.UTC(2026, 0, 1);
+    for (let n = 40; n > 0; n -= 1) {
+      const { id } = await uow.run((ctx) =>
+        outbox.enqueue(ctx.trx, Counted, {
+          organizationId: t.organizationId,
+          aggregateType: 'count',
+          aggregateId: String(n),
+          payload: { n },
+        }),
+      );
+      await t.db
+        .updateTable('outbox_events')
+        .set({ id: newId(recorded + n) })
+        .where('id', '=', id)
+        .execute();
+    }
+    await dispatcher.runOnce(100);
+    expect(order).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
   });
 
   it('retries a failing handler with backoff without re-running handlers that succeeded', async () => {

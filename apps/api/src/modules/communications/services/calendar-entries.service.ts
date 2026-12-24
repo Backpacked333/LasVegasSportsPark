@@ -7,11 +7,17 @@ import type { EventChanged } from '../../scheduling';
 
 export type CalendarEntryRow = Selectable<CalendarEntriesTable>;
 type EventChangedPayload = EventPayload<typeof EventChanged>;
+/** What the projection takes from a change, on its own or in a group of changes made together. */
+type ProjectedChange = Pick<
+  EventChangedPayload,
+  'eventId' | 'change' | 'before' | 'after' | 'commitments' | 'revision'
+>;
 
 /**
  * This module's own projection of scheduled events (SPK-COMMS-008 stable identities). It is built
- * only from `scheduling.event_changed`: the scheduling module remains the sole writer of its tables
- * (§4.2) and this read model is what private calendar feeds serve. `sequence` increases on every
+ * only from `scheduling.event_changed` and the same changes in `scheduling.events_changed_together`,
+ * whichever comes first: the scheduling module remains the sole writer of its tables (§4.2) and
+ * this read model is what private calendar feeds serve. `sequence` increases on every
  * change so subscribed calendars update or remove the right entry; replays are idempotent because
  * the last source event id is recorded, and reordering is tolerated: each change carries the full
  * snapshot and the event's revision, so a change older than the one last applied (a late retry,
@@ -31,7 +37,7 @@ export class CalendarEntriesService {
    */
   async applyEventChange(
     trx: Trx,
-    event: DomainEvent<EventChangedPayload>,
+    event: Pick<DomainEvent<ProjectedChange>, 'id' | 'organizationId' | 'payload'>,
   ): Promise<'applied' | 'replayed' | 'stale'> {
     const payload = event.payload;
     const details = payload.after ?? payload.before;
@@ -77,7 +83,7 @@ export class CalendarEntriesService {
         .execute();
     } else {
       entryId = newId();
-      await trx
+      const inserted = await trx
         .insertInto('calendar_entries')
         .values({
           id: entryId,
@@ -86,7 +92,12 @@ export class CalendarEntriesService {
           ...values,
           source_revision: incoming,
         })
-        .execute();
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst();
+      // Another worker projected the event first: compare with what it stored.
+      if (Number(inserted.numInsertedOrUpdatedRows ?? 0) === 0) {
+        return this.applyEventChange(trx, event);
+      }
     }
     await trx
       .deleteFrom('calendar_entry_parties')
@@ -117,6 +128,28 @@ export class CalendarEntriesService {
         .execute();
     }
     return 'applied';
+  }
+
+  /**
+   * Changes made together, projected before anything is said of them (§4.11, SPK-COMMS-005). Their
+   * own `event_changed` may still be on its way, and a notice about them must not name a time the
+   * projection does not know: the next change of one of the events would take the others for
+   * changed since and drop them from the notice that replaces this one. Returns the newest revision
+   * applied per event.
+   */
+  async applyTogether(
+    trx: Trx,
+    { id, organizationId }: Pick<DomainEvent<unknown>, 'id' | 'organizationId'>,
+    changes: ReadonlyArray<ProjectedChange & { revision: number }>,
+  ): Promise<Map<string, number>> {
+    const eventIds = changes.map((c) => c.eventId);
+    const held = await this.revisionsOf(trx, organizationId, eventIds);
+    // Always in the same order, so that two groups with the same events do not wait for each other.
+    for (const payload of [...changes].sort((a, b) => a.eventId.localeCompare(b.eventId))) {
+      if ((held.get(payload.eventId) ?? 0) >= payload.revision) continue;
+      await this.applyEventChange(trx, { id, organizationId, payload });
+    }
+    return this.revisionsOf(trx, organizationId, eventIds);
   }
 
   /** The newest revision applied per event; an event not projected yet is absent. */

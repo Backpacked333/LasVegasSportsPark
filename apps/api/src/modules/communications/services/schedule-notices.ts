@@ -188,11 +188,7 @@ export class ScheduleNotices {
     const { organizationId, payload } = event;
     // A change with a newer one already applied is left out: the newer one's notice has the
     // current details (SPK-COMMS-005, §4.12).
-    const known = await this.entries.revisionsOf(
-      trx,
-      organizationId,
-      payload.changes.map((c) => c.eventId),
-    );
+    const known = await this.entries.applyTogether(trx, event, payload.changes);
     const items = digestItems(payload.changes).filter(
       (item) => item.revision >= (known.get(item.eventId) ?? 0),
     );

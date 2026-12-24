@@ -267,7 +267,9 @@ dispatch creates the attempts or suppresses the notice.
   record behind each event; an event that is over, that changed since, or a postponed game that
   has its new date is not repeated, and only events that still concern the person are. A repeated
   event replaces no reminder about itself. A notice staff write about one event does not replace a
-  grouped one. **Verified**: `__tests__/schedule-digest.spec.ts`.
+  grouped one. The handler of a group projects its changes into the calendar entries first, so the
+  outcome is the same when the single changes arrive after it. **Verified**:
+  `__tests__/schedule-digest.spec.ts`.
 - **Obsolete reminders** (SPK-COMMS-005): queuing a `schedule_changed` or `cancellation` about a
   subject suppresses unsent `schedule_published/schedule_changed` notices about the same subject
   (`obsolete`, `supersedes_notification_id`) and points dispatched ones at the newer notice

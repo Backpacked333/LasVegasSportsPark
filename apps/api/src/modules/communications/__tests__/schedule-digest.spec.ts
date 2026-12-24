@@ -463,6 +463,50 @@ describe('one message per family when a schedule is published (SPK-COMMS-002, SP
     );
   });
 
+  it('SPK-COMMS-005, §4.11: no change is lost when the message about all of them is handled before the changes themselves', async () => {
+    const singles = t.db
+      .updateTable('outbox_events')
+      .where('event_type', '=', 'scheduling.event_changed')
+      .where('status', '=', 'pending');
+    const { eventIds } = await publish([
+      game('2027-11-06', 'lions', 'bears'),
+      game('2027-11-13', 'lions', 'bears'),
+    ]);
+    const [one] = eventIds as [string, string];
+    const since = await start();
+    fakes.email.reset();
+    const later = new Date(t.clock.now().getTime() + 60_000);
+    await publishOnly([
+      moveTo(one, '2027-11-07'),
+      moveTo(eventIds[1]!, '2027-11-14'),
+      game('2027-11-20', 'lions', 'bears'),
+    ]);
+    // The single changes wait (a retry, another worker); the cancellation and the group do not.
+    await singles.set({ available_at: later }).execute();
+    await events.cancelEvent(system, one, { reason: 'Heat warning' });
+    await dispatchOutbox(t.app);
+    await singles.set({ available_at: t.clock.now() }).execute();
+    await dispatchOutbox(t.app);
+    await deliverQueued(t.app);
+
+    expect((await noticesOf(players.lion, since)).map((n) => [n.title, n.status])).toEqual([
+      ['Schedule changed: 2 changed, 1 added', 'suppressed'],
+      ['Canceled: lions vs bears, Sun, Nov 7, 12:00 PM. Also 1 changed, 1 added', 'dispatched'],
+    ]);
+    expect(emailsTo('lion')).toHaveLength(1);
+    const entries = await t.db
+      .selectFrom('calendar_entries')
+      .select(['event_id', 'status', 'scheduled_start'])
+      .where('event_id', 'in', eventIds)
+      .execute();
+    expect(new Map(entries.map((e) => [e.event_id, e.status]))).toEqual(
+      new Map([
+        [one, 'canceled'],
+        [eventIds[1], 'published'],
+      ]),
+    );
+  });
+
   it('SPK-COMMS-005: whoever was sent the grouped message, or read it, is told of the new change alone; the others get everything again', async () => {
     const { eventIds } = await publish([
       game('2027-08-07', 'lions', 'bears'),
