@@ -26,6 +26,14 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* The fields of a form fill it; one that nobody sees must not, or a small phone scrolls sideways. */
+.account-form.form.signin-form input.visually-hidden {
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  padding: 0;
+  border: 0;
+}
 /* 16 px: a smaller field makes a phone zoom the page when it is entered. */
 .account-form.form.signin-form input:not([type='checkbox'], .visually-hidden) {
   width: 100%;

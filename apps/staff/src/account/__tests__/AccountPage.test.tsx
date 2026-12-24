@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createManualConnectivity } from '../../connectivity/sources';
 import { APP_CLIENT, APP_CODE, createSignInService } from '../../testing/sign-in-service';
 import { createGotrueAccountService } from '../gotrue-account-service';
@@ -36,6 +36,8 @@ async function signIn(page: Page, email = EMAIL, password = PASSWORD) {
   await page.user.type(field('Password'), password);
   await press(page, 'Sign in');
 }
+
+afterEach(() => vi.useRealTimers());
 
 describe("the facility's own sign-in page (§4.13, §4.14, SPK-IAM-001, DEC-018)", () => {
   it('signs a person in and goes back to the app with its answer, keeping no session', async () => {
@@ -145,6 +147,68 @@ describe("the facility's own sign-in page (§4.13, §4.14, SPK-IAM-001, DEC-018)
     await screen.findByRole('heading', { name: 'Check your email' });
     await page.user.type(field('Code'), page.service.code(EMAIL));
     await press(page, 'Confirm and continue');
+    expect(await screen.findByRole('heading', { name: 'You are signed in' })).toBeInTheDocument();
+  });
+
+  it('a right password on an address that still waits for its code says so', async () => {
+    const page = open();
+    page.service.addUser(EMAIL, PASSWORD).confirmed = false;
+    await signIn(page);
+    await screen.findByRole('heading', { name: 'Check your email' });
+    expect(screen.getByText(/Your address still has to be confirmed/)).toHaveTextContent(EMAIL);
+    // It is their own address, and no other account waits: neither is offered.
+    expect(screen.queryByText(/is new here/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use another address' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to sign-in' })).toBeInTheDocument();
+  });
+
+  it('SPK-UX-008: a mistyped address is corrected without typing the password again', async () => {
+    const page = open();
+    await press(page, 'Create an account');
+    await page.user.type(field('Email address'), 'pat@exmaple.test');
+    await page.user.type(field('Password'), PASSWORD);
+    await press(page, 'Create account');
+    await screen.findByRole('heading', { name: 'Check your email' });
+    await press(page, 'Use another address');
+    expect(screen.getByRole('heading', { name: 'Create your account' })).toHaveFocus();
+    expect(field('Email address')).toHaveValue('pat@exmaple.test');
+    expect(field('Password')).toHaveValue(PASSWORD);
+    await page.user.clear(field('Email address'));
+    await page.user.type(field('Email address'), EMAIL);
+    await press(page, 'Create account');
+    await screen.findByRole('heading', { name: 'Check your email' });
+    await page.user.type(field('Code'), page.service.code(EMAIL));
+    await press(page, 'Confirm and continue');
+    expect(await screen.findByRole('heading', { name: 'You are signed in' })).toBeInTheDocument();
+  });
+
+  it('SPK-UX-008: a code whose answer was lost has worked, and the page says how to go on', async () => {
+    const page = open();
+    await press(page, 'Create an account');
+    await page.user.type(field('Email address'), EMAIL);
+    await page.user.type(field('Password'), PASSWORD);
+    await press(page, 'Create account');
+    await screen.findByRole('heading', { name: 'Check your email' });
+    await page.user.type(field('Code'), page.service.code(EMAIL));
+    page.service.loseAnswerOf('/verify');
+    await press(page, 'Confirm and continue');
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be reached');
+    await press(page, 'Confirm and continue');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'This code may have worked a moment ago, when the connection broke: then your address is confirmed.',
+      ),
+    );
+    await press(page, 'Set a new password');
+    expect(field('Email address')).toHaveValue(EMAIL);
+    page.service.later(61_000);
+    await press(page, 'Send me a code');
+    await screen.findByRole('heading', { name: 'Check your email' });
+    await page.user.type(field('Code'), page.service.code(EMAIL));
+    await press(page, 'Continue');
+    await screen.findByRole('heading', { name: 'Choose a new password' });
+    await page.user.type(field('New password'), PASSWORD);
+    await press(page, 'Save and sign in');
     expect(await screen.findByRole('heading', { name: 'You are signed in' })).toBeInTheDocument();
   });
 
@@ -275,5 +339,50 @@ describe("the facility's own sign-in page (§4.13, §4.14, SPK-IAM-001, DEC-018)
     expect(field('Email address')).toHaveAccessibleDescription(/Enter your email address/);
     expect(field('Email address')).toHaveAttribute('aria-invalid', 'true');
     expect(page.service.calls).toHaveLength(0);
+  });
+
+  it('SPK-UX-009: after asking for a new code the cursor is where it is typed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const page = open();
+    page.service.addUser(EMAIL, PASSWORD);
+    await press(page, 'Forgot your password?');
+    await page.user.type(field('Email address'), EMAIL);
+    await press(page, 'Send me a code');
+    await screen.findByRole('heading', { name: 'Check your email' });
+    const again = screen.getByRole('button', { name: 'Send a new code' });
+    expect(again).toBeDisabled();
+    page.service.later(61_000);
+    act(() => void vi.advanceTimersByTime(61_000));
+    expect(again).toBeEnabled();
+    await page.user.click(again);
+    expect(await screen.findByText(/Only the newest code works/)).toBeInTheDocument();
+    expect(field('Code')).toHaveFocus();
+    expect(again).toBeDisabled();
+    expect(page.service.mails).toHaveLength(2);
+  });
+
+  it('SPK-UX-009: the cursor goes to the first field to correct, which says what is wrong', async () => {
+    const page = open();
+    await press(page, 'Sign in');
+    expect(field('Email address')).toHaveFocus();
+    await page.user.type(field('Email address'), 'pat@example');
+    await press(page, 'Sign in');
+    expect(field('Email address')).toHaveFocus();
+    expect(field('Email address')).toHaveAccessibleDescription(/This address is not complete/);
+    await page.user.type(field('Email address'), '.test');
+    await press(page, 'Sign in');
+    expect(field('Password')).toHaveFocus();
+    expect(field('Password')).toHaveAccessibleDescription(/Enter your password/);
+
+    await press(page, 'Forgot your password?');
+    await press(page, 'Send me a code');
+    await screen.findByRole('heading', { name: 'Check your email' });
+    await press(page, 'Continue');
+    expect(field('Code')).toHaveAccessibleDescription(/Enter the code from the email/);
+    await page.user.type(field('Code'), '12345');
+    await press(page, 'Continue');
+    expect(field('Code')).toHaveFocus();
+    expect(field('Code')).toHaveAccessibleDescription(/This is not the whole code/);
+    expect(page.service.calls.some((c) => c.path === '/verify')).toBe(false);
   });
 });
