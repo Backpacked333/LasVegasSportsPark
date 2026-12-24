@@ -6,7 +6,7 @@
 import type { CapabilityId } from '@sportspark/api-client';
 import { NavLink } from 'react-router';
 import { usePermissions } from '../../api/permissions';
-import { useMayOpen } from '../../navigation/screen-reads';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
 export interface SectionLink {
@@ -26,11 +26,12 @@ export interface SectionLink {
 export function SectionNav({ label, links }: { label: string; links: readonly SectionLink[] }) {
   const permissions = usePermissions();
   const mayOpen = useMayOpen();
+  const held = useTabsHeld();
   const off = (link: SectionLink) =>
     !!link.capability && permissions.isCapabilityEnabled(link.capability) === false;
   return (
     <nav aria-label={label} className="rf-section-nav">
-      <TabTrack>
+      <TabTrack held={held}>
         <ul>
           {links
             .filter((link) => mayOpen(link.to))

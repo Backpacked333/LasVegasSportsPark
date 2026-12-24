@@ -5,7 +5,7 @@
  * person's record.
  */
 import { NavLink } from 'react-router';
-import { useMayOpen } from '../../navigation/screen-reads';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import '../../ui/form-fields.css';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
@@ -18,9 +18,10 @@ const SCREENS = [
 
 export function PeopleNav() {
   const mayOpen = useMayOpen();
+  const held = useTabsHeld();
   return (
     <nav aria-label="People and families">
-      <TabTrack>
+      <TabTrack held={held}>
         <ul className="subnav">
           {SCREENS.filter((screen) => mayOpen(screen.to)).map((screen) => (
             <li key={screen.to}>

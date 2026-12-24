@@ -4,7 +4,7 @@
  * border, not colour alone).
  */
 import { NavLink } from 'react-router';
-import { useMayOpen } from '../../navigation/screen-reads';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
 export interface AreaTab {
@@ -16,9 +16,10 @@ export interface AreaTab {
 
 export function AreaTabs({ label, tabs }: { label: string; tabs: readonly AreaTab[] }) {
   const mayOpen = useMayOpen();
+  const held = useTabsHeld();
   return (
     <nav className="ops-tabs" aria-label={label}>
-      <TabTrack>
+      <TabTrack held={held}>
         <ul>
           {tabs
             .filter((tab) => mayOpen(tab.path))

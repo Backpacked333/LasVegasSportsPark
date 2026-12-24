@@ -5,7 +5,7 @@
  */
 import { NavLink } from 'react-router';
 import { usePermissions } from '../../api/permissions';
-import { useMayOpen } from '../../navigation/screen-reads';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
 type Screen = { to: string; label: string; end?: boolean };
@@ -26,9 +26,10 @@ const TEAMS: readonly Screen[] = [
 /** The area's tabs the viewer's role may open (SPK-UX-005). */
 function AreaScreens({ label, screens }: { label: string; screens: readonly Screen[] }) {
   const mayOpen = useMayOpen();
+  const held = useTabsHeld();
   return (
     <nav aria-label={label} className="subnav">
-      <TabTrack>
+      <TabTrack held={held}>
         <ul>
           {screens
             .filter((screen) => mayOpen(screen.to))
@@ -56,8 +57,8 @@ export function TeamsNav() {
 /** Links from a season to its screens in both areas. */
 export function SeasonLinks({ seasonId }: { seasonId: string }) {
   const permissions = usePermissions();
-  const mayListEntries = permissions.isPermitted('competition.list_team_entries') !== false;
-  const mayPlace = permissions.isPermitted('enrollment.read_placement') !== false;
+  const mayListEntries = permissions.mayRead('competition.list_team_entries');
+  const mayPlace = permissions.mayRead('enrollment.read_placement');
   return (
     <nav aria-label="Season screens" className="compete-tabs">
       <ul>
