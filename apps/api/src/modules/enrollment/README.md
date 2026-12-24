@@ -258,6 +258,12 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   change of the event the audience keeps the bookings canceled with the session whichever follow-up
   commits first (ASYNC-01 for session bookings), never one the family canceled itself. One notice per change event (`notifications_source_event_idx`). **Verified**,
   `session-canceled.spec.ts` "stage-6 R2-JOURNEYS-01 …" and the waiter test.
+- `enrollment.settle_applications_signed` on `catalog.acknowledgment_recorded` (SPK-REG-002,
+  SPK-REG-011): the signed person's `submitted` applications are evaluated again; one that now
+  passes becomes `accepted`, or `awaiting_review` where a human approval is configured, as a
+  complete one does at once (`ApplicationsService.settleWhenEligible`, which a hold runs too). It
+  leaves the staff's list of decisions and tells the family nothing. An application for one session
+  is settled by its hold only. **Verified**, `__tests__/registration-waivers.spec.ts`.
 - `enrollment.notify_session_retimed` on `catalog.session_retimed`, only when the session held no
   space (no scheduling event, so communications hears of no change): one notice with the old and the
   new local time to everyone the offering's live registrations put in that session and to its live

@@ -39,6 +39,7 @@ import {
   beforeCursor,
   cursorAt,
   decodeCreatedCursor,
+  enrollmentSystem,
   hiddenFrom,
   keysetPage,
   organizationOf,
@@ -399,6 +400,101 @@ export class ApplicationsService {
     const row = await this.load(trx, organizationId, id);
     if (!row) throw errors.internal('application vanished');
     return row;
+  }
+
+  /**
+   * SPK-REG-002, SPK-REG-011: an application is left `submitted` when something stood in the way at
+   * the time (a waiver not signed yet). Once the same evaluation passes there is nothing left to
+   * decide, so it goes where a complete one goes at once: accepted, or to the reviewer where a human
+   * approval is configured (SPK-REG-007). Staff are never asked to decide about what the family has
+   * settled, and declining it could no longer take a child's place away. The family is told
+   * nothing: they did it themselves. False when there was nothing to settle.
+   */
+  async settleWhenEligible(
+    trx: Trx,
+    organizationId: string,
+    row: ApplicationRow,
+    evaluation: Evaluation,
+    correlationId: string | null,
+  ): Promise<boolean> {
+    if (row.status !== 'submitted' || !evaluation.result.eligible) return false;
+    const now = this.clock.now();
+    const status = ApplicationMachine.next(
+      row.status,
+      evaluation.requiresApproval ? 'route_for_review' : 'accept',
+    );
+    const accepted = status === 'accepted';
+    const settled = await trx
+      .updateTable('applications')
+      .set({
+        status,
+        eligibility_result: json(evaluation.result),
+        requires_approval: evaluation.requiresApproval,
+        decided_at: accepted ? now : null,
+        decided_by: accepted
+          ? json({ kind: 'system', actorLabel: 'enrollment.auto_accept' })
+          : null,
+        decision_reason: accepted
+          ? 'What was missing is settled; no human approval is configured for this intent.'
+          : null,
+        revision: row.revision + 1,
+      })
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', row.id)
+      .where('revision', '=', row.revision)
+      .where('status', '=', 'submitted')
+      .executeTakeFirst();
+    // Decided by somebody in the same moment: their decision stands.
+    if (Number(settled.numUpdatedRows) === 0) return false;
+    await this.audit.record(trx, {
+      organizationId,
+      actor: enrollmentSystem(organizationId, 'enrollment.auto_accept'),
+      action: EnrollmentActions.apply.id,
+      targetType: 'application',
+      targetId: row.id,
+      beforeRevision: row.revision,
+      afterRevision: row.revision + 1,
+      correlationId,
+      details: {
+        status,
+        settledReasonCodes: (row.eligibility_result as unknown as EligibilityResult).reasons.map(
+          (r) => r.code,
+        ),
+      },
+    });
+    return true;
+  }
+
+  /**
+   * catalog.acknowledgment_recorded: the person's open applications are judged again, so what the
+   * family just signed leaves the staff's list by itself. An application for one session is judged
+   * again when its place is held (its session is read outside a transaction).
+   */
+  async onAcknowledgmentRecorded(
+    trx: Trx,
+    organizationId: string,
+    subjectPersonId: string,
+    correlationId: string | null,
+  ): Promise<void> {
+    const rows = await trx
+      .selectFrom('applications')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('participant_person_id', '=', subjectPersonId)
+      .where('status', '=', 'submitted')
+      .where('session_id', 'is', null)
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    for (const row of rows) {
+      const evaluation = await this.evaluator.evaluate(trx, organizationId, {
+        snapshot: await this.evaluator.snapshot(trx, organizationId, row.offering_id),
+        person: await this.evaluator.participant(trx, organizationId, subjectPersonId),
+        intent: row.intent,
+        teamEntryId: row.team_entry_id,
+      });
+      await this.settleWhenEligible(trx, organizationId, row, evaluation, correlationId);
+    }
   }
 
   // -------------------------------------------------------------------------------------------

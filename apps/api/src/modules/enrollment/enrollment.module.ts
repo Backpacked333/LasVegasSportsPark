@@ -289,6 +289,7 @@ export class EnrollmentModule implements OnModuleInit {
     private readonly sessionCanceled: SessionCanceledFollowUp,
     private readonly sessionRetimed: SessionRetimedFollowUp,
     private readonly deskReservationStore: DeskReservationStore,
+    private readonly applications: ApplicationsService,
   ) {}
 
   onModuleInit(): void {
@@ -717,6 +718,22 @@ export class EnrollmentModule implements OnModuleInit {
       'enrollment.notify_registration_outcome',
       (event, ctx) =>
         runWithTransaction(ctx.trx, () => this.notices.applicationDecided(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
+    // SPK-REG-002, SPK-REG-011: what the family signs is judged again, so an application that only
+    // waited for it does not stay on the staff's list as something to decide.
+    this.registry.on<EventPayload<typeof CatalogEvents.acknowledgmentRecorded>>(
+      CatalogEvents.acknowledgmentRecorded.type,
+      'enrollment.settle_applications_signed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () =>
+          this.applications.onAcknowledgmentRecorded(
+            ctx.trx,
+            event.organizationId,
+            event.payload.subjectPersonId,
+            event.correlationId,
+          ),
+        ),
       { failureOwner: 'program_manager' },
     );
     // SPK-REG-005 / SPK-YOUTH-002: commercial pools follow the catalog limits; staffing pools keep
