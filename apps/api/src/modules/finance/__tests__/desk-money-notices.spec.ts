@@ -148,6 +148,8 @@ describe('SPK-COMMS-002: what customers hear about money staff handled at the de
         title: 'Team fee to pay',
         subjectType: 'obligation',
         subjectId: obligationId,
+        // What was left when it was written: the app says so once that changed (SPK-UX-003).
+        detailsAfter: { leftMinor: 60_000 },
       });
       expect(notice?.body).toContain('owes $600.00 for Fall league fee, due by');
       // The facility's own time (SPK-SCHED-008).

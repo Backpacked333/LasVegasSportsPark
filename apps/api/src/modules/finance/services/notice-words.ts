@@ -42,6 +42,14 @@ export const PAYMENT_RECEIVED = { paymentReceived: true } as const;
 /** What a desk calls each kind of money, in a customer's words. */
 export const PAID_BY = { cash: 'cash', check: 'check', external_terminal: 'card' } as const;
 
+/**
+ * What was still to pay of the fee when a notice about it was written: the app shows what is left
+ * now instead once that has changed (SPK-UX-003).
+ */
+export function stillToPay(leftMinor: number) {
+  return { leftMinor };
+}
+
 /** Whom a text names beside the people it goes to; communications guards those names (§4.14). */
 export function aboutPeople(personIds: readonly string[]): { aboutPersonIds?: string[] } {
   return personIds.length > 0 ? { aboutPersonIds: [...new Set(personIds)] } : {};

@@ -22,6 +22,7 @@ import {
   howToPay,
   localDateTime,
   moneyBack,
+  stillToPay,
 } from './notice-words';
 
 type Charged = EventPayload<typeof FinanceEvents.obligationCreated>;
@@ -207,6 +208,7 @@ export class DeskMoneyNotices {
         protected: true,
         title: notice.title,
         body: `${notice.owes} ${amount(payload.amountMinor, payload.currency)} for ${notice.description}, ${due}. ${howToPay(this.config)}${notice.after ?? ''}`,
+        detailsAfter: stillToPay(payload.amountMinor),
       },
     );
   }
@@ -304,13 +306,11 @@ export class DeskMoneyNotices {
     }
     const share = await this.shareAskedAgain(trx, organizationId, payload);
     // What this payment had covered and nothing else has covered since.
-    const owed =
+    const leftMinor =
       reversal.status === 'open'
-        ? Math.min(
-            reversal.reopened_minor,
-            Number(reversal.amount_minor) - Number(reversal.allocated_minor),
-          )
+        ? Number(reversal.amount_minor) - Number(reversal.allocated_minor)
         : 0;
+    const owed = Math.min(reversal.reopened_minor, leftMinor);
     const shareMinor = share ? Number(share.amount_minor) : 0;
     const again =
       share && owed <= shareMinor
@@ -327,7 +327,7 @@ export class DeskMoneyNotices {
         payload.kind === 'void'
           ? `The front desk took back the ${paidBy} payment of ${money}${what}, so it no longer counts.${again} Ask the front desk if you did not expect this.`
           : `The bank returned your check of ${money}${what}, so it no longer counts.${again}`,
-      detailsAfter: { ...(share || owed > 0 ? {} : NOTHING_TO_PAY), ...about },
+      detailsAfter: { ...(share || owed > 0 ? stillToPay(leftMinor) : NOTHING_TO_PAY), ...about },
     });
   }
 

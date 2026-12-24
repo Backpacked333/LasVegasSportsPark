@@ -64,7 +64,11 @@ import {
   type TodayEntry,
 } from '../../features/today/entries';
 import { noticeTarget } from '../../features/today/notice-target';
-import { useReleasedHoldNotices, useSettledNotices } from '../../features/today/resolved-notices';
+import {
+  useFeeNoticesNow,
+  useReleasedHoldNotices,
+  useSettledNotices,
+} from '../../features/today/resolved-notices';
 import {
   availabilityRequestOf,
   noticeSection,
@@ -275,6 +279,8 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   const inbox = useInbox();
   // Action notices whose matter is settled leave To do (family walkthrough issue 29).
   const settled = useSettledNotices(inbox.data?.items ?? []);
+  // A fee paid in part says what is left, not the amount it was first asked for.
+  const messages = useFeeNoticesNow(inbox.data?.items ?? []);
   // A hold the family let go of is not an urgent cancellation (family walkthrough issue 33).
   const releasedHolds = useReleasedHoldNotices(inbox.data?.items ?? []);
   const calendar = useCalendarWindow(now, SCHEDULE_WINDOW_DAYS, zone);
@@ -385,7 +391,7 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   }
 
   const bySection = new Map<NoticeSection, InboxItem[]>();
-  for (const item of inbox.data?.items ?? []) {
+  for (const item of messages) {
     const section = noticeSection(item, now);
     if (!section) continue;
     if (section === 'actions' && availabilityRequestAnswered(item, fixtureList, selfId)) continue;

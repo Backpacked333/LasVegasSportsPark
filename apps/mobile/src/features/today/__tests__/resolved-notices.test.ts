@@ -1,5 +1,5 @@
 /** Family walkthrough issue 29: an action notice whose matter is settled leaves Home's To do. */
-import { releasedHoldNotices, settledNotices } from '../resolved-notices';
+import { feeNoticeNow, releasedHoldNotices, settledNotices } from '../resolved-notices';
 import { notice } from './fixtures';
 
 const OFFER = '0192f1a0-0000-7000-8000-00000000aa01';
@@ -65,6 +65,35 @@ describe('settled action notices (family walkthrough issue 29)', () => {
       new Set([share.attemptId]),
     );
     expect(settledNotices(items, reads({}))).toEqual(new Set());
+  });
+
+  it('SPK-UX-003, SPK-PAY-004: the notice of a fee says what is left once a part was paid; one written since, a receipt and a fee not read yet keep their words', () => {
+    const about = (detailsAfter?: object) =>
+      notice({
+        kind: 'payment_attention',
+        body: 'Sparks owes $600.00 for Fall league fee, due now.',
+        subject: { type: 'obligation', id: OFFER },
+        ...(detailsAfter ? { detailsAfter } : {}),
+      }) as never;
+    const fee = (remainingMinor: number, status = 'open') =>
+      ({
+        status,
+        description: 'Fall league fee',
+        totals: { amountMinor: 60_000, remainingMinor, currency: 'USD' },
+      }) as never;
+    const left = { body: '$350.00 is still to pay for Fall league fee.' };
+    expect(feeNoticeNow(about({ leftMinor: 60_000 }), fee(35_000))).toMatchObject(left);
+    // One sent before the amount was kept with it asked for the whole fee.
+    expect(feeNoticeNow(about(), fee(35_000))).toMatchObject(left);
+    for (const [item, now] of [
+      [about(), fee(60_000)],
+      [about({ leftMinor: 35_000 }), fee(35_000)],
+      [about({ paymentReceived: true }), fee(35_000)],
+      [about({ leftMinor: 60_000 }), fee(0, 'settled')],
+      [about({ leftMinor: 60_000 }), undefined],
+    ] as const) {
+      expect(feeNoticeNow(item, now)).toBe(item);
+    }
   });
 
   it('SPK-REG-006, SPK-UX-003: "Reserved, pay by" leaves once the place is paid or given up; while it waits only the newest notice stays', () => {
