@@ -289,7 +289,10 @@ function AwaitingCall({ item }: { item: Awaiting }) {
           <StatusBadge tone="warning" label="Forfeit submitted, not yet published" />
         ) : null}
         {remind.status === 'success' && remind.data ? (
-          <StatusBadge tone="success" label={remindedWords(remind.data)} />
+          <StatusBadge
+            tone={remind.data.recipientCount > 0 ? 'success' : 'warning'}
+            label={remindedWords(remind.data)}
+          />
         ) : (
           <CommandButton
             variant="secondary"

@@ -7,7 +7,8 @@ type Session = Pick<Schema<'OfferingSession'>, 'id' | 'offeringId' | 'scheduledE
 /**
  * Who hears about it when a session is canceled (SPK-AT-009, SPK-COMMS-004), said before the
  * cancel button is pressed: how many people get the message, and how many of them cannot see it
- * yet because they have no account. Nothing is said about a session that is already over.
+ * yet because they have no account. When that could not be counted it says so, and never implies that
+ * everyone hears of it. Nothing is said about a session that is already over.
  */
 export function SessionCancelNotice({ session }: { session: Session }) {
   const over = Date.parse(session.scheduledEnd) <= useNow().getTime();
@@ -21,7 +22,9 @@ export function SessionCancelNotice({ session }: { session: Session }) {
     <p className="caption" role="status">
       {preview.data
         ? toldWhenCanceled(preview.data)
-        : 'Families in this session are told in the app.'}{' '}
+        : preview.error
+          ? 'We could not count who will be told. Families with an account see it in the app; call the others.'
+          : 'Counting who will be told…'}{' '}
       Your reason stays with staff.
     </p>
   );

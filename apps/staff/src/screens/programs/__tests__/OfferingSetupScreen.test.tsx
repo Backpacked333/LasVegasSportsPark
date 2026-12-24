@@ -117,6 +117,25 @@ describe('SCR-S-14 OfferingSetupScreen', () => {
     });
   });
 
+  it('SPK-COMMS-004: when who is told cannot be counted, the cancel form says so and to call people', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/sessions/{sessionId}/cancel-preview': apiError(500, 'INTERNAL_ERROR'),
+      }),
+    });
+    render(app.at(`/programs/offerings/${OFFERING_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Cancel Week 1' }));
+    const cancelForm = screen.getByRole('form', { name: 'Cancel Week 1' });
+    expect(
+      await within(cancelForm).findByText(
+        /We could not count who will be told\. .* call the others\./,
+        undefined,
+        { timeout: 5_000 },
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('adds a session entered in facility time and cancels one with a reason', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
