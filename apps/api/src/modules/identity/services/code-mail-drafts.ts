@@ -12,9 +12,17 @@ export interface CodeMailText {
 
 const HOUR = 3_600_000;
 
-/** One line of somebody else's words, short, without anything that reads like a placeholder. */
+/**
+ * One line of somebody else's words, short, without anything that reads like a placeholder or that
+ * a mail program would turn into a link: customers name themselves and their teams.
+ */
 function phrase(value: string, fallback: string): string {
-  const line = value.replace(/\s+/g, ' ').replace(/[{}]/g, '').trim();
+  const line = value
+    .replace(/[{}]/g, '')
+    .replace(/[a-z][a-z0-9+.-]*:\/+/gi, '')
+    .replace(/\.(?=[\p{L}\p{N}-]{2})/gu, '. ')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (line === '') return fallback;
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
