@@ -425,6 +425,25 @@ describe('workforce schema invariants (migration 0700)', () => {
     );
   });
 
+  it('§4.3 (migration 0781): who made an offer is a person of the organization, and only of an offered assignment', async () => {
+    const other = await seedOrganization(t.db);
+    const foreigner = await createPersonFixture(t, {
+      kind: 'adult',
+      organizationId: other.organizationId,
+    });
+    const manager = await person();
+    const proposed = await createAssignmentFixture(t, {
+      ...fixtureTarget(game),
+      personId: await person(),
+      role: 'steward',
+    });
+    const set = (values: { offered_by_person_id: string; offered_at?: Date }) =>
+      t.db.updateTable('assignments').set(values).where('id', '=', proposed).execute();
+    await expectPgError(set({ offered_by_person_id: manager }), '23514');
+    await expectPgError(set({ offered_by_person_id: foreigner, offered_at: new Date() }), '23503');
+    await set({ offered_by_person_id: manager, offered_at: new Date() });
+  });
+
   it('§4.3 / §4.7 (migration 0702): an event target always carries its composite-keyed scheduling event', async () => {
     const other = await seedOrganization(t.db);
     const official = await person();

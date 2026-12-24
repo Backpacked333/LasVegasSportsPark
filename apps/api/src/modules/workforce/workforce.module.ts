@@ -265,6 +265,15 @@ export class WorkforceModule implements OnModuleInit {
       },
       { failureOwner: 'scheduler' },
     );
+    // SPK-STAFF-002, SPK-COMMS-002: whoever made an offer hears that it was declined.
+    this.registry.on<EventPayload<typeof WorkforceEvents.assignmentChanged>>(
+      WorkforceEvents.assignmentChanged.type,
+      'workforce.assignment_declined_notice',
+      async (event, ctx) => {
+        await this.notices.onOfferDeclined(event, ctx);
+      },
+      { failureOwner: 'scheduler' },
+    );
     // WRK-05, SPK-IAM-007, IF-21: a merge never rewrites workforce rows; overlaps are escalated.
     this.registry.on<EventPayload<typeof IdentityEvents.personsMerged>>(
       IdentityEvents.personsMerged.type,

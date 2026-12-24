@@ -125,6 +125,8 @@ Invariants enforced by the database (tests in `__tests__/workforce-schema.spec.t
   refuses inserting, or moving into, `proposed/offered/accepted` an assignment whose target and
   role have a retired requirement (it reads the requirement `FOR SHARE`, so a racing retirement
   either sees the assignment or refuses it). The delete guard stays.
+- Who made an offer (`0781_workforce_assignment_offered_by.sql`): `offered_by_person_id` is a
+  person of the organization and set only on an assignment that was offered.
 - Assignment identity (`0706_workforce_assignment_identity_immutable.sql`, WRK-02, R2-SCHEMA-06):
   trigger `assignments_zz_identity_immutable` (every `UPDATE`) refuses any change to the id,
   person, kind, target (type, id, fixture, offering session, offering), role, slot or replaced
@@ -314,8 +316,9 @@ carries its previous times), `workforce.assignment_uncovered`,
 `workforce.fee_decided`, `workforce.fees_exported`. Payloads carry identifiers and instants only.
 `workforce.requirement_changed` carries `retiredAt` (WRK-02; null while in force). Handlers this
 module registers on its own and identity's events: `workforce.assignment_offer_notice`
-(`workforce.assignment_changed`, WRK-04) and `workforce.follow_person_merge`
-(`identity.persons_merged`, WRK-05), both with failure owner `scheduler`.
+and `workforce.assignment_declined_notice` (`workforce.assignment_changed`, WRK-04) and
+`workforce.follow_person_merge` (`identity.persons_merged`, WRK-05), all with failure owner
+`scheduler`.
 
 ## Policy settings (WRK-06; values pending DEC-011 / POL-033, DEC-052)
 
@@ -430,6 +433,15 @@ timezone }` from the kernel `FacilityDirectory`, one directory read per response
     remain assigned" never arrives after the offer or the assignment is gone. An unsent
     `assignment_offer` notice is not a superseded kind in the communications policy, so it is
     still delivered, before the cancellation that follows it.
+
+  Handler `workforce.assignment_declined_notice` on the same event tells **who made the offer**
+  that it was declined (kind `assignment_offer`, subject `declined_assignment`, a key of its own
+  derived from the event id): the activity, its time and whether the place is open, with a link to
+  the assignment's staff page, which offers the place to the next person. The reason stays on that
+  page. The offer's maker is `assignments.offered_by_person_id` (migration 0781; who created the
+  assignment for offers made before it) while that person has an active account and still holds a
+  role that assigns work at the facility; otherwise the league managers of the facility are told
+  (for a session or another event the program managers as well).
 
   The slot, facility and times are read from the assignment row in the handler's transaction,
   never from the payload, so a late delivery never states a time that no longer holds (§4.12).

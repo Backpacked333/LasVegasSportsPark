@@ -274,4 +274,16 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
       [null, null, `${STAFF_SITE}/workspace`],
     ]);
   });
+
+  it('SPK-STAFF-002: a notice about a declined offer leads to the open place on the staff site', async () => {
+    const id = newId();
+    await send(await customer(), {
+      kind: 'assignment_offer',
+      category: 'operational',
+      subject: { type: 'declined_assignment', id },
+    });
+    expect(fakes.email.sent.map((r) => [r.link, r.appLink, r.staffLink])).toEqual([
+      [null, null, `${STAFF_SITE}/staff/assignments/${id}`],
+    ]);
+  });
 });

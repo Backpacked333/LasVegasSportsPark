@@ -321,7 +321,7 @@ export class AssignmentsService {
         checkAvailability: true,
       });
       const row = await this.transition(trx, principal, current, next, {
-        set: { offered_at: this.clock.now() },
+        set: { offered_at: this.clock.now(), offered_by_person_id: principal.personId },
         action: 'workforce.assignment_offered',
         reason: body.reason ?? null,
         correlationId,
@@ -890,6 +890,7 @@ export class AssignmentsService {
           committed_end: addMinutes(input.target.scheduledEnd, input.turnaroundMinutes),
           replaces_assignment_id: input.replacesAssignmentId,
           offered_at: input.offer ? now : null,
+          offered_by_person_id: input.offer ? input.principal.personId : null,
           responded_at: null,
           accepted_at: null,
           declined_at: null,
