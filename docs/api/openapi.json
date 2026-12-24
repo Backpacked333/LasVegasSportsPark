@@ -39928,6 +39928,9 @@
                 },
                 "mayCollect": {
                   "type": "boolean"
+                },
+                "isGuardian": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -39935,7 +39938,8 @@
                 "givenName",
                 "displayName",
                 "phone",
-                "mayCollect"
+                "mayCollect",
+                "isGuardian"
               ]
             }
           },

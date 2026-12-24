@@ -172,6 +172,7 @@ export const contacts = (overrides: Record<string, unknown> = {}) => ({
         displayName: 'Dana Kim',
         phone: '+1 555 0100',
         mayCollect: true,
+        isGuardian: true,
       },
       {
         personId: ROSA,
@@ -179,6 +180,7 @@ export const contacts = (overrides: Record<string, unknown> = {}) => ({
         displayName: 'Rosa Kim',
         phone: null,
         mayCollect: false,
+        isGuardian: true,
       },
     ],
     emergencyContacts: [{ name: 'Ira Example', phone: '+1 555 0101', relationship: 'Uncle' }],

@@ -90,6 +90,7 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
             displayName: 'Lena Example',
             phone: '+1 555 0100',
             mayCollect: true,
+            isGuardian: true,
           },
         ],
         emergencyContacts: [],

@@ -117,6 +117,53 @@ describe('who to phone about a participant (SPK-ENTRY-004, §4.14)', () => {
     expect(JSON.stringify(audited)).not.toMatch(/Dana|\+1555|555-010|Ava/);
   });
 
+  it('SPK-ENTRY-004, §4.14: an adult who may only collect the child is not named as its parent, and comes after the parent', async () => {
+    const child = await createPersonFixture(t, { kind: 'child', givenName: 'Tess' });
+    // By name and by phone the neighbor would come first.
+    const neighbor = await createPersonFixture(t, { kind: 'adult', givenName: 'Aaron' });
+    const parent = await createPersonFixture(t, { kind: 'adult', givenName: 'Zoe' });
+    await createRelationshipFixture(t, {
+      actorPersonId: neighbor,
+      subjectPersonId: child,
+      kind: 'delegate',
+      permissions: ['collect'],
+    });
+    await createRelationshipFixture(t, { actorPersonId: parent, subjectPersonId: child });
+    await createContactPointFixture(t, {
+      personId: neighbor,
+      kind: 'phone',
+      value: '+15550100031',
+      verified: true,
+    });
+    const other = await program(t, await staffMember(t, ['program_manager']));
+    await enroll(t, other, child, parent);
+    const res = await t.http.get('/v1/attendance/contacts').set(desk.header).query({
+      activityType: 'session',
+      activityId: other.sessionId,
+      offeringId: other.offering.offeringId,
+      personId: child,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.guardians).toEqual([
+      expect.objectContaining({ personId: parent, phone: null, isGuardian: true }),
+      expect.objectContaining({ personId: neighbor, mayCollect: true, isGuardian: false }),
+    ]);
+    await createContactPointFixture(t, {
+      personId: parent,
+      kind: 'phone',
+      value: '+15550100032',
+      verified: true,
+    });
+    const paper = await t.http
+      .get('/v1/attendance/day-sheet')
+      .set(desk.header)
+      .query({ offeringId: other.offering.offeringId, sessionId: other.sessionId });
+    expect(paper.status, JSON.stringify(paper.body)).toBe(200);
+    expect(paper.body.people.map((r: { phones: unknown }) => r.phones)).toEqual([
+      [{ name: expect.stringMatching(/^Zoe/), phone: '+15550100032', relation: 'guardian' }],
+    ]);
+  });
+
   it('SPK-ENTRY-004: the desk reads the same', async () => {
     expect((await read(desk)).status).toBe(200);
   });

@@ -865,6 +865,8 @@ export const ParticipantContactsSchema = z
         phone: z.string().nullable(),
         /** Whether this adult may collect the child now. */
         mayCollect: z.boolean(),
+        /** False for another adult the family named, who only collects or gets messages. */
+        isGuardian: z.boolean(),
       }),
     ),
     emergencyContacts: z.array(

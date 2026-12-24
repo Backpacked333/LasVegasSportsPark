@@ -77354,6 +77354,7 @@ export type components = {
             guardians: {
                 displayName: string;
                 givenName: string;
+                isGuardian: boolean;
                 mayCollect: boolean;
                 /** Format: uuid */
                 personId: string;
