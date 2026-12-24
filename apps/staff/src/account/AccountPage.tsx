@@ -41,7 +41,8 @@ type Stage =
   | { name: 'forms' }
   | { name: 'finishing' }
   | { name: 'returning'; address: string }
-  | { name: 'ended' | 'refused' }
+  | { name: 'ended' }
+  | { name: 'refused' }
   | { name: 'failed'; session: AccountSession; words: string };
 
 export function AccountPage(props: AccountPageProps) {
@@ -95,7 +96,7 @@ function AppSignIn({
         const refused = error instanceof AppNotOursError;
         if (refused || code === 'request_ended' || code === 'session_ended') {
           await accounts.signOut(session).catch(() => undefined);
-          setStage({ name: refused ? 'refused' : 'ended' });
+          setStage(refused ? { name: 'refused' } : { name: 'ended' });
         } else {
           setStage({ name: 'failed', session, words: accountWords(error) });
         }
