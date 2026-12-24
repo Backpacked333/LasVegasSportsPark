@@ -387,6 +387,10 @@ export class MakeupsService {
     const organizationId = organizationOf(principal);
     const row = await this.load(this.db, organizationId, id);
     if (!row) throw errors.protectedNotFound('makeup_entitlement');
+    const facilityIds = await this.scope.facilitiesOf(
+      organizationId,
+      row.eligible_offering_ids as string[],
+    );
     await this.scope.requireAt(
       principal,
       EnrollmentActions.readMakeup,
@@ -397,10 +401,41 @@ export class MakeupsService {
         subjectPersonIds: [row.participant_person_id],
         protected: true,
       },
-      await this.scope.facilitiesOf(organizationId, row.eligible_offering_ids as string[]),
+      facilityIds,
       'any',
     );
-    return this.view(this.db, organizationId, row);
+    return this.readBy(
+      principal,
+      organizationId,
+      facilityIds,
+      await this.view(this.db, organizationId, row),
+    );
+  }
+
+  /**
+   * §4.14: why staff gave the makeup is a note of theirs (it starts as the reason a session was
+   * canceled), so only a reader whose staff role covers one of its facilities gets it. The family
+   * reads where the makeup comes from (`originKind`) and when it ends.
+   */
+  private async readBy(
+    principal: Principal,
+    organizationId: string,
+    facilityIds: readonly string[],
+    makeup: MakeupEntitlement,
+  ): Promise<MakeupEntitlement> {
+    for (const facilityId of facilityIds.length > 0 ? facilityIds : [null]) {
+      if (
+        await this.scope.actsAsStaff(
+          principal,
+          EnrollmentActions.readMakeup,
+          organizationId,
+          facilityId,
+        )
+      ) {
+        return makeup;
+      }
+    }
+    return { ...makeup, reason: null };
   }
 
   async list(
@@ -437,7 +472,16 @@ export class MakeupsService {
       return !visible || eligible.length === 0 || eligible.some((o) => visible.has(o));
     });
     const out: MakeupEntitlement[] = [];
-    for (const row of rows) out.push(await this.view(this.db, organizationId, row));
+    for (const row of rows) {
+      out.push(
+        await this.readBy(
+          principal,
+          organizationId,
+          await this.scope.facilitiesOf(organizationId, row.eligible_offering_ids as string[]),
+          await this.view(this.db, organizationId, row),
+        ),
+      );
+    }
     return out;
   }
 

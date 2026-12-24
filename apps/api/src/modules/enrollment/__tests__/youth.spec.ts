@@ -575,6 +575,17 @@ describe('pickup, makeups, trials and the family calendar (SPK-PLACE-004, SPK-YO
       expect(told[0]!.body).toContain('It replaces the');
       expect(told[0]!.body).not.toContain('frost');
 
+      // nor reads it on the makeup itself; staff do (§4.14, the staff screen says so)
+      const one = `/v1/makeup-entitlements/${first.id}`;
+      const every = `/v1/makeup-entitlements?participantPersonId=${mine}`;
+      for (const path of [one, every]) {
+        const family = await t.http.get(path).set(parent.header);
+        expect(family.status, JSON.stringify(family.body)).toBe(200);
+        expect(JSON.stringify(family.body)).not.toContain('frost');
+        const desk = await t.http.get(path).set(frontDesk.header);
+        expect(JSON.stringify(desk.body)).toContain('Pitch closed for frost');
+      }
+
       const revoked = await post(
         t,
         `/v1/makeup-entitlements/${first.id}/revoke`,

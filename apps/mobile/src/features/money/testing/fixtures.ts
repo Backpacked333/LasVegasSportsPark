@@ -461,7 +461,8 @@ export function makeup(overrides: Record<string, unknown> = {}) {
     originReference: null,
     eligibleOfferingIds: [IDS.offering],
     eligibleProgramIds: [],
-    reason: 'Rain closure',
+    // The API keeps the staff member's words from the family (§4.14).
+    reason: null,
     expiresAt: inDays(30),
     redemptionLimit: 2,
     redeemedCount: 1,

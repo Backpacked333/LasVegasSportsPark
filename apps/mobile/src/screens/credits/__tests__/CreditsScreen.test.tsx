@@ -102,9 +102,7 @@ describe('SCR-C-35 CreditsScreen', () => {
         `Makeup sessions available: 1, expires ${formatDay(makeup().expiresAt)}`,
       ),
     ).toBeOnTheScreen();
-    expect(
-      within(card).getByLabelText('Why: A session was canceled. Rain closure'),
-    ).toBeOnTheScreen();
+    expect(within(card).getByLabelText('Why: A session was canceled')).toBeOnTheScreen();
     expect(within(card).getByLabelText('Used: 1 of 2')).toBeOnTheScreen();
     expect(
       within(card).getByLabelText('Can replace: 1 eligible activity or program'),

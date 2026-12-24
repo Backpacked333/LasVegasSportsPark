@@ -148,7 +148,13 @@ function TakeBack({ makeup, onClose }: { makeup: Makeup; onClose: () => void }) 
           .catch(() => undefined);
       }}
     >
-      <TextArea label="Reason" value={reason} onChange={setReason} error={missing} />
+      <TextArea
+        label="Reason"
+        value={reason}
+        onChange={setReason}
+        hint="No message is sent. Tell the family yourself: they know about this makeup."
+        error={missing}
+      />
       <div className="rf-actions">
         <Button type="submit" busy={revoke.isProcessing} disabled={!online}>
           Take it back
@@ -176,7 +182,7 @@ function MakeupRow({ makeup, zone, canGive }: { makeup: Makeup; zone: string; ca
       <StatusBadge {...MAKEUP_STATUS[makeup.status]} />
       <span>
         {' '}
-        For {makeup.reason}. Can be used until {formatInstant(makeup.expiresAt, zone)}
+        Can be used until {formatInstant(makeup.expiresAt, zone)}
         {makeup.eligibleProgramIds.length > 0 ? ' in any activity of the same program' : ''}
         {makeup.eligibleProgramIds.length === 0 && makeup.eligibleOfferingIds.length > 0 ? (
           <>
@@ -184,7 +190,7 @@ function MakeupRow({ makeup, zone, canGive }: { makeup: Makeup; zone: string; ca
             in <OfferingName id={makeup.eligibleOfferingIds[0] ?? null} />
           </>
         ) : null}
-        .
+        .{makeup.reason ? ` Reason: ${makeup.reason}` : ''}
       </span>
       {canGive && makeup.status === 'active' ? (
         taking ? (
@@ -271,6 +277,8 @@ function GiveMakeup({
           { value: NO_SESSION, label: 'No particular session' },
         ]}
       />
+      {/* Without the list only "No particular session" is left to choose, so say what failed. */}
+      <CommandError error={sessions.error} onRetry={() => void sessions.refetch()} />
       {terms.fields(fieldErrorsOf(give.error))}
       <div className="rf-actions">
         <Button type="submit" busy={give.isProcessing} disabled={!online}>
@@ -324,15 +332,23 @@ export function MakeupsPanel({ enrollment, zone }: { enrollment: Enrollment; zon
           </Button>
         </div>
       ) : null}
-      {giving && offering.data ? (
-        <GiveMakeup
-          enrollment={enrollment}
-          offering={offering.data}
-          zone={zone}
-          onGiven={() => setGiving(false)}
-        />
+      {giving ? (
+        <QueryBoundary
+          query={offering}
+          label="this activity"
+          empty={{ title: 'No activity', description: 'The activity is not available.' }}
+          hideAge
+        >
+          {(activity) => (
+            <GiveMakeup
+              enrollment={enrollment}
+              offering={activity}
+              zone={zone}
+              onGiven={() => setGiving(false)}
+            />
+          )}
+        </QueryBoundary>
       ) : null}
-      {giving ? <CommandError error={offering.error} /> : null}
     </section>
   );
 }

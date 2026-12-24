@@ -946,6 +946,11 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.click(form.getByRole('button', { name: 'Give the makeup' }));
     const list = within(await panel.findByRole('list', { name: 'Makeups' }));
     expect(list.getByText('Ready to use')).toBeInTheDocument();
+    expect(
+      list.getByText(
+        /^Can be used until .* in any activity of the same program\. Reason: Was ill$/,
+      ),
+    ).toBeInTheDocument();
     const sent = (route: string) =>
       app.fake.requests.find((r) => r.method === 'POST' && r.route === route)?.body;
     expect(sent('/makeup-entitlements')).toMatchObject({

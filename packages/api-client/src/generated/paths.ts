@@ -71380,7 +71380,7 @@ export type components = {
             originReference: string | null;
             /** Format: uuid */
             participantPersonId: string;
-            reason: string;
+            reason: string | null;
             redeemedCount: number;
             redemptionLimit: number;
             redemptions: components["schemas"]["MakeupRedemption"][];
