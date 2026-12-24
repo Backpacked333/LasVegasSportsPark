@@ -4,6 +4,7 @@ import {
   migrateToLatest,
   migrationStatus,
   openRelationsOfOtherRoles,
+  openToDataInterface,
   tablesWithoutRowLevelSecurity,
   viewsWithOwnerRights,
 } from '../migrate';
@@ -15,7 +16,8 @@ import { failCommand } from './fail';
  *   pnpm db:migrate              apply pending migrations (holds the migration lock)
  *   pnpm db:migrate --status     report applied, pending, changed and missing, and the tables
  *                                without row level security and the views that read around it
- *                                (§4.14); exit 1 unless the schema is current and there are none.
+ *                                (§4.14), and what the database host's own data interface can
+ *                                still open; exit 1 unless the schema is current and there are none.
  *                                `ownedByAnotherRole` names relations another role put in this
  *                                schema, which this role cannot change; they do not fail the check
  *   pnpm db:migrate --dry-run    list what would be applied; apply nothing
@@ -32,6 +34,7 @@ async function main(): Promise<void> {
       const status = await migrationStatus(db);
       const withoutRowLevelSecurity = await tablesWithoutRowLevelSecurity(db);
       const withOwnerRights = await viewsWithOwnerRights(db);
+      const dataInterface = await openToDataInterface(db);
       console.warn(
         JSON.stringify(
           {
@@ -42,13 +45,17 @@ async function main(): Promise<void> {
             current: status.current,
             withoutRowLevelSecurity,
             viewsWithOwnerRights: withOwnerRights,
+            openToDataInterface: dataInterface,
             ownedByAnotherRole: await openRelationsOfOtherRoles(db),
           },
           null,
           2,
         ),
       );
-      const closed = withoutRowLevelSecurity.length === 0 && withOwnerRights.length === 0;
+      const closed =
+        withoutRowLevelSecurity.length === 0 &&
+        withOwnerRights.length === 0 &&
+        dataInterface.length === 0;
       process.exitCode = status.current && closed ? 0 : 1;
       return;
     }

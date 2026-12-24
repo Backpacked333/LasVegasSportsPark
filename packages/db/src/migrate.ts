@@ -233,12 +233,68 @@ export function openRelationsOfOtherRoles<DB>(db: Kysely<DB>): Promise<OtherRole
 }
 
 /**
+ * The roles a hosted database's own data interface reads with (§4.14). The list is also in
+ * `close_data_interface()` (migration 0050), which takes their rights away.
+ */
+export const DATA_INTERFACE_ROLES = ['anon', 'authenticated', 'service_role'] as const;
+
+/** Takes every right on the current schema from those roles; the function comes with file 0050. */
+const CLOSE_DATA_INTERFACE = `
+  do $$
+  begin
+    if to_regprocedure('close_data_interface()') is not null then
+      perform close_data_interface();
+    end if;
+  end
+  $$
+`;
+
+export interface DataInterfaceAccess {
+  role: string;
+  name: string;
+  kind: 'table' | 'view' | 'function';
+}
+
+/**
+ * What the data interface's roles can still read or change in the current schema (§4.14): tables
+ * and views they hold any right on, directly, by column or through another role, and functions that
+ * run with their owner's rights. Row level security is not counted as a protection, because
+ * `service_role` is not subject to it. Empty after `migrateToLatest` unless another role owns the
+ * object, and always empty where the roles do not exist.
+ */
+export async function openToDataInterface<DB>(db: Kysely<DB>): Promise<DataInterfaceAccess[]> {
+  const result = await sql<DataInterfaceAccess>`
+    with outside as (
+      select oid, rolname from pg_roles where rolname in (${sql.join(DATA_INTERFACE_ROLES)})
+    )
+    select o.rolname as role, c.relname as name,
+      case when c.relkind in ('v', 'm') then 'view' else 'table' end as kind
+    from outside o cross join pg_class c
+    where c.relnamespace = current_schema()::regnamespace
+      and c.relkind in ('r', 'p', 'v', 'm', 'f')
+      and ${sql.raw(NOT_FROM_AN_EXTENSION)}
+      and (has_table_privilege(o.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+        or has_any_column_privilege(o.oid, c.oid, 'SELECT, INSERT, UPDATE'))
+    union all
+    select o.rolname, p.proname, 'function'
+    from outside o cross join pg_proc p
+    where p.pronamespace = current_schema()::regnamespace and p.prosecdef
+      and not exists (select 1 from pg_depend d
+        where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+      and has_function_privilege(o.oid, p.oid, 'EXECUTE')
+    order by 2, 1
+  `.execute(db);
+  return result.rows;
+}
+
+/**
  * Applies pending migrations in order, each inside its own transaction, and refuses to run if an
  * already-applied migration's content changed (versioned migrations are immutable once applied).
  * The whole run holds `MIGRATION_LOCK_KEY` on one connection, so concurrent runners serialize.
  * Every table ends with row level security on (`ENABLE_ROW_LEVEL_SECURITY`): the tables a file
  * creates inside that file's transaction, and any table left without it by an earlier build in
- * one statement at the end. `dryRun` reports what would be applied and applies nothing.
+ * one statement at the end. The rights of a hosted data interface's roles are taken away at the same
+ * two points (`CLOSE_DATA_INTERFACE`). `dryRun` reports what would be applied and applies nothing.
  */
 export async function migrateToLatest<DB>(
   db: Kysely<DB>,
@@ -285,6 +341,7 @@ export async function migrateToLatest<DB>(
         await conn.transaction().execute(async (trx) => {
           await sql.raw(file.sql).execute(trx);
           await sql.raw(ENABLE_ROW_LEVEL_SECURITY).execute(trx);
+          await sql.raw(CLOSE_DATA_INTERFACE).execute(trx);
           await sql`
             insert into schema_migrations (version, name, checksum)
             values (${file.version}, ${file.name}, ${file.checksum})
@@ -294,6 +351,13 @@ export async function migrateToLatest<DB>(
       }
       if (!options.dryRun) {
         await sql.raw(ENABLE_ROW_LEVEL_SECURITY).execute(conn);
+        await sql.raw(CLOSE_DATA_INTERFACE).execute(conn);
+        for (const { role, kind, name } of await openToDataInterface(conn)) {
+          log(
+            `${kind} "${name}" is still open to the role "${role}", which the database host's own data interface uses. ` +
+              'Take that right away as the role that granted it, and turn the data interface off.',
+          );
+        }
         for (const { kind, name, owner } of await openRelationsOfOtherRoles(conn)) {
           log(
             `${kind} "${name}" was left as it is: it belongs to the role "${owner}", not to the role that runs the migrations. ` +

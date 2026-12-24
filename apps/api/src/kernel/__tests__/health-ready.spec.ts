@@ -183,6 +183,30 @@ describe('readiness probe (§5.11, §5.8, R3-OPERATIONS-10)', () => {
     }
   });
 
+  it("§4.14: a table the database host's own data interface can open is a reason to look, without naming it to the public", async () => {
+    // Roles belong to the whole server in PostgreSQL, so they are made and dropped in one unit.
+    await t.db
+      .transaction()
+      .execute(async (trx) => {
+        await sql.raw('create role anon').execute(trx);
+        await sql.raw('grant select on persons to anon').execute(trx);
+        const report = await new HealthController(
+          trx,
+          t.config,
+          new ReadinessState(),
+          t.clock,
+        ).readinessReport();
+        expect(report.status).toBe('degraded');
+        expect(report.reasons).toEqual([expect.stringMatching(/data interface has rights/)]);
+        expect(JSON.stringify(report)).not.toContain('persons');
+        throw new Error('undo');
+      })
+      .catch((error: Error) => {
+        if (error.message !== 'undo') throw error;
+      });
+    expect((await t.http.get('/v1/ready')).body.reasons).toEqual([]);
+  });
+
   it('§4.14 / §5.11: a migration table that cannot be read is not ready, and the public answer does not repeat what the database said', async () => {
     await sql`alter table schema_migrations rename column checksum to checksum_moved`.execute(t.db);
     try {
