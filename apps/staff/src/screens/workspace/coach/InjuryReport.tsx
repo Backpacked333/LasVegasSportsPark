@@ -321,8 +321,8 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
             <div className="coach-callout">
               <Icon name="call" size={20} />
               <p>
-                The family gets a message in their app when you send. Phone them now. If it&apos;s
-                serious, call the desk too.
+                Phone the family now. A message goes to them when you send, but it may not reach
+                them. If it&apos;s serious, call the desk too.
               </p>
             </div>
             <button
@@ -419,8 +419,8 @@ function InjuryFlow({ item, activity }: { item: WorkspaceAssignment; activity: S
             </ul>
             <p className="coach-note">
               Sending puts the report on the manager&apos;s Today and saves it to {first}&apos;s
-              record. The family gets a message in their app. Phone them now. Facts only: no
-              diagnosis.
+              record. A message goes to the family, but it may not reach them: phone them now. Facts
+              only: no diagnosis.
             </p>
             {!online ? (
               <div className="coach-callout" data-tone="warning" role="status">

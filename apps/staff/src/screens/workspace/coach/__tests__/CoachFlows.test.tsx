@@ -311,9 +311,9 @@ describe('S 4d report an injury', () => {
     const app = createTestApp({ routes: coachRoutes() });
     render(app.at('/workspace/issues'));
     await user.click(await screen.findByRole('button', { name: 'Ava Kim' }));
-    expect(screen.getByText(/The family gets a message in their app/)).toHaveTextContent(
-      /Phone them now/,
-    );
+    // SPK-COMMS-004: a guardian without an account gets no message in an app; none is promised.
+    expect(screen.getByText(/Phone the family now/)).toHaveTextContent('it may not reach them');
+    expect(screen.queryByText(/in their app/)).toBeNull();
     const reads = () => app.fake.requests.filter((r) => r.route === '/attendance/contacts');
     expect(reads()).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: "Call Ava's family" }));
