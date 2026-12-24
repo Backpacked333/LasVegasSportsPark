@@ -1564,7 +1564,13 @@ export class TeamEntriesService implements TeamEntryQueryPort {
             actorIsStaff: true,
           },
         );
-        indicator = indicatorOf(evaluation);
+        // SPK-CAP-001: a season that is over is not something a captain can put right for a player.
+        const reasons = evaluation.reasons.filter((r) => r.code !== 'season_closed');
+        indicator = indicatorOf({
+          ...evaluation,
+          reasons,
+          eligible: reasons.every((r) => r.severity === 'warning' || r.severity === 'info'),
+        });
       }
       out.push(
         toRosterMember(

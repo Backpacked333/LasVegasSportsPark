@@ -183,7 +183,11 @@ describe('SCR-S-08 SeasonScreen (SPK-COMP-003)', () => {
     render(app.at(`/leagues/seasons/${ID.season}`));
     await user.click(await screen.findByRole('button', { name: 'Archive' }));
     const confirm = screen.getByRole('group', { name: 'Confirm: Archive' });
-    expect(within(confirm).getByText(/Archiving cannot be undone/)).toBeInTheDocument();
+    expect(
+      within(confirm).getByText(
+        /Archiving cannot be undone.*Its public pages, with the final table, are taken down\./,
+      ),
+    ).toBeInTheDocument();
     expect(app.fake.requests.some((r) => r.method === 'PATCH')).toBe(false);
     await user.type(within(confirm).getByLabelText(/^Reason/), 'Season cancelled by the league.');
     await user.click(within(confirm).getByRole('button', { name: 'Confirm: Archive' }));
