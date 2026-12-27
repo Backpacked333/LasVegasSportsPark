@@ -13,18 +13,19 @@ run in a checkout of this repository.
 
 ## 1. Decisions the owner makes first
 
-| Question                                                                                                                                                     | Proposed answer                                                                                                             | Answer |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Whose name, email and card are on the server, the database, the sign-in provider, the mail service and the web address? (DEC-069, DEC-021, DEC-018, DEC-020) | The facility's business, not a person's or a supplier's                                                                     | [ ]    |
-| Which web address, and who can change its DNS?                                                                                                               | One name for everything, for example `app.<the facility's domain>`                                                          | [ ]    |
-| From which email address do codes and notices come, and who reads the answers? (DEC-020)                                                                     | An address on the facility's own domain, and an inbox somebody reads every day                                              | [ ]    |
-| The paid database plan from the first day? What it costs: [production.md](../deploy/production.md) section 5                                                 | Yes                                                                                                                         | [ ]    |
-| Point-in-time recovery, which costs more? Without it up to a day of registrations and payments can be lost                                                   | Yes, before any real money is taken                                                                                         | [ ]    |
-| Who is called when it breaks, who is the backup, at which hours? (DEC-015)                                                                                   | Opening hours, seven days a week, for urgent problems; the next business day for the rest                                   | [ ]    |
-| Who may say "go"? (DEC-017)                                                                                                                                  | One named person                                                                                                            | [ ]    |
-| Who counts the desk at the end of each day? The front desk role cannot (step 9)                                                                              | The manager on duty, with the finance role                                                                                  | [ ]    |
-| Which parts are on for the pilot? (DEC-016, DEC-046)                                                                                                         | Waivers and the scannable pass; everything else off (step 10)                                                               | [ ]    |
-| Do families get the app at the opening, and who holds the two store accounts? (DEC-061, DEC-069)                                                             | Ask for the accounts now: the stores check a business first, which takes weeks. Without the app the desk registers families | [ ]    |
+| Question                                                                                                                                                     | Proposed answer                                                                                                                        | Answer |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Whose name, email and card are on the server, the database, the sign-in provider, the mail service and the web address? (DEC-069, DEC-021, DEC-018, DEC-020) | The facility's business, not a person's or a supplier's                                                                                | [ ]    |
+| Which web address, and who can change its DNS?                                                                                                               | Two names: one for staff, for example `desk.<the facility's domain>`, and one for families, for example `play.<the facility's domain>` | [ ]    |
+| From which email address do codes and notices come, and who reads the answers? (DEC-020)                                                                     | An address on the facility's own domain, and an inbox somebody reads every day                                                         | [ ]    |
+| The paid database plan from the first day? What it costs: [production.md](../deploy/production.md) section 5                                                 | Yes                                                                                                                                    | [ ]    |
+| Point-in-time recovery, which costs more? Without it up to a day of registrations and payments can be lost                                                   | Yes, before any real money is taken                                                                                                    | [ ]    |
+| Who is called when it breaks, who is the backup, at which hours? (DEC-015)                                                                                   | Opening hours, seven days a week, for urgent problems; the next business day for the rest                                              | [ ]    |
+| Who may say "go"? (DEC-017)                                                                                                                                  | One named person                                                                                                                       | [ ]    |
+| Who counts the desk at the end of each day? The front desk role cannot (step 9)                                                                              | The manager on duty, with the finance role                                                                                             | [ ]    |
+| Which parts are on for the pilot? (DEC-016, DEC-046)                                                                                                         | Waivers and the scannable pass; everything else off (step 10)                                                                          | [ ]    |
+| Do families use the app in their browser from the first day (DEC-133), and how long does "Keep me signed in" last (DEC-134)?                                 | Yes, from step 12 on; 30 days without use                                                                                              | [ ]    |
+| Do families also get the app from the stores at the opening, and who holds the two store accounts? (DEC-061, DEC-069)                                        | Ask for the accounts now: the stores check a business first, which takes weeks. The browser needs none of it                           | [ ]    |
 
 Collect these at the same time; each step below stops without its own. The questions in plain words are in
 [operator-questionnaire.md](../package-a/operator-questionnaire.md).
@@ -57,6 +58,8 @@ Collect these at the same time; each step below stops without its own. The quest
       `sudo useradd -m -G docker deploy && sudo install -d -o deploy -g deploy /opt/sportspark`.
 - [ ] A DNS `A` record for the web address that points at the server, and no `AAAA` record
       ([production.md](../deploy/production.md) section 3, `TRUST_PROXY`).
+- [ ] When families will use the browser app: a second DNS `A` record, for its own name, at the same server. Do it
+      now; the name may stay unused until step 11a.
 - [ ] The DNS records that the mail service asks for, so that it may send for the facility's domain. Its console
       shows them, and shows when it has found them; that can take a day.
 - **Check:** `docker compose version` says 2.30 or newer; `getent hosts <address>` prints the server's address; the
@@ -75,6 +78,8 @@ Collect these at the same time; each step below stops without its own. The quest
 - [ ] At the sign-in provider: the twelve lines of [production.md](../deploy/production.md) section 3d, in their
       order, with the site's real address. Line 3, a real sender, needs the mail service of step 1 and its records of
       step 2 first.
+- [ ] For the browser app: a second public client, and its return address `https://<its name>/sign-in`
+      ([production.md](../deploy/production.md) section 3e, item 2).
 - [ ] The first administrator's user, and a note of their user id
       ([first-run-setup.md](first-run-setup.md) section 1).
 - [ ] The five sign-in lines of the environment file (step 5) and the five variables of the web image (step 6), as
@@ -217,6 +222,18 @@ Collect these at the same time; each step below stops without its own. The quest
 - **Check:** each policy shows as approved, with the approver's name, in the staff site. Both addresses open on a
   phone that is not signed in.
 
+### Step 11a. The customer app in a browser
+
+Leave this step out when families are not to use it (DEC-133); everything else works without it.
+
+- [ ] The five items of [production.md](../deploy/production.md) section 3e. The privacy notice and the terms of
+      step 11 have to be published first: the app is not built without them.
+- [ ] The monitor from outside looks at its address too ([alerts.md](alerts.md) section 3).
+- **Check:** `node scripts/check-customer-site.mjs https://<its name>` finds nothing wrong. Then on a real iPhone and
+  a real Android phone, on the phone network and not the building's: sign in with "Keep me signed in" ticked, close
+  the browser and open it again. Opening a class from a link comes with step 12, once there is one; do that once
+  more with VoiceOver or TalkBack on.
+
 ### Step 12. Programs and the league
 
 - [ ] The pilot's program, league, prices, places and sessions, published. The order in which the staff site asks for
@@ -226,7 +243,7 @@ Collect these at the same time; each step below stops without its own. The quest
   (Registrations, Assisted registration), takes the waiver on the screen, takes the payment, finds the child under
   Arrival and checks it in. An email about a child goes only to an address that was confirmed, by that tick or by
   signing in; to any other address nothing is sent, and the desk gets an item on Today.
-- **Check with the app,** when families get it at the opening: this needs a build for testers on a phone, so do
+- **Check with the app,** in the browser after step 11a; from a store it needs a build for testers on a phone, so do
   [app-release.md](app-release.md) sections 2 to 4 first. Someone who has never seen the app registers a second made-up
   family from their own phone, signs the waiver and sees the confirmation; the desk finds them and checks them in.
 - **Check:** a reminder goes out by itself. Every session is reminded once, two days before it starts, to the
@@ -280,6 +297,7 @@ The person of section 1 decides, the day before, with this list. One "no" is a n
 - [ ] A reminder was sent for a session tomorrow and arrived (step 12).
 - [ ] The desk has the paper way ready ([outage-and-offline.md](outage-and-offline.md)).
 - [ ] No payment provider is connected, or its own launch checks passed.
+- [ ] The browser app is closed, or steps 11a and 12 were done with it on both kinds of phone.
 
 Decision: [go / no go], [name], [date and time].
 
@@ -288,6 +306,7 @@ Decision: [go / no go], [name], [date and time].
 | What you see                           | Do                                                                                                                                       |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Broken since a release                 | `./release.sh --previous`; nothing people entered is lost                                                                                |
+| Only the browser app is wrong          | Close it: [production.md](../deploy/production.md) section 3e. Staff go on working; the desk registers families meanwhile                |
 | The site or the API is down            | [alerts.md](alerts.md), `site_down` or `not_ready`; the desk goes to paper at once                                                       |
 | Wrong data, but the system works       | Correct it in the staff site; corrections are recorded. Not a restore                                                                    |
 | Data is gone or was changed everywhere | Stop the API (`./stack.sh stop web api worker`), call the technical lead, [recovery.md](recovery.md) section 5                           |

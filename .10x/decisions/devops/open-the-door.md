@@ -14,7 +14,11 @@
   proved nothing about part 7. It now says at the start when each image was built.
 - **Going back** works as before. A release from before the browser app is put back with a warning, and its
   links are checked as that release serves them.
-- **Open:** the watch does not look at the second address yet (part 9). The owner's items: a second DNS
+- **Open:** the owner's items: a second DNS
   name, a second client at the sign-in service (DEC-018), and whether it opens (DEC-133).
 - **M2 part 8:** the job for the browser app installs Firefox too and runs the path in all three engines. The
   patch of the browser library is in `patches/`, which the image build already copies.
+- **M2 part 9:** `release.sh` also refuses an image whose own sign-in page sends the browser app's people to
+  another address than `CUSTOMER_WEB_ORIGIN`; `deploy/rehearse.sh` tries one. Two repository variables hold that
+  address now: `WATCH_APP_URL` and `VITE_AUTH_APP_CLIENT_IDS`. The order for opening is step 11a of
+  `docs/runbooks/launch.md`.

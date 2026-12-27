@@ -68,6 +68,15 @@
   - A child added from "Who's playing?" had to be ticked once more. A date is entered in a date field.
   - In a low or enlarged window the sign-in button was below the picture.
 
+- **M2 part 9, the review's findings and the watch.** The cookie is `__Host-`, a session is used up where
+  the service cannot end it (ADR-015), the sign-in page of our own knows both apps by their one address,
+  the proxy logs no address, what is remembered in memory goes with its person
+  (`apps/mobile/src/session/personal-memory.ts`: anything new of that kind registers there), and the watch
+  looks at `WATCH_APP_URL`. No dependency and no migration. What the runs found:
+  - The proposed service publishes no address that ends a session, and goes on accepting the last token
+    before the current one: one renewal at sign-out would have proved nothing.
+  - A step of the server rehearsal sent its own test alert into the inbox that the next step reads.
+
 ## Deviations from the specification
 
 - **Part 5:** the address the browser comes back to names the payment by its id, so the way back also
@@ -75,8 +84,6 @@
   card page, run in unit tests and, since part 8, in three browser engines.
 - **Part 4:** a class that is not available leads to the open ones with a button; it does not list
   them on the same page. The app says "activity", as it does everywhere.
-- **Part 6:** the watch looks at the staff address only; the browser app's address joins it before the
-  app opens (9).
 - **Part 8:** the way with the keyboard ends at the reserved place, because the card page is the
   provider's own. The checks with a real screen reader and on a phone are left to the pilot.
 - **Part 8, left as it is:** after signing, the waiver's sheet stays open and says so; a class says "Mia is

@@ -17,3 +17,7 @@
   reservation charges nothing.
 - **Not verified:** a real screen reader, a phone, the provider's real page. On Home, three controls have a
   spoken name that leaves out words that are shown (WCAG 2.5.3); Home is not on the path.
+- **M2 part 9** (report `reviews/2026-12-27-qa-report.md`): `e2e:sign-in` signs in to the browser app too,
+  against the proposed service's software, and shows that a copied session is refused after a sign-out.
+  `deploy/rehearse.sh` refuses a sign-in page with another address, asks the watch about the second address and
+  reads the proxy's log while the API is away.

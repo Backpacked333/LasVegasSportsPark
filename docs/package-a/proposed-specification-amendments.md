@@ -55,7 +55,7 @@ PA-23 comes from the product owner's choice of 2026-12-27 that families can also
 | PA-20 | SPK-COMMS-011            | §3.18      | Notification topics, a mute per child, quiet hours                       | Built behind capability `notification_topics`, off by default (`notification-settings.spec.ts`)                                                     | none (handoff M 4c)             | DEC-124                   |
 | PA-21 | SPK-IAM-008, SPK-IAM-009 | §3.1       | A child's colour chosen by the family; which care notes flag at check-in | Built behind capabilities `person_colours` and `care_note_flags`, off by default (`person-colours-and-care-flags.spec.ts`)                          | none (handoff M 3e, M 3h, M 5c) | DEC-125, DEC-126          |
 | PA-22 | SPK-ENTRY-010            | §3.8       | The pass as a scannable symbol                                           | Built in the parent app behind capability `pass_symbol`, off by default (`qr-code.test.ts`, `PassScreen.test.tsx`)                                  | none (handoff M 1j)             | DEC-127                   |
-| PA-23 | SPK-UX-001               | §1.3, §2.2 | The customer app in a browser                                            | A development preview only; the release check refuses its storage (`check-release-bundle.mjs`)                                                      | none (owner request)            | DEC-133, DEC-134          |
+| PA-23 | SPK-UX-001               | §1.3, §2.2 | The customer app in a browser                                            | Built and off (`CUSTOMER_WEB`); from a link to a paid place in three browser engines (`apps/mobile/e2e-web`)                                        | none (owner request)            | DEC-133, DEC-134          |
 
 ## 4. Amendments
 
@@ -544,7 +544,7 @@ Known limits: the symbol was read back by a decoder in the test and, outside the
 
 ### PA-23. The customer app in a browser
 
-Chosen by the product owner on 2026-12-27 (`.10x/specs/2026-12-27-open-the-door-design.md`, approved the same day). The direction is decided; the wording below is **Proposed**, and nothing in it is built.
+Chosen by the product owner on 2026-12-27 (`.10x/specs/2026-12-27-open-the-door-design.md`, approved the same day). The direction is decided; the wording below is **Proposed**. It is built and switched off (`CUSTOMER_WEB`): **Verified** in three browser engines against stand-ins for the sign-in and payment services (`apps/mobile/e2e-web`), **not verified** on a phone, with a screen reader or with the real services.
 
 **Need.** The baseline asks for installed apps and says of the web build that it "is not a substitute for native acceptance or an additional customer website requirement". The stores check a business before they accept its app, which takes weeks, and a parent who receives a link must install an app before the first registration.
 

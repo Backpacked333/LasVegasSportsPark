@@ -1,7 +1,7 @@
 # ADR-010: A family's browser session is kept in a cookie no script can read
 
 **Status:** Proposed (the product owner approved the direction with the specification on 2026-12-27;
-the security review of the built code is a release gate)
+the security review of the built code is a release gate). Item 2 is replaced by ADR-015
 **Date:** 2026-12-27
 **Feature:** open-the-door (M2)
 **Author:** Architect, staff engineer and security engineer
