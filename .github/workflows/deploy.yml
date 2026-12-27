@@ -18,7 +18,9 @@ name: Deploy
 # _ANDROID_CERT_FINGERPRINTS, _IOS_STORE_URL, _ANDROID_STORE_URL, _SUPPORT_PHONE, _SUPPORT_EMAIL and
 # _PRIVACY_URL (docs/deploy/production.md section 3a), and, when the API is set to other values,
 # ..._IDENTITY_PRIVACY_REQUEST_DAYS, ..._IDENTITY_PAYMENT_RECORDS_KEPT_YEARS and
-# ..._IDENTITY_FORMS_KEPT_UNTIL_AGE. STAGING_PASSCODE_SIGN_IN=true builds a staging site that signs
+# ..._IDENTITY_FORMS_KEPT_UNTIL_AGE. For the browser app (section 3e): ..._SPORTSPARK_WEB_CLIENT_ID and
+# _TERMS_URL, and what the phone app is built with too: _SUPPORT_HOURS, _AUTH_SCOPE, _PLACEMENT_FIELDS
+# and _STALE_DATA_THRESHOLD_MINUTES. STAGING_PASSCODE_SIGN_IN=true builds a staging site that signs
 # in with the staging passcode, for as long as no identity provider is chosen.
 on:
   workflow_dispatch:
@@ -146,6 +148,12 @@ jobs:
             SPORTSPARK_SUPPORT_PHONE=${{ vars[format('{0}_SPORTSPARK_SUPPORT_PHONE', inputs.environment)] }}
             SPORTSPARK_SUPPORT_EMAIL=${{ vars[format('{0}_SPORTSPARK_SUPPORT_EMAIL', inputs.environment)] }}
             SPORTSPARK_PRIVACY_URL=${{ vars[format('{0}_SPORTSPARK_PRIVACY_URL', inputs.environment)] }}
+            SPORTSPARK_WEB_CLIENT_ID=${{ vars[format('{0}_SPORTSPARK_WEB_CLIENT_ID', inputs.environment)] }}
+            SPORTSPARK_TERMS_URL=${{ vars[format('{0}_SPORTSPARK_TERMS_URL', inputs.environment)] }}
+            SPORTSPARK_SUPPORT_HOURS=${{ vars[format('{0}_SPORTSPARK_SUPPORT_HOURS', inputs.environment)] }}
+            SPORTSPARK_AUTH_SCOPE=${{ vars[format('{0}_SPORTSPARK_AUTH_SCOPE', inputs.environment)] }}
+            SPORTSPARK_PLACEMENT_FIELDS=${{ vars[format('{0}_SPORTSPARK_PLACEMENT_FIELDS', inputs.environment)] }}
+            SPORTSPARK_STALE_DATA_THRESHOLD_MINUTES=${{ vars[format('{0}_SPORTSPARK_STALE_DATA_THRESHOLD_MINUTES', inputs.environment)] }}
             IDENTITY_PRIVACY_REQUEST_DAYS=${{ vars[format('{0}_IDENTITY_PRIVACY_REQUEST_DAYS', inputs.environment)] }}
             IDENTITY_PAYMENT_RECORDS_KEPT_YEARS=${{ vars[format('{0}_IDENTITY_PAYMENT_RECORDS_KEPT_YEARS', inputs.environment)] }}
             IDENTITY_FORMS_KEPT_UNTIL_AGE=${{ vars[format('{0}_IDENTITY_FORMS_KEPT_UNTIL_AGE', inputs.environment)] }}

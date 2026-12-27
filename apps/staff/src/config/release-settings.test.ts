@@ -194,6 +194,8 @@ describe('§4.14, SPK-UX-014 the server stack sends the security headers of the 
     rewrites: Array<{ source: string; destination: string }>;
   };
   const caddyfile = readFileSync(path.join(root, 'deploy/Caddyfile'), 'utf8');
+  const customerWeb = (mode: 'on' | 'off') =>
+    readFileSync(path.join(root, `deploy/customer-web/${mode}.caddy`), 'utf8');
 
   it('every header in vercel.json is in deploy/Caddyfile with the same value', () => {
     const listed = site.headers.find((h) => h.source === '/(.*)')?.headers ?? [];
@@ -218,9 +220,49 @@ describe('§4.14, SPK-UX-014 the server stack sends the security headers of the 
       new RegExp(`^${source}$`).test('/link/of-another-version'),
     );
     expect(links.map((rewrite) => rewrite.destination)).toEqual(['/link/index.html']);
-    expect(caddyfile).toMatch(/@link path \/link \/link\/\*/);
-    expect(caddyfile).toContain('try_files {path} /link/index.html');
+    expect(customerWeb('off')).toMatch(/@link path \/link \/link\/\*/);
+    expect(customerWeb('off')).toContain('try_files {path} /link/index.html');
+    expect(caddyfile).toContain('import customer-web/{$CUSTOMER_WEB:off}.caddy');
+    expect(caddyfile).toMatch(/\n\t\timport link_page\n/);
     expect(caddyfile).toContain('handle /.well-known/* {');
+  });
+
+  it("ADR-012: the browser app's address sends the same headers, but no page there may use a camera", () => {
+    const listed = site.headers.find((h) => h.source === '/(.*)')?.headers ?? [];
+    const lines = customerWeb('on')
+      .split('\n')
+      .map((line) => line.trim());
+    for (const { key, value } of listed) {
+      const sent =
+        key === 'Permissions-Policy' ? value.replace('camera=(self)', 'camera=()') : value;
+      expect(lines, key).toContain(`${key} "${sent}"`);
+    }
+  });
+
+  it('ADR-012: every setting of the browser app reaches its build in the image', () => {
+    const dockerfile = readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+    const deploy = readFileSync(path.join(root, '.github/workflows/deploy.yml'), 'utf8');
+    const stage = dockerfile.slice(
+      dockerfile.indexOf('AS customer\n'),
+      dockerfile.indexOf('AS web\n'),
+    );
+    const names = [...stage.matchAll(/^ARG (.+)$/gmu)].flatMap(([, list = '']) =>
+      list.split(' ').map((entry) => entry.replace(/=$/u, '')),
+    );
+    expect(names).toContain('SPORTSPARK_WEB_CLIENT_ID');
+    for (const name of names) {
+      expect(deploy, name).toContain(
+        `${name}=\${{ vars[format('{0}_${name}', inputs.environment)] }}`,
+      );
+    }
+    // What belongs to a phone or a preview, or has another name here (the client id).
+    const app = readFileSync(path.join(root, 'apps/mobile/app.config.ts'), 'utf8');
+    const phone =
+      /_(API_BASE_URL|ALLOW_LAN_API|ANDROID_PUSH|APP_MODE|DEMO_ACCOUNTS|AUTH_CLIENT_ID|ENV|IOS_BUNDLE_ID|ANDROID_PACKAGE|EAS_PROJECT_ID|EXPO_OWNER|LINK_HOST|VERIFIED_LINK_HOSTS|GOOGLE_SERVICES_FILE)$/u;
+    for (const name of new Set(app.match(/\bSPORTSPARK_[A-Z_]*[A-Z]\b/gu))) {
+      if (phone.test(name)) continue;
+      expect(stage, name).toMatch(new RegExp(`\\b${name}=`, 'u'));
+    }
   });
 
   it('DEC-061: every setting of the page behind the links reaches the build in the image', () => {

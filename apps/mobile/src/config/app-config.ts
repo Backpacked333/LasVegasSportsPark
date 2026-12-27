@@ -43,7 +43,10 @@ export interface AppConfig {
   verifiedLinkHosts?: readonly string[];
   /** The host of the links this app shares; `null` shares `sportspark://` links instead. */
   linkHost?: string | null;
-  /** Where "Update the app" leads on this phone (SPK-AT-027); `null` when the build names none. */
+  /**
+   * The app's page in this phone's store: "Update the app" (SPK-AT-027), and in a browser the offer
+   * of the app after a registration. `null` when the build names none, and on a computer.
+   */
   storeUrl?: string | null;
   /**
    * The Expo project whose notices this build can receive on this phone (SPK-COMM-001); `null`:
@@ -122,9 +125,13 @@ interface Extra {
   eas?: unknown;
 }
 
-/** The API when the build names none: a development build only; anything else says what is wrong. */
+/**
+ * The API when the build names none: the browser app's own address (ADR-012), or this computer for a
+ * development build; anything else says what is wrong.
+ */
 export function readApiBaseUrl(value: unknown, environment: unknown): string {
   if (typeof value === 'string' && value.length > 0) return value;
+  if (environment === 'browser') return `${globalThis.location.origin}/v1`;
   if (environment === undefined || environment === 'development') return 'http://localhost:3000/v1';
   throw new Error(
     `This ${String(environment)} build has no API address. Set SPORTSPARK_API_BASE_URL and build it again.`,
@@ -139,6 +146,12 @@ function field(value: unknown, name: string): unknown {
 export function readStoreUrl(value: unknown, os: string): string | null {
   const url = text(field(value, os));
   return url && /^https:\/\//.test(url) ? url : null;
+}
+
+/** The phone a browser runs on, as far as it says so; `web` for anything else. */
+export function phoneOf(userAgent: string): 'ios' | 'android' | 'web' {
+  if (/\b(iPhone|iPod|iPad)\b/.test(userAgent)) return 'ios';
+  return /\bAndroid\b/.test(userAgent) ? 'android' : 'web';
 }
 
 /** The project notices come from, where this build can receive them on this phone. */
@@ -210,7 +223,10 @@ export function readAppConfig(): AppConfig {
       ? extra.verifiedLinkHosts.filter((h): h is string => typeof h === 'string' && h.length > 0)
       : [],
     linkHost: text(extra.linkHost),
-    storeUrl: readStoreUrl(extra.storeUrls, Platform.OS),
+    storeUrl: readStoreUrl(
+      extra.storeUrls,
+      Platform.OS === 'web' ? phoneOf(globalThis.navigator?.userAgent ?? '') : Platform.OS,
+    ),
     pushProjectId: readPushProjectId(extra.eas, extra.push, Platform.OS),
     appMode: extra.appMode === 'demo' ? 'demo' : 'real',
     demoAccounts: readDemoAccounts(extra.demoAccounts),

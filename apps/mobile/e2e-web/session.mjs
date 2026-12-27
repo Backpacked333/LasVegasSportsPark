@@ -24,6 +24,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import * as playwright from '@playwright/test';
+import { customerSiteHeaders } from '../../../scripts/check-customer-site.mjs';
 import { StandInProvider } from '../../api/src/modules/identity/testing/stand-in-provider.ts';
 
 const mobile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,7 +62,17 @@ async function step(what, work) {
   return result;
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
+const TYPES = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.json': 'application/json',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.ttf': 'font/ttf',
+  '.ico': 'image/x-icon',
+};
+/** What deploy/customer-web/on.caddy sends, so a browser refuses here what it refuses there. */
+const HEADERS = Object.fromEntries(customerSiteHeaders().map(({ key, value }) => [key, value]));
 
 function passOn(req, res, port) {
   const onward = http.request(
@@ -92,9 +103,14 @@ function serve(folder, tls) {
     }
     const { pathname } = new URL(req.url, SITE);
     const asked = path.join(folder, path.normalize(decodeURIComponent(pathname)));
-    const file =
-      existsSync(asked) && statSync(asked).isFile() ? asked : path.join(folder, 'index.html');
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+    const there = existsSync(asked) && statSync(asked).isFile();
+    if (!there && /^\/(_expo|assets)\//.test(pathname)) {
+      res.writeHead(404, HEADERS).end();
+      return;
+    }
+    const file = there ? asked : path.join(folder, 'index.html');
+    const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
+    res.writeHead(200, { ...HEADERS, 'content-type': type });
     res.end(readFileSync(file));
   });
   return listen(server, SITE_PORT);
@@ -145,31 +161,21 @@ async function startAll() {
 
   const site = path.join(mobile, 'dist-e2e');
   if (!process.argv.includes('--keep-build') || !existsSync(site)) {
-    await step('a release export of the app for the browser', () =>
-      run(
-        process.execPath,
-        [
-          path.join(mobile, 'node_modules/expo/bin/cli'),
-          ...['export', '--platform', 'web', '--clear', '--output-dir', site],
-        ],
-        {
-          cwd: mobile,
-          env: {
-            ...process.env,
-            CI: 'true',
-            EXPO_NO_TELEMETRY: '1',
-            EXPO_OFFLINE: '1',
-            SPORTSPARK_API_BASE_URL: `${SITE}/v1`,
-            SPORTSPARK_ORGANIZATION_SLUG: 'dev',
-            SPORTSPARK_AUTH_ISSUER: ISSUER,
-            SPORTSPARK_AUTH_CLIENT_ID: CLIENT,
-          },
-          maxBuffer: 1 << 26,
+    await step('the release build of the browser app, without preview or demo code', () =>
+      run(process.execPath, [path.join(mobile, 'scripts/build-browser-app.mjs'), site], {
+        cwd: mobile,
+        env: {
+          ...process.env,
+          EXPO_OFFLINE: '1',
+          SPORTSPARK_ORGANIZATION_SLUG: 'dev',
+          SPORTSPARK_AUTH_ISSUER: ISSUER,
+          SPORTSPARK_AUTH_CLIENT_ID: CLIENT,
+          SPORTSPARK_SUPPORT_PHONE: '+17025550100',
+          SPORTSPARK_PRIVACY_URL: 'https://park.example.test/privacy',
+          SPORTSPARK_TERMS_URL: 'https://park.example.test/terms',
         },
-      ),
-    );
-    await step('it holds no preview, demo or development code', () =>
-      run(process.execPath, [path.join(mobile, 'scripts/check-release-bundle.mjs'), site]),
+        maxBuffer: 1 << 26,
+      }),
     );
   }
 
@@ -279,6 +285,8 @@ async function rehearse(name) {
   console.log(`\n${name}`);
   /** What the browser itself complained about; shown only when a step fails. */
   const heard = [];
+  /** What the site's own security headers kept from happening: nothing the app needs. */
+  const refused = [];
   const browser = await playwright[name].launch(
     // A machine with a Chromium of its own instead of the one Playwright downloads.
     name === 'chromium' && process.env.CHROMIUM_PATH
@@ -291,7 +299,9 @@ async function rehearse(name) {
       viewport: { width: 390, height: 844 },
     });
     context.on('console', (message) => {
-      if (message.type() === 'error') heard.push(message.text());
+      if (message.type() !== 'error') return;
+      heard.push(message.text());
+      if (/Content.Security.Policy/i.test(message.text())) refused.push(message.text());
     });
     context.on('requestfailed', (request) => {
       const { origin, pathname } = new URL(request.url());
@@ -348,6 +358,19 @@ async function rehearse(name) {
       expect(await page.evaluate(() => window.copied)).toContain(SITE + classPage);
       expect(asked).toEqual([]);
     });
+
+    await step(
+      'a link in a message opens the app here, and an older one offers both ways',
+      async () => {
+        await page.goto(`${SITE}/link/?to=activity&id=${open.id}`);
+        await expect(page.getByRole('heading', { name: open.name })).toBeVisible();
+        await expect.poll(() => new URL(page.url()).pathname).toBe(classPage);
+        await page.goto(`${SITE}/v1/open?to=activity&id=${open.id}`);
+        await expect(page.getByRole('link', { name: 'Open the app' })).toBeVisible();
+        await page.getByRole('link', { name: 'Continue in the browser' }).click();
+        await expect(page.getByRole('heading', { name: open.name })).toBeVisible();
+      },
+    );
 
     await step('on a computer the app stands in one readable column', async () => {
       await page.setViewportSize({ width: 1280, height: 800 });
@@ -562,6 +585,7 @@ async function rehearse(name) {
       },
     );
     expect(errors).toEqual([]);
+    expect(refused).toEqual([]);
   } catch (error) {
     const [page] = browser.contexts()[0]?.pages() ?? [];
     console.error(

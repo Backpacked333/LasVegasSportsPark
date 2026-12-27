@@ -243,8 +243,8 @@ export const ConfigSchema = z
     MESSAGING_SEND_TIMEOUT_MS: z.coerce.number().int().min(100).max(45_000).default(15_000),
     /**
      * The address people reach this API at from the internet (`https://api.example.org`): the
-     * links in messages are built on it (`/v1/open`, `/v1/unsubscribe`). The one place the address
-     * of message links is set.
+     * links in messages are built on it (`/v1/open`, `/v1/unsubscribe`). While the browser app is on,
+     * a link into the app names `CUSTOMER_WEB_ORIGIN` instead of `/v1/open`.
      */
     PUBLIC_LINK_BASE_URL: blankIsUnset(z.url()),
     /** Signs the unsubscribe links in promotional email (secret, at least 32 characters). */
@@ -1346,4 +1346,14 @@ export function moduleSettings(module: string): FactoryProvider {
       return section;
     },
   };
+}
+
+/**
+ * Where the browser app is while it is on (`CUSTOMER_WEB`), else null: every address this API gives
+ * a family for it starts with this one (ADR-012).
+ */
+export function browserAppAddress(
+  config: Pick<AppConfig, 'CUSTOMER_WEB' | 'CUSTOMER_WEB_ORIGIN'>,
+): string | null {
+  return config.CUSTOMER_WEB ? (config.CUSTOMER_WEB_ORIGIN ?? null) : null;
 }

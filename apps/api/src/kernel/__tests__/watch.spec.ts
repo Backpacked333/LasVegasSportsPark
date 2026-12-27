@@ -451,6 +451,8 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
       keepMissing?: boolean;
       /** The site answers the app's links itself, as it did before they had a page. */
       linksUnknown?: boolean;
+      /** The links are redirected to the browser app at this address. */
+      linksTo?: string;
       /** The two files for the phones: absent, there, or there with another type. */
       association?: 'json' | 'text';
     } = {},
@@ -478,6 +480,11 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
           options.association === 'json' ? 'application/json' : 'text/plain',
         );
         return response.end('[]');
+      }
+      if (options.linksTo && /^\/link(?!\/link\.)/.test(pathname)) {
+        response.statusCode = 302;
+        response.setHeader('location', `${options.linksTo}${request.url}`);
+        return response.end();
       }
       if (/^\/link(\/|$)/.test(pathname) && !options.linksUnknown) {
         if (pathname === '/link/link.js') response.setHeader('content-type', 'text/javascript');
@@ -513,6 +520,19 @@ describe('§4.14, SPK-UX-014 the check of a deployed staff site', () => {
       '/.well-known/apple-app-site-association: must be the file as application/json, or 404 (the staff site answers)',
       '/.well-known/assetlinks.json: must be the file as application/json, or 404 (the staff site answers)',
     ]);
+  });
+
+  it('ADR-012: with the browser app on, its links lead there and nowhere else', async () => {
+    const browserApp = 'https://play.example.test';
+    expect(await check({ linksTo: browserApp }, { browserApp })).toEqual([]);
+    expect((await check({}, { browserApp })).slice(0, 3)).toEqual([
+      expect.stringMatching(/^\/link: must lead to the browser app \(answers 200/),
+      expect.stringMatching(/^\/link\/: must lead to the browser app/),
+      expect.stringMatching(/^\/link\/of-another-version.*must lead to the browser app/),
+    ]);
+    expect(await check({ linksTo: 'https://elsewhere.test' }, { browserApp })).toHaveLength(3);
+    // And a site that sends its links away while the browser app is off.
+    expect((await check({ linksTo: browserApp })).join()).toMatch(/must open its own page/);
   });
 
   it('DEC-061: the files that let the app open links are JSON, and may be asked for by name', async () => {

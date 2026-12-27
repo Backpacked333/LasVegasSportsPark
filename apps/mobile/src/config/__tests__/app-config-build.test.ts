@@ -6,7 +6,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import appConfig, { APP_VERSION, buildProblems } from '../../../app.config';
-import { readApiBaseUrl, readDocuments, readPushProjectId, readStoreUrl } from '../app-config';
+import {
+  phoneOf,
+  readApiBaseUrl,
+  readDocuments,
+  readPushProjectId,
+  readStoreUrl,
+} from '../app-config';
 
 const ROOT = path.resolve(__dirname, '../../..');
 
@@ -170,6 +176,30 @@ describe('app config per build environment (§4.13, DEC-061)', () => {
     ]);
   });
 
+  it('ADR-012: the browser app needs only what does not belong to a phone', () => {
+    const phoneOnly = Object.keys(COMPLETE).filter((name) =>
+      /_(API_BASE_URL|IOS_BUNDLE_ID|ANDROID_PACKAGE|EAS_PROJECT_ID|EXPO_OWNER|LINK_HOST|GOOGLE_SERVICES_FILE)$/.test(
+        name,
+      ),
+    );
+    expect(phoneOnly).toHaveLength(7);
+    const browser = without(...phoneOnly);
+    expect(buildProblems('browser', browser)).toEqual([]);
+    for (const name of Object.keys(browser)) {
+      const { [name]: _left, ...rest } = browser;
+      expect(buildProblems('browser', rest).join()).toContain(name);
+    }
+    expect(build({ ...browser, SPORTSPARK_ENV: 'browser' }).extra).toMatchObject({
+      apiBaseUrl: null,
+      environment: 'browser',
+    });
+    // One address for all: an app that asks another one could not keep anybody signed in.
+    expect(buildProblems('browser', COMPLETE)).toEqual([
+      expect.stringMatching(/^SPORTSPARK_API_BASE_URL.*leave it empty/),
+    ]);
+    expect(() => build({ SPORTSPARK_ENV: 'browser' })).toThrow(/Browser app build refused/);
+  });
+
   it('an unknown build environment is refused', () => {
     expect(() => build({ SPORTSPARK_ENV: 'staging' })).toThrow(/SPORTSPARK_ENV must be one of/);
   });
@@ -274,6 +304,14 @@ describe('what the app reads from its build (§4.13)', () => {
     expect(readStoreUrl(urls, 'ios')).toBe('https://apps.example.org/1');
     expect(readStoreUrl(urls, 'android')).toBeNull();
     expect(readStoreUrl(undefined, 'ios')).toBeNull();
+  });
+
+  it('SPK-UX-001: a browser says which phone it runs on; a computer has no store page', () => {
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15';
+    const android = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 Chrome/140';
+    const computer = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15';
+    expect([iphone, android, computer, ''].map(phoneOf)).toEqual(['ios', 'android', 'web', 'web']);
+    expect(readStoreUrl({ ios: 'https://apps.example.org/1' }, 'web')).toBeNull();
   });
 });
 

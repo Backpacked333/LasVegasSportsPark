@@ -44,6 +44,9 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in the environment file}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in the environment file}
+      # The browser app at its own address (ADR-012), or not at all.
+      CUSTOMER_WEB: ${CUSTOMER_WEB:-off}
+      CUSTOMER_WEB_ORIGIN: ${CUSTOMER_WEB_ORIGIN:-}
     ports:
       - '${HTTP_PORT:-80}:80'
       - '${HTTPS_PORT:-443}:443'
@@ -54,8 +57,8 @@ services:
       - caddy-config:/config
     networks:
       default:
-        # So the watch reaches the site by its real name and checks its real certificate.
-        aliases: ['${SITE_HOST:-web}']
+        # So the watch reaches the sites by their real names and checks their real certificates.
+        aliases: ['${SITE_HOST:-web}', '${CUSTOMER_WEB_HOST:-web-customer}']
     depends_on:
       api: { condition: service_healthy }
     healthcheck:

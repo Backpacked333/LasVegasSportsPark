@@ -1,4 +1,5 @@
 import {
+  browserAppAddress,
   CLIENT_INFO_HEADER,
   KeysetInstant,
   keysetInstant,
@@ -122,8 +123,9 @@ export function paymentReturnUrl(
   startedFrom: PaymentStartedFrom,
   subject: CardPageSubject,
 ): string | null {
-  if (startedFrom === 'browser' && config.CUSTOMER_WEB && config.CUSTOMER_WEB_ORIGIN) {
-    return `${config.CUSTOMER_WEB_ORIGIN}/payment-return?${new URLSearchParams(subject)}`;
+  const browserApp = browserAppAddress(config);
+  if (startedFrom === 'browser' && browserApp !== null) {
+    return `${browserApp}/payment-return?${new URLSearchParams(subject)}`;
   }
   return config.PUBLIC_LINK_BASE_URL
     ? `${config.PUBLIC_LINK_BASE_URL.replace(/\/+$/u, '')}/v1/payment-return`

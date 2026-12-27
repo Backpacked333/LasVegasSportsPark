@@ -11,6 +11,10 @@
 - **M2 part 3 proved** the page's half in a real browser (`apps/mobile/e2e-web/session.mjs`): no token
   or code in storage, the address or a readable cookie; two tabs renew once; sign-out reaches every
   tab and holds without a connection.
+- **M2 part 6 proved** (`scripts/check-customer-site.mjs`, run by `release.sh` and `deploy/rehearse.sh`): the
+  API answers a browser at the app's address and refuses one from elsewhere; every header is there; the
+  page names itself and the sign-in service as the only places it sends data to. The two sites cannot
+  be given one name.
 - **For the review (part 9):** the codes of an opened link wait in `sessionStorage` during the visit
   to the sign-in page; `localStorage` keeps a note that someone is signed in, without who; the
   account is read again after each renewal, so a tab never shows one person's screens with another
@@ -19,3 +23,6 @@
   The card page's way back takes the client from `X-Sportspark-Client`, which a caller can write as
   they like: it picks one of two fixed addresses and nothing else. The payment's id stands in the
   address and the history of the browser; it is no secret, and only its payer can ask about it.
+  The staff address redirects links of the app: the target is fixed by a setting, only the path and the
+  query go along, and a one-time code behind the `#` reaches no server. The proxy's own policy allows any
+  https connection; the page's narrows it, so a changed page would lose that.

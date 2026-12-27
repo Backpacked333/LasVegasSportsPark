@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   appInvitationLink,
   bookingRosterInvitationText,
+  claimText,
   invitationsPage,
   personInvitationText,
   privacyRequestFinishedText,
@@ -99,6 +100,29 @@ describe('emailed invitations (SPK-IAM-004, §4.14)', () => {
     expect(appInvitationLink(id, '')).toBe(
       `sportspark://link?to=invitation&id=${id}&token={{code}}`,
     );
+  });
+
+  it('SPK-UX-001, PA-23: while the browser app is on, every email says how to begin without the app', () => {
+    const browserApp = 'https://play.example.test';
+    const id = '01a2a567-aa7b-7b35-9b45-7758a223a68c';
+    const names = { ...common, invitedByName: 'Casey Captain', browserApp };
+    // Its own address, whatever link host is set: the code stays after the #.
+    expect(appInvitationLink(id, 'links.example.org', browserApp)).toBe(
+      `${browserApp}/link/?to=invitation&id=${id}#token={{code}}`,
+    );
+    expect(invitationsPage('https://api.example.test', browserApp)).toBe(
+      `${browserApp}/link/?to=invitations`,
+    );
+    const family = personInvitationText(names).body;
+    expect(family).toContain('Open this link and sign in with someone@example.test:\n\n{{link}}');
+    expect(family).not.toContain('On the phone with the app');
+    for (const mail of [
+      claimText({ ...names, kind: 'self' }),
+      claimText({ ...names, kind: 'guardian' }),
+      bookingRosterInvitationText({ ...names, invitationId: id }),
+    ]) {
+      expect(mail.body).toContain(`Open the app, or ${browserApp} in your browser`);
+    }
   });
 
   it('SPK-IAM-004: a mail written a moment after the invitation says the days the app shows, not one less', () => {

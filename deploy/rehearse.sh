@@ -4,7 +4,12 @@
 # yourself with Docker and nothing else:
 #
 #   docker build --target runtime    -t sportspark-api:rehearsal .
-#   docker build --target web        -t sportspark-web:rehearsal --build-arg VITE_ALLOW_NO_SIGN_IN=true \
+#   docker build --target web        -t sportspark-web:rehearsal \
+#     --build-arg VITE_AUTH_ISSUER=https://identity.example.test --build-arg VITE_AUTH_CLIENT_ID=staff-site \
+#     --build-arg VITE_ORGANIZATION_SLUG=rehearsal --build-arg SPORTSPARK_WEB_CLIENT_ID=browser-app \
+#     --build-arg SPORTSPARK_SUPPORT_PHONE=+17025550100 \
+#     --build-arg SPORTSPARK_PRIVACY_URL=https://park.example.test/privacy \
+#     --build-arg SPORTSPARK_TERMS_URL=https://park.example.test/terms \
 #     --build-arg SPORTSPARK_IOS_BUNDLE_ID=org.example.app --build-arg SPORTSPARK_APPLE_TEAM_ID=ABCDE12345 .
 #   docker build --target operations -t sportspark-operations:rehearsal .
 #   ./deploy/rehearse.sh             (--keep leaves everything running to look at)
@@ -285,6 +290,28 @@ serves rehearsal-b
 [ "$(sed -n 's/^RELEASE_VERSION=//p' current.env)" = rehearsal-b ] || fail 'the release was not finished'
 cp "$here/docker-compose.production.yml" .
 
+step 'the browser app opens at an address of its own, and the links lead there'
+app=https://play.park.internal
+cp .env.production before.env
+{ echo 'CUSTOMER_WEB=on'; echo "CUSTOMER_WEB_ORIGIN=$app"; echo 'AUTH_CUSTOMER_WEB_CLIENT_ID=another-client'; } >>.env.production
+release b.release 2 # an image built for another client id is refused before anything is replaced
+[[ $(visit park.internal /link?to=inbox) == *'/link/link.js'* ]] || fail 'the refused release changed the links'
+sed -i 's#^AUTH_CUSTOMER_WEB_CLIENT_ID=.*#AUTH_CUSTOMER_WEB_CLIENT_ID=browser-app#' .env.production
+# release.sh checks both addresses from inside, with their real names and certificates: headers, the
+# page, the links and who may ask for a session.
+release b.release 0
+[[ $(visit play.park.internal '/link/?to=inbox') == *'/_expo/'*'200 text/html'* ]] || fail 'the browser app is not served'
+[[ $(visit play.park.internal /.well-known/apple-app-site-association) == *'ABCDE12345.org.example.app'*'200 application/json' ]] ||
+  fail 'the browser app’s address does not answer the iPhones'
+moved=$(curl --noproxy '*' --silent --cacert tls/ca.crt --resolve "links.park.internal:$HTTPS_PORT:127.0.0.1" \
+  --output /dev/null --write-out '%{redirect_url}' "https://links.park.internal:$HTTPS_PORT/link/?to=inbox&id=1")
+[ "$moved" = "$app/link/?to=inbox&id=1" ] || fail "a link leads to $moved"
+[[ $(visit park.internal /) != *'/_expo/'* ]] || fail 'the staff site’s address serves the browser app'
+cp before.env .env.production
+release b.release 0
+curl --noproxy '*' --silent --cacert tls/ca.crt --resolve "play.park.internal:$HTTPS_PORT:127.0.0.1" \
+  --output /dev/null "https://play.park.internal:$HTTPS_PORT/" && fail 'the browser app is still there after it was turned off'
+
 step 'the API stops: a person is told, and told again when it is back'
 ./stack.sh stop api
 for _ in $(seq 60); do told URGENT && break; sleep 2; done
@@ -336,4 +363,4 @@ code=$?
 set -e
 [ $code = 2 ] && [[ $refused == *'DATABASE_SSL must be require'* ]] || fail "exit $code: $refused"
 
-printf '\nThe rehearsal passed: empty server, release, migration, two broken releases, going back,\nlost connections, alert, backup, check, restore and a damaged backup.\n'
+printf '\nThe rehearsal passed: empty server, release, migration, two broken releases, going back,\nthe browser app on and off, lost connections, alert, backup, check, restore and a damaged backup.\n'

@@ -13,6 +13,7 @@ import {
   CLOCK,
   DATABASE,
   UnitOfWork,
+  browserAppAddress,
   snapshotActor,
   type AppConfig,
   type Clock,
@@ -140,6 +141,11 @@ export class CodeMailsService {
     this.sender = sender;
   }
 
+  /** Where the browser app is while it is on, for the words of an email. */
+  get browserApp(): string | null {
+    return browserAppAddress(this.config);
+  }
+
   /** Whether an email queued now would be sent. */
   available(): boolean {
     return this.sender?.available() ?? false;
@@ -241,6 +247,7 @@ export class CodeMailsService {
     const words = {
       ...(await this.namesFor(trx, invitation.organizationId, principal.personId)),
       validFor: validFor(this.clock.now(), invitation.expiresAt),
+      browserApp: this.browserApp,
     };
     const recipientEmail = invitation.contact.value;
     const text =
@@ -249,7 +256,7 @@ export class CodeMailsService {
             ...words,
             recipientEmail,
             subjectName: invitation.teamName,
-            page: invitationsPage(this.config.PUBLIC_LINK_BASE_URL),
+            page: invitationsPage(this.config.PUBLIC_LINK_BASE_URL, this.browserApp),
           })
         : bookingRosterInvitationText({ ...words, invitationId: invitation.id });
     return this.queue(

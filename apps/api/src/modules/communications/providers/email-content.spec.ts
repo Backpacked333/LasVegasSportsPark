@@ -23,9 +23,7 @@ describe('email content (SPK-COMMS-001, SPK-COMMS-007)', () => {
       expect(part).toContain('Reply to this email');
       expect(part).not.toMatch(/Stop these emails|because you turned it on/);
     }
-    expect(text).toContain(
-      'Open it in the app: https://app.fields.example.test/v1/open?to=waitlist&id=1',
-    );
+    expect(text).toContain('Open it: https://app.fields.example.test/v1/open?to=waitlist&id=1');
     expect(html).toContain('href="https://app.fields.example.test/v1/open?to=waitlist&amp;id=1"');
     expect(html).toContain('lang="en"');
   });

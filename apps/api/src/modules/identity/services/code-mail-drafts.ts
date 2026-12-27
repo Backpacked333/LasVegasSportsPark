@@ -29,13 +29,19 @@ function phrase(value: string, fallback: string): string {
 
 /**
  * The link of an emailed invitation, in the customer app's two forms (`appLink` in
- * packages/api-client): on the web host the code stands after the `#`, which no server receives.
+ * packages/api-client): on a web address the code stands after the `#`, which no server receives.
+ * While the browser app is on, the link is its own; a phone with the app opens the app.
  */
-export function appInvitationLink(invitationId: string, linkHost: string): string {
+export function appInvitationLink(
+  invitationId: string,
+  linkHost: string,
+  browserApp: string | null = null,
+): string {
   const query = `to=invitation&id=${invitationId}`;
-  return linkHost === ''
+  const site = browserApp ?? (linkHost === '' ? null : `https://${linkHost}`);
+  return site === null
     ? `sportspark://link?${query}&token={{code}}`
-    : `https://${linkHost}/link/?${query}#token={{code}}`;
+    : `${site}/link/?${query}#token={{code}}`;
 }
 
 /** "for 3 more days", "for 5 more hours": right whenever the email is read soon after it is sent. */
@@ -46,6 +52,10 @@ export function validFor(now: Date, expiresAt: Date): string {
   if (hours < 48) return hours === 1 ? 'for 1 hour' : `for ${hours} hours`;
   return `for ${Math.floor(hours / 24)} days`;
 }
+
+/** How somebody gets to the app: with the browser app on, also without installing anything. */
+const openTheApp = (browserApp: string | null | undefined): string =>
+  browserApp ? `Open the app, or ${browserApp} in your browser` : 'Open the app';
 
 export function staffInvitationText(input: {
   organizationName: string;
@@ -73,8 +83,10 @@ export function claimText(input: {
   kind: 'self' | 'guardian';
   recipientEmail: string;
   validFor: string;
+  browserApp?: string | null;
 }): CodeMailText {
   const park = phrase(input.organizationName, 'the park');
+  const open = openTheApp(input.browserApp);
   return {
     subject: input.kind === 'self' ? `Your record at ${park}` : `Your child's record at ${park}`,
     body: [
@@ -83,18 +95,23 @@ export function claimText(input: {
         : `${park} keeps a record for your child. This claim code adds it to your family in the app:`,
       '{{code}}',
       input.kind === 'self'
-        ? 'Open the app, sign in, choose "I have a claim code" and enter it.'
-        : `Open the app and sign in with ${input.recipientEmail}. A new account asks for a claim code first; otherwise enter it under Family.`,
+        ? `${open}, sign in, choose "I have a claim code" and enter it.`
+        : `${open} and sign in with ${input.recipientEmail}. A new account asks for a claim code first; otherwise enter it under Family.`,
       `The code works ${input.validFor}, once. Do not pass it on. If you did not expect this email, ignore it.`,
     ].join('\n\n'),
   };
 }
 
 /**
- * The https page that opens the app at the invitations, or says to install it first; null without
- * a public address (`PUBLIC_LINK_BASE_URL`). Whoever is invited may never have seen the app.
+ * The https address that opens the app at the invitations: the browser app while it is on, else the
+ * page that says to install the app first; null without a public address (`PUBLIC_LINK_BASE_URL`).
+ * Whoever is invited may never have seen the app.
  */
-export function invitationsPage(publicLinkBase: string | undefined): string | null {
+export function invitationsPage(
+  publicLinkBase: string | undefined,
+  browserApp: string | null = null,
+): string | null {
+  if (browserApp !== null) return `${browserApp}/link/?to=invitations`;
   return publicLinkBase ? `${publicLinkBase.replace(/\/+$/, '')}/v1/open?to=invitations` : null;
 }
 
@@ -131,6 +148,7 @@ export function bookingRosterInvitationText(input: {
   invitedByName: string | null;
   invitationId: string;
   validFor: string;
+  browserApp?: string | null;
 }): CodeMailText {
   const park = phrase(input.organizationName, 'the park');
   const inviter = input.invitedByName ? phrase(input.invitedByName, park) : park;
@@ -140,7 +158,7 @@ export function bookingRosterInvitationText(input: {
       `${inviter} invited you to join a rental at ${park}. This is your invitation code:`,
       // The form the app reads: `<invitation>.<code>`.
       `${input.invitationId}.{{code}}`,
-      'Open the app, go to Rentals and parties, then Roster invitations, and enter the code. You see the rental before you answer.',
+      `${openTheApp(input.browserApp)}, go to Rentals and parties, then Roster invitations, and enter the code. You see the rental before you answer.`,
       `The code works ${input.validFor}. If you did not expect this email, ignore it.`,
     ].join('\n\n'),
   };
@@ -151,6 +169,7 @@ export function personInvitationText(input: {
   invitedByName: string | null;
   recipientEmail: string;
   validFor: string;
+  browserApp?: string | null;
 }): CodeMailText {
   const park = phrase(input.organizationName, 'the park');
   const inviter = input.invitedByName ? phrase(input.invitedByName, park) : park;
@@ -158,9 +177,13 @@ export function personInvitationText(input: {
     subject: `An invitation to help a family at ${park}`,
     body: [
       `${inviter} invited you to act for someone in their family at ${park}. The app shows what you would be allowed to do before you accept.`,
-      `On the phone with the app, sign in with ${input.recipientEmail} and open this link:`,
-      '{{link}}',
-      'If the link does not open by itself, copy it and paste it in the app where it asks for a claim code.',
+      ...(input.browserApp
+        ? [`Open this link and sign in with ${input.recipientEmail}:`, '{{link}}']
+        : [
+            `On the phone with the app, sign in with ${input.recipientEmail} and open this link:`,
+            '{{link}}',
+            'If the link does not open by itself, copy it and paste it in the app where it asks for a claim code.',
+          ]),
       `The link works ${input.validFor}, once. If you did not expect this email, ignore it.`,
     ].join('\n\n'),
   };

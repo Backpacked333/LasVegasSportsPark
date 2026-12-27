@@ -300,7 +300,12 @@ jobs:
       - name: Build the three images
         run: |
           docker build --target runtime -t sportspark-api:rehearsal .
-          docker build --target web --build-arg VITE_ALLOW_NO_SIGN_IN=true \
+          docker build --target web \
+            --build-arg VITE_AUTH_ISSUER=https://identity.example.test --build-arg VITE_AUTH_CLIENT_ID=staff-site \
+            --build-arg VITE_ORGANIZATION_SLUG=rehearsal --build-arg SPORTSPARK_WEB_CLIENT_ID=browser-app \
+            --build-arg SPORTSPARK_SUPPORT_PHONE=+17025550100 \
+            --build-arg SPORTSPARK_PRIVACY_URL=https://park.example.test/privacy \
+            --build-arg SPORTSPARK_TERMS_URL=https://park.example.test/terms \
             --build-arg SPORTSPARK_IOS_BUNDLE_ID=org.example.app --build-arg SPORTSPARK_APPLE_TEAM_ID=ABCDE12345 \
             -t sportspark-web:rehearsal .
           docker build --target operations -t sportspark-operations:rehearsal .

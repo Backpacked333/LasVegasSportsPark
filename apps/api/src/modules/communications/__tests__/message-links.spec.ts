@@ -248,6 +248,47 @@ describe('message links and promotional email (SPK-COMMS-001, SPK-COMMS-007)', (
     );
   });
 
+  describe('SPK-UX-001, PA-23: while the browser app is on', () => {
+    const PLAY = 'https://play.fields.example.test';
+    let on: TestApp;
+    beforeAll(async () => {
+      on = await app({
+        ...LINKS,
+        AUTH_MODE: 'oidc',
+        PROVIDER_DECISIONS: 'identity=DEC-018',
+        AUTH_ISSUER: 'https://identity.example.test',
+        AUTH_JWKS_URL: 'https://identity.example.test/jwks.json',
+        AUTH_CUSTOMER_WEB_CLIENT_ID: 'browser-app',
+        CUSTOMER_WEB: 'on',
+        CUSTOMER_WEB_ORIGIN: PLAY,
+      });
+    });
+    afterAll(async () => {
+      await on.close();
+    });
+
+    it('a message leads straight into it: a phone with the app opens the app instead', () => {
+      const links = on.app.get(MessageLinks);
+      const id = newId();
+      expect(links.open({ to: 'inbox' })).toBe(`${PLAY}/link/?to=inbox`);
+      expect(links.open({ to: 'waitlist', id })).toBe(`${PLAY}/link/?to=waitlist&id=${id}`);
+      // Stopping promotional email stays where it was: links already sent keep working.
+      expect(links.unsubscribe(id)).toContain(`${BASE}/v1/unsubscribe?t=`);
+    });
+
+    it('a link sent before leads to the same place, with the app or without it', async () => {
+      const id = newId();
+      const page = await on.http.get(`/v1/open?to=activity&id=${id}`);
+      expect(page.status).toBe(200);
+      expect(page.text).toContain(`href="${PLAY}/link/?to=activity&amp;id=${id}"`);
+      expect(page.text).toContain(`href="sportspark://link?to=activity&amp;id=${id}"`);
+      expect(page.text).not.toContain('not installed');
+      const damaged = await on.http.get('/v1/open?to=activity');
+      expect(damaged.status).toBe(404);
+      expect(damaged.text).toContain(`href="${PLAY}/link/?to=inbox"`);
+    });
+  });
+
   it('§4.13: the page opens only places on its list', async () => {
     for (const query of [
       '',

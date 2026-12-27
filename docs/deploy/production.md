@@ -39,7 +39,8 @@ that iPhones and Android phones read first). So one name in `SITE_ADDRESS`, one 
 cross-origin set-up. If the links should have a name of their own, write both names with a comma **and a
 space** between them (`SITE_ADDRESS=desk.example.org, links.example.org`): each name serves everything, the
 first is the one the watch looks at. Links already sent and apps already installed know the name, so choose
-it before the first app build; a name given up later must go on serving.
+it before the first app build; a name given up later must go on serving. The customer app in a browser has a
+name of its own (section 3e).
 
 A process that stops is started again (`restart: unless-stopped`), also after the server restarts. A
 database that restarts does not stop the API or the worker: they connect again by themselves.
@@ -55,8 +56,8 @@ A release is three images built from one commit and named by their exact digests
 3. applies the migrations while the running release keeps serving;
 4. starts the new API without traffic and waits until `GET /v1/ready` accepts it and reports the new
    commit as `version` (§5.8). If it does not, nothing is replaced;
-5. replaces the API, the worker and the site, waits until each is healthy, and checks the site from
-   outside: certificate, security headers, page and API;
+5. replaces the API, the worker and the site, waits until each is healthy, and checks the site (and the
+   browser app, when it is on) from outside: certificate, security headers, page and API;
 6. when anything is not healthy, puts the previous three images back, with the compose file they were
    installed with.
 
@@ -307,6 +308,19 @@ standard claims `email_verified` or `phone_number_verified` at its top level; wi
 recorded unverified. The customer app's own variables are in
 [the app release runbook](../runbooks/app-release.md).
 
+**The customer app in a browser** (section 3e). An image built without the first of these does not
+contain it.
+
+| Variable                                                                                             | Needed      | Value                                                                                          |
+| ---------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------- |
+| `SPORTSPARK_WEB_CLIENT_ID`                                                                           | for the app | the browser app's own client id at the sign-in service, equal to `AUTH_CUSTOMER_WEB_CLIENT_ID` |
+| `SPORTSPARK_TERMS_URL`                                                                               | with it     | the published terms; `SPORTSPARK_PRIVACY_URL` and a phone number or an email above also        |
+| `SPORTSPARK_SUPPORT_HOURS`, `SPORTSPARK_PLACEMENT_FIELDS`, `SPORTSPARK_STALE_DATA_THRESHOLD_MINUTES` | no          | the same as in the phone app's build                                                           |
+| `SPORTSPARK_AUTH_SCOPE`                                                                              | provider    | when the sign-in service must be asked for other scopes; the same as in the phone app's build  |
+
+The sign-in service, the organization, the audience and the kind of token are those of the staff site
+(`VITE_AUTH_ISSUER`, `VITE_ORGANIZATION_SLUG`, `VITE_AUTH_AUDIENCE`, `VITE_AUTH_BEARER`).
+
 ### 3b. The staff site on another host
 
 The stack serves the site itself. If it is ever moved to a static host or a CDN, that host must send every
@@ -498,6 +512,39 @@ pass for the second step. The command is on the server too:
   your password?" is their way on. An account you make in the console with a password keeps it. The file puts a
   trigger on the service's own table: **verified** as a role that does not own that table, **not verified** in a
   hosted project.
+
+### 3e. The customer app in a browser
+
+**Status (§6.7). Verified** on one machine (`deploy/rehearse.sh`: switched on, checked from outside,
+switched off again). **Not finished**: its page is still large, the whole path to a paid place has not run in
+every browser, and the security review is open. **Pending decision**: whether and when it opens (DEC-133) and
+how long people stay signed in (DEC-134). Until then `CUSTOMER_WEB` stays off, and nothing on the server
+answers for it ([ADR-012](../../.10x/adrs/012-two-addresses-one-image.md)).
+
+It has a web address of its own, such as `play.example.org`: families' sessions and the staff's are then kept
+apart by the browser. To open it:
+
+1. Point the DNS record of that name at the server, as for the first one. Do **not** add it to
+   `SITE_ADDRESS`; a release refuses that.
+2. At the sign-in service, add a public client for it, with `https://play.example.org/sign-in` as its return
+   address. When the staff site shows its own sign-in page (section 3d), add the client id to
+   `VITE_AUTH_APP_CLIENT_IDS` too.
+3. Set the repository variables of section 3a for it.
+4. In the server's settings file: `CUSTOMER_WEB=on`, `CUSTOMER_WEB_ORIGIN=https://play.example.org` and
+   `AUTH_CUSTOMER_WEB_CLIENT_ID`.
+5. Release. The script refuses an image that was built without the browser app or for another client id,
+   and checks the new address afterwards; the same check by hand is
+   `node scripts/check-customer-site.mjs https://play.example.org`.
+
+From then on the links in messages open the browser app. On a phone with the app from a store they still
+open that one when the build names this host too: put it in `SPORTSPARK_VERIFIED_LINK_HOSTS`, or make it
+`SPORTSPARK_LINK_HOST` ([app release](../runbooks/app-release.md)). Links to the other names, and links
+already sent, lead there as well.
+
+To close it, set `CUSTOMER_WEB=off` and run `release.sh` with the release that runs
+(`./release.sh releases/<version>.env`). Its address is then gone, also for links sent in the meantime.
+The watch looks at the first name in `SITE_ADDRESS` only; the browser app's name is checked at every
+release (**Proposed**: watch it too before it opens).
 
 ## 4. Watching it (§5.11)
 

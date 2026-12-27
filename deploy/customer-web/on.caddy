@@ -1,0 +1,57 @@
+# The browser app is on (CUSTOMER_WEB, DEC-133; ADR-012): families have an address of their own, so
+# that a fault in one site can never read the other's session.
+
+# A link to the staff site's name that the phone did not open in the app, or one sent before the
+# browser app had its address, leads to the same place there. A browser takes what stands after the
+# "#" (a one-time code) with it and tells no server. The page's own files stay: the page about
+# deleting an account uses them.
+(link_page) {
+	@link {
+		path /link /link/*
+		not path /link/link.css /link/link.js /link/mark.svg
+	}
+	handle @link {
+		redir * {$CUSTOMER_WEB_ORIGIN}{uri} 302
+	}
+}
+
+{$CUSTOMER_WEB_ORIGIN} {
+	encode zstd gzip
+	header -Server
+	import api
+
+	handle {
+		header {
+			# The page itself names the places it sends data to (apps/mobile/scripts/build-browser-app.mjs).
+			Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Frame-Options "DENY"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "no-referrer"
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+			Cache-Control "no-cache"
+		}
+
+		@assets path /_expo/* /assets/*
+		handle @assets {
+			root * /srv/customer
+			import built_files
+		}
+
+		import app_association
+
+		# How to ask for an account to be deleted, without the app and without signing in (§4.14).
+		@deletion path /delete-account /delete-account/* /link/link.css /link/mark.svg
+		handle @deletion {
+			root * /srv/staff
+			file_server
+		}
+
+		# Every other address is a place in the app, /link among them.
+		handle {
+			root * /srv/customer
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

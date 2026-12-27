@@ -39,6 +39,12 @@
   the browser app's address by it. In a browser the card page opens in the same tab
   (`cards/hosted-page.web.ts`) and `PaymentReturnScreen` asks the API before it goes on. The
   rehearsal has a stand-in for the card service and saves a card. No dependency added.
+- **Part 6, serving it** (ADR-012): the Dockerfile's `customer` stage, `deploy/customer-web/{on,off}.caddy`,
+  `scripts/check-customer-site.mjs`, the refusals in `release.sh`, `SPORTSPARK_ENV=browser` and
+  `build-browser-app.mjs`. Links in messages and emails lead to the browser app while it is on
+  (`browserAppAddress` in the kernel's settings is the one place that says so). The confirmation offers
+  the store app on a phone. The browser rehearsal now sends the server's security headers and fails when
+  a browser refuses something because of them. No dependency and no migration added.
 
 ## Deviations from the specification
 
@@ -47,8 +53,9 @@
   card page, run in unit tests; in a real browser they come with the whole path in 8.
 - **Part 4:** a class that is not available leads to the open ones with a button; it does not list
   them on the same page. The app says "activity", as it does everywhere.
-- **Moved to later parts:** offering the store app after registration goes with links and serving
-  (6); a date of birth is still typed as `YYYY-MM-DD` in a browser and gets a friendlier field with
+- **Part 6:** the watch looks at the staff address only; the browser app's address joins it before the
+  app opens (9).
+- **Moved to later parts:** a date of birth is still typed as `YYYY-MM-DD` in a browser and gets a friendlier field with
   the keyboard and screen reader work (8). Saving the calendar file after registration was not run
   in a browser yet; the whole path in 8 does.
 - **Not taken from the grouped update (35):** React, React Native and their packages. Expo 57 names

@@ -1,0 +1,13 @@
+# DevOps: open-the-door
+
+- **M1:** the checks run in parts with one gate (ADR-011); the deploy workflow asks for that gate.
+- **M2 part 6, one image for both sites** (ADR-012). The `web` image also holds the browser app when the
+  build gets `SPORTSPARK_WEB_CLIENT_ID`; without it the stage does nothing. A build with it takes about a
+  minute longer.
+- **Opening and closing** is a changed settings file and one run of `release.sh`, without a build
+  (`docs/deploy/production.md` section 3e). `deploy/rehearse.sh` does both, and first tries an image built for
+  another client id, which must be refused.
+- **Going back** works as before. A release from before the browser app is put back with a warning, and its
+  links are checked as that release serves them.
+- **Open:** the watch does not look at the second address yet (part 9). The owner's items: a second DNS
+  name, a second client at the sign-in service (DEC-018), and whether it opens (DEC-133).

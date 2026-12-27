@@ -2,14 +2,14 @@ import { Controller, Get, HttpCode, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { NoRecordAuthority, Public, RateLimited } from '../../../kernel';
 import { escapeHtml } from '../providers/email-content';
-import { MessageLinks, readLinkTarget } from '../services/message-links';
+import { MessageLinks, readLinkTarget, type MessageLinkTarget } from '../services/message-links';
 import { UnsubscribeService } from '../services/unsubscribe.service';
 import { CorrelationId } from './correlation.decorator';
 
 /**
  * The two small web pages behind the links in a message (§4.13, SPK-COMMS-001, SPK-COMMS-007). They
  * are read without signing in, so they show nothing about a person: the first hands a link over to
- * the app, the second switches promotional email off.
+ * the app or to the browser app, the second switches promotional email off.
  *
  * Opening the unsubscribe page changes nothing, because mail apps and virus scanners open links by
  * themselves; pressing its button does. A mail app's own "Unsubscribe" posts to the same address
@@ -19,7 +19,10 @@ import { CorrelationId } from './correlation.decorator';
  */
 @Controller()
 export class PublicLinksController {
-  constructor(private readonly unsubscribes: UnsubscribeService) {}
+  constructor(
+    private readonly unsubscribes: UnsubscribeService,
+    private readonly links: MessageLinks,
+  ) {}
 
   @Public()
   @RateLimited('public_views')
@@ -29,8 +32,13 @@ export class PublicLinksController {
     if (target === null) {
       page(response, 404, 'This link does not work', [
         'It may have been cut off by your mail app. Open the Sportspark app: every message you were sent is in your inbox there.',
-        appButton(MessageLinks.inApp({ to: 'inbox' })),
+        ...this.waysIn({ to: 'inbox' }),
       ]);
+      return;
+    }
+    if (this.links.inBrowser(target) !== null) {
+      // A link sent before the browser app opened: it leads to the same place, app or not.
+      page(response, 200, 'Continue', this.waysIn(target));
       return;
     }
     page(response, 200, 'Continue in the app', [
@@ -39,6 +47,15 @@ export class PublicLinksController {
         ? 'If nothing happens, the Sportspark app is not installed on this phone. Install it, then sign in or create an account with the email address the invitation was sent to: it is waiting there.'
         : 'If nothing happens, the Sportspark app is not installed on this phone. Install it, sign in, and you will find this message in your inbox.',
     ]);
+  }
+
+  /** The browser first while it is there: it works on every phone. */
+  private waysIn(target: MessageLinkTarget): Array<{ html: string }> {
+    const inBrowser = this.links.inBrowser(target);
+    return [
+      ...(inBrowser === null ? [] : [button(inBrowser, 'Continue in the browser')]),
+      appButton(MessageLinks.inApp(target)),
+    ];
   }
 
   @Public()
@@ -81,7 +98,13 @@ function notALink(response: Response): void {
 }
 
 function appButton(address: string): { html: string } {
-  return { html: `<p><a class="button" href="${escapeHtml(address)}">Open the app</a></p>` };
+  return button(address, 'Open the app');
+}
+
+function button(address: string, label: string): { html: string } {
+  return {
+    html: `<p><a class="button" href="${escapeHtml(address)}">${escapeHtml(label)}</a></p>`,
+  };
 }
 
 const STYLE = [

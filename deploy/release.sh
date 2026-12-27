@@ -91,6 +91,15 @@ fi
 if ! [[ $(setting SITE_ADDRESS) =~ ^[^,[:space:]]+(,\ [^,[:space:]]+)*$ ]]; then
   refuse "SITE_ADDRESS in $ENV_FILE needs a comma and a space between two names: name.example.org, other.example.org"
 fi
+# The browser app needs a name of its own: a browser separates two sites by their names (ADR-012).
+browser_app='' links_to=''
+if [ "$(setting CUSTOMER_WEB)" = on ]; then
+  browser_app=$(setting CUSTOMER_WEB_ORIGIN)
+  links_to=$browser_app
+  if [[ ", $(setting SITE_ADDRESS | sed -E 's#https?://##g'), " == *", ${browser_app#https://}, "* ]]; then
+    refuse "CUSTOMER_WEB_ORIGIN in $ENV_FILE is also in SITE_ADDRESS: the browser app needs another name than the staff site, such as play.example.org"
+  fi
+fi
 # The file holds the database password: only this user may read it.
 chmod 600 "$ENV_FILE"
 
@@ -140,6 +149,19 @@ say 'images are here'
 
 new run --rm --no-deps --quiet-pull api node dist/cli/check-config.js ||
   refuse "the settings in $ENV_FILE are not accepted (above)"
+
+if [ -n "$browser_app" ]; then
+  # A release from before the browser app has no such file, and its links do not lead there either.
+  built_for=$(docker run --rm --entrypoint cat "${images[1]}" /srv/customer.client-id 2>/dev/null) || links_to=''
+  if [ "$built_for" != "$(setting AUTH_CUSTOMER_WEB_CLIENT_ID)" ]; then
+    problem='was built without the browser app (production.md section 3e)'
+    [ -z "$built_for" ] || problem="was built for the client id $built_for, not the one in AUTH_CUSTOMER_WEB_CLIENT_ID"
+    # Going back must work, also to a release from before the browser app.
+    [ "$target" = previous.env ] || refuse "CUSTOMER_WEB is on, and this release $problem"
+    say "WARNING: families who use the browser app cannot get in: this release $problem"
+    browser_app=''
+  fi
+fi
 
 plan=$(new run --rm --no-deps migrate node /app/packages/db/dist/cli/migrate.js --dry-run 2>&1) || {
   printf '%s\n' "$plan" >&2
@@ -237,7 +259,10 @@ visit() {
   local address
   address=$(setting SITE_ADDRESS)
   "$1" exec -T watch node /app/scripts/check-staff-headers.mjs --wait 90 \
-    "https://$(printf '%s' "${address%%,*}" | sed -E 's#^[a-z]+://##; s#[:/ ].*$##')"
+    ${links_to:+--browser-app "$links_to"} \
+    "https://$(printf '%s' "${address%%,*}" | sed -E 's#^[a-z]+://##; s#[:/ ].*$##')" || return 1
+  [ -z "$browser_app" ] ||
+    "$1" exec -T watch node /app/scripts/check-customer-site.mjs --wait 90 "$browser_app"
 }
 
 say 'replacing the API, the worker and the site'
