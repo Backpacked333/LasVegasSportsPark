@@ -66,19 +66,29 @@ function databaseIsAway(exception: unknown): boolean {
 }
 
 /**
+ * The error as the body parser raised it. The framework hands a parser's 4xx to the filters inside
+ * an HttpException, with the original as its `cause`. A malformed JSON body (`SyntaxError`) keeps
+ * the framework's own 400.
+ */
+function raisedByParser(exception: unknown): unknown {
+  if (!(exception instanceof HttpException)) return exception;
+  return exception.cause instanceof SyntaxError ? null : exception.cause;
+}
+
+/**
  * The client-side fault the HTTP body parser raised before any route ran, or null
  * (R3-SECURITY-02, R3-SECURITY-03, §4.10). Body-parser errors are `http-errors` with a 4xx
  * `status`, `expose: true` and a `type` (`entity.too.large`, `charset.unsupported`,
- * `encoding.unsupported`, `request.aborted`, ...). They are neither DomainError nor HttpException,
- * so without this they answered 500 INTERNAL_ERROR / retry_or_contact_support: a client was told to
- * retry a body that can never succeed (the staff offline queue then kept such a batch forever) and
- * every refusal was logged as an unhandled fault. A malformed JSON body is a `SyntaxError` the
+ * `encoding.unsupported`, `request.aborted`, ...). Without this they answer INTERNAL_ERROR: a client
+ * is told to retry a body that can never succeed (the staff offline queue then kept such a batch
+ * forever), and does not learn the limit. A malformed JSON body is a `SyntaxError` the
  * framework already turns into a 400.
  */
 export function requestBodyFault(exception: unknown): DomainError | null {
-  if (DomainError.is(exception) || exception instanceof HttpException) return null;
-  if (typeof exception !== 'object' || exception === null) return null;
-  const fault = exception as {
+  if (DomainError.is(exception)) return null;
+  const raised = raisedByParser(exception);
+  if (typeof raised !== 'object' || raised === null) return null;
+  const fault = raised as {
     status?: unknown;
     statusCode?: unknown;
     expose?: unknown;
@@ -223,7 +233,7 @@ export class DomainExceptionFilter implements ExceptionFilter {
     } else if (requestBodyFault(exception)) {
       // R3-SECURITY-03: a client fault refused before any route ran (anonymous callers can send
       // these), noted at warn without a stack, never an unhandled error.
-      const fault = exception as { type?: unknown; status?: unknown };
+      const fault = raisedByParser(exception) as { type?: unknown; status?: unknown };
       this.logger.warn(
         `[${correlationId}] request body refused: ${String(fault.type)} (${String(fault.status)})`,
       );

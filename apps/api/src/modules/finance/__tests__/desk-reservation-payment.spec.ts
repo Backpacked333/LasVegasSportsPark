@@ -77,6 +77,8 @@ describe('SPK-PAY-012: paying for a place that was reserved in the app', () => {
         .select('title')
         .where('subject_type', '=', 'desk_reservation')
         .where('subject_id', '=', basket.body.deskReservation.id as string)
+        .orderBy('created_at')
+        .orderBy('id')
         .execute();
       expect(told.map((n) => n.title.split(':')[0])).toEqual(['Reserved', 'Not paid yet']);
       const after = await t.http.get('/v1/desk-reservations').query({ q: code }).set(desk.header);

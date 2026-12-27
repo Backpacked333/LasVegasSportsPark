@@ -562,8 +562,9 @@ describe('facility switcher (scope from GET /v1/me)', () => {
       },
     });
     const { unmount } = render(single.at('/today'));
-    // The page names the facility; the header offers no choice.
-    expect(await screen.findByText(/North Park 1/)).toBeInTheDocument();
+    // The page's heading line names the facility ("Saturday, October 24 · North Park 1"), and so
+    // does the phone's menu group; the header offers no choice.
+    expect(await screen.findByText(/ · North Park 1$/)).toBeInTheDocument();
     await waitFor(() =>
       expect(single.fake.requests.some((r) => r.route === '/facilities')).toBe(true),
     );

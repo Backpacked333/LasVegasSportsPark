@@ -12,14 +12,28 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # Expo, React Native and React move together with the Expo SDK; upgrade them deliberately.
-      - dependency-name: expo*
-        update-types: [version-update:semver-major]
+      # The phone app's packages come at the versions its Expo release names
+      # (expo/bundledNativeModules.json); they move together, by `expo install --fix`, not from here.
+      - dependency-name: expo
+      - dependency-name: expo-*
       - dependency-name: '@expo/*'
-        update-types: [version-update:semver-major]
       - dependency-name: jest-expo
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: react-test-renderer
+      - dependency-name: react-native
+      - dependency-name: react-native-*
+      - dependency-name: '@react-native/*'
+      - dependency-name: '@react-native-community/datetimepicker'
+      - dependency-name: '@types/react'
+      - dependency-name: '@types/react-dom'
+      # jest-expo names the major version of jest.
+      - dependency-name: jest
         update-types: [version-update:semver-major]
-      - dependency-name: react-native*
+      - dependency-name: '@types/jest'
+        update-types: [version-update:semver-major]
+      # The types follow the Node.js release that runs the software (Dockerfile).
+      - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
