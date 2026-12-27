@@ -53,6 +53,11 @@ finish() {
 }
 trap finish EXIT
 
+# It does not build them: images from before a change prove nothing about it.
+for image in "$API" "$WEB" "$OPERATIONS"; do
+  echo "$image was built $(docker image inspect --format '{{.Created}}' "$image" | cut -c1-19)Z"
+done
+
 # --- A certificate authority, two databases and a pooler ------------------------------------------
 step 'a managed database: TLS only, behind a session pooler, with the provider’s own schema'
 password='p@ss$w0rd#100%'

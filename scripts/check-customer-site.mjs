@@ -9,9 +9,9 @@
  *
  * It fails when a security header is missing or different; when the page does not name the places it
  * sends data to; when an address of the app, a link among them, does not open the app; when a
- * missing built file answers with the page; when a script is not sent in its smallest form; when nobody could sign in, because the API answers no
- * browser at this address or answers one at another; and when the page about deleting an account
- * needs the app.
+ * missing built file answers with the page; when a script is not sent whole and in its smallest form;
+ * when nobody could sign in, because the API answers no browser at this address or answers one at
+ * another; and when the page about deleting an account needs the app.
  */
 import { pathToFileURL } from 'node:url';
 import {

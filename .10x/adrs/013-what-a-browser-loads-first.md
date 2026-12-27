@@ -32,7 +32,8 @@ time on a phone is measured on this machine only.
 3. **The browser has its own font files** (`assets/fonts`, made by `scripts/web-fonts.py` and kept in the
    repository): the text fonts whole, the icon font with the icons the code names.
 4. **Compression happens once, in the build.** Beside each script stands its `.br` file, made with the
-   highest setting, and the proxy sends that one. The page asks at once for the fonts and for the frame
+   highest setting, and the proxy sends that one. This needs Caddy 2.11: version 2.10 answers such a file
+   with 206 (a part) instead of 200, and a browser may then load it again at every visit. The page asks at once for the fonts and for the frame
    around each screen.
 5. **A screen that is not there yet, or never comes, says so in its own place.** The router's empty stand-in
    is replaced by the app's loading state (`metro.config.js`). When a file does not come, the page asks the

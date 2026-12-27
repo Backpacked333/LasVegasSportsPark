@@ -35,6 +35,8 @@ describe('§4.14, ADR-012 the check of the deployed browser app', () => {
     kept?: boolean;
     /** The built script is sent in its smallest form: not when false. */
     small?: boolean;
+    /** The built script is sent as a part of itself, which a browser may not keep. */
+    partial?: boolean;
   }
 
   async function problems(wrong: Wrong = {}): Promise<string[]> {
@@ -62,6 +64,7 @@ describe('§4.14, ADR-012 the check of the deployed browser app', () => {
         expect(request.headers['accept-encoding']).toMatch(/\bbr\b/);
         response.setHeader('content-type', 'text/javascript');
         response.setHeader('content-encoding', 'br');
+        response.statusCode = wrong.partial ? 206 : 200;
         return void response.end(brotliCompressSync('ok'));
       }
       if (/^\/(_expo|assets)\//.test(pathname)) {
@@ -119,6 +122,7 @@ describe('§4.14, ADR-012 the check of the deployed browser app', () => {
 
   it('ADR-013: fails when a script is not sent in its smallest form', async () => {
     expect((await problems({ small: false })).join()).toMatch(/not sent in its smallest form/);
+    expect((await problems({ partial: true })).join()).toMatch(/script is not served \(206\)/);
   });
 
   it('ADR-010: fails when nobody can sign in here, or somebody can from another site', async () => {
