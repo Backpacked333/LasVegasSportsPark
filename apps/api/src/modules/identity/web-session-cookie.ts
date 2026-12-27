@@ -1,23 +1,28 @@
 import type { CookieOptions } from 'express';
 
 /**
- * The cookie of a family's browser session (ADR-010, §4.14). `__Secure-`: a browser accepts the
- * name only over an encrypted connection.
+ * The cookie of a family's browser session (ADR-010, ADR-015, §4.14). `__Host-`: a browser accepts
+ * the name only over an encrypted connection, from this address itself and for all of it. Without
+ * that, any other address under the facility's domain could put its own session here, and a family
+ * would work in a stranger's account.
  */
-export const WEB_SESSION_COOKIE = '__Secure-sportspark-session';
+export const WEB_SESSION_COOKIE = '__Host-sportspark-session';
 
 export interface WebSessionCookie {
   refreshToken: string;
   keepSignedIn: boolean;
 }
 
-/** `Path` keeps it off every other route; without a `Domain` no other address receives it. */
+/**
+ * Without a `Domain` no other address receives it. The name asks for `Path=/`, so every request to
+ * this address carries it: only the three routes read it, and the proxy hands it to no other.
+ */
 export function webSessionCookieOptions(stayDays: number | null): CookieOptions {
   return {
     httpOnly: true,
     secure: true,
     sameSite: 'strict',
-    path: '/v1/web-session',
+    path: '/',
     ...(stayDays === null ? {} : { maxAge: stayDays * 86_400_000 }),
   };
 }
@@ -29,8 +34,7 @@ export function webSessionCookieValue(session: WebSessionCookie): string {
 
 /**
  * Reads the cookie from a request. Null when it is missing or malformed, and when there are two of
- * the name: a neighboring address under the same domain can add one of its own, and nothing says
- * which of them is ours.
+ * the name, which no browser sends: nothing says which of them is ours.
  */
 export function readWebSessionCookie(header: string | undefined): WebSessionCookie | null {
   const values = (header ?? '')

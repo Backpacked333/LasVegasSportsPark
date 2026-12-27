@@ -26,5 +26,11 @@
   The staff address redirects links of the app: the target is fixed by a setting, only the path and the
   query go along, and a one-time code behind the `#` reaches no server. The proxy's own policy allows any
   https connection; the page's narrows it, so a changed page would lose that.
+- **M2 part 9, the review** (`reviews/2026-12-27-security-review.md`): nothing critical or high; two medium
+  and three low findings fixed, one low accepted (an access token outlives a sign-out by up to an hour).
+  ADR-015 replaces the cookie's name and says how a session ends at a service that cannot be told to.
+  The points in the paragraph above were looked at and hold.
+- **Look again** when the sign-in service is chosen (DEC-018), and before the store release: the phone
+  app's sign-out does not end the session at the service.
 - **M2 part 8:** "Check" can only ask about a payment, never start one; the money captured was counted in every
   case. `axe-core` is a development dependency and in no build.

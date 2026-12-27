@@ -7,7 +7,7 @@
   read by the API and the proxy. The API is under both addresses, so the cookie stays first-party.
 - **Failure modes of part 6:** an image built for another client id, one name for both sites, a header or a
   file missing at the new address. The first two are refused before anything is replaced, the third puts
-  the previous release back. A fault of the new name alone between releases is not seen by the watch yet.
+  the previous release back. A fault of the new name alone between releases is seen by the watch (part 9).
 - **M2 part 7:** ADR-013. Screens are loaded one by one, three phone parts and the fonts have browser files,
   compression happens in the build, and the size is a check.
 - **Failure modes of part 7:** a file that a release removed, a connection that ends before a screen is
@@ -17,3 +17,5 @@
   releases. The first two fail the gate; the third fails a test.
 - **M2 part 8:** ADR-014. The screens keep React Native's words; one patch of the browser library
   translates them. The path from the link to a paid place is a check in three engines.
+- **M2 part 9:** ADR-015. The session's cookie can come from no other address, and signing out makes a copy
+  worthless even where the service cannot be told. Each app is known to our sign-in page by one address.

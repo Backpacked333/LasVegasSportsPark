@@ -9,9 +9,12 @@ import { AccountPage } from '../AccountPage';
 const EMAIL = 'pat@example.test';
 const PASSWORD = 'four words make one';
 
-function open(options: { search?: string; clientIds?: string[]; askedBy?: string } = {}) {
+const WEB = { clientId: 'web-client', returnTo: 'https://play.example.org/sign-in' };
+const OWN = [{ clientId: APP_CLIENT, returnTo: 'sportspark://sign-in' }, WEB];
+
+function open(options: { search?: string; askedBy?: string; returnTo?: string } = {}) {
   const service = createSignInService();
-  const requestId = service.ask(options.askedBy);
+  const requestId = service.ask(options.askedBy, options.returnTo);
   const connectivity = createManualConnectivity();
   const leave = vi.fn();
   const user = userEvent.setup();
@@ -19,7 +22,7 @@ function open(options: { search?: string; clientIds?: string[]; askedBy?: string
     <AccountPage
       parkName="Example Park"
       accounts={createGotrueAccountService(service.options)}
-      appClientIds={options.clientIds ?? [APP_CLIENT]}
+      ownApps={OWN}
       search={options.search ?? `?authorization_id=${requestId}`}
       connectivity={connectivity.source}
       leave={leave}
@@ -256,6 +259,14 @@ describe("the facility's own sign-in page (§4.13, §4.14, SPK-IAM-001, DEC-018)
     expect(person.password).toBe('five words of my own');
   });
 
+  it('ADR-010: signs a person in to the app in a browser, at its own address', async () => {
+    const page = open({ askedBy: WEB.clientId, returnTo: WEB.returnTo });
+    page.service.addUser(EMAIL, PASSWORD);
+    await signIn(page);
+    await screen.findByRole('heading', { name: 'You are signed in' });
+    expect(page.leave.mock.calls[0]?.[0]).toMatch(/^https:\/\/play\.example\.org\/sign-in\?code=/);
+  });
+
   it('refuses an app that is not ours: nothing is approved and nobody is sent anywhere', async () => {
     const page = open({ askedBy: 'someone-else' });
     page.service.addUser(EMAIL, PASSWORD);
@@ -270,7 +281,14 @@ describe("the facility's own sign-in page (§4.13, §4.14, SPK-IAM-001, DEC-018)
   });
 
   it('never sends the answer to another address, whichever client it is registered with', async () => {
-    for (const returnTo of ['https://elsewhere.example.test/', 'sportspark://sign-in.example']) {
+    for (const [clientId, returnTo] of [
+      [APP_CLIENT, 'https://elsewhere.example.test/'],
+      [APP_CLIENT, 'sportspark://sign-in.example'],
+      [APP_CLIENT, WEB.returnTo],
+      [WEB.clientId, 'sportspark://sign-in'],
+      [WEB.clientId, 'https://play.example.org.elsewhere.test/sign-in'],
+      [WEB.clientId, `${WEB.returnTo}/more`],
+    ] as const) {
       const service = createSignInService();
       service.addUser(EMAIL, PASSWORD);
       const leave = vi.fn();
@@ -279,8 +297,8 @@ describe("the facility's own sign-in page (§4.13, §4.14, SPK-IAM-001, DEC-018)
         <AccountPage
           parkName="Example Park"
           accounts={createGotrueAccountService(service.options)}
-          appClientIds={[APP_CLIENT]}
-          search={`?authorization_id=${service.ask(APP_CLIENT, returnTo)}`}
+          ownApps={OWN}
+          search={`?authorization_id=${service.ask(clientId, returnTo)}`}
           connectivity={createManualConnectivity().source}
           leave={leave}
         />,
@@ -302,6 +320,10 @@ describe("the facility's own sign-in page (§4.13, §4.14, SPK-IAM-001, DEC-018)
     expect(screen.getByRole('link', { name: 'Back to the app' })).toHaveAttribute(
       'href',
       'sportspark://sign-in',
+    );
+    expect(screen.getByRole('link', { name: 'Back to the app in the browser' })).toHaveAttribute(
+      'href',
+      WEB.returnTo,
     );
     expect(page.service.sessions).toHaveLength(0);
   });

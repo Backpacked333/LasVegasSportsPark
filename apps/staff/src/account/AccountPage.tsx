@@ -21,15 +21,20 @@ import { Icon } from '../ui/Icon';
 import { StateView } from '../ui/StateView';
 import { accountErrorCode, type AccountService, type AccountSession } from './account-service';
 import { AccountSteps, accountWords } from './AccountSteps';
-import { APP_RETURN_ADDRESS, AppNotOursError, appRequestId, approveOwnApp } from './app-return';
+import {
+  APP_RETURN_ADDRESS,
+  AppNotOursError,
+  appRequestId,
+  approveOwnApp,
+  type OwnApp,
+} from './app-return';
 import './account.css';
 
 export interface AccountPageProps {
   parkName: string;
   /** `null`: this build's people sign in on the provider's own page. */
   accounts: AccountService | null;
-  /** Our apps' client ids at the provider. */
-  appClientIds: readonly string[];
+  ownApps: readonly OwnApp[];
   /** The query part of the address the page was opened with. */
   search: string;
   connectivity: ConnectivitySource;
@@ -76,7 +81,7 @@ export function AccountPage(props: AccountPageProps) {
 function AppSignIn({
   parkName,
   accounts,
-  appClientIds,
+  ownApps,
   requestId,
   connectivity,
   leave,
@@ -90,7 +95,7 @@ function AppSignIn({
       setStage({ name: 'finishing' });
       let address: string;
       try {
-        address = await approveOwnApp(accounts, session, requestId, appClientIds);
+        address = await approveOwnApp(accounts, session, requestId, ownApps);
       } catch (error) {
         const code = accountErrorCode(error);
         const refused = error instanceof AppNotOursError;
@@ -107,7 +112,7 @@ function AppSignIn({
       setStage({ name: 'returning', address });
       leave(address);
     },
-    [accounts, appClientIds, leave, requestId],
+    [accounts, ownApps, leave, requestId],
   );
 
   if (stage.name === 'forms') {
@@ -133,6 +138,8 @@ function AppSignIn({
     );
   }
   if (stage.name === 'ended') {
+    // An ended request does not say which app asked, so each of ours has its way back.
+    const inBrowser = ownApps.find((app) => app.returnTo !== APP_RETURN_ADDRESS);
     return (
       <Told title="Start again from the app">
         <p>
@@ -142,6 +149,11 @@ function AppSignIn({
         <a className="button button-primary" href={APP_RETURN_ADDRESS}>
           Back to the app
         </a>
+        {inBrowser && (
+          <a className="button button-secondary" href={inBrowser.returnTo}>
+            Back to the app in the browser
+          </a>
+        )}
       </Told>
     );
   }

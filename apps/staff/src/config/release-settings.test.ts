@@ -107,6 +107,31 @@ describe('§4.13 a release of the staff site is refused unless its settings are 
     );
   });
 
+  it('ADR-010: the site’s own page names the browser app with the one address its answers go to', () => {
+    const both = 'app-client, web-client=https://play.example.org/sign-in';
+    const web = { ...ownPage, SPORTSPARK_WEB_CLIENT_ID: 'web-client' };
+    expect(settingsProblems({ ...web, VITE_AUTH_APP_CLIENT_IDS: both })).toEqual([]);
+    expect(settingsProblems(web).join()).toMatch(/does not name the browser app/);
+    for (const address of [
+      'http://play.example.org/sign-in',
+      'https://play.example.org',
+      'https://play.example.org/sign-in/',
+      'https://a@play.example.org/sign-in',
+      '',
+    ]) {
+      const wrong = settingsProblems({
+        ...ownPage,
+        VITE_AUTH_APP_CLIENT_IDS: `web-client=${address}`,
+      });
+      expect(wrong.join(), address).toMatch(/must be the browser app's client id and its address/);
+    }
+    const env = { ...ownPage, VITE_AUTH_APP_CLIENT_IDS: both } as unknown as ImportMetaEnv;
+    expect(readConfig(env).ownSignIn?.apps).toEqual([
+      { clientId: 'app-client', returnTo: 'sportspark://sign-in' },
+      { clientId: 'web-client', returnTo: 'https://play.example.org/sign-in' },
+    ]);
+  });
+
   it('§4.14: refuses to build a secret key into the page', () => {
     const jwt = (role: string) =>
       `x.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.x`;
@@ -156,7 +181,7 @@ describe('§4.13 a release of the staff site is refused unless its settings are 
     expect(own.ownSignIn).toEqual({
       issuer: ownPage.VITE_AUTH_ISSUER,
       publicKey: ownPage.VITE_AUTH_PUBLIC_KEY,
-      appClientIds: ['app-client'],
+      apps: [{ clientId: 'app-client', returnTo: 'sportspark://sign-in' }],
     });
     const provider = readConfig(signIn as unknown as ImportMetaEnv);
     expect(provider.ownSignIn).toBeNull();

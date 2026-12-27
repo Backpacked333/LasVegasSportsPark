@@ -258,6 +258,47 @@ describe('one session per browser (§4.13)', () => {
     expect(changes).toEqual([]);
   });
 
+  it('§4.14: another person signs in after a sign-out: an open tab starts afresh, for the same person it does not', async () => {
+    for (const [next, fresh] of [
+      [OTHER, 1],
+      [PARENT, 0],
+    ] as const) {
+      const { world, tab } = browser({ cookie: PARENT, note: 'in' });
+      const a = tab();
+      const b = tab();
+      await a.session.load();
+      await b.session.load();
+      await b.session.clear();
+      world.cookie = next;
+      const session = await b.session.start(START);
+      await b.session.save({ ...session, accountId: next });
+      // What the first person typed is still in the memory of this tab.
+      expect(world.fresh).toBe(fresh);
+      expect(a.changes.map((change) => change.kind)).toEqual(
+        fresh ? ['signed_out'] : ['signed_out', 'signed_in'],
+      );
+    }
+  });
+
+  it('§4.14: a page the browser brings back whole asks whose session it is now', async () => {
+    const { world, tab } = browser({ cookie: PARENT, note: 'in' });
+    const { session, changes } = tab();
+    await session.load();
+    await session.shownAgain();
+    expect([world.renewals, world.fresh, changes]).toEqual([2, 0, []]);
+    world.cookie = OTHER;
+    await session.shownAgain();
+    expect(world.fresh).toBe(1);
+
+    const left = browser({ cookie: PARENT, note: 'in' });
+    const slept = left.tab();
+    await slept.session.load();
+    left.world.note = 'none';
+    await slept.session.shownAgain();
+    expect(slept.changes).toEqual([{ kind: 'signed_out' }]);
+    expect(left.world.renewals).toBe(1);
+  });
+
   it('when the sign-in service ends the session, every tab says so', async () => {
     const { world, tab } = browser({ cookie: PARENT, note: 'in' });
     const a = tab();

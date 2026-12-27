@@ -22,7 +22,7 @@ function text(value: string): string {
     .replace(/\\/gu, '\\\\')
     .replace(/;/gu, '\\;')
     .replace(/,/gu, '\\,')
-    .replace(/\n/gu, '\\n');
+    .replace(/\r\n?|\n/gu, '\\n');
 }
 
 export function sessionsIcs(input: {

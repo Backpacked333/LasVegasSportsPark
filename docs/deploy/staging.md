@@ -21,7 +21,8 @@ production, with made-up families only. Never load real people's data into it.
 4. In GitHub, the environment `staging` with its own `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_KEY` and
    `DEPLOY_HOST_KEY` ([production.md](production.md) section 2), and the variables `STAGING_VITE_AUTH_ISSUER`,
    `STAGING_VITE_AUTH_CLIENT_ID` and `STAGING_VITE_ORGANIZATION_SLUG` ([production.md](production.md) section 3a), or
-   those of section 3d when the site shows its own sign-in page.
+   those of section 3d when the site shows its own sign-in page. For the browser app also a second name, such as
+   `play.staging.<site>`, and section 3e with `STAGING_` in front of the variables.
 5. Actions, Deploy, Run workflow: environment `staging`, any branch.
 
 Staging runs `NODE_ENV=production` with a staging client at the real identity provider, because that is what
@@ -78,6 +79,9 @@ With managed sign-in, make the first administrator as in production instead
 3. Turn the API off for three minutes and see the alert arrive at the right person.
 4. The pooler: with 20 people clicking, `GET /v1/admin/metrics` and the log show no connection time-outs.
 5. The staff acceptance tasks (§6.3) and a customer app build on a real phone (§6.2).
+6. The browser app on real phones: a class from a link, on the phone network, readable within 3 seconds; signing
+   in; a place reserved; and, when cards are to be taken, one payment in the payment service's test mode that
+   ends well, one declined and one left by closing the browser. **Not verified** until then.
 
 Record each in the release evidence ledger with the commit, the image digests and the date.
 

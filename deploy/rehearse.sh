@@ -190,6 +190,12 @@ WEB_IMAGE=$(id "$WEB")
 OPERATIONS_IMAGE=$(id "$OPERATIONS")
 RELEASE
 done
+# The same release with a sign-in page of the site's own, which names the browser app's address.
+for address in elsewhere play; do
+  variant "$WEB" $name-web:$address rehearsal-b \
+    "RUN echo '\"browser-app=https://$address.park.internal/sign-in\"' > /srv/staff/assets/own.js"
+  sed "s#^WEB_IMAGE=.*#WEB_IMAGE=$(id $name-web:$address)#" "$work/b.release" >"$work/$address.release"
+done
 
 cd "$work"
 release() { # release <file or option> <expected exit code>
@@ -302,9 +308,10 @@ cp .env.production before.env
 release b.release 2 # an image built for another client id is refused before anything is replaced
 [[ $(visit park.internal /link?to=inbox) == *'/link/link.js'* ]] || fail 'the refused release changed the links'
 sed -i 's#^AUTH_CUSTOMER_WEB_CLIENT_ID=.*#AUTH_CUSTOMER_WEB_CLIENT_ID=browser-app#' .env.production
+release elsewhere.release 2 # so is one whose sign-in page would send families somewhere else
 # release.sh checks both addresses from inside, with their real names and certificates: headers, the
 # page, the links and who may ask for a session.
-release b.release 0
+release play.release 0
 [[ $(visit play.park.internal '/link/?to=inbox') == *'/_expo/'*'200 text/html'* ]] || fail 'the browser app is not served'
 [[ $(visit play.park.internal /.well-known/apple-app-site-association) == *'ABCDE12345.org.example.app'*'200 application/json' ]] ||
   fail 'the browser app’s address does not answer the iPhones'
@@ -312,6 +319,12 @@ moved=$(curl --noproxy '*' --silent --cacert tls/ca.crt --resolve "links.park.in
   --output /dev/null --write-out '%{redirect_url}' "https://links.park.internal:$HTTPS_PORT/link/?to=inbox&id=1")
 [ "$moved" = "$app/link/?to=inbox&id=1" ] || fail "a link leads to $moved"
 [[ $(visit park.internal /) != *'/_expo/'* ]] || fail 'the staff site’s address serves the browser app'
+# The watch looks at the second address too, and says so when that one alone is wrong.
+./stack.sh exec -T watch node /app/scripts/watch.mjs --once 2>&1 | grep -q 'nothing urgent is wrong' ||
+  fail 'the watch finds something wrong with the browser app'
+# Without the inbox, which the next step reads.
+said=$(./stack.sh exec -T -e ALERT_WEBHOOK_URL= -e WATCH_APP_URL=https://park.internal watch node /app/scripts/watch.mjs --once 2>&1 || true)
+[[ $said == *'(alerts.md: browser_app)'* ]] || fail "the watch does not notice a missing browser app: $said"
 cp before.env .env.production
 release b.release 0
 curl --noproxy '*' --silent --cacert tls/ca.crt --resolve "play.park.internal:$HTTPS_PORT:127.0.0.1" \
@@ -321,6 +334,11 @@ step 'the API stops: a person is told, and told again when it is back'
 ./stack.sh stop api
 for _ in $(seq 60); do told URGENT && break; sleep 2; done
 told URGENT || fail 'no alert arrived'
+# §4.14: a phone that asks for its private calendar meanwhile does not leave its address in a log.
+[[ $(visit park.internal /v1/calendar-feeds/A-PRIVATE-ADDRESS.ics) == *'502 '* ]] || fail 'the proxy answers for an API that is away'
+./stack.sh logs web >web.log 2>&1
+grep -q 'http.log.error' web.log || fail 'the proxy does not log that the API is away'
+grep -q 'A-PRIVATE-ADDRESS' web.log && fail 'the proxy writes private addresses into its log'
 ./stack.sh start api
 for _ in $(seq 60); do told '- Over: ' && break; sleep 2; done
 docker logs $name-inbox 2>&1 | tail -n 8

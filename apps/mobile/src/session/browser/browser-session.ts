@@ -10,7 +10,7 @@
  *   is signed in and says so (`undecided`) until it can ask.
  * - A renewed token is checked for its account. The cookie is the browser's, so another tab may have
  *   signed in as somebody else; the page then starts afresh instead of showing one person's records
- *   to another.
+ *   to another. That holds after a sign-out too: this page still remembers what the first one typed.
  * - Signing out holds without a connection: it is noted in the browser first, and no page renews
  *   until the API has ended the session.
  */
@@ -68,6 +68,8 @@ const isEnded = (error: unknown) => error instanceof OidcError && error.code ===
 
 export class BrowserSession implements SessionStore {
   private current: Session | null = null;
+  /** The account this page last worked for, also after it signed out. */
+  private lastAccount: string | null = null;
   private opening: Promise<void> | null = null;
   private opened = false;
   private unanswered = false;
@@ -113,6 +115,15 @@ export class BrowserSession implements SessionStore {
     return this.current;
   }
 
+  /**
+   * The browser shows a page again that it had put away whole, with what stood on it (its back
+   * button). Who is signed in may be somebody else by now, or nobody.
+   */
+  async shownAgain(): Promise<void> {
+    if (!(await this.load())) return;
+    await this.renew();
+  }
+
   /** Asks again after an outage; the answer arrives as a change. */
   async retry(): Promise<void> {
     if (this.unanswered) await this.renew();
@@ -137,6 +148,7 @@ export class BrowserSession implements SessionStore {
     this.current = { ...session, renewable: true };
     this.opened = true;
     if (this.current.accountId !== null) {
+      this.lastAccount = this.current.accountId;
       this.env.tabs?.tell({ kind: 'signed_in', session: this.current });
     }
   }
@@ -220,7 +232,8 @@ export class BrowserSession implements SessionStore {
   private follow(next: Session): void {
     const before = this.current;
     this.unanswered = false;
-    if (before && before.accountId !== null && before.accountId !== next.accountId) {
+    const known = before?.accountId ?? this.lastAccount;
+    if (known !== null && known !== next.accountId) {
       this.turn += 1;
       this.current = null;
       this.env.forget();
@@ -228,6 +241,7 @@ export class BrowserSession implements SessionStore {
       return;
     }
     this.current = next;
+    this.lastAccount = next.accountId;
     if (!before && this.opened) this.emit({ kind: 'signed_in', session: next });
   }
 

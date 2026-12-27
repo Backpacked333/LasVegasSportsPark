@@ -459,13 +459,13 @@ subject "Nothing for you to do"). The product uses none of the three:
 
 And for the web image (section 3a), as repository variables with `PRODUCTION_` in front:
 
-| Variable                   | Value                                                                                                                         |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_SIGN_IN_PAGE`        | `own`. Not set, or `provider`: the provider shows its own page. The build refuses settings of one way together with the other |
-| `VITE_AUTH_ISSUER`         | the same as `AUTH_ISSUER`. `VITE_AUTH_CLIENT_ID` stays empty: the staff site needs no client                                  |
-| `VITE_AUTH_PUBLIC_KEY`     | the publishable key of line 11. The build refuses a secret key                                                                |
-| `VITE_AUTH_APP_CLIENT_IDS` | the client id of line 7; several separated by commas                                                                          |
-| `VITE_PARK_NAME`           | the name on the page and in the authenticator app. Not set: Las Vegas Sports Park                                             |
+| Variable                   | Value                                                                                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_SIGN_IN_PAGE`        | `own`. Not set, or `provider`: the provider shows its own page. The build refuses settings of one way together with the other                         |
+| `VITE_AUTH_ISSUER`         | the same as `AUTH_ISSUER`. `VITE_AUTH_CLIENT_ID` stays empty: the staff site needs no client                                                          |
+| `VITE_AUTH_PUBLIC_KEY`     | the publishable key of line 11. The build refuses a secret key                                                                                        |
+| `VITE_AUTH_APP_CLIENT_IDS` | the client id of line 7. With the browser app (section 3e) also its own, with its address: `<id of line 7>,<its id>=https://play.example.org/sign-in` |
+| `VITE_PARK_NAME`           | the name on the page and in the authenticator app. Not set: Las Vegas Sports Park                                                                     |
 
 **Check it** when every line is done, which works before the site exists, again after the first release, and
 after every change in the console. It reads only what the service
@@ -516,8 +516,11 @@ pass for the second step. The command is on the server too:
 ### 3e. The customer app in a browser
 
 **Status (§6.7). Verified** on one machine (`deploy/rehearse.sh`: switched on, checked from outside,
-switched off again). **Not finished**: the whole path to a paid place has not run in every
-browser, its speed was not measured on a server, and the security review is open. **Pending decision**: whether and when it opens (DEC-133) and
+switched off again), and from a shared link to a paid place in three browser engines against stand-ins for the
+sign-in and payment services (`pnpm --filter @sportspark/mobile e2e:web`). Signing in and out also ran
+against the software of the proposed sign-in service (`pnpm --filter @sportspark/staff e2e:sign-in`). The
+[security review](../../.10x/reviews/2026-12-27-security-review.md) left nothing open that keeps it closed. **Not verified**: a real phone, a real screen
+reader, the real services, and its speed on a server ([staging](staging.md) section 3). **Pending decision**: whether and when it opens (DEC-133) and
 how long people stay signed in (DEC-134). Until then `CUSTOMER_WEB` stays off, and nothing on the server
 answers for it ([ADR-012](../../.10x/adrs/012-two-addresses-one-image.md)).
 
@@ -527,9 +530,11 @@ apart by the browser. To open it:
 1. Point the DNS record of that name at the server, as for the first one. Do **not** add it to
    `SITE_ADDRESS`; a release refuses that.
 2. At the sign-in service, add a public client for it, with `https://play.example.org/sign-in` as its return
-   address. When the staff site shows its own sign-in page (section 3d), add the client id to
-   `VITE_AUTH_APP_CLIENT_IDS` too.
-3. Set the repository variables of section 3a for it.
+   address. When the staff site shows its own sign-in page (section 3d), `VITE_AUTH_APP_CLIENT_IDS` names it too,
+   with that address: `<the phone app's id>,<this id>=https://play.example.org/sign-in`. The build and the
+   release refuse an image where that is missing or another address.
+3. Set the repository variables of section 3a for it, and `WATCH_APP_URL` to its address for the look from
+   outside ([alerts](../runbooks/alerts.md) section 3).
 4. In the server's settings file: `CUSTOMER_WEB=on`, `CUSTOMER_WEB_ORIGIN=https://play.example.org` and
    `AUTH_CUSTOMER_WEB_CLIENT_ID`.
 5. Release. The script refuses an image that was built without the browser app or for another client id,
@@ -543,8 +548,7 @@ already sent, lead there as well.
 
 To close it, set `CUSTOMER_WEB=off` and run `release.sh` with the release that runs
 (`./release.sh releases/<version>.env`). Its address is then gone, also for links sent in the meantime.
-The watch looks at the first name in `SITE_ADDRESS` only; the browser app's name is checked at every
-release (**Proposed**: watch it too before it opens).
+While it is on, the watch looks at its address every minute too ([alerts](../runbooks/alerts.md), `browser_app`).
 
 ## 4. Watching it (§5.11)
 
@@ -562,7 +566,8 @@ release (**Proposed**: watch it too before it opens).
 - **Logs.** `./stack.sh logs -f api`: one JSON object per line with `correlationId` (also sent to clients as
   `X-Correlation-Id`), and one access line per request with ids, calendar and claim secrets masked and
   without query strings. Docker keeps the last 50 MB of each service. The proxy writes no access log on
-  purpose: a private calendar address (`/v1/calendar-feeds/...`) is a password. **A CDN or load balancer in
+  purpose: a private calendar address (`/v1/calendar-feeds/...`) is a password. When the API is away it writes
+  one line for each failed request, without its address and headers. **A CDN or load balancer in
   front of the server logs addresses too: turn that off or mask `/v1/calendar-feeds/*` and `/v1/claims/*`
   there.**
 - **Counts.** `GET /v1/admin/metrics` (general manager, system administrator) and `GET /v1/metrics`

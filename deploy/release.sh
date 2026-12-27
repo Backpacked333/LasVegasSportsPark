@@ -161,6 +161,13 @@ if [ -n "$browser_app" ]; then
     say "WARNING: families who use the browser app cannot get in: this release $problem"
     browser_app=''
   fi
+  # With a sign-in page of our own, the staff site was built with the one address the answer goes to.
+  if [ -n "$browser_app" ] && docker run --rm --entrypoint grep "${images[1]}" -rqF "$built_for=" /srv/staff/assets &&
+    ! docker run --rm --entrypoint grep "${images[1]}" -rqF "$built_for=$browser_app/sign-in" /srv/staff/assets; then
+    problem="sends people who sign in to another address than $browser_app/sign-in (VITE_AUTH_APP_CLIENT_IDS)"
+    [ "$target" = previous.env ] || refuse "CUSTOMER_WEB is on, and this release $problem"
+    say "WARNING: nobody can sign in to the browser app: this release $problem"
+  fi
 fi
 
 plan=$(new run --rm --no-deps migrate node /app/packages/db/dist/cli/migrate.js --dry-run 2>&1) || {

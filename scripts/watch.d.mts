@@ -15,6 +15,7 @@ export interface AlertUpdate {
 }
 export interface WatchSettings {
   url: string;
+  appUrl: string;
   name: string;
   metricsUrl: string;
   metricsToken: string;

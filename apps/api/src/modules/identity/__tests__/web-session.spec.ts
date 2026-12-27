@@ -81,8 +81,8 @@ describe('browser session of the customer app (ADR-010, SPK-UX-001, §4.13, §4.
     expect(JSON.stringify(answer.body)).not.toContain('refresh');
     expect(answer.headers['cache-control']).toBe('no-store');
     const cookie = cookieOf(answer) ?? '';
-    expect(cookie).toMatch(/^__Secure-sportspark-session=visit\.refresh-/);
-    for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/v1/web-session']) {
+    expect(cookie).toMatch(/^__Host-sportspark-session=visit\.refresh-/);
+    for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/']) {
       expect(cookie.split('; ')).toContain(part);
     }
     expect(cookie).not.toContain('Domain');

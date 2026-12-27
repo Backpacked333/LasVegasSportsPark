@@ -3,12 +3,14 @@
 ## Open the door (`open-the-door`, branch `claude/peaceful-albattani-7k5n37`)
 
 - **State:** M1 is complete (`e33fc353`). M2 is designed: ADR-010, and nine parts in
-  `decisions/engineering-manager/open-the-door.md`. Parts 2 to 8 are built and off
+  `decisions/engineering-manager/open-the-door.md`. All nine are built and off
   (`CUSTOMER_WEB`): the session in the API and in the app, a class that opens from its address,
   what differs in a browser, the way back from the card page, and serving it at its own address with
   the links and the switch (ADR-012), the size of the page (ADR-013), and the whole path in three engines
-  with keyboard and accessibility checks (ADR-014). Part 9 is next: the security review, the watch on the
-  second address and the documents for opening it.
+  with keyboard and accessibility checks (ADR-014). The security review and the quality report are in
+  `reviews/`; what they changed is ADR-015. **Next: M3, the desk**, which needs its own plan first.
+- **Opening the browser app:** step 11a of `docs/runbooks/launch.md`. **When it breaks:** `docs/runbooks/alerts.md`.
+- **Another sign-in service** (DEC-018): run `pnpm --filter @sportspark/staff e2e:sign-in` against it first.
 - **A new icon** in the customer app needs `python3 scripts/web-fonts.py` in `apps/mobile`; a test says so.
 - **Rehearse the server on your own machine:** the commands are at the top of `deploy/rehearse.sh`.
 - **Decided by the owner, 2026-12-27:** launch before new features; the customer app also ships in a

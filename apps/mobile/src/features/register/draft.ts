@@ -7,6 +7,8 @@
  * its own expiry); a lapsed draft simply starts the flow from Who again.
  */
 
+import { forgetWithPerson } from '../../session/personal-memory';
+
 /** How long choices are kept after the parent leaves the flow. */
 export const DRAFT_KEEP_MS = 30 * 60_000;
 
@@ -58,7 +60,8 @@ export function dropDraft(offeringId: string): void {
   drafts.delete(offeringId);
 }
 
-/** Tests start from nothing. */
 export function clearDrafts(): void {
   drafts.clear();
 }
+// The next person on this device starts from nothing.
+forgetWithPerson(clearDrafts);

@@ -51,7 +51,7 @@ const CLIENT = 'browser-app';
 const DIST = path.join(mobile, 'dist-e2e');
 /** What a class opened from a link may cost in compressed scripts (ADR-013, section 3.6). */
 const MOST_KB = 500;
-const COOKIE = '__Secure-sportspark-session';
+const COOKIE = '__Host-sportspark-session';
 const expect = playwright.expect.configure({ timeout: 20_000 });
 const run = promisify(execFile);
 const stops = [];
@@ -503,7 +503,7 @@ async function rehearse(name, cards) {
       expect(others).toEqual([]);
       expect(cookie).toMatchObject({
         name: COOKIE,
-        path: '/v1/web-session',
+        path: '/',
         httpOnly: true,
         secure: true,
         sameSite: 'Strict',

@@ -1,17 +1,40 @@
 /**
  * Which apps this site's sign-in page answers, and where it may send a person with the answer
- * (§4.14; DEC-018, pending). A one-time code goes along, so both are lists of our own: the client
- * ids of this build (`VITE_AUTH_APP_CLIENT_IDS`) and the customer app's one return address.
+ * (§4.14; DEC-018, pending). A one-time code goes along, so both are ours to say: this build
+ * names each app's client id with the one address its answers go to (`VITE_AUTH_APP_CLIENT_IDS`).
  */
 import { APP_SCHEME } from '@sportspark/api-client';
 import { AccountError, type AccountService, type AccountSession } from './account-service';
 
+/** One of our apps at the provider, and the one address its answers go to. */
+export interface OwnApp {
+  clientId: string;
+  returnTo: string;
+}
+
 /** `SIGN_IN_REDIRECT_URI` of the customer app (apps/mobile/src/session/managed-sign-in.ts). */
 export const APP_RETURN_ADDRESS = `${APP_SCHEME}://sign-in`;
 
-/** The app's return address itself, or that address with the answer behind its `?`. */
-export const isAppReturn = (address: string): boolean =>
-  address === APP_RETURN_ADDRESS || address.startsWith(`${APP_RETURN_ADDRESS}?`);
+/**
+ * Reads `VITE_AUTH_APP_CLIENT_IDS`: the phone app by its client id alone, the app in a browser with
+ * its address behind an "=" (`<client id>=https://play.example.org/sign-in`), comma between them.
+ */
+export function readOwnApps(value: string | undefined): OwnApp[] {
+  return (value ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const at = entry.indexOf('=');
+      return at < 0
+        ? { clientId: entry, returnTo: APP_RETURN_ADDRESS }
+        : { clientId: entry.slice(0, at).trim(), returnTo: entry.slice(at + 1).trim() };
+    });
+}
+
+/** An app's return address itself, or that address with the answer behind its `?`. */
+const isReturnOf = (app: OwnApp, address: string): boolean =>
+  address === app.returnTo || address.startsWith(`${app.returnTo}?`);
 
 /** An id as the provider makes them; anything else never came from it. */
 export function appRequestId(search: string): string | null {
@@ -35,13 +58,18 @@ export async function approveOwnApp(
   accounts: AccountService,
   session: AccountSession,
   requestId: string,
-  ownClientIds: readonly string[],
+  ownApps: readonly OwnApp[],
 ): Promise<string> {
   const request = await accounts.readAppRequest(session, requestId);
-  if (!isAppReturn(request.returnTo)) throw new AppNotOursError();
-  if (request.kind === 'approved') return request.returnTo;
-  if (!ownClientIds.includes(request.clientId)) throw new AppNotOursError();
+  if (request.kind === 'approved') {
+    // The provider names no app here, so the address has to be one of ours.
+    if (!ownApps.some((app) => isReturnOf(app, request.returnTo))) throw new AppNotOursError();
+    return request.returnTo;
+  }
+  // One app's answer never goes to the other's address.
+  const app = ownApps.find((own) => own.clientId === request.clientId);
+  if (!app || !isReturnOf(app, request.returnTo)) throw new AppNotOursError();
   const { returnTo } = await accounts.approveAppRequest(session, requestId);
-  if (!isAppReturn(returnTo)) throw new AccountError('unexpected');
+  if (!isReturnOf(app, returnTo)) throw new AccountError('unexpected');
   return returnTo;
 }

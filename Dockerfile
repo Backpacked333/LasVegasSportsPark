@@ -79,6 +79,8 @@ ARG IDENTITY_PRIVACY_REQUEST_DAYS= IDENTITY_PAYMENT_RECORDS_KEPT_YEARS= IDENTITY
 # Whose sign-in page: the identity provider's (provider), or this site's own (own), which needs the
 # provider's public key and the app's client id (docs/deploy/production.md section 3d).
 ARG VITE_SIGN_IN_PAGE= VITE_AUTH_PUBLIC_KEY= VITE_AUTH_APP_CLIENT_IDS= VITE_PARK_NAME=
+# Only checked here: that sign-in page must know the browser app too.
+ARG SPORTSPARK_WEB_CLIENT_ID=
 # A protected staging site with the passcode sign-in; or a build that nobody can sign in to (tests).
 ARG VITE_STAGING= VITE_ALLOW_NO_SIGN_IN=
 RUN pnpm exec tsc -b packages/contracts && pnpm --filter @sportspark/staff build

@@ -124,9 +124,17 @@ describe('a refund request for a place paid at the desk', () => {
       const settled = await resolve(caseId, 'information_provided', '$125.00 was given back.');
       expect(settled.status, JSON.stringify(settled.body)).toBe(200);
       const read = await get(`/v1/me/cases/${caseId}`, parent);
-      expect(read.body.status).toBe('resolved');
-      // The request says that it is settled, never what was given back.
-      expect(JSON.stringify(read.body)).not.toContain('125');
+      // The request says that it is settled, never what was given back: these fields and no other.
+      expect(read.body).toEqual({
+        id: caseId,
+        category: 'payment',
+        title: 'Cancel the class',
+        status: 'resolved',
+        subjectPersonId: parent.personId,
+        createdAt: expect.any(String),
+        updatedAt: expect.any(String),
+        resolvedAt: expect.any(String),
+      });
     },
   );
 
