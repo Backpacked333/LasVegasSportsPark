@@ -318,6 +318,11 @@ export class CardServiceStub {
     };
     if (request.path.startsWith('/c/pay/')) return this.page(request, res);
     if (request.path.startsWith('/c/bank/')) return this.bankPage(request, res);
+    if (request.path === '/favicon.ico') {
+      // A browser's own request, which no fault is meant for.
+      res.writeHead(204).end();
+      return;
+    }
     this.requests.push(request);
     const fault = this.faults.shift();
     if (fault === 'hang') {

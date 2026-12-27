@@ -5,8 +5,11 @@
  * - On iOS and Android: a field-styled button showing the date in words; it opens the system date
  *   picker (`@react-native-community/datetimepicker`): inline in a `Sheet` on iOS, the system
  *   dialog on Android.
- * - On the web and in Jest: a text input for `YYYY-MM-DD`, checked as it is typed and when it
- *   loses focus, with the error in words (SPK-UX-008: what was typed is kept).
+ * - In a browser: the browser's own date field (`DateInput.web.tsx`), which asks in the order the
+ *   person's own settings use, opens a calendar and is typed in with the keyboard alone. An
+ *   unfinished or impossible date is said in words when the field is left.
+ * - In Jest: a text input for `YYYY-MM-DD`, checked as it is typed and when it loses focus, with
+ *   the error in words (SPK-UX-008: what was typed is kept).
  *
  * `DateRangeField` is two of them (start and end) in one labelled group; the end may not be before
  * the start. Accessibility (SPK-UX-009): the name is the label, the date is read in full
@@ -25,6 +28,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSelectionHaptic } from './ChoiceList';
+import { DateInput } from './DateInput';
 import { Field, fieldAccessibility, useFieldStyles, type FieldBaseProps } from './Field';
 import { Icon } from './Icon';
 import { useInputChrome } from './input';
@@ -63,12 +67,12 @@ export function dateProblem(
 
 // Presentation --------------------------------------------------------------------------------
 
-export type DatePresentation = 'picker' | 'text';
+export type DatePresentation = 'picker' | 'browser' | 'text';
 
-/** The system picker on iOS and Android; typed text on the web and under Jest. */
+/** The system picker on iOS and Android, the browser's date field there; typed text under Jest. */
 export function datePresentationFor(runtime: { os: string; test: boolean }): DatePresentation {
   if (runtime.test) return 'text';
-  return runtime.os === 'ios' || runtime.os === 'android' ? 'picker' : 'text';
+  return runtime.os === 'web' ? 'browser' : 'picker';
 }
 
 const PRESENTATION = datePresentationFor({
@@ -98,7 +102,9 @@ export interface DateFieldProps extends FieldBaseProps {
 }
 
 export function DateField({ presentation = PRESENTATION, ...props }: DateFieldProps) {
-  return presentation === 'picker' ? <PickerDateField {...props} /> : <TextDateField {...props} />;
+  if (presentation === 'picker') return <PickerDateField {...props} />;
+  if (presentation === 'browser') return <BrowserDateField {...props} />;
+  return <TextDateField {...props} />;
 }
 
 function TextDateField({
@@ -176,6 +182,86 @@ function TextDateField({
         editable={!disabled}
         {...fieldAccessibility({ label, hint: shownHint, error: shown, required })}
         accessibilityState={{ disabled }}
+        style={[
+          styles.box,
+          styles.input,
+          chrome.focusStyle,
+          shown ? styles.boxError : null,
+          disabled ? styles.boxDisabled : null,
+        ]}
+        testID={testID}
+      />
+    </Field>
+  );
+}
+
+/** What an unfinished date in a browser is told. */
+export const UNFINISHED_DATE = 'Enter the month, the day and the year.';
+
+/** Nobody means the year 20 when they start to type 2020. */
+const EARLIEST_TYPED = '1900-01-01';
+
+function BrowserDateField({
+  label,
+  hint,
+  error,
+  required,
+  value,
+  onChange,
+  minimumDate = EARLIEST_TYPED,
+  maximumDate,
+  disabled = false,
+  style,
+  testID,
+}: Omit<DateFieldProps, 'presentation'>) {
+  const styles = useFieldStyles();
+  const { dark } = useTheme();
+  const chrome = useInputChrome();
+  const [problem, setProblem] = useState<string | null>(null);
+  // What the browser's field holds; it says nothing until a whole date is there.
+  const [text, setText] = useState(value ?? '');
+  const reported = useRef(value);
+  useEffect(() => {
+    if (value === reported.current) return;
+    reported.current = value;
+    setText(value ?? '');
+    setProblem(null);
+  }, [value]);
+
+  const change = (next: string) => {
+    setText(next);
+    // The year is typed digit by digit, so what is wrong is said when the field is left.
+    const usable =
+      next !== '' && dateProblem(next, { minimumDate, maximumDate }) === null ? next : null;
+    if (usable !== null) setProblem(null);
+    if (usable === reported.current) return;
+    reported.current = usable;
+    onChange(usable);
+  };
+  const leave = (unfinished: boolean) => {
+    chrome.props.onBlur();
+    if (unfinished) setProblem(UNFINISHED_DATE);
+    else setProblem(text === '' ? null : dateProblem(text, { minimumDate, maximumDate }));
+  };
+
+  // The field's own words first: "Enter your date of birth." says less than what is wrong with it.
+  const shown = problem ?? error;
+  const words = fieldAccessibility({ label, hint, error: shown, required });
+  return (
+    <Field label={label} hint={hint} error={shown} required={required} style={style}>
+      <DateInput
+        value={text}
+        onChange={change}
+        onFocus={chrome.props.onFocus}
+        onLeave={leave}
+        minimum={minimumDate}
+        maximum={maximumDate}
+        disabled={disabled}
+        invalid={Boolean(shown)}
+        required={required}
+        label={words.accessibilityLabel}
+        description={words.accessibilityHint}
+        dark={dark}
         style={[
           styles.box,
           styles.input,

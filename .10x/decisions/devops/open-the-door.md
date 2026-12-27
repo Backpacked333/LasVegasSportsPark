@@ -16,3 +16,5 @@
   links are checked as that release serves them.
 - **Open:** the watch does not look at the second address yet (part 9). The owner's items: a second DNS
   name, a second client at the sign-in service (DEC-018), and whether it opens (DEC-133).
+- **M2 part 8:** the job for the browser app installs Firefox too and runs the path in all three engines. The
+  patch of the browser library is in `patches/`, which the image build already copies.

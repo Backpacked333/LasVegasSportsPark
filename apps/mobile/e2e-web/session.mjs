@@ -1,13 +1,14 @@
 /* global document, window, navigator, localStorage, sessionStorage, Event -- inside the pages the browser opens */
 /**
- * The session of the app in a browser, in real browsers (ADR-010; SPK-UX-001 as PA-23 proposes,
+ * The session of the app in a browser and the path to a paid place (`path.mjs`), in real browsers
+ * (ADR-010; SPK-UX-001 as PA-23 proposes,
  * §4.12, §4.13, §4.14): the release export, the built API and a stand-in for the sign-in service
  * (DEC-018 leaves the service open) and one for the card page (DEC-019 likewise), all on this
  * machine and over https, as cookies need it.
  *
  *   pnpm build                                        # the API
- *   pnpm --filter @sportspark/mobile e2e:web          # about a minute; needs openssl
- *   … e2e:web --browsers chromium,webkit              # Safari's engine too (CI)
+ *   pnpm --filter @sportspark/mobile e2e:web          # about two minutes; needs openssl
+ *   … e2e:web --browsers chromium,webkit,firefox      # all three engines (CI)
  *   … e2e:web --keep-build                            # uses the export of the last run
  *
  * It shows what the unit tests cannot: that the cookie is kept, sent and unreadable, and that the
@@ -26,6 +27,7 @@ import { promisify } from 'node:util';
 import * as playwright from '@playwright/test';
 import { customerSiteHeaders } from '../../../scripts/check-customer-site.mjs';
 import { StandInProvider } from '../../api/src/modules/identity/testing/stand-in-provider.ts';
+import { walkThePath } from './path.mjs';
 
 const mobile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const api = path.resolve(mobile, '../api');
@@ -229,6 +231,7 @@ async function startAll() {
       }),
     );
   });
+  return cards;
 }
 
 /** Starts the built API on this database and answers how to stop it. */
@@ -290,7 +293,7 @@ const stored = (page) =>
     address: window.location.href,
   }));
 
-async function rehearse(name) {
+async function rehearse(name, cards) {
   console.log(`\n${name}`);
   /** What the browser itself complained about; shown only when a step fails. */
   const heard = [];
@@ -307,15 +310,21 @@ async function rehearse(name) {
       ignoreHTTPSErrors: true,
       viewport: { width: 390, height: 844 },
     });
-    context.on('console', (message) => {
-      if (message.type() !== 'error') return;
-      heard.push(message.text());
-      if (/Content.Security.Policy/i.test(message.text())) refused.push(message.text());
-    });
-    context.on('requestfailed', (request) => {
-      const { origin, pathname } = new URL(request.url());
-      heard.push(`${request.method()} ${origin}${pathname}: ${request.failure()?.errorText}`);
-    });
+    const watch = (visited) => {
+      visited.on('console', (message) => {
+        if (message.type() !== 'error') return;
+        const text = message.text();
+        heard.push(text);
+        // Firefox looks for an icon by itself on the API's one plain page, which allows nothing.
+        if (text.includes('FaviconLoader') && text.includes("default-src 'none'")) return;
+        if (/Content.Security.Policy/i.test(text)) refused.push(text);
+      });
+      visited.on('requestfailed', (request) => {
+        const { origin, pathname } = new URL(request.url());
+        heard.push(`${request.method()} ${origin}${pathname}: ${request.failure()?.errorText}`);
+      });
+    };
+    watch(context);
     const asked = [];
     context.on('request', (request) => {
       const { pathname } = new URL(request.url());
@@ -672,9 +681,12 @@ async function rehearse(name) {
       },
     );
     expect(errors).toEqual([]);
+    await context.close();
+
+    await walkThePath({ browser, name, site: SITE, cards, step, expect, watch });
     expect(refused).toEqual([]);
   } catch (error) {
-    const [page] = browser.contexts()[0]?.pages() ?? [];
+    const page = browser.contexts()[0]?.pages().at(-1);
     console.error(
       `The page showed: ${await page
         ?.locator('body')
@@ -690,9 +702,9 @@ async function rehearse(name) {
 
 let failed = null;
 try {
-  await startAll();
-  for (const name of browsers) await rehearse(name);
-  console.log('\nThe browser session holds.');
+  const cards = await startAll();
+  for (const name of browsers) await rehearse(name, cards);
+  console.log('\nThe browser session and the path to a paid place hold.');
 } catch (error) {
   failed = error;
 }

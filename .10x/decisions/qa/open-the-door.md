@@ -10,3 +10,10 @@
   run in the rehearsal only, because the unit tests run the phone's.
 - **Measured once, not a check:** 2.95 seconds until a class can be read, with a slowed processor and
   connection on one machine. **Not verified** on a phone.
+- **M2 part 8** (`e2e-web/path.mjs`, in Chromium, WebKit and Firefox): with the keyboard alone from the link
+  to a reserved place; by card declined, abandoned, paid without an answer, and paid with the browser
+  closed, with the number of captures counted at the stand-in each time; the calendar file; and on
+  every screen the accessibility checker (WCAG 2.0 to 2.2, A and AA) and a 320 point window. The desk
+  reservation charges nothing.
+- **Not verified:** a real screen reader, a phone, the provider's real page. On Home, three controls have a
+  spoken name that leaves out words that are shown (WCAG 2.5.3); Home is not on the path.

@@ -137,6 +137,21 @@ function Flow({ offering, personParam }: { offering: Offering; personParam: stri
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the rows first answer
   }, [personParam, who.rows]);
 
+  // A child added from here is who the place is for: ticked on the way back, once their row says
+  // they can join (SPK-UX-001).
+  const knownBefore = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const known = knownBefore.current;
+    if (known === null) return;
+    const added = who.rows.filter((r) => !known.has(r.personId) && r.state !== 'unknown');
+    if (added.length === 0) return;
+    for (const row of added) known.add(row.personId);
+    const joining = added.filter((r) => r.tickable).map((r) => r.personId);
+    if (joining.length === 0) return;
+    setDraft((d) => ({ ...d, personIds: [...new Set([...d.personIds, ...joining])] }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the rows change
+  }, [who.rows]);
+
   // Leaving the flow from a later step asks first (the stack's back gesture, Android back).
   const stepRef = useRef(step);
   stepRef.current = step;
@@ -289,6 +304,9 @@ function Flow({ offering, personParam }: { offering: Offering; personParam: stri
               : [...d.personIds, id],
           }))
         }
+        onAddSomeone={() => {
+          knownBefore.current = new Set(who.rows.map((r) => r.personId));
+        }}
         intents={basketIntents.includes('youth') ? [] : basketIntents}
         intent={intent}
         onIntent={setChosenIntent}

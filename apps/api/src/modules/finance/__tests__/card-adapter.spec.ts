@@ -381,6 +381,34 @@ describe('§5.2: card payments through the real adapter', () => {
     expect((await read(`/v1/obligations/${obligationId}`)).status).toBe('settled');
   });
 
+  it('SPK-PAY-007: a payer whose payment nobody can ask about is told there is no answer yet, not to pay; asking again finds it', async () => {
+    const card = await savedCard('asks_bank');
+    const obligationId = await fee(3_350);
+    const asked = await post(t, `/v1/obligations/${obligationId}/payments`, parent.header, {
+      paymentMethodId: card,
+    });
+    const paymentId = asked.body.payment.id as string;
+    const intent = [...stub.intents.values()].at(-1) as Json & { id: string };
+    stub.answerBank(intent.id, 'confirmed');
+    const captured = stub.captured().length;
+    const key = `check-${paymentId}`;
+    const check = () =>
+      t.http
+        .post(`/v1/payments/${paymentId}/check`)
+        .set({ ...parent.header, 'Idempotency-Key': key })
+        .send({});
+    const before = stub.requests.length;
+    stub.next('drop', 'drop');
+    const unanswered = await check();
+    expect(stub.requests.length - before).toBe(2);
+    expect(unanswered.status).toBe(503);
+    expect(unanswered.body.code).toBe('INTEGRATION_UNAVAILABLE');
+    expect(await read(`/v1/payments/${paymentId}`)).toMatchObject({ status: 'action_required' });
+    // The same request again, as the app sends it: nothing was kept of the one without an answer.
+    expect((await check()).body.status).toBe('succeeded');
+    expect(stub.captured()).toHaveLength(captured);
+  });
+
   it('SPK-PAY-017: a card an earlier provider keeps is not offered and never charged through this one', async () => {
     const kept = newId();
     await t.db

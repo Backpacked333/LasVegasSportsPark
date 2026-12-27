@@ -10,3 +10,5 @@
   `Platform.OS` around an import: the library would still be loaded.
 - **What two screens share does not live in a screen's file.** Importing a word or a route from a screen
   loads that screen with the page. Such helpers stand beside it, in a file named after what they are.
+- **Accessibility in a browser** (ADR-014): write React Native's words in the screens, not `aria-*`. A fault in how a
+  browser says them belongs in `patches/`, and a new screen on the path belongs in `path.mjs`.

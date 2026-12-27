@@ -26,3 +26,5 @@
   The staff address redirects links of the app: the target is fixed by a setting, only the path and the
   query go along, and a one-time code behind the `#` reaches no server. The proxy's own policy allows any
   https connection; the page's narrows it, so a changed page would lose that.
+- **M2 part 8:** "Check" can only ask about a payment, never start one; the money captured was counted in every
+  case. `axe-core` is a development dependency and in no build.

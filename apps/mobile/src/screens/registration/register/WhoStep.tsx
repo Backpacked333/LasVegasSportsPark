@@ -56,6 +56,7 @@ export function WhoStep({
   rows,
   selected,
   onToggle,
+  onAddSomeone,
   intents,
   intent,
   onIntent,
@@ -73,6 +74,8 @@ export function WhoStep({
   rows: readonly WhoRow[];
   selected: readonly string[];
   onToggle: (personId: string) => void;
+  /** The person goes to add somebody and comes back to this step. */
+  onAddSomeone: () => void;
   /** The basket intents the activity takes (a picker when more than one). */
   intents: readonly RegistrationIntent[];
   intent: RegistrationIntent | null;
@@ -114,8 +117,9 @@ export function WhoStep({
       <Pressable
         style={styles.backdrop}
         onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel="Close"
+        accessible={false}
+        importantForAccessibility="no"
+        tabIndex={-1}
         testID="register-who-backdrop"
       />
       <View style={[styles.close, { top: insets.top + spacing.sm }]}>
@@ -230,7 +234,10 @@ export function WhoStep({
                   ? 'Asks for the name and date of birth, then you carry on here'
                   : 'Opens your family, where you can add a child'
               }
-              onPress={() => router.push((nobody ? '/people/new' : '/family') as Href)}
+              onPress={() => {
+                onAddSomeone();
+                router.push((nobody ? '/people/new' : '/family') as Href);
+              }}
               style={styles.someone}
               testID="who-someone-else"
             >

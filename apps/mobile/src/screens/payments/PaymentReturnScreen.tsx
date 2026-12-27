@@ -94,7 +94,8 @@ function Check({ asked }: { asked: Asked }) {
         wording="money"
         error={failure}
         what={'payment' in asked ? 'the payment' : 'the card'}
-        read
+        // Without an answer the payment may have been made: "No answer yet", never "went wrong".
+        read={'card' in asked}
         onRetry={start}
       />
       <Button

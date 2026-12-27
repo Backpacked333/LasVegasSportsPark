@@ -15,3 +15,5 @@
   place; the third fails a test.
 - **Failure modes of M1:** a part that runs nothing, a file in no part, a renamed check that blocks
   releases. The first two fail the gate; the third fails a test.
+- **M2 part 8:** ADR-014. The screens keep React Native's words; one patch of the browser library
+  translates them. The path from the link to a paid place is a check in three engines.

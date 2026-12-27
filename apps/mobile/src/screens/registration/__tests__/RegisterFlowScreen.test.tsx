@@ -239,6 +239,27 @@ describe('Register flow (M 1e, 1f, 4e)', () => {
     expect(mockRouter.push).toHaveBeenLastCalledWith('/family');
   });
 
+  it('SPK-UX-001 (1e): a child added from here is ticked on the way back when they can join; one who cannot is not', async () => {
+    let added = false;
+    const { routes: r } = routes();
+    const app = createRegistrationTestApp({
+      routes: {
+        ...r,
+        'GET /me': () => fakeResponse(200, added ? me() : { ...me(), authorities: [] }),
+      },
+    });
+    render(<RegisterFlowScreen offeringId={IDS.offering} personId={null} />, {
+      wrapper: app.wrapper,
+    });
+    fireEvent.press(await screen.findByRole('button', { name: 'Add your child' }));
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    added = true;
+    await act(() => app.queryClient.invalidateQueries());
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Ada/ })).toBeChecked());
+    expect(screen.getByRole('checkbox', { name: /^Ben/ })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Continue with Ada' })).toBeEnabled();
+  });
+
   it('SPK-REG-001, SPK-COMP-001: a league that takes whole teams only leads the captain to the new team’s form with the season chosen, never to a cart', async () => {
     const { capture, routes: r } = routes({
       'GET /offerings/{id}': {
