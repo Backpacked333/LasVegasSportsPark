@@ -26,11 +26,6 @@
  * `src/ui/motion.tsx` reads. Tokens with alpha are `#RRGGBBAA`; their contrast is computed after
  * compositing (`__tests__/theme.test.tsx`).
  */
-import { Archivo_400Regular } from '@expo-google-fonts/archivo/400Regular';
-import { Archivo_600SemiBold } from '@expo-google-fonts/archivo/600SemiBold';
-import { Archivo_700Bold } from '@expo-google-fonts/archivo/700Bold';
-import { Archivo_800ExtraBold } from '@expo-google-fonts/archivo/800ExtraBold';
-import { MaterialSymbols_400Regular } from '@expo-google-fonts/material-symbols/400Regular';
 import { createContext, useContext } from 'react';
 import { StyleSheet, type TextStyle, type ViewStyle } from 'react-native';
 
@@ -506,15 +501,6 @@ export const fonts = {
   display: { fontFamily: 'Archivo_700Bold', fontWeight: '700' as const },
   icon: { fontFamily: 'MaterialSymbols_400Regular', fontWeight: '400' as const },
 } as const;
-
-/** What the root layout loads before rendering (expo-font `useFonts`). */
-export const FONT_ASSETS = {
-  Archivo_400Regular,
-  Archivo_600SemiBold,
-  Archivo_700Bold,
-  Archivo_800ExtraBold,
-  MaterialSymbols_400Regular,
-};
 
 export const type = {
   /** Screen titles ("Discover", a team's name). Sentence case: nothing is set in capitals. */

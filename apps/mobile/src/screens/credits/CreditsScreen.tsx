@@ -73,7 +73,7 @@ import { SupportDetails } from '../../ui/SupportDetails';
 import { Text } from '../../ui/Text';
 import { layout, makeStyles, spacing } from '../../ui/theme';
 import { Actions, usePullToRefresh } from '../../features/money/surfaces';
-import { amountsText } from '../payments/MoneySummary';
+import { amountsText } from '../payments/amounts-text';
 import { SessionPackagesSection } from '../session-packages/MySessionPackagesScreen';
 
 const REFERENCE_LABELS: Record<string, string> = {

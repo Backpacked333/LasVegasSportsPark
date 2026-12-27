@@ -9,7 +9,7 @@
  *
  * It fails when a security header is missing or different; when the page does not name the places it
  * sends data to; when an address of the app, a link among them, does not open the app; when a
- * missing built file answers with the page; when nobody could sign in, because the API answers no
+ * missing built file answers with the page; when a script is not sent in its smallest form; when nobody could sign in, because the API answers no
  * browser at this address or answers one at another; and when the page about deleting an account
  * needs the app.
  */
@@ -40,6 +40,8 @@ export async function checkCustomerSite(address, { appLinks = false } = {}) {
   const headers = customerSiteHeaders();
   const wrong = [];
   const get = (path, init) => ask(new URL(path, base), init);
+  // What every browser says it takes; Node's own list depends on its version.
+  const asBrowser = { headers: { 'accept-encoding': 'gzip, deflate, br, zstd' } };
   if (base.protocol !== 'https:') wrong.push('the site must be served over https');
 
   const page = { ...(await get('/')), name: 'the browser app' };
@@ -62,7 +64,7 @@ export async function checkCustomerSite(address, { appLinks = false } = {}) {
     wrong.push(...headerProblems(path, opened.response, headers));
   }
   for (const script of scripts) {
-    const file = await get(script);
+    const file = await get(script, asBrowser);
     if (
       file.response.status !== 200 ||
       !/javascript/.test(file.response.headers.get('content-type') ?? '')
@@ -71,6 +73,9 @@ export async function checkCustomerSite(address, { appLinks = false } = {}) {
     }
     if (!/immutable/.test(file.response.headers.get('cache-control') ?? '')) {
       wrong.push(`${script}: a browser is not told to keep it, and loads it again every time`);
+    }
+    if (file.response.headers.get('content-encoding') !== 'br') {
+      wrong.push(`${script}: is not sent in its smallest form, and the first visit takes longer`);
     }
     wrong.push(...headerProblems(script, file.response, headers));
   }

@@ -12,7 +12,7 @@ import { clearLinkSecrets, holdLinkSecret, readLinkSecret } from '../../../links
 import { useApp, type AppContextValue } from '../../../providers/AppProviders';
 import { createTestApp, dropAnswers, TEST_SESSION } from '../../../testing/test-app';
 import { pickDate } from '../../../testing/ui';
-import { holdSecretOf } from '../../link/LinkLandingScreen';
+import { holdSecretOf } from '../../link/link-route';
 import {
   apiError,
   contactPoint,

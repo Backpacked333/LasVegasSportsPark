@@ -44,7 +44,7 @@ import { illustrations } from '../../artwork/manifest';
 import { Text } from '../../ui/Text';
 import { layout, spacing } from '../../ui/theme';
 import { listPermissions, useMe } from '../account/components/account-data';
-import { invitationStatus, relationshipLabel, subjectsText } from './InvitationScreen';
+import { invitationStatus, relationshipLabel, subjectsText } from './invitation-words';
 import { PasteLink } from './PasteLink';
 
 type FamilyView = Schema<'InvitationView'>;

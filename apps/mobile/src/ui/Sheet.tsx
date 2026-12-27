@@ -7,7 +7,7 @@
  * component: they are routes presented with the native stack's `formSheet`.
  *
  * Two presentations (`sheetPresentationFor`):
- * - `native`: `@gorhom/bottom-sheet`'s `BottomSheetModal`, with drag, snapping and keyboard
+ * - `native` (`sheet-native.tsx`): `@gorhom/bottom-sheet`'s `BottomSheetModal`, with drag, snapping and keyboard
  *   handling, on iOS and Android under the `BottomSheetModalProvider` of the root layout.
  * - `modal`: React Native's `Modal` with the same header, content and footer. Used on the web, in
  *   Jest (so tests query the content like any other), and wherever no `BottomSheetModalProvider`
@@ -23,15 +23,6 @@
  * Not verified on devices here (§6.2): the native presentation renders only through the library's
  * Jest mock.
  */
-import {
-  BottomSheetBackdrop,
-  BottomSheetModal,
-  BottomSheetScrollView,
-  useBottomSheetModalInternal,
-  useBottomSheetSpringConfigs,
-  useBottomSheetTimingConfigs,
-  type BottomSheetBackdropProps,
-} from '@gorhom/bottom-sheet';
 import {
   createContext,
   useCallback,
@@ -53,6 +44,7 @@ import {
 } from 'react-native';
 import { Icon } from './Icon';
 import { useMotion } from './motion';
+import { NativeSheet, useNativeSheets } from './sheet-native';
 import {
   continuousCorners,
   elevation,
@@ -60,7 +52,6 @@ import {
   layout,
   makeStyles,
   MIN_TOUCH_SIZE,
-  motionTokens,
   radius,
   spacing,
   type,
@@ -101,8 +92,7 @@ const UNDER_TEST = process.env.NODE_ENV === 'test';
 
 function useSheetPresentation(): SheetPresentation {
   const override = useContext(PresentationOverride);
-  // `true` asks for null instead of a throw when no provider is above.
-  const provider = useBottomSheetModalInternal(true) !== null;
+  const provider = useNativeSheets();
   return override ?? sheetPresentationFor({ os: Platform.OS, provider, test: UNDER_TEST });
 }
 
@@ -157,9 +147,41 @@ export function Sheet(props: SheetProps) {
     if (!locked) onClose();
   }, [locked, onClose]);
   return presentation === 'native' ? (
-    <NativeSheet {...props} onClose={close} />
+    <NativeSheet open={props.open} locked={locked} onClose={close} testID={props.testID}>
+      <SheetContent {...props} onClose={close} />
+    </NativeSheet>
   ) : (
     <ModalSheet {...props} onClose={close} />
+  );
+}
+
+/** Header, content and footer of the native presentation, which scrolls them together. */
+function SheetContent({
+  open,
+  onClose,
+  title,
+  eyebrow,
+  headerContent,
+  children,
+  footer,
+  closeLabel = 'Close',
+  locked = false,
+}: SheetProps) {
+  const styles = useStyles();
+  return (
+    <>
+      <SheetHeader
+        title={title}
+        eyebrow={eyebrow}
+        headerContent={headerContent}
+        onClose={onClose}
+        closeLabel={closeLabel}
+        open={open}
+        locked={locked}
+      />
+      <View style={styles.bodyContent}>{children}</View>
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
+    </>
   );
 }
 
@@ -309,82 +331,6 @@ function ModalSheet({
   );
 }
 
-function NativeSheet({
-  open,
-  onClose,
-  title,
-  eyebrow,
-  headerContent,
-  children,
-  footer,
-  closeLabel = 'Close',
-  locked = false,
-  testID,
-}: SheetProps) {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  const motion = useMotion();
-  const ref = useRef<BottomSheetModal>(null);
-  const openRef = useRef(open);
-  openRef.current = open;
-  const spring = useBottomSheetSpringConfigs({ ...motionTokens.springs.sheet });
-  const instant = useBottomSheetTimingConfigs({ duration: 0 });
-
-  useEffect(() => {
-    if (open) ref.current?.present();
-    else ref.current?.dismiss();
-  }, [open]);
-
-  const renderBackdrop = useCallback(
-    (backdrop: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop
-        {...backdrop}
-        appearsOnIndex={0}
-        disappearsOnIndex={-1}
-        opacity={1}
-        pressBehavior={locked ? 'none' : 'close'}
-        style={[backdrop.style, { backgroundColor: colors.backdrop }]}
-      />
-    ),
-    [colors.backdrop, locked],
-  );
-
-  return (
-    <BottomSheetModal
-      ref={ref}
-      // Dismissed by the person (a drag, the backdrop): tell the screen. A dismiss the screen asked
-      // for (open went false) is not reported back.
-      onDismiss={() => {
-        if (openRef.current) onClose();
-      }}
-      backdropComponent={renderBackdrop}
-      backgroundStyle={styles.nativeBackground}
-      handleIndicatorStyle={{ backgroundColor: locked ? 'transparent' : colors.control }}
-      enablePanDownToClose={!locked}
-      animationConfigs={motion.reduced ? instant : spring}
-      accessibilityViewIsModal
-    >
-      <BottomSheetScrollView
-        contentContainerStyle={styles.nativeContent}
-        onAccessibilityEscape={onClose}
-        testID={testID ?? 'sheet'}
-      >
-        <SheetHeader
-          title={title}
-          eyebrow={eyebrow}
-          headerContent={headerContent}
-          onClose={onClose}
-          closeLabel={closeLabel}
-          open={open}
-          locked={locked}
-        />
-        <View style={styles.bodyContent}>{children}</View>
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
-      </BottomSheetScrollView>
-    </BottomSheetModal>
-  );
-}
-
 const useStyles = makeStyles(({ colors }) => ({
   root: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: colors.backdrop },
@@ -439,10 +385,4 @@ const useStyles = makeStyles(({ colors }) => ({
   body: { flexGrow: 0 },
   bodyContent: { paddingHorizontal: layout.gutter, paddingTop: spacing.md, gap: spacing.md },
   footer: { paddingHorizontal: layout.gutter, paddingTop: spacing.lg, gap: spacing.sm },
-  nativeBackground: {
-    backgroundColor: colors.sheet,
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-  },
-  nativeContent: { paddingBottom: spacing.xxl },
 }));

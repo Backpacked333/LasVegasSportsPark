@@ -31,7 +31,7 @@ import {
   invitationStatus,
   relationshipLabel,
   subjectsText,
-} from '../invitations/InvitationScreen';
+} from '../invitations/invitation-words';
 
 type InvitationView = Schema<'InvitationView'>;
 

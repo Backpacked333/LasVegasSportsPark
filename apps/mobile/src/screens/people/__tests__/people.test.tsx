@@ -15,10 +15,10 @@ import {
   AddChildScreen,
   GUARDIAN_STATEMENT,
   addLabel,
-  coloursInUse,
   nextFreeColour,
   OWN_CHILD_PERMISSIONS,
 } from '../AddChildScreen';
+import { coloursInUse } from '../colours-in-use';
 import { CareNotesEditorScreen } from '../CareNotesEditorScreen';
 import { careChanges, careSummary, draftOf, whoSees } from '../care-notes-model';
 import {

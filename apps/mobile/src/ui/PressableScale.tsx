@@ -14,19 +14,15 @@
  */
 import { useCallback, useState, type ReactNode } from 'react';
 import {
-  Pressable,
   type GestureResponderEvent,
   type PressableProps,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useApp } from '../providers/AppProviders';
 import { silentHaptics, type Haptics } from '../providers/haptics';
 import { useMotion } from './motion';
-import { motionTokens } from './theme';
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+import { ScalingPressable } from './moving';
 
 /** The haptic a press plays: a selection tick, a light or medium impact, or none. */
 export type PressHaptic = 'selection' | 'light' | 'medium' | 'none';
@@ -75,26 +71,20 @@ export function PressableScale({
   const motion = useMotion();
   const haptics = useHaptics();
   const [pressed, setPressed] = useState(false);
-  const scale = useSharedValue(1);
-  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  const moves = scaleOnPress && !motion.reduced;
 
   const handlePressIn = useCallback(
     (event: GestureResponderEvent) => {
       setPressed(true);
-      if (moves) scale.value = withSpring(motionTokens.pressScale, motionTokens.springs.press);
       onPressIn?.(event);
     },
-    [moves, onPressIn, scale],
+    [onPressIn],
   );
   const handlePressOut = useCallback(
     (event: GestureResponderEvent) => {
       setPressed(false);
-      if (moves) scale.value = withSpring(1, motionTokens.springs.press);
-      else scale.value = 1;
       onPressOut?.(event);
     },
-    [moves, onPressOut, scale],
+    [onPressOut],
   );
   const handlePress = useCallback(
     (event: GestureResponderEvent) => {
@@ -107,15 +97,15 @@ export function PressableScale({
   const state: PressState = { pressed };
   const resolved = typeof style === 'function' ? style(state) : style;
   return (
-    <AnimatedPressable
+    <ScalingPressable
       {...pressable}
       onPress={onPress ? handlePress : undefined}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      // No transform at all while motion is reduced: what is drawn is the plain style.
-      style={moves ? [resolved, animated] : resolved}
+      moves={scaleOnPress && !motion.reduced}
+      style={resolved}
     >
       {typeof children === 'function' ? children(state) : children}
-    </AnimatedPressable>
+    </ScalingPressable>
   );
 }

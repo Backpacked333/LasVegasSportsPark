@@ -37,6 +37,7 @@ import { Button } from '../../ui/Button';
 import { ListRow } from '../../ui/ListRow';
 import { QueryBoundary, QueryErrorView } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { orderRevisions } from './revisions';
 
 type ResultRevision = Schema<'ResultRevision'>;
 type FixtureDetail = Schema<'FixtureDetail'>;
@@ -45,13 +46,6 @@ type Dispute = Schema<'Dispute'>;
 export function scoreText(revision: ResultRevision, fixture: FixtureDetail): string | null {
   if (revision.homeScore === null || revision.awayScore === null) return null;
   return `${fixture.home.teamName} ${revision.homeScore}, ${fixture.away?.teamName ?? 'Opponent'} ${revision.awayScore}`;
-}
-
-/** The official revision, if any, then the rest newest first (SPK-RESULT-004 history). */
-export function orderRevisions(revisions: ResultRevision[]) {
-  const sorted = [...revisions].sort((a, b) => b.revisionNo - a.revisionNo);
-  const official = sorted.find((r) => r.status === 'official') ?? null;
-  return { official, history: sorted.filter((r) => r !== official) };
 }
 
 function OfficialResult({

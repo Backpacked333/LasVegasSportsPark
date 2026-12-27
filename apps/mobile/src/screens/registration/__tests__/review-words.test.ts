@@ -2,7 +2,7 @@
  * The review's words for whose place is held and what a line is (family walkthrough issue 17;
  * SPK-UX-010, SPK-REG-006).
  */
-import { heldForWords } from '../RegisterFlowScreen';
+import { heldForWords } from '../register/names';
 import { lineLabel } from '../register/ReviewStep';
 
 jest.mock('expo-router', () => ({

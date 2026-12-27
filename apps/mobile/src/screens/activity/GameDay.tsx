@@ -61,7 +61,7 @@ import {
   type,
   useTheme,
 } from '../../ui/theme';
-import { mapsQuery } from '../home/TodayHero';
+import { mapsQuery } from '../../features/today/maps-query';
 import { FormGuide, MiniStandings, useStandings } from '../teams/WorkspaceExtras';
 
 type FixtureDetail = Schema<'FixtureDetail'>;

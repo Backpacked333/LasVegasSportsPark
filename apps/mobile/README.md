@@ -57,8 +57,7 @@ SPORTSPARK_API_BASE_URL=http://localhost:3000/v1 pnpm --filter @sportspark/mobil
 
 **Verified** in Chromium, on this repository's own build (not on a phone, and not with a hosted
 sign-in service, which is DEC-018, **Pending decision**). **Not open to anyone**: the API answers a
-browser only with `CUSTOMER_WEB=on`, and the size of the page is
-still to work on. Whether it opens is DEC-133 (**Pending decision**). How it is served: ADR-012 and
+browser only with `CUSTOMER_WEB=on`. Whether it opens is DEC-133 (**Pending decision**). How it is served: ADR-012 and
 `docs/deploy/production.md` section 3e.
 
 - `pnpm --filter @sportspark/mobile export:web` writes the release build to `dist-web/` and checks
@@ -91,6 +90,13 @@ still to work on. Whether it opens is DEC-133 (**Pending decision**). How it is 
 - A card is entered on the provider's page in the same tab, and the way back asks the API what became
   of it (`src/features/money/README.md`). Run in a browser for saving a card, against a stand-in for
   the provider (DEC-019, **Pending decision**); a payment runs in the unit tests only so far.
+- **What is loaded first** (ADR-013): each screen comes when it is first opened; `src/ui/moving`,
+  `sheet-native`, `SwipeAction` and `font-assets` have a browser file, so gestures and the whole icon font
+  stay on phones. A class opened from a link loads 427 KB of compressed scripts and 131 KB of fonts;
+  `e2e:web` fails above 500 and 200. A screen whose file does not come says what to do (`MissingPart`).
+- **A new icon** has to be added to the browser's icon font: `pip install "fonttools[woff]"`, then
+  `python3 scripts/web-fonts.py` in this directory, and commit `assets/fonts`. `web-fonts.test.ts` fails
+  until that is done.
 - `pnpm --filter @sportspark/mobile e2e:web` (after `pnpm build`; needs `openssl`) rehearses all of
   this in a real browser. `CHROMIUM_PATH` names a Chromium of the machine's own. The checks of a pull
   request run it in Chromium and in WebKit, Safari's engine.

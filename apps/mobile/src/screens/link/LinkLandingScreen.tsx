@@ -29,13 +29,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { illustrations } from '../../artwork/manifest';
-import { holdLinkSecret } from '../../links/link-secrets';
-import {
-  resolveLinkParams,
-  withFragment,
-  type LinkResolution,
-  type LinkTarget,
-} from '../../links/link-targets';
+
+import { resolveLinkParams, withFragment, type LinkResolution } from '../../links/link-targets';
 import { useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Artwork } from '../../ui/Artwork';
@@ -49,6 +44,7 @@ import type { StatusBadgeProps } from '../../ui/StatusBadge';
 import { spacing } from '../../ui/theme';
 import { formatDateTime } from '../account/components/account-data';
 import { Text } from '../../ui/Text';
+import { holdSecretOf, routeForTarget } from './link-route';
 
 type Operation = Schema<'Operation'>;
 
@@ -65,43 +61,6 @@ export function operationStatus(status: Operation['status']): StatusBadgeProps {
     case 'recovery_required':
     case 'compensated':
       return { tone: 'warning', label: 'Needs attention' };
-  }
-}
-
-/** The in-app route for a redirect target; `null` for targets shown on the landing itself. */
-export function routeForTarget(target: LinkTarget): string | null {
-  switch (target.to) {
-    case 'invitation':
-      return `/invitations/${target.id}?type=family`;
-    case 'team-invitation':
-      return `/invitations/${target.id}?type=team`;
-    case 'invitations':
-      return '/invitations';
-    case 'claim':
-      return '/onboarding';
-    case 'inbox':
-      return '/inbox';
-    case 'activity':
-      return `/registration/offering/${target.id}`;
-    case 'waitlist':
-      return `/registration/waitlist/${target.id}`;
-    case 'account':
-      return '/account';
-    case 'family':
-      return '/family';
-    case 'preferences':
-      return '/preferences';
-    case 'operation':
-      return null;
-  }
-}
-
-/** Moves a link's token into memory before navigating, so no route carries it. */
-export function holdSecretOf(target: LinkTarget): void {
-  if (target.to === 'invitation' || target.to === 'team-invitation') {
-    holdLinkSecret(target.to, target.token, target.id);
-  } else if (target.to === 'claim') {
-    holdLinkSecret('claim', target.token);
   }
 }
 

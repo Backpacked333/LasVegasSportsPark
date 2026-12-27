@@ -74,7 +74,8 @@ import { useAppWidth } from '../../ui/app-column';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Chip, ChipRow } from '../../ui/Chip';
-import { addIsoDays, DateRangeField, type DateRange } from '../../ui/DateField';
+import { DateRangeField, type DateRange } from '../../ui/DateField';
+import { addIsoDays } from '../../ui/iso-date';
 import { todayIn, weekStartOf } from '../../ui/DateStrip';
 import { EmptyState } from '../../ui/EmptyState';
 import { FieldError, SearchField, TextField } from '../../ui/Field';
@@ -88,7 +89,7 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateView } from '../../ui/StateView';
 import { Text } from '../../ui/Text';
 import { fonts, layout, makeStyles, radius, spacing, useTheme } from '../../ui/theme';
-import { PublicLinks } from '../public/PublicViews';
+import { PublicLinks } from '../public/PublicLinks';
 import { ActivityRow, PickedCard, type CardFacts } from './ExploreCards';
 import { CONDITIONAL_CATEGORIES, EXPLORE_CATEGORIES, EXPLORE_SPORTS } from './offering-look';
 

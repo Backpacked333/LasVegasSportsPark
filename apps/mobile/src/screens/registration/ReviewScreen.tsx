@@ -20,8 +20,8 @@ import { RequireSession } from '../../session/RequireSession';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { useTheme } from '../../ui/theme';
 import { ReviewController } from './register/ReviewController';
-import { heldForWords } from './RegisterFlowScreen';
-import { namesList } from './register/WhoStep';
+import { heldForWords } from './register/names';
+import { namesList } from './register/names';
 
 type Basket = Schema<'Basket'>;
 

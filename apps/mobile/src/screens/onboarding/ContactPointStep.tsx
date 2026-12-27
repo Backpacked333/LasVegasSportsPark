@@ -28,6 +28,7 @@ import { CommandError } from '../../ui/CommandError';
 import { Text } from '../../ui/Text';
 import { TextField } from '../../ui/Field';
 import { ChoiceList } from '../../ui/ChoiceList';
+import { contactFormatError } from './contact-format';
 
 type ContactPoint = Schema<'ContactPoint'>;
 type PersonDetail = Schema<'PersonDetail'>;
@@ -39,20 +40,6 @@ export type ContactState = 'verified' | 'pending' | 'none';
 export function contactState(points: readonly ContactPoint[]): ContactState {
   if (points.some((p) => p.verifiedAt !== null)) return 'verified';
   return points.length > 0 ? 'pending' : 'none';
-}
-
-/** Format checks before sending; the API's VALIDATION_FAILED stays authoritative. */
-export function contactFormatError(kind: ContactKind, value: string): string | null {
-  const v = value.trim();
-  if (v.length === 0) return kind === 'email' ? 'Enter an email address.' : 'Enter a phone number.';
-  if (v.length < 3 || v.length > 320) return 'Enter between 3 and 320 characters.';
-  if (kind === 'email' && !/^[^\s@]+@[^\s@]+$/.test(v)) {
-    return 'Enter an email address in the form name@example.com.';
-  }
-  if (kind === 'phone' && (v.replace(/\D/g, '').length < 7 || /[^0-9+\-().\s]/.test(v))) {
-    return 'Enter a phone number using digits, spaces and an optional leading +.';
-  }
-  return null;
 }
 
 export function ContactPointStep({ personId }: { personId: string }) {

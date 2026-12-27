@@ -15,24 +15,18 @@
  *
  * Values are ISO calendar dates (`2026-11-18`). Every button is at least 44 pt.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { displayZone, localDayKey } from '../features/today/time';
 import { useSelectionHaptic } from './ChoiceList';
-import { addIsoDays, fullDateName, isIsoDate, isoWeekday, MONTHS, WEEKDAYS } from './DateField';
+import { addIsoDays, fullDateName, isIsoDate, isoWeekday, MONTHS, WEEKDAYS } from './iso-date';
 import { Icon } from './Icon';
 import { useMotion } from './motion';
+import { SlidingIn } from './moving';
 import {
   fonts,
   makeStyles,
   MIN_TOUCH_SIZE,
-  motionTokens,
   radius,
   spacing,
   tabular,
@@ -134,39 +128,27 @@ export function DateStrip({
   const todayIso = todayIn(today, timeZone);
 
   const [start, setStart] = useState(() => weekStartOf(value, firstDayOfWeek));
-  const [direction, setDirection] = useState<-1 | 0 | 1>(0);
+  /** How often the week changed, and to which side the last time. */
+  const [turn, setTurn] = useState({ count: 0, side: 1 });
+  const turnTo = (next: string) => {
+    setTurn(({ count }) => ({ count: count + 1, side: next > start ? 1 : -1 }));
+    setStart(next);
+  };
   // A selected day outside the shown week (set from above) brings its week into view.
   const [seen, setSeen] = useState(value);
   if (seen !== value) {
     setSeen(value);
     const target = weekStartOf(value, firstDayOfWeek);
     if (target !== start) {
-      setDirection(target > start ? 1 : -1);
-      setStart(target);
+      turnTo(target);
     }
   }
 
   const showWeek = (next: string) => {
     if (next === start) return;
-    setDirection(next > start ? 1 : -1);
-    setStart(next);
+    turnTo(next);
     onWeekChange?.(next);
   };
-
-  const offset = useSharedValue(0);
-  const duration = motion.duration('base');
-  useEffect(() => {
-    if (direction === 0 || motion.reduced) {
-      offset.value = 0;
-      return;
-    }
-    offset.value = direction * SLIDE_DISTANCE;
-    offset.value = withTiming(0, {
-      duration,
-      easing: Easing.bezier(...motionTokens.easings.standard),
-    });
-  }, [start, direction, duration, motion.reduced, offset]);
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
 
   const card = variant === 'card';
   const marked = new Set(markedDates);
@@ -215,8 +197,11 @@ export function DateStrip({
           <Icon name="chevron_right" size={24} color={colors.text} />
         </Pressable>
       </View>
-      <Animated.View
-        style={[styles.days, card ? styles.daysCard : null, slide]}
+      <SlidingIn
+        trigger={turn.count}
+        from={turn.side * SLIDE_DISTANCE}
+        duration={motion.duration('base')}
+        style={card ? [styles.days, styles.daysCard] : styles.days}
         accessibilityLabel={label}
         testID={testID ? `${testID}-days` : 'date-strip-days'}
       >
@@ -287,7 +272,7 @@ export function DateStrip({
             </Pressable>
           );
         })}
-      </Animated.View>
+      </SlidingIn>
     </View>
   );
 }

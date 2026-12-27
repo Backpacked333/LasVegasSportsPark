@@ -133,3 +133,5 @@ export function managedPeople(me: MeData, held: readonly GrantView[] | undefined
 
 /** The query of this account's held grants, shared by Family and the Account hub. */
 export const HELD_GRANTS_REQUEST = { query: { direction: 'held', limit: 100 } } as const;
+
+export const ACCESS_GRANTS_KEY = ['api', '/me/access-grants'] as const;

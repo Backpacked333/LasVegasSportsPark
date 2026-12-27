@@ -32,7 +32,7 @@ import {
 import { useKnownFacilityZone } from '../today/known-zone';
 import { useNow } from '../../providers/AppProviders';
 import { useActivityForms, type ActivityForm } from './activity-forms';
-import { snoozedInvitations } from '../teams/JoinTeamSheet';
+import { snoozedInvitations } from '../teams/snoozed-invitations';
 import { waiverIsDue } from '../waivers/waivers';
 import { holds, useHousehold, type HouseholdPerson } from './household';
 

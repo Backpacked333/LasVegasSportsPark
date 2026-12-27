@@ -35,11 +35,11 @@ import {
   type ReactNode,
 } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { LiveRegion, sentences } from './announce';
 import { Icon } from './Icon';
 import { useMotion } from './motion';
+import { Appearing } from './moving';
 import { Text } from './Text';
 import { elevation, fonts, layout, makeStyles, MIN_TOUCH_SIZE, radius, spacing } from './theme';
 
@@ -162,12 +162,10 @@ function ToastView({ toast, onAction }: { toast: ShownToast; onAction: () => voi
   const themed = useStyles();
   // Absent outside a SafeAreaProvider (a test rendering the provider alone).
   const insets = useContext(SafeAreaInsetsContext);
-  const entering = motion.reduced ? undefined : FadeInDown.duration(motion.duration('base'));
-  const exiting = motion.reduced ? undefined : FadeOut.duration(motion.duration('fast'));
   return (
-    <Animated.View
-      entering={entering}
-      exiting={exiting}
+    <Appearing
+      appear={motion.duration('base')}
+      leave={motion.duration('fast')}
       style={[styles.position, { bottom: (insets?.bottom ?? 0) + TOAST_BOTTOM_OFFSET }]}
       pointerEvents={toast.action ? 'box-none' : 'none'}
     >
@@ -201,7 +199,7 @@ function ToastView({ toast, onAction }: { toast: ShownToast; onAction: () => voi
           </Pressable>
         ) : null}
       </LiveRegion>
-    </Animated.View>
+    </Appearing>
   );
 }
 

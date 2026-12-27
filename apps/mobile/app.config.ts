@@ -193,7 +193,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     // Drawn from assets/icon/*.svg by scripts/render-icons.mjs; the logo replaces them there.
     icon: './assets/icon/ios.png',
     plugins: [
-      'expo-router',
+      ['expo-router', { asyncRoutes: { web: 'production', default: false } }],
       // These two add their native configuration at prebuild (ADR-008).
       'expo-image',
       '@react-native-community/datetimepicker',

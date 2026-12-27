@@ -76,6 +76,7 @@ import {
   type,
   useTheme,
 } from '../../ui/theme';
+import { mapsQuery } from '../../features/today/maps-query';
 
 type FixtureDetail = Schema<'FixtureDetail'>;
 type MyTeamEntry = Schema<'MyTeamEntry'>;
@@ -112,19 +113,6 @@ export function splitPlace(location: string | null | undefined): { field: string
   const parts = location.split(', ');
   if (parts.length === 1) return { field: parts[0] as string, site: '' };
   return { field: parts.slice(1).join(', '), site: parts[0] as string };
-}
-
-/** The maps address for a facility: its address lines, else its name. */
-export function mapsQuery(
-  facility: { name: string; address: Record<string, unknown> | null } | undefined,
-  fallback: string | null,
-): string | null {
-  const address = facility?.address ?? null;
-  const lines = address
-    ? Object.values(address).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
-    : [];
-  const text = lines.length > 0 ? lines.join(', ') : (facility?.name ?? fallback);
-  return text ? text : null;
 }
 
 interface HeroShellProps {

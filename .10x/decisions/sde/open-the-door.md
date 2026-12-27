@@ -45,6 +45,15 @@
   (`browserAppAddress` in the kernel's settings is the one place that says so). The confirmation offers
   the store app on a phone. The browser rehearsal now sends the server's security headers and fails when
   a browser refuses something because of them. No dependency and no migration added.
+- **Part 7, its size** (ADR-013): `asyncRoutes`, browser files for `moving`, `sheet-native`,
+  `SwipeAction` and `font-assets`, about fifteen helpers moved out of large screens without a change to
+  what they do, `.br` files and first files in `build-browser-app.mjs`, `MissingPart` and
+  `SuspenseFallback`. No dependency added; the font script needs `fonttools` on the machine of whoever
+  runs it. What the rehearsal found:
+  - The first small icon font lacked `location_on`: some icons have a second name, which is no icon's
+    own in the font. The script now reads the words from the font, and checks its own result.
+  - A screen that failed to load took the whole app with it, and the address went back to the first
+    page. The failure is now held by the screen's place.
 
 ## Deviations from the specification
 
