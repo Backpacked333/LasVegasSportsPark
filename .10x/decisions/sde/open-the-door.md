@@ -23,3 +23,8 @@
 
 - `@tanstack/react-query` 5.108 can deliver two answers in one render. A test that looks for text in
   the moment between them fails; look for the element that is meant.
+- NestJS 12.7 hands the filters a body parser's refusal inside an `HttpException`, with the original
+  as its cause. The error filter reads the cause, so a client still gets `body_too_large` with the
+  limit, and not a retry it can never win.
+- PGlite 0.6 returns rows without `order by` in another order: a test that checks an order asks for
+  one.

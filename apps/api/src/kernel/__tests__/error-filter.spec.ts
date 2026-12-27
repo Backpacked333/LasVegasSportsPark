@@ -1,4 +1,4 @@
-import { Logger, type ArgumentsHost } from '@nestjs/common';
+import { BadRequestException, HttpException, Logger, type ArgumentsHost } from '@nestjs/common';
 import { DomainError, errors, z } from '@sportspark/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DomainExceptionFilter, toErrorResponse } from '../http/domain-exception.filter';
@@ -164,5 +164,46 @@ describe('error contract for internal failures (§4.10)', () => {
     expect(response.status).toHaveBeenCalledWith(400);
     expect(failed).not.toHaveBeenCalled();
     expect(warned).toHaveBeenCalledTimes(1);
+  });
+
+  it('R3-SECURITY-03 / §4.10: a refusal the framework wrapped in an HttpException answers the same; malformed JSON and other HttpExceptions keep their own answer', () => {
+    const raised = Object.assign(new Error('request entity too large'), {
+      status: 413,
+      statusCode: 413,
+      expose: true,
+      type: 'entity.too.large',
+      limit: 2_097_152,
+    });
+    const wrapped = new HttpException(raised.message, 413, { cause: raised });
+    expect(toErrorResponse(wrapped, 'corr-body')).toEqual(toErrorResponse(raised, 'corr-body'));
+    expect(toErrorResponse(wrapped, 'corr-body')).toMatchObject({
+      status: 400,
+      body: { details: { code: 'body_too_large', limitBytes: 2_097_152 } },
+    });
+
+    const warned = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const response = { status: vi.fn(), json: vi.fn() };
+    response.status.mockReturnValue(response);
+    new DomainExceptionFilter().catch(wrapped, hostFor(response));
+    expect(String(warned.mock.calls[0]?.[0])).toContain('entity.too.large (413)');
+
+    const malformed = Object.assign(new SyntaxError('Unexpected token'), {
+      status: 400,
+      statusCode: 400,
+      expose: true,
+      type: 'entity.parse.failed',
+    });
+    expect(
+      toErrorResponse(new BadRequestException(malformed.message, { cause: malformed }), 'c').body,
+    ).toEqual({
+      code: 'VALIDATION_FAILED',
+      message: 'Unexpected token',
+      correlationId: 'c',
+      nextAction: 'see_code',
+    });
+    expect(toErrorResponse(new HttpException('Gone away', 404), 'c')).toMatchObject({
+      status: 404,
+      body: { code: 'NOT_FOUND', message: 'Gone away' },
+    });
   });
 });
