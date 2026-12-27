@@ -6,3 +6,6 @@
   To prove by test: no token in any storage or readable cookie; the staff origin, a foreign origin and
   a missing `Origin` are refused on all three routes; the cookie is not accepted by any other route; a
   code cannot be used twice; two tabs renew once; sign-out reaches every tab; nothing secret is logged.
+- **M2 part 2 proved** the API's half (`identity/__tests__/web-session.spec.ts`,
+  `identity/providers/oidc-web-sign-in.provider.spec.ts`). Open until part 3: storage, two tabs,
+  sign-out in every tab.

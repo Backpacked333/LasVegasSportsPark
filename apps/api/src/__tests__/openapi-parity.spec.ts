@@ -125,7 +125,15 @@ describe('OpenAPI parity with the served routes (K-02, §4.8, §4.9)', () => {
     // the development token mint, and account registration, which is its own retry guard
     // (`(issuer, subject)` is unique; identity `self-registration.spec.ts` proves a repeat and a
     // race answer the same account).
-    const BEFORE_A_PRINCIPAL = ['POST /dev/tokens', 'POST /accounts/register'];
+    // So do sign-in, renewal and sign-out in a browser, which store nothing here (ADR-010;
+    // identity `web-session.spec.ts` proves a code and a refresh token count once).
+    const BEFORE_A_PRINCIPAL = [
+      'POST /dev/tokens',
+      'POST /accounts/register',
+      'POST /web-session',
+      'POST /web-session/renew',
+      'DELETE /web-session',
+    ];
     const notIdempotent = writes.filter(
       (k) => !idempotent.has(k) && !HEADER_FREE.includes(k) && !BEFORE_A_PRINCIPAL.includes(k),
     );

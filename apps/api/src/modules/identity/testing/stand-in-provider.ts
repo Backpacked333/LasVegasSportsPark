@@ -44,7 +44,7 @@ export class StandInProvider {
   /** Accounts the browser page signs in by email; an unknown email becomes a new account. */
   readonly byEmail = new Map<string, StandInPerson>();
   private readonly codes = new Map<string, Grant>();
-  private readonly refreshTokens = new Map<string, StandInPerson>();
+  private readonly refreshTokens = new Map<string, { person: StandInPerson; clientId: string }>();
   private privateKey!: CryptoKey;
   private jwk: Record<string, unknown> = {};
   private server!: Server;
@@ -118,9 +118,13 @@ export class StandInProvider {
       .sign(this.privateKey);
   }
 
-  private async tokens(person: StandInPerson, grant: Grant | null): Promise<Answer> {
+  private async tokens(
+    person: StandInPerson,
+    clientId: string,
+    grant: Grant | null,
+  ): Promise<Answer> {
     const refresh = randomBytes(16).toString('hex');
-    this.refreshTokens.set(refresh, person);
+    this.refreshTokens.set(refresh, { person, clientId });
     return {
       status: 200,
       body: {
@@ -176,20 +180,28 @@ export class StandInProvider {
           issuer: this.issuer,
           authorization_endpoint: `${this.issuer}/authorize`,
           token_endpoint: `${this.issuer}/token`,
+          revocation_endpoint: `${this.issuer}/revoke`,
           jwks_uri: `${this.issuer}/jwks.json`,
         },
       };
     }
     if (url.pathname === '/jwks.json') return { status: 200, body: { keys: [this.jwk] } };
-    if (url.pathname !== '/token') return { status: 404, body: {} };
+    if (url.pathname !== '/token' && url.pathname !== '/revoke') return { status: 404, body: {} };
     let text = '';
     for await (const chunk of req) text += String(chunk);
     const form = new URLSearchParams(text);
+    if (url.pathname === '/revoke') {
+      // RFC 7009 §2.2: 200 also for a token it does not know.
+      this.refreshTokens.delete(form.get('token') ?? '');
+      return { status: 200, body: {} };
+    }
     const refused = { status: 400, body: { error: 'invalid_grant' } };
     if (form.get('grant_type') === 'refresh_token') {
-      const person = this.refreshTokens.get(form.get('refresh_token') ?? '');
+      const session = this.refreshTokens.get(form.get('refresh_token') ?? '');
+      // RFC 6749 §6: a refresh token belongs to the application it was issued to.
+      if (!session || session.clientId !== form.get('client_id')) return refused;
       this.refreshTokens.delete(form.get('refresh_token') ?? '');
-      return person ? this.tokens(person, null) : refused;
+      return this.tokens(session.person, session.clientId, null);
     }
     const code = form.get('code') ?? '';
     const grant = this.codes.get(code);
@@ -197,10 +209,15 @@ export class StandInProvider {
     const proof = createHash('sha256')
       .update(form.get('code_verifier') ?? '')
       .digest('base64url');
-    if (!grant || grant.challenge !== proof || grant.redirectUri !== form.get('redirect_uri')) {
+    if (
+      !grant ||
+      grant.clientId !== form.get('client_id') ||
+      grant.challenge !== proof ||
+      grant.redirectUri !== form.get('redirect_uri')
+    ) {
       return refused;
     }
-    return this.tokens(grant.person, grant);
+    return this.tokens(grant.person, grant.clientId, grant);
   }
 }
 
