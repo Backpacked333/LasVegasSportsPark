@@ -570,9 +570,14 @@ async function rehearse(name) {
         await signedIn(page).click();
         await expect(signedIn(second)).toHaveCount(0);
         await expect.poll(async () => (await context.cookies()).length).toBe(0);
-        const seen = await stored(second);
-        expect(seen.session).toEqual({});
-        expect(Object.keys(seen.local).filter((key) => key !== 'sportspark.theme')).toEqual([]);
+        expect((await stored(second)).session).toEqual({});
+        // The browser drops the cookie a moment before the page reads the answer and removes its
+        // note that somebody is leaving, and another tab sees that a moment later still.
+        await expect
+          .poll(async () =>
+            Object.keys((await stored(second)).local).filter((key) => key !== 'sportspark.theme'),
+          )
+          .toEqual([]);
         await second.reload();
         await expect(signedIn(second)).toHaveCount(0);
       },
