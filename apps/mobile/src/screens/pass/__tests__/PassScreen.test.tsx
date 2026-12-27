@@ -24,6 +24,8 @@ import {
   type StoredPass,
 } from '../pass-store';
 import {
+  BROWSER_PASS_TEXT,
+  BROWSER_PASS_TITLE,
   groupReference,
   referenceRuns,
   heldPassState,
@@ -120,9 +122,11 @@ function setup(
     now?: () => Date;
     /** Requests whose answer is lost after the fake API recorded them (`dropAnswers`). */
     drop?: { method: string; url: RegExp };
+    /** False as in a browser, which keeps no pass (ADR-010). */
+    keeps?: boolean;
   } = {},
 ) {
-  const store = new MemoryPassStore();
+  const store = new MemoryPassStore(options.keeps);
   if (options.stored) store.values.set(ACCOUNT, options.stored);
   const app = createTestApp({ routes, reachable: options.reachable, now: options.now });
   if (options.drop) dropAnswers(app, options.drop.method, options.drop.url);
@@ -136,6 +140,23 @@ function setup(
 }
 
 describe('SCR-C-05 PassScreen', () => {
+  it('ADR-010: a browser keeps no pass, says so, and never promises one without a connection', async () => {
+    setup(
+      {
+        'GET /me': ok(me()),
+        'GET /me/passes': myPasses(),
+        'POST /passes': { status: 201, body: issued(PASS_ONE, REF_ONE) },
+      },
+      { keeps: false },
+    );
+    expect(await screen.findByRole('header', { name: BROWSER_PASS_TITLE })).toBeOnTheScreen();
+    expect(screen.getByText(BROWSER_PASS_TEXT)).toBeOnTheScreen();
+    fireEvent.press(await screen.findByRole('button', { name: 'Get my pass' }));
+    expect(await screen.findByText(groupReference(REF_ONE))).toBeOnTheScreen();
+    expect(screen.getByText('Show at the front desk')).toBeOnTheScreen();
+    expect(screen.queryByText(/Works offline/)).toBeNull();
+  });
+
   it('SPK-ENTRY-002: issues a personal pass and shows only the opaque reference, kept on this device', async () => {
     const { app, store } = setup({
       'GET /me': ok(me()),

@@ -30,7 +30,12 @@ import { StyleSheet, View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { illustrations } from '../../artwork/manifest';
 import { holdLinkSecret } from '../../links/link-secrets';
-import { resolveLinkParams, type LinkResolution, type LinkTarget } from '../../links/link-targets';
+import {
+  resolveLinkParams,
+  withFragment,
+  type LinkResolution,
+  type LinkTarget,
+} from '../../links/link-targets';
 import { useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Artwork } from '../../ui/Artwork';
@@ -104,7 +109,7 @@ export function holdSecretOf(target: LinkTarget): void {
 export function LinkLandingRoute() {
   const params = useLocalSearchParams<Record<string, string | string[]>>();
   const router = useRouter();
-  const resolution = useMemo(() => resolveLinkParams(params), [params]);
+  const resolution = useMemo(() => resolveLinkParams(withFragment(params)), [params]);
   return <LinkLanding resolution={resolution} navigate={(href) => router.replace(href)} />;
 }
 

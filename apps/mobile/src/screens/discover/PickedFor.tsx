@@ -14,12 +14,13 @@
  */
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
 import { ageOnDate } from '../../features/registration/format';
 import { useParticipants } from '../../features/registration/participants';
 import { registrationRoutes } from '../../features/registration/routes';
+import { useAppWidth } from '../../ui/app-column';
 import { Carousel } from '../../ui/Carousel';
 import { ChipRow } from '../../ui/Chip';
 import { MediaCard } from '../../ui/MediaCard';
@@ -36,7 +37,7 @@ export const SUGGESTIONS_SHOWN = 3;
 export function PickedFor() {
   const styles = useStyles();
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const width = useAppWidth();
   const tileWidth = Math.min(240, Math.round(width * 0.62));
   const { participants } = useParticipants();
   // Family members the account may register (the API checks again): never the adult themselves.

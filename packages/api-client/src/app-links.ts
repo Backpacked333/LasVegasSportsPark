@@ -21,13 +21,22 @@ export interface AppLinkTarget {
   token?: string;
 }
 
-export function appLink(target: AppLinkTarget, host?: string | null): string {
+function partsOf(target: AppLinkTarget): { query: string; secret: string } {
   const query = new URLSearchParams({ to: target.to });
   if (target.id) query.set('id', target.id);
   const secret = target.token ? new URLSearchParams({ token: target.token }).toString() : '';
-  if (host) {
-    // With the closing slash the address names a folder, so any web server finds its page.
-    return `https://${host}${APP_LINK_PATH}/?${query.toString()}${secret ? `#${secret}` : ''}`;
-  }
-  return `${APP_SCHEME}://link?${query.toString()}${secret ? `&${secret}` : ''}`;
+  return { query: query.toString(), secret };
+}
+
+/** The part of a web link after the host. */
+export function appLinkPath(target: AppLinkTarget): string {
+  const { query, secret } = partsOf(target);
+  // With the closing slash the address names a folder, so any web server finds its page.
+  return `${APP_LINK_PATH}/?${query}${secret ? `#${secret}` : ''}`;
+}
+
+export function appLink(target: AppLinkTarget, host?: string | null): string {
+  if (host) return `https://${host}${appLinkPath(target)}`;
+  const { query, secret } = partsOf(target);
+  return `${APP_SCHEME}://link?${query}${secret ? `&${secret}` : ''}`;
 }

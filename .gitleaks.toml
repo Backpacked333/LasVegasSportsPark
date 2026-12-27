@@ -18,6 +18,8 @@ condition = "AND"
 paths = [
   '''(^|/)__tests__/.+\.(ts|tsx)$''',
   '''\.(spec|test)\.(ts|tsx)$''',
+  # The rehearsal of the browser app in real browsers.
+  '''^apps/mobile/e2e-web/[^/]+\.mjs$''',
 ]
 regexTarget = "match"
 regexes = [

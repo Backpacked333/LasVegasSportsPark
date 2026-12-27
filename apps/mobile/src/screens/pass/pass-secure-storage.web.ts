@@ -11,6 +11,7 @@ export const NO_STORAGE: PassSecureStorage = {
   getItem: async () => null,
   setItem: async () => undefined,
   removeItem: async () => undefined,
+  keeps: false,
 };
 
 export const passSecureStorage: PassSecureStorage = __DEV__

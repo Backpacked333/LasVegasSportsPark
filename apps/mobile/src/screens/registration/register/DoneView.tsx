@@ -22,7 +22,8 @@
 import type { Schema } from '@sportspark/api-client';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
+import { saveTextFile } from '../../../links/save-file';
 import { useInsets } from '../../../ui/insets';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { artworkFor } from '../../../artwork/artworkFor';
@@ -227,7 +228,7 @@ export function DoneView({
       : null;
 
   const [adding, setAdding] = useState(false);
-  // The web can open a calendar file directly; a phone has no way to without a calendar module.
+  // A browser saves a calendar file; a phone has no way to without a calendar module.
   const downloadFile = () => {
     const ics = sessionsIcs({
       title: activityName ?? 'Activity',
@@ -235,9 +236,7 @@ export function DoneView({
       sessions: allSessions,
       now,
     });
-    void Linking.openURL(`data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`).catch(
-      () => undefined,
-    );
+    saveTextFile({ name: 'sportspark.ics', type: 'text/calendar;charset=utf-8', text: ics });
   };
   // Tour issue 12: until every name is read the headline says what is known, never
   // "Loading name… is in." (shown and announced).

@@ -26,9 +26,23 @@
     end of a token is now measured from the answer's `Date`, and a session without an account waits.
   - The router wrote the sign-in code back into the address. It is told to forget it.
   - A new parent lost the class they came for. Account setup now leads back to it.
+- **Part 4, a class by its address and what a browser cannot do:** `apps/mobile/src/links/share-sheet`,
+  `useShare` and `save-file` (each with its browser file), one column on a computer, tab names. The
+  rehearsal runs on the demo's classes. No dependency added. What it found in the browser:
+  - "Share" did nothing on a computer: there is no share sheet, and the refusal was dropped. Every
+    share now copies instead, and says so.
+  - On a computer the photo of a class filled the window and pushed its dates off the screen.
+  - An invitation link would have read as damaged, because only the phone reads the part after `#`.
+  - Every tab was called "Sportspark".
 
 ## Deviations from the specification
 
+- **Part 4:** a class that is not available leads to the open ones with a button; it does not list
+  them on the same page. The app says "activity", as it does everywhere.
+- **Moved to later parts:** offering the store app after registration goes with links and serving
+  (6); a date of birth is still typed as `YYYY-MM-DD` in a browser and gets a friendlier field with
+  the keyboard and screen reader work (8). Saving the calendar file after registration was not run
+  in a browser yet; the whole path in 8 does.
 - **Not taken from the grouped update (35):** React, React Native and their packages. Expo 57 names
   their versions and the app is on them; React Native 0.89 is not among them. `dependabot.yml` now
   leaves these packages alone.

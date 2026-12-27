@@ -61,6 +61,13 @@ function EmptyAnswer({ empty }: { empty: QueryEmpty }) {
   );
 }
 
+export interface UnavailableCopy {
+  title?: string;
+  description?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
 export interface QueryBoundaryProps<T> {
   query: QueryLike<T>;
   /** What is loading, for the announcement: "notifications". */
@@ -74,6 +81,8 @@ export interface QueryBoundaryProps<T> {
    * the age still shows offline or when a refresh failed).
    */
   hideUpdated?: boolean;
+  /** Words and a way on for "not available" on this screen; default: the generic wording. */
+  unavailable?: UnavailableCopy;
   children: (data: T) => ReactNode;
 }
 
@@ -84,6 +93,7 @@ export function QueryBoundary<T>({
   empty,
   unavailableOffline,
   hideUpdated = false,
+  unavailable,
   children,
 }: QueryBoundaryProps<T>) {
   const now = useNow();
@@ -95,7 +105,7 @@ export function QueryBoundary<T>({
   // §4.10, §4.14: once the API answers NOT_FOUND or ACCESS_DENIED (access revoked, removed from a
   // roster), cached data of that record is no longer shown, even though the query keeps it.
   if (query.error && presentationForError(query.error) === 'unavailable') {
-    return <StateView variant="unavailable" />;
+    return <StateView variant="unavailable" {...unavailable} />;
   }
   if (query.data === undefined) {
     if (query.error) {
@@ -162,7 +172,7 @@ export function QueryErrorView({
   onRetry: () => void;
   unavailableOffline?: string[];
   /** Words for "not available" on this screen; default: the generic wording. */
-  unavailable?: { title?: string; description?: string };
+  unavailable?: UnavailableCopy;
 }) {
   const now = useNow();
   const presentation = presentationForError(error);

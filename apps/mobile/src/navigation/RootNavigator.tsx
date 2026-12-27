@@ -21,6 +21,7 @@ import { PushTaps } from '../push/PushTaps';
 import { useMotion } from '../ui/motion';
 import { fonts, useTheme, type Theme } from '../ui/theme';
 import { AccountGate } from './AccountGate';
+import { PageTitle } from './PageTitle';
 import { RouteNote } from './RouteNote';
 import { UpdateGate } from './UpdateGate';
 
@@ -130,6 +131,7 @@ export function RootNavigator() {
         </Stack>
         {/* After the stack: a tap that started the app opens over its first screen. */}
         <PushTaps />
+        <PageTitle />
         {DemoOverlay ? <DemoOverlay /> : null}
       </UpdateGate>
     </ThemeProvider>

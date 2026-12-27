@@ -22,7 +22,8 @@
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { useShare } from '../../links/useShare';
 import { mustNotCreateAgain, tookEffectOutcomeLost } from '../../api/command-outcome';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -318,6 +319,7 @@ function FeedCreated({
   url: string;
   onDone: () => void;
 }) {
+  const { verb, share } = useShare();
   return (
     <View style={styles.form} testID="feed-created">
       <View style={styles.actions}>
@@ -328,7 +330,7 @@ function FeedCreated({
         is shown only now; anyone who has it can see these events until you revoke it.
       </Text>
       <View style={styles.actions}>
-        <Button label="Share calendar link" onPress={() => void Share.share({ message: url })} />
+        <Button label={`${verb} calendar link`} onPress={() => void share(url)} />
         <Button label="Done" variant="secondary" onPress={onDone} />
       </View>
     </View>

@@ -20,12 +20,16 @@
  */
 import type { UpdateRequiredError } from '@sportspark/api-client';
 import { useState } from 'react';
-import { Linking, StyleSheet } from 'react-native';
+import { Linking, Platform, StyleSheet } from 'react-native';
 import { LiveRegion, sentences } from '../../ui/announce';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import { makeStyles, spacing } from '../../ui/theme';
+
+/** In a browser the newest version is one reload away (section 3.7 of the ADR-010 specification). */
+export const NEW_VERSION_TITLE = 'A new version is ready';
+export const NEW_VERSION_TEXT = 'Reload the page to go on. A registration you started is kept.';
 
 /** What a screen reader hears when the update screen appears, with the next action. */
 export const UPDATE_REQUIRED_ANNOUNCEMENT = sentences(
@@ -53,6 +57,7 @@ export function UpdateRequiredScreen({
 }) {
   const styles = useStyles();
   const [notOpened, setNotOpened] = useState(false);
+  if (Platform.OS === 'web') return <NewVersion error={error} />;
   const inWords = storeUrl === null || notOpened;
   return (
     <LiveRegion
@@ -82,6 +87,29 @@ export function UpdateRequiredScreen({
           }}
         />
       )}
+      {error.correlationId ? (
+        <Text variant="footnote" tone="muted" selectable>
+          Reference: {error.correlationId}
+        </Text>
+      ) : null}
+    </LiveRegion>
+  );
+}
+
+function NewVersion({ error }: { error: UpdateRequiredError }) {
+  const styles = useStyles();
+  return (
+    <LiveRegion
+      style={styles.overlay}
+      accessibilityViewIsModal
+      announcement={sentences(NEW_VERSION_TITLE, NEW_VERSION_TEXT)}
+      testID="update-required"
+    >
+      <Text variant="title1" heading>
+        {NEW_VERSION_TITLE}
+      </Text>
+      <Text variant="body">{NEW_VERSION_TEXT}</Text>
+      <Button label="Reload" onPress={() => globalThis.location.reload()} />
       {error.correlationId ? (
         <Text variant="footnote" tone="muted" selectable>
           Reference: {error.correlationId}

@@ -14,6 +14,7 @@ import { consoleCrashReporter, installGlobalCrashHandler } from '../src/provider
 import { createDeviceServices } from '../src/providers/services';
 import { PushProvider } from '../src/push/PushProvider';
 import { RootNavigator } from '../src/navigation/RootNavigator';
+import { AppColumn } from '../src/ui/app-column';
 import { ErrorBoundary } from '../src/ui/ErrorBoundary';
 import { GlassProvider } from '../src/ui/GlassSurface';
 import { MotionProvider } from '../src/ui/motion';
@@ -38,14 +39,16 @@ export default function RootLayout() {
           <GlassProvider>
             {/* Motion follows the device's reduce-motion setting (src/ui/motion). */}
             <MotionProvider>
-              <BottomSheetModalProvider>
-                <ToastProvider>
-                  {/* Notices on this phone, registered for whoever is signed in (src/push). */}
-                  <PushProvider>
-                    <RootNavigator />
-                  </PushProvider>
-                </ToastProvider>
-              </BottomSheetModalProvider>
+              <AppColumn>
+                <BottomSheetModalProvider>
+                  <ToastProvider>
+                    {/* Notices on this phone, registered for whoever is signed in (src/push). */}
+                    <PushProvider>
+                      <RootNavigator />
+                    </PushProvider>
+                  </ToastProvider>
+                </BottomSheetModalProvider>
+              </AppColumn>
             </MotionProvider>
           </GlassProvider>
         </ErrorBoundary>

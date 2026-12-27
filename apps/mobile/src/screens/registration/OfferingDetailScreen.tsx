@@ -42,7 +42,7 @@ import { packageGRoutes } from '../../features/package-g/routes';
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Pressable, Share, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useInsets } from '../../ui/insets';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -72,7 +72,7 @@ import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
 import { FieldValue } from '../../ui/Field';
 import { InfoCard } from '../../ui/InfoCard';
-import { QueryBoundary, QueryErrorView } from '../../ui/QueryBoundary';
+import { QueryBoundary, QueryErrorView, type UnavailableCopy } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge, type StatusBadgeProps } from '../../ui/StatusBadge';
@@ -90,7 +90,9 @@ import {
 } from '../../ui/theme';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
-import { buildAppLink } from '../../links/link-targets';
+import { isUuid } from '../../links/link-targets';
+import { linkAddress } from '../../links/share-sheet';
+import { useShare } from '../../links/useShare';
 import { useBusyTimes } from '../../features/register/family-busy';
 import { useExploreFacts } from '../../features/register/explore-facts';
 import {
@@ -855,11 +857,11 @@ function OfferingPage({
   // "North Complex, Gate A" when the activity's place is a space with a gate recorded (M 3d).
   const gate = useGate({ facilityId: o.facilityId, name: o.locationLabel });
   const { linkHost } = useApp().services.config;
-  const share = () => {
-    Share.share({
-      message: `${o.name} · ${shortRange(o.startsOn, o.endsOn)}\n${buildAppLink({ to: 'activity', id: o.id }, linkHost)}`,
-    }).catch(() => undefined);
-  };
+  const { verb, share: send } = useShare();
+  const share = () =>
+    void send(
+      `${o.name} · ${shortRange(o.startsOn, o.endsOn)}\n${linkAddress({ to: 'activity', id: o.id }, linkHost)}`,
+    );
   return (
     <View>
       <View>
@@ -874,7 +876,7 @@ function OfferingPage({
           />
           <IconButton
             icon="ios_share"
-            label="Share"
+            label={verb === 'Share' ? 'Share' : 'Copy link'}
             variant="onMedia"
             onPress={share}
             testID="offering-share"
@@ -967,7 +969,15 @@ function OfferingPage({
   );
 }
 
+const notAvailable = (onAction: () => void): UnavailableCopy => ({
+  title: 'This activity is not available',
+  description: 'It may be over, or the link may be incomplete. See what is open now.',
+  actionLabel: 'See what is open',
+  onAction,
+});
+
 export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
+  const router = useRouter();
   const { session } = useApp();
   const now = useNow();
   const signedIn = session.status === 'signed_in';
@@ -1109,6 +1119,7 @@ export function OfferingDetailScreen({ offeringId }: { offeringId: string }) {
         empty={{ title: 'Not available', description: '' }}
         unavailableOffline={['Registration']}
         hideUpdated
+        unavailable={notAvailable(() => router.replace('/discover'))}
       >
         {(data) => (
           <OfferingPage
@@ -1162,12 +1173,36 @@ const useStyles = makeStyles(({ colors }) => ({
 }));
 
 /** Route component for app/registration/offering/[offeringId].tsx (3d draws its own back button). */
+/** The same words for an activity that is not public and an address that names none (§4.10). */
+export function ActivityNotAvailable() {
+  const router = useRouter();
+  return <StateView variant="unavailable" {...notAvailable(() => router.replace('/discover'))} />;
+}
+
+/** The screen's name, which a browser shows on its tab, from the read the page makes itself. */
+function ActivityName({ offeringId }: { offeringId: string }) {
+  const { session } = useApp();
+  const { data, error } = useApiQuery({
+    path: '/offerings/{id}',
+    request: { path: { id: offeringId } },
+    enabled: session.status !== 'loading' && isUuid(offeringId),
+  });
+  const title = (error ? null : data?.name) ?? 'Activity';
+  return <Stack.Screen options={{ title, headerShown: false }} />;
+}
+
 export function OfferingDetailRoute() {
   const offeringId = param(useLocalSearchParams<{ offeringId: string }>().offeringId) ?? '';
   return (
     <>
-      <Stack.Screen options={{ title: 'Activity', headerShown: false }} />
-      <OfferingDetailScreen offeringId={offeringId} />
+      <ActivityName offeringId={offeringId} />
+      {isUuid(offeringId) ? (
+        <OfferingDetailScreen offeringId={offeringId} />
+      ) : (
+        <Screen>
+          <ActivityNotAvailable />
+        </Screen>
+      )}
     </>
   );
 }

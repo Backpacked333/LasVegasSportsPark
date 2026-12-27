@@ -6,10 +6,10 @@
  * (src/links/link-targets.ts); the message also says how to get in without it.
  */
 import type { Schema } from '@sportspark/api-client';
-import { useState } from 'react';
-import { Share, Text, View } from 'react-native';
-import { buildAppLink } from '../../links/link-targets';
+import { Text, View } from 'react-native';
+import { linkAddress, siteAddress } from '../../links/share-sheet';
 import { invitationMessage } from '../../links/share-text';
+import { useShare } from '../../links/useShare';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -49,24 +49,19 @@ export function InvitationIssued({
 }) {
   const styles = useStyles();
   const { linkHost } = useApp().services.config;
-  const [shareFailed, setShareFailed] = useState(false);
-  const share = async () => {
-    setShareFailed(false);
-    try {
-      await Share.share({
-        message: invitationMessage({
-          lead: `You are invited to join ${teamName}.`,
-          link: buildAppLink(
-            { to: 'team-invitation', id: invitation.id, token: invitation.token },
-            linkHost,
-          ),
-          contact,
-        }),
-      });
-    } catch {
-      setShareFailed(true);
-    }
-  };
+  const { verb, share: send } = useShare();
+  const share = () =>
+    void send(
+      invitationMessage({
+        lead: `You are invited to join ${teamName}.`,
+        link: linkAddress(
+          { to: 'team-invitation', id: invitation.id, token: invitation.token },
+          linkHost,
+        ),
+        contact,
+        site: siteAddress(),
+      }),
+    );
   return (
     <View style={styles.box} testID={`invitation-issued-${invitation.id}`}>
       <StatusBadge {...invitationStatus(invitation)} />
@@ -79,13 +74,10 @@ export function InvitationIssued({
             : `An email is on its way to ${invitation.emailedTo ?? recipient}. You can share the link too: this is the only time the app can show it.`}
       </Text>
       <Button
-        label={`Share the invitation for ${recipient}`}
-        onPress={() => void share()}
+        label={`${verb} the invitation for ${recipient}`}
+        onPress={share}
         variant="secondary"
       />
-      {shareFailed ? (
-        <Text style={styles.body}>The share sheet could not open. Try again.</Text>
-      ) : null}
     </View>
   );
 }

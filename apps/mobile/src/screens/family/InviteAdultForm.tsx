@@ -34,11 +34,12 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
-import { Share, View } from 'react-native';
+import { View } from 'react-native';
 import { mustNotCreateAgain, tookEffectOutcomeLost } from '../../api/command-outcome';
 import { useSupervisedPickup } from '../../api/supervised-pickup';
 import { useApiCommand } from '../../api/useApiCommand';
-import { buildAppLink } from '../../links/link-targets';
+import { linkAddress, siteAddress } from '../../links/share-sheet';
+import { useShare } from '../../links/useShare';
 import { invitationMessage } from '../../links/share-text';
 import { useApp, useConnectivity } from '../../providers/AppProviders';
 import { LiveText, sentences } from '../../ui/announce';
@@ -339,7 +340,8 @@ function IssuedInvitation({
     invalidate: [INVITATION_KEYS.familyList],
   });
   const { linkHost } = useApp().services.config;
-  const link = buildAppLink(
+  const { verb, share } = useShare();
+  const link = linkAddress(
     { to: 'invitation', id: invitation.id, token: invitation.token },
     linkHost,
   );
@@ -398,11 +400,11 @@ function IssuedInvitation({
           </Text>
           <View style={styles.actions}>
             <Button
-              label="Share invitation link"
+              label={`${verb} invitation link`}
               onPress={() =>
-                void Share.share({
-                  message: invitationMessage({ lead: SHARE_LEAD, link, contact }),
-                })
+                void share(
+                  invitationMessage({ lead: SHARE_LEAD, link, contact, site: siteAddress() }),
+                )
               }
             />
           </View>

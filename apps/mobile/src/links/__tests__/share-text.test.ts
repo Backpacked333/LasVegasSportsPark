@@ -12,6 +12,13 @@ describe('invitationMessage (SPK-IAM-004)', () => {
     );
   });
 
+  it('sent from a browser, the way in is the site itself', () => {
+    const site = 'https://play.example.org';
+    expect(invitationMessage({ lead: 'Join us.', link, contact: 'sam@x.test', site })).toContain(
+      `If it does not open, go to ${site}, sign in with sam@x.test, then open You and Invitations.`,
+    );
+  });
+
   it('names no address when the invitation was sent to a person', () => {
     expect(invitationMessage({ lead: 'Join us.', link, contact: null })).toContain(
       'install the Sportspark app, sign in, then open You and Invitations.',
