@@ -101,7 +101,7 @@ jobs:
       - run: >-
           pnpm exec vitest run --shard=${{ matrix.part }}/6 --reporter=default --reporter=json
           --outputFile.json=test-results/pglite-${{ matrix.part }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: results-pglite-${{ matrix.part }}
           path: test-results/*.json
@@ -126,7 +126,7 @@ jobs:
       - run: |
           mkdir -p test-results
           pnpm test:mobile --json --outputFile="$GITHUB_WORKSPACE/test-results/mobile-1.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: results-mobile
           path: test-results/*.json
@@ -185,7 +185,7 @@ jobs:
           --outputFile.json=test-results/postgres-${{ matrix.part }}.json
         env:
           TEST_DATABASE_URL: postgres://sportspark:sportspark@localhost:5432/sportspark_test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: results-postgres-${{ matrix.part }}
           path: test-results/*.json
@@ -329,7 +329,7 @@ jobs:
       - name: Rehearse signing in (spec §4.13, §4.14, SPK-IAM-001, SPK-IAM-002)
         run: pnpm --filter @sportspark/staff e2e:sign-in
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: apps/staff/playwright-report
@@ -364,7 +364,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22.24.0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: results-*
           path: test-results

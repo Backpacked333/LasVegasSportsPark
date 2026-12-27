@@ -156,7 +156,7 @@ jobs:
           mkdir -p release
           name=$(printf '%s' '${{ matrix.name }}' | tr '[:lower:]' '[:upper:]')
           echo "${name}_IMAGE=${{ steps.name.outputs.image }}@${{ steps.push.outputs.digest }}" > "release/${{ matrix.name }}.env"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.name }}
           path: release
@@ -176,7 +176,7 @@ jobs:
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/sportspark' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: inputs.action == 'release'
         with:
           pattern: release-*
