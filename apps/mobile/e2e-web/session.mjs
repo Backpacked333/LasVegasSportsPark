@@ -35,7 +35,10 @@ const SITE_PORT = 4643;
 const API_PORT = 4644;
 const PROVIDER_PORT = 4645;
 const SITE = `https://localhost:${SITE_PORT}`;
-const ISSUER = `http://127.0.0.1:${PROVIDER_PORT}`;
+const ISSUER_PORT = 4646;
+// Another site than the app's, as the real one will be, and https: Safari's engine lets a page
+// that came over https ask nothing over http, not even on the same machine.
+const ISSUER = `https://127.0.0.1:${ISSUER_PORT}`;
 const CLIENT = 'browser-app';
 const COOKIE = '__Secure-sportspark-session';
 const expect = playwright.expect.configure({ timeout: 20_000 });
@@ -56,25 +59,31 @@ async function step(what, work) {
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 
+function passOn(req, res, port) {
+  const onward = http.request(
+    { host: '127.0.0.1', port, path: req.url, method: req.method, headers: req.headers },
+    (answer) => {
+      res.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(res);
+    },
+  );
+  onward.on('error', () => res.writeHead(502).end());
+  req.pipe(onward);
+}
+
+function listen(server, port) {
+  stops.push(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+}
+
 /** One address for the app and its API, as ADR-010 asks: files, else the API, else the app's page. */
 function serve(folder, tls) {
   const server = https.createServer(tls, (req, res) => {
     if (req.url.startsWith('/v1/')) {
-      const onward = http.request(
-        {
-          host: '127.0.0.1',
-          port: API_PORT,
-          path: req.url,
-          method: req.method,
-          headers: req.headers,
-        },
-        (answer) => {
-          res.writeHead(answer.statusCode, answer.headers);
-          answer.pipe(res);
-        },
-      );
-      onward.on('error', () => res.writeHead(502).end());
-      req.pipe(onward);
+      passOn(req, res, API_PORT);
       return;
     }
     const { pathname } = new URL(req.url, SITE);
@@ -84,7 +93,7 @@ function serve(folder, tls) {
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
     res.end(readFileSync(file));
   });
-  return new Promise((resolve) => server.listen(SITE_PORT, '127.0.0.1', () => resolve(server)));
+  return listen(server, SITE_PORT);
 }
 
 async function startAll() {
@@ -93,7 +102,14 @@ async function startAll() {
   const at = (name) => path.join(folder, name);
   await run('openssl', [
     ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost'],
-    ...['-addext', 'subjectAltName=DNS:localhost', '-keyout', at('key'), '-out', at('crt')],
+    ...[
+      '-addext',
+      'subjectAltName=DNS:localhost,IP:127.0.0.1',
+      '-keyout',
+      at('key'),
+      '-out',
+      at('crt'),
+    ],
   ]);
 
   const provider = new StandInProvider({
@@ -103,6 +119,12 @@ async function startAll() {
   });
   await provider.start();
   stops.push(() => provider.stop());
+  provider.issuer = ISSUER;
+  const tls = { key: readFileSync(at('key')), cert: readFileSync(at('crt')) };
+  await listen(
+    https.createServer(tls, (req, res) => passOn(req, res, PROVIDER_PORT)),
+    ISSUER_PORT,
+  );
 
   const site = path.join(mobile, 'dist-e2e');
   if (!process.argv.includes('--keep-build') || !existsSync(site)) {
@@ -134,11 +156,7 @@ async function startAll() {
     );
   }
 
-  const server = await serve(site, { key: readFileSync(at('key')), cert: readFileSync(at('crt')) });
-  stops.push(() => {
-    server.closeAllConnections();
-    server.close();
-  });
+  await serve(site, tls);
 
   // The development seed signs in without a service, so it runs first, on the same database.
   const database = at('database');
@@ -153,6 +171,8 @@ async function startAll() {
     stops.push(
       await startApi(database, {
         AUTH_MODE: 'oidc',
+        // The API reads the service's keys and tokens itself, and trusts this run's certificate.
+        NODE_EXTRA_CA_CERTS: at('crt'),
         AUTH_ISSUER: ISSUER,
         AUTH_JWKS_URL: `${ISSUER}/jwks.json`,
         AUTH_AUDIENCE: 'sportspark-api',
@@ -230,6 +250,8 @@ const stored = (page) =>
 
 async function rehearse(name) {
   console.log(`\n${name}`);
+  /** What the browser itself complained about; shown only when a step fails. */
+  const heard = [];
   const browser = await playwright[name].launch(
     // A machine with a Chromium of its own instead of the one Playwright downloads.
     name === 'chromium' && process.env.CHROMIUM_PATH
@@ -240,6 +262,13 @@ async function rehearse(name) {
     const context = await browser.newContext({
       ignoreHTTPSErrors: true,
       viewport: { width: 390, height: 844 },
+    });
+    context.on('console', (message) => {
+      if (message.type() === 'error') heard.push(message.text());
+    });
+    context.on('requestfailed', (request) => {
+      const { origin, pathname } = new URL(request.url());
+      heard.push(`${request.method()} ${origin}${pathname}: ${request.failure()?.errorText}`);
     });
     const asked = [];
     context.on('request', (request) => {
@@ -424,6 +453,7 @@ async function rehearse(name) {
         .innerText()
         .catch(() => '')}`,
     );
+    console.error(`The browser said:\n${heard.slice(-15).join('\n')}`);
     throw error;
   } finally {
     await browser.close();
