@@ -335,6 +335,26 @@ jobs:
           path: apps/staff/playwright-report
           retention-days: 7
 
+  e2e-app-web:
+    name: Customer app in a browser (session; Chromium and WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.24.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @sportspark/mobile exec playwright install --with-deps chromium webkit
+      # A release export against the built API and a stand-in for the sign-in service (ADR-010).
+      - name: Signing in, two tabs, an outage and signing out (spec §4.12, §4.13, §4.14)
+        run: pnpm --filter @sportspark/mobile e2e:web --browsers chromium,webkit
+
   # The one check that branch protection and the deploy workflow name (ADR-011). It always runs: a
   # skipped job would count as passed.
   all-checks:
@@ -350,6 +370,7 @@ jobs:
         container-image,
         server-stack,
         e2e-staff,
+        e2e-app-web,
       ]
     runs-on: ubuntu-latest
     timeout-minutes: 10

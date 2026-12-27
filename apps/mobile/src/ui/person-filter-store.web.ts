@@ -1,12 +1,8 @@
 /**
- * Browser preview storage: the web build's stand-in for `person-filter-store.ts` (Metro picks this
- * file on the web only; the app's iOS and Android bundles never contain it, and
- * scripts/check-release-bundle.mjs fails if they do). The "who" filter lives in the browser's
- * localStorage under the same key. Unavailable storage leaves "Everyone".
+ * The household "who" filter in a browser (Metro picks this file on the web only): an opaque id in
+ * the tab's `sessionStorage`, gone with the tab and at sign-out (ADR-010). Unavailable storage leaves
+ * "Everyone".
  */
-
-/** Marks this stand-in in a bundle for scripts/check-release-bundle.mjs (code, not a comment). */
-export const STORAGE_KIND = 'Browser preview storage';
 
 export const PERSON_FILTER_STORAGE_KEY = 'sportspark.person-filter';
 
@@ -16,11 +12,9 @@ export interface PersonFilterStore {
 }
 
 export class SecurePersonFilterStore implements PersonFilterStore {
-  readonly kind = STORAGE_KIND;
-
   read(): string | null {
     try {
-      return globalThis.localStorage?.getItem(PERSON_FILTER_STORAGE_KEY) || null;
+      return globalThis.sessionStorage?.getItem(PERSON_FILTER_STORAGE_KEY) || null;
     } catch {
       return null;
     }
@@ -28,7 +22,8 @@ export class SecurePersonFilterStore implements PersonFilterStore {
 
   write(personId: string | null): void {
     try {
-      globalThis.localStorage?.setItem(PERSON_FILTER_STORAGE_KEY, personId ?? '');
+      if (personId === null) globalThis.sessionStorage?.removeItem(PERSON_FILTER_STORAGE_KEY);
+      else globalThis.sessionStorage?.setItem(PERSON_FILTER_STORAGE_KEY, personId);
     } catch {
       // The choice applies until the page closes.
     }

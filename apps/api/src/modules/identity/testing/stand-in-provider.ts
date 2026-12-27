@@ -251,10 +251,10 @@ export interface OidcClient {
     refreshToken: string,
   ): Promise<OidcTokens>;
 }
-const CLIENT_MODULE = path.resolve(__dirname, '../../../../../../packages/api-client/src/oidc.ts');
-
 export async function loadOidcClient(): Promise<OidcClient> {
-  return (await import(/* @vite-ignore */ CLIENT_MODULE)) as OidcClient;
+  // Looked up here: the browser check of the customer app loads this file without a bundler.
+  const module = path.resolve(__dirname, '../../../../../../packages/api-client/src/oidc.ts');
+  return (await import(/* @vite-ignore */ module)) as OidcClient;
 }
 
 /** What an app gives the sign-in code: this machine's network, randomness, hashing and time. */

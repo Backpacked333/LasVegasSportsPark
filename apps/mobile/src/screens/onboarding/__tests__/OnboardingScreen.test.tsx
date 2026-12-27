@@ -5,6 +5,7 @@
 import { fakeResponse } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Image } from 'expo-image';
+import type * as ExpoRouter from 'expo-router';
 import { useEffect } from 'react';
 import { onboardingArtwork } from '../../../artwork/manifest';
 import { clearLinkSecrets, holdLinkSecret, readLinkSecret } from '../../../links/link-secrets';
@@ -24,6 +25,17 @@ import {
 } from '../../account/__tests__/fixtures';
 import { OnboardingRoute, OnboardingScreen } from '../OnboardingScreen';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
+
+let mockParams: Record<string, string> = {};
+const mockReplace = jest.fn();
+jest.mock('expo-router', () => {
+  const actual = jest.requireActual<typeof ExpoRouter>('expo-router');
+  return {
+    ...actual,
+    useLocalSearchParams: () => mockParams,
+    useRouter: () => ({ ...actual.useRouter(), replace: mockReplace }),
+  };
+});
 
 const SELF_PERSON = person(SELF, 'Alex', 'Morgan');
 
@@ -49,7 +61,10 @@ function claimAccepted() {
   };
 }
 
-afterEach(clearLinkSecrets);
+afterEach(() => {
+  clearLinkSecrets();
+  mockParams = {};
+});
 
 describe('SCR-C-01 OnboardingScreen', () => {
   it('signed out: shows every step as not started and offers sign-in and recovery (fresh installation)', async () => {
@@ -501,7 +516,32 @@ describe('SCR-C-01 OnboardingScreen', () => {
     expect(await screen.findByText('Stay in touch')).toBeOnTheScreen();
     expect(screen.queryByText(/camera|notifications/iu)).toBeNull();
     expect(screen.getByRole('button', { name: 'Go to Home' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Continue where you were' })).toBeNull();
   });
+
+  it.each([
+    ['/registration/offering/swim', true],
+    ['//elsewhere.example', false],
+  ])(
+    'NA-04: the last step leads back to what the person came for (%s: %s)',
+    async (to, offered) => {
+      mockParams = { returnTo: to };
+      const app = createTestApp({
+        routes: {
+          'GET /me': ok(me({ person: SELF_PERSON })),
+          'GET /people/{id}': ok(personDetail(SELF_PERSON)),
+        },
+      });
+      render(<OnboardingScreen />, { wrapper: app.wrapper });
+      expect(await screen.findByText('Stay in touch')).toBeOnTheScreen();
+      const back = screen.queryByRole('button', { name: 'Continue where you were' });
+      expect(back !== null).toBe(offered);
+      if (back) {
+        fireEvent.press(back);
+        expect(mockReplace).toHaveBeenCalledWith(to);
+      }
+    },
+  );
 
   it('shows the participant record step as linked once the API links the account (interrupted onboarding resumes)', async () => {
     const app = createTestApp({

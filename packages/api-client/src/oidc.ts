@@ -306,17 +306,11 @@ async function tokenRequest(
 }
 
 /**
- * Checks the address the provider sent the person back to and exchanges its code for tokens. The
- * `state` must be the one this application created (the answer belongs to this request), and when
- * the provider returns an ID token its `nonce` must match too.
+ * Checks the address the provider sent the person back to and returns the code it carries. The
+ * `state` must be the one this application created: the answer belongs to this request. The app in a
+ * browser stops here and lets the API exchange the code (ADR-010).
  */
-export async function completeAuthorization(
-  config: OidcConfig,
-  endpoints: OidcEndpoints,
-  platform: OidcPlatform,
-  pending: PendingAuthorization,
-  callbackUrl: string,
-): Promise<OidcTokens> {
+export function readAuthorizationCode(pending: PendingAuthorization, callbackUrl: string): string {
   // §4.14: without a request this application really started there is nothing an answer can belong
   // to. An empty state, verifier or nonce would also be matched by an answer somebody else made.
   if (!isPendingAuthorization(pending)) {
@@ -343,6 +337,21 @@ export async function completeAuthorization(
   }
   const code = params.get('code');
   if (!code) throw new OidcError('response_mismatch', 'The sign-in answer carried no code.');
+  return code;
+}
+
+/**
+ * Checks the answer (`readAuthorizationCode`) and exchanges its code for tokens. When the provider
+ * returns an ID token its `nonce` must match too.
+ */
+export async function completeAuthorization(
+  config: OidcConfig,
+  endpoints: OidcEndpoints,
+  platform: OidcPlatform,
+  pending: PendingAuthorization,
+  callbackUrl: string,
+): Promise<OidcTokens> {
+  const code = readAuthorizationCode(pending, callbackUrl);
   const result = await tokenRequest(endpoints, platform, {
     grant_type: 'authorization_code',
     code,

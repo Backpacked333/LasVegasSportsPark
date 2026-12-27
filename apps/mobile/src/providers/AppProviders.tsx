@@ -43,6 +43,11 @@ export interface SessionState {
   session: Session | null;
   /** The API rejected the stored session (expired or revoked); the user must sign in again. */
   expired: boolean;
+  /**
+   * Signed out as far as this page knows, because nobody could be asked (ADR-010: the app in a
+   * browser finds out from the API). It is asked again until there is an answer.
+   */
+  undecided?: boolean;
 }
 
 export interface AppContextValue {
@@ -91,6 +96,9 @@ export const MUTATION_DEFAULTS = { retry: false, networkMode: 'always' } as cons
 
 /** How long signing out waits for `beforeSignOut` tasks; without a connection they fail at once. */
 export const SIGN_OUT_GRACE_MS = 4_000;
+
+/** How often a page in a browser asks again whether somebody is signed in, after an outage. */
+export const UNDECIDED_RETRY_MS = 10_000;
 
 /** Resolves when every task has ended, however it ended, or after `ms`. */
 async function settledWithin(tasks: Promise<unknown>[], ms: number): Promise<void> {
@@ -156,6 +164,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
           status: loaded ? 'signed_in' : 'signed_out',
           session: loaded,
           expired: false,
+          undecided: services.browser?.session.undecided ?? false,
         });
       })
       .catch(() => {
@@ -166,7 +175,31 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
     return () => {
       active = false;
     };
-  }, [services.sessionStore]);
+  }, [services.sessionStore, services.browser]);
+
+  const browserSession = services.browser?.session;
+  useEffect(
+    () =>
+      // The app in a browser: another tab signed in or out, or an answer came after an outage.
+      browserSession?.subscribe((change) => {
+        if (change.kind === 'ended') linkSecretsSessionExpired();
+        else linkSecretsFollowSession(change.kind === 'signed_in' ? change.session : null);
+        client.clear();
+        setKnownRecord(null);
+        setSession(
+          change.kind === 'signed_in'
+            ? { status: 'signed_in', session: change.session, expired: false }
+            : { status: 'signed_out', session: null, expired: change.kind === 'ended' },
+        );
+      }),
+    [browserSession, client, setKnownRecord],
+  );
+  const undecided = session.undecided === true;
+  useEffect(() => {
+    if (!undecided || !browserSession || reachable === false) return;
+    const timer = setInterval(() => void browserSession.retry(), UNDECIDED_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [undecided, browserSession, reachable]);
 
   const api = useMemo(
     () =>

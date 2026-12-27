@@ -53,6 +53,31 @@ SPORTSPARK_API_BASE_URL=http://localhost:3000/v1 pnpm --filter @sportspark/mobil
 | `pnpm --filter @sportspark/mobile export:ios`  | Release bundle export, then `scripts/check-release-bundle.mjs` (CI runs this) |
 | `pnpm --filter @sportspark/mobile screenshots` | Browser screenshots and contact sheet (needs `pnpm demo --web`; see below)    |
 
+## The app in a browser: sign-in and session (ADR-010)
+
+**Verified** in Chromium, on this repository's own build (not on a phone, and not with a hosted
+sign-in service, which is DEC-018, **Pending decision**). **Not open to anyone**: the API answers a
+browser only with `CUSTOMER_WEB=on`, and links, the size of the page and serving it are still to
+build. Whether it opens is DEC-133 (**Pending decision**).
+
+- `pnpm --filter @sportspark/mobile export:web` writes the release build to `dist-web/` and checks
+  that it holds no preview, demo or development code. It needs `SPORTSPARK_AUTH_ISSUER` and
+  `SPORTSPARK_AUTH_CLIENT_ID`, the browser app's own client id; without them nobody can sign in.
+- Signing in is a visit to the service's page and back to `/sign-in` (`src/session/browser/`). The
+  lasting sign-in is in a cookie that no script can read; the short-lived token is only in the
+  memory of the tab. A tab that opens asks the API to renew. Tabs take turns, so two of them renew
+  once, and signing out reaches every tab.
+- Only a refusal ends the session. When the API cannot be reached the app says "We can't check your
+  sign-in right now" and tries again (§4.12). A sign-out without a connection is finished by the
+  next page that opens.
+- What stays in the browser: `localStorage` has the theme and a note that someone is signed in, with
+  no name, id or token. `sessionStorage`, which ends with the tab, has the chosen child, the
+  registration in progress and, during the visit to the sign-in page only, the sign-in attempt and
+  the codes of an opened link. Signing out clears it. The pass is never stored.
+- `pnpm --filter @sportspark/mobile e2e:web` (after `pnpm build`; needs `openssl`) rehearses all of
+  this in a real browser. `CHROMIUM_PATH` names a Chromium of the machine's own. The checks of a pull
+  request run it in Chromium and in WebKit, Safari's engine.
+
 ## Browser preview and screenshots (development only)
 
 **Verified** (2026-11-16, by running it): `pnpm demo --fresh --web` (repository root) seeds the demo
@@ -76,9 +101,9 @@ reports an error. **Verified** on 2026-12-12 (lane F, `docs/design/park-redesign
 against `DEMO_PORT_OFFSET=600 pnpm demo --fresh --web`, classic at 390×844 and Legends for 1b, 5a
 and 1g.
 
-- The browser has no secure store: `*.web.ts` stand-ins (theme, session, pass, registration
-  progress) keep those values in `localStorage` or `sessionStorage`. Each carries the marker
-  `Browser preview storage`, and `scripts/check-release-bundle.mjs` fails a native bundle that
+- Without a sign-in service the preview keeps its development session and the pass in
+  `sessionStorage` (`secure-session-store.web.ts`, `pass-preview-storage.ts`). Each carries the
+  marker `Browser preview storage`, and `scripts/check-release-bundle.mjs` fails a release bundle that
   contains it (or `Design system gallery`).
 - Glass is solid on the web, motion follows the browser's reduced-motion setting and haptics are
   silent. A browser render is not native acceptance (§6.2).
@@ -903,7 +928,7 @@ against later SDK 57 patches published after that floor.)
 | `react-test-renderer` (dev)              | 19.2.3  | 2025-12-11 | Renderer for React Native Testing Library 13                                                                                                                                                       |
 | `@types/jest` (dev)                      | 29.5.14 | 2024-10-23 | Jest types                                                                                                                                                                                         |
 | `@types/react` (dev)                     | 19.2.18 | 2026-07-30 | React types                                                                                                                                                                                        |
-| `react-native-web` (dev)                 | 0.21.4  | 2026-10-08 | The browser preview build for screenshots (`pnpm demo --web`); development only                                                                                                                    |
+| `react-native-web` (dev)                 | 0.21.4  | 2026-10-08 | The app in a browser (`export:web`) and the preview for screenshots; not in the native app                                                                                                         |
 | `react-dom` (dev)                        | 19.2.3  | 2025-12-11 | Required by react-native-web; the version SDK 57 names                                                                                                                                             |
 | `@playwright/test` (dev)                 | 1.63.0  | 2026-09-04 | Browser for `scripts/screenshots.mjs`; the staff app's version, so the lockfile holds one copy                                                                                                     |
 

@@ -1,12 +1,8 @@
 /**
- * Browser preview storage: the web build's stand-in for `known-record-store.ts` (Metro picks this
- * file on the web only; the app's iOS and Android bundles never contain it, and
- * scripts/check-release-bundle.mjs fails if they do). Kept in sessionStorage beside the preview's
- * session, under the same key.
+ * Which login account is known to have a record (`known-record-store.ts`), in a browser (Metro picks
+ * this file on the web only): its opaque id in the tab's `sessionStorage`, gone with the tab and at
+ * sign-out (ADR-010).
  */
-
-/** Marks this stand-in in a bundle for scripts/check-release-bundle.mjs (code, not a comment). */
-export const STORAGE_KIND = 'Browser preview storage';
 
 export const KNOWN_RECORD_STORAGE_KEY = 'sportspark.account-with-record';
 
@@ -16,8 +12,6 @@ export interface KnownRecordStore {
 }
 
 export class SecureKnownRecordStore implements KnownRecordStore {
-  readonly kind = STORAGE_KIND;
-
   read(): string | null {
     try {
       return globalThis.sessionStorage?.getItem(KNOWN_RECORD_STORAGE_KEY) || null;
@@ -28,7 +22,8 @@ export class SecureKnownRecordStore implements KnownRecordStore {
 
   write(accountId: string | null): void {
     try {
-      globalThis.sessionStorage?.setItem(KNOWN_RECORD_STORAGE_KEY, accountId ?? '');
+      if (accountId === null) globalThis.sessionStorage?.removeItem(KNOWN_RECORD_STORAGE_KEY);
+      else globalThis.sessionStorage?.setItem(KNOWN_RECORD_STORAGE_KEY, accountId);
     } catch {
       // Not remembered.
     }

@@ -40,6 +40,8 @@ apps/mobile/screenshots/
 *.hbc
 # Vite (apps/staff): build output is dist/ above (demo builds: dist-demo/); local env files are .env.* above
 dist-demo/
+dist-web/
+dist-e2e/
 # Source maps of a release build, kept out of what is served (apps/staff/vite.config.ts)
 dist-maps/
 # Demo database (pnpm demo)

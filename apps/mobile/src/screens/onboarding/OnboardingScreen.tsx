@@ -21,6 +21,9 @@
  *    registration, where there is something to be told about (`push/PushInvite`), and essential
  *    notices always appear in the in-app inbox (SPK-COMMS-007). The app uses no camera.
  *
+ * Someone who came to register for something and had to sign in first (the app in a browser,
+ * ADR-010) goes back to it from the last step ("Continue where you were").
+ *
  * The operator's privacy notice and terms are linked at the foot; the account agrees to them when it
  * opens the app after this step (`features/privacy/AgreementGate`, §4.14).
  *
@@ -30,7 +33,7 @@
  * commands disabled); processing (busy buttons); success (Linked, Verified); partial completion:
  * not permitted (each step is one server fact); recovery required (resumes from server state).
  */
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { onboardingArtwork, type OnboardingArt } from '../../artwork/manifest';
@@ -38,6 +41,7 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { DocumentButtons } from '../../features/privacy/documents';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { useApp } from '../../providers/AppProviders';
+import { returnAddress } from '../../session/browser/browser-sign-in';
 import { SignOutButton } from '../../session/SignOutButton';
 import { Artwork } from '../../ui/Artwork';
 import { Button } from '../../ui/Button';
@@ -285,6 +289,7 @@ function contactStatus(state: ContactState | null): StatusBadgeProps {
 
 function LinkedOnboarding({ personId }: { personId: string }) {
   const router = useRouter();
+  const returnTo = returnAddress(useLocalSearchParams().returnTo);
   const styles = useStyles();
   // Same query (and cache entry) as ContactPointStep: the step list and the step agree.
   const detail = useApiQuery({ path: '/people/{id}', request: { path: { id: personId } } });
@@ -322,6 +327,12 @@ function LinkedOnboarding({ personId }: { personId: string }) {
             <StatusBadge tone="success" label="Verified" />
             <Text variant="body">Your account is set up.</Text>
           </>
+        ) : null}
+        {returnTo ? (
+          <Button
+            label="Continue where you were"
+            onPress={() => router.replace(returnTo as Href)}
+          />
         ) : null}
         <Button label="Go to Home" variant="secondary" onPress={() => router.replace('/')} />
       </View>

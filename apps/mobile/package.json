@@ -13,6 +13,8 @@
     "lint": "eslint .",
     "export:ios": "expo export --platform ios --output-dir dist && node scripts/check-release-bundle.mjs dist",
     "export:android": "expo export --platform android --output-dir dist && node scripts/check-release-bundle.mjs dist",
+    "export:web": "expo export --platform web --output-dir dist-web && node scripts/check-release-bundle.mjs dist-web",
+    "e2e:web": "node --experimental-transform-types --disable-warning=ExperimentalWarning e2e-web/session.mjs",
     "check:native": "node scripts/check-native-config.mjs",
     "icons": "node scripts/render-icons.mjs",
     "screenshots": "node scripts/screenshots.mjs"

@@ -9,6 +9,8 @@ module.exports = tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/dist-demo/**',
+      '**/dist-web/**',
+      '**/dist-e2e/**',
       '**/dist-maps/**',
       '**/coverage/**',
       '.claude/**',

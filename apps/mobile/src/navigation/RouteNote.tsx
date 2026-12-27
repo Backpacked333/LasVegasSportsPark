@@ -3,20 +3,30 @@
  * (`people/[id]`), so a report says where something failed and never whose record was open. It is
  * noted while drawing, before the stack beside it, because a screen that fails to draw never gets
  * as far as an effect.
+ *
+ * It also keeps the address to come back to after signing in in a browser, where that is a visit to
+ * another page (ADR-010, NA-04).
  */
-import { useSegments } from 'expo-router';
+import { useSegments, useUnstableGlobalHref } from 'expo-router';
+import { returnAddress } from '../session/browser/browser-sign-in';
 
-const open: { route: string | null } = { route: null };
+const open: { route: string | null; address: string | null } = { route: null, address: null };
 
 export function openRoute(): string | null {
   return open.route;
 }
 
-function note(segments: readonly string[]): void {
+/** The address of the last screen that was not part of signing in. */
+export function addressBeforeSignIn(): string | null {
+  return open.address;
+}
+
+function note(segments: readonly string[], address: string): void {
   open.route = segments.join('/') || 'index';
+  open.address = returnAddress(address) ?? open.address;
 }
 
 export function RouteNote() {
-  note(useSegments());
+  note(useSegments(), useUnstableGlobalHref());
   return null;
 }

@@ -3,27 +3,19 @@
  * with deterministic doubles (memory session store, manual connectivity, fake fetch, fixed clock,
  * recorded haptics).
  */
-import {
-  RefreshingSessionStore,
-  type FetchLike,
-  type KeyGenerator,
-  type SessionStore,
-} from '@sportspark/api-client';
+import type { FetchLike, KeyGenerator, SessionStore } from '@sportspark/api-client';
 import { randomUUID } from 'expo-crypto';
 import { readAppConfig, type AppConfig } from '../config/app-config';
-import {
-  createManagedSignIn,
-  deviceOidcPlatform,
-  openDeviceAuthSession,
-  type ManagedSignIn,
-} from '../session/managed-sign-in';
+import type { BrowserSession } from '../session/browser/browser-session';
+import type { BrowserSignIn } from '../session/browser/browser-sign-in';
+import { createDeviceSession } from '../session/device-session';
+import type { ManagedSignIn } from '../session/managed-sign-in';
 import { SecureKnownRecordStore, type KnownRecordStore } from '../session/known-record-store';
 import { openRoute } from '../navigation/RouteNote';
 import type { CardEntry } from '../features/money/cards/card-entry';
 import type { DevicePush } from '../push/device-push';
 import { createExpoPush } from '../push/expo-push';
 import { SecurePushChoiceStore, type PushChoiceStore } from '../push/push-choice-store';
-import { SecureSessionStore } from '../session/secure-session-store';
 import { SecurePersonFilterStore, type PersonFilterStore } from '../ui/person-filter-store';
 import { SecureThemeStore } from '../ui/secure-theme-store';
 import type { ThemePreferenceStore } from '../ui/theme-preference';
@@ -59,6 +51,8 @@ export interface AppServices {
   haptics: Haptics;
   /** Managed sign-in at the identity provider; absent when the build names no provider (DEC-018). */
   managedSignIn?: ManagedSignIn | null;
+  /** The app in a browser (ADR-010): how it signs in, and the session its tabs share. */
+  browser?: { signIn: BrowserSignIn; session: BrowserSession } | null;
   /** Shows the payment provider's page; the system browser when absent (SPK-PAY-007). */
   cardEntry?: CardEntry;
   /** Notices on this phone (DEC-061); absent where this build cannot receive them. */
@@ -70,19 +64,10 @@ export interface AppServices {
 export function createDeviceServices(): AppServices {
   const config = readAppConfig();
   const now = () => new Date();
-  const managedSignIn = config.auth
-    ? createManagedSignIn(config.auth, {
-        platform: deviceOidcPlatform(now),
-        openAuthSession: openDeviceAuthSession,
-      })
-    : null;
-  const stored = new SecureSessionStore();
   return {
     config,
     // §4.13: with managed sign-in the bearer token is renewed shortly before it expires.
-    sessionStore: managedSignIn
-      ? new RefreshingSessionStore(stored, (token) => managedSignIn.renew(token), now)
-      : stored,
+    ...createDeviceSession(config, now),
     knownRecordStore: new SecureKnownRecordStore(),
     connectivity: expoNetworkSource,
     appState: reactNativeAppStateSource,
@@ -95,7 +80,6 @@ export function createDeviceServices(): AppServices {
     themeStore: new SecureThemeStore(),
     personFilterStore: new SecurePersonFilterStore(),
     haptics: platformHaptics(),
-    managedSignIn,
     push:
       config.pushProjectId && config.platform !== 'web'
         ? createExpoPush(config.pushProjectId, config.platform)

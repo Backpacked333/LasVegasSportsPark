@@ -1,30 +1,19 @@
 /**
- * Browser preview storage: the web build's stand-in for `pass-secure-storage.ts` (Metro picks this
- * file on the web only; the app's iOS and Android bundles never contain it, and
- * scripts/check-release-bundle.mjs fails if they do). The web build is a development preview for
- * screenshots against the local demo API, not a product surface (§2.2). A browser has no platform
- * secure store: the pass reference lives in localStorage, which is not secure storage.
+ * The facility pass in a browser (Metro picks this file on the web only). A browser has no secure
+ * store, so nothing of the pass is kept: it is shown when the API answers, and not without a
+ * connection (SCR-C-05; ADR-010, section 3.5 of its specification). A development build keeps the
+ * preview's (`pass-preview-storage.ts`); Metro folds the conditional and a release has no trace of it.
  */
+import type * as PreviewModule from './pass-preview-storage';
 import type { PassSecureStorage } from './pass-secure-storage';
 
-/** Marks this stand-in in a bundle for scripts/check-release-bundle.mjs (code, not a comment). */
-export const STORAGE_KIND = 'Browser preview storage';
-
-function storage(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export const passSecureStorage: PassSecureStorage & { kind: string } = {
-  kind: STORAGE_KIND,
-  getItem: async (key) => storage()?.getItem(key) ?? null,
-  setItem: async (key, value) => {
-    storage()?.setItem(key, value);
-  },
-  removeItem: async (key) => {
-    storage()?.removeItem(key);
-  },
+export const NO_STORAGE: PassSecureStorage = {
+  getItem: async () => null,
+  setItem: async () => undefined,
+  removeItem: async () => undefined,
 };
+
+export const passSecureStorage: PassSecureStorage = __DEV__
+  ? // eslint-disable-next-line @typescript-eslint/no-require-imports -- must stay a conditional require so release bundles drop the module
+    (require('./pass-preview-storage') as typeof PreviewModule).passSecureStorage
+  : NO_STORAGE;

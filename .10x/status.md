@@ -11,7 +11,7 @@ Branch: `claude/peaceful-albattani-7k5n37` (pull request 37). Specification:
 | 1 Strategy       | Complete           | `decisions/cto`, `decisions/product-manager`                 |
 | 2 Design         | M1 and M2 complete | ADR-011; ADR-010, PA-23, DEC-133, DEC-134                    |
 | 3 Planning       | M1 and M2 complete | `decisions/engineering-manager`, `decisions/senior-engineer` |
-| 4 Implementation | M1 complete        | M2 part 2 built (the API's browser session); part 3 is next  |
+| 4 Implementation | M1 complete        | M2 parts 2 and 3 built (the browser session); part 4 is next |
 | 5 Verification   | Not started        |                                                              |
 | 6 Delivery       | Not started        |                                                              |
 
