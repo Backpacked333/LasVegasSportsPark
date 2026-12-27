@@ -1,4 +1,11 @@
-import { KeysetInstant, keysetInstant, type RecoveryMode } from '../../kernel';
+import {
+  CLIENT_INFO_HEADER,
+  KeysetInstant,
+  keysetInstant,
+  parseClientIdentity,
+  type AppConfig,
+  type RecoveryMode,
+} from '../../kernel';
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import {
   DomainError,
@@ -46,6 +53,7 @@ import type {
   OrdersTable,
   PaymentAttemptsTable,
   PaymentRefundablesTable,
+  PaymentStartedFrom,
   QuoteLinesTable,
   QuotesTable,
   ReceiptsTable,
@@ -84,6 +92,43 @@ export const CorrelationId = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext): string | null =>
     ctx.switchToHttp().getRequest<RequestWithContext>().correlationId ?? null,
 );
+
+/**
+ * The client a payment is started with (SPK-PAY-007, ADR-010): the customer app in a browser, or
+ * the phone app for everything else. Read from the header every client sends (§4.13). It is not
+ * proof of anything: it only picks one of the two ways back this installation has.
+ */
+export const StartedFrom = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext): PaymentStartedFrom => {
+    const sent = ctx.switchToHttp().getRequest<RequestWithContext>().headers[CLIENT_INFO_HEADER];
+    const client = typeof sent === 'string' ? parseClientIdentity(sent) : null;
+    return client?.app === 'mobile' && client.platform === 'web' ? 'browser' : 'app';
+  },
+);
+
+/** What the payer is on the provider's page for. */
+export type CardPageSubject = { payment: string } | { card: string };
+
+/**
+ * Where the browser goes after the provider's page. It claims nothing about the outcome (§4.11).
+ *
+ * - The phone app: this installation's own page, which hands over to the app
+ *   (`PaymentConfigurationController.returned`). Null without a public address.
+ * - The browser app, while it is on: its own page, which asks what became of the payment or card
+ *   named in the address. The id is one the provider is given anyway.
+ */
+export function paymentReturnUrl(
+  config: Pick<AppConfig, 'CUSTOMER_WEB' | 'CUSTOMER_WEB_ORIGIN' | 'PUBLIC_LINK_BASE_URL'>,
+  startedFrom: PaymentStartedFrom,
+  subject: CardPageSubject,
+): string | null {
+  if (startedFrom === 'browser' && config.CUSTOMER_WEB && config.CUSTOMER_WEB_ORIGIN) {
+    return `${config.CUSTOMER_WEB_ORIGIN}/payment-return?${new URLSearchParams(subject)}`;
+  }
+  return config.PUBLIC_LINK_BASE_URL
+    ? `${config.PUBLIC_LINK_BASE_URL.replace(/\/+$/u, '')}/v1/payment-return`
+    : null;
+}
 
 export function organizationOf(principal: Principal): string {
   if (!principal.organizationId) throw errors.authenticationRequired();

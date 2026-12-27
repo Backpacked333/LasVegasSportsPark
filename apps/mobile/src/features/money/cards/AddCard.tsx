@@ -21,8 +21,9 @@ import { Text } from '../../../ui/Text';
 import { fonts, makeStyles, radius, spacing } from '../../../ui/theme';
 import { DEV_CARD_SETUPS } from '../dev';
 import { SAVED_METHOD_KEYS, setupOutcomeText, type SavedMethod } from '../saved-methods';
-import { hostedCardEntry, mayOpen } from './card-entry';
-import { NOT_OPENED_TEXT } from './CardStep';
+import { mayOpen } from './card-entry';
+import { NOT_OPENED_TEXT, pageHint } from './CardStep';
+import { hostedCardEntry } from './hosted-page';
 import type { CardOffer } from './useCardOffer';
 
 export const ADD_CARD_TEXT =
@@ -102,7 +103,7 @@ export function useAddCard(offer: CardOffer, onSaved: (method: SavedMethod) => v
         setWaiting(started.id);
         try {
           if (!mayOpen(action, offer.kind === 'page' ? offer.pageOrigin : null)) throw new Error();
-          await entry.open(action.url);
+          await entry.open(action.url, { card: started.id });
         } catch {
           setNote(CARD_PAGE_NOT_OPENED);
           return;
@@ -144,7 +145,7 @@ export function AddCard({
           block
           busy={adding.busy}
           disabled={off}
-          accessibilityHint="Opens in your browser"
+          accessibilityHint={pageHint()}
           onPress={() => void adding.onPage()}
           testID="add-card-page"
         />

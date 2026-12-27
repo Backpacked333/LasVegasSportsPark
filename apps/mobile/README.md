@@ -57,8 +57,7 @@ SPORTSPARK_API_BASE_URL=http://localhost:3000/v1 pnpm --filter @sportspark/mobil
 
 **Verified** in Chromium, on this repository's own build (not on a phone, and not with a hosted
 sign-in service, which is DEC-018, **Pending decision**). **Not open to anyone**: the API answers a
-browser only with `CUSTOMER_WEB=on`, and the way back from the card page, the size of the page and serving
-it are still to build. Whether it opens is DEC-133 (**Pending decision**).
+browser only with `CUSTOMER_WEB=on`, and the size of the page and serving it are still to build. Whether it opens is DEC-133 (**Pending decision**).
 
 - `pnpm --filter @sportspark/mobile export:web` writes the release build to `dist-web/` and checks
   that it holds no preview, demo or development code. It needs `SPORTSPARK_AUTH_ISSUER` and
@@ -83,6 +82,9 @@ it are still to build. Whether it opens is DEC-133 (**Pending decision**).
   pass is shown when asked for and not kept; an old version offers "Reload" instead of a store; a
   calendar file is saved to the downloads. A wide window shows the app in one column of 600 points
   (`src/ui/app-column.tsx`), and the tab is named after the screen.
+- A card is entered on the provider's page in the same tab, and the way back asks the API what became
+  of it (`src/features/money/README.md`). Run in a browser for saving a card, against a stand-in for
+  the provider (DEC-019, **Pending decision**); a payment runs in the unit tests only so far.
 - `pnpm --filter @sportspark/mobile e2e:web` (after `pnpm build`; needs `openssl`) rehearses all of
   this in a real browser. `CHROMIUM_PATH` names a Chromium of the machine's own. The checks of a pull
   request run it in Chromium and in WebKit, Safari's engine.

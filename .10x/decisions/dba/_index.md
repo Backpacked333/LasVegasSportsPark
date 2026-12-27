@@ -12,6 +12,8 @@
   0532, support 1181, entry 0881). 0024 was made cumulative with 0023 when the lanes merged.
 - `park-redesign-2`, lane E: `park-redesign-2-lane-E.md` (core 0025, identity 0182, communications
   1077). 0025 was made cumulative with 0024 when the lanes merged.
+- `open-the-door`: finance 0621 (`payment_attempts.started_from`: `app` or `browser`, written once).
+  0621 to 0679 are free in finance's range; 0680 to 0699 are used.
 
 ## Principles (from `CLAUDE.md`)
 

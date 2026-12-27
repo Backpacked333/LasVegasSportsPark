@@ -18,7 +18,7 @@ import {
   type QuotePolicyReferences,
   type RetryCheckoutPaymentInput,
 } from '@sportspark/contracts';
-import { isUniqueViolation, json, type Db } from '@sportspark/db';
+import { isUniqueViolation, json, type Db, type PaymentStartedFrom } from '@sportspark/db';
 import {
   AuditWriter,
   AuthorizationService,
@@ -287,6 +287,7 @@ export class CheckoutService {
     principal: Principal,
     input: CreateCheckoutInput,
     correlationId: string | null,
+    startedFrom: PaymentStartedFrom = 'app',
   ): Promise<Checkout> {
     const organizationId = organizationOf(principal);
     const now = this.clock.now();
@@ -371,6 +372,7 @@ export class CheckoutService {
           payment,
           input,
           correlationId,
+          startedFrom,
         ),
       ));
     } catch (error) {
@@ -619,6 +621,7 @@ export class CheckoutService {
     payment: CheckoutPaymentChoice,
     input: CreateCheckoutInput,
     correlationId: string | null,
+    startedFrom: PaymentStartedFrom,
   ): Promise<{ checkoutId: string; attemptId: string | null }> {
     const organizationId = organizationOf(principal);
     const now = this.clock.now();
@@ -985,6 +988,7 @@ export class CheckoutService {
         paymentMethodId: payment.paymentMethodId,
         // §4.11 step 10: a card page takes no money once the place is given up.
         actionClosesAt: started.holdExpiresAt ? new Date(started.holdExpiresAt) : null,
+        startedFrom,
         actor,
       });
       attemptId = attempt.id;
@@ -1196,6 +1200,7 @@ export class CheckoutService {
     id: string,
     input: RetryCheckoutPaymentInput,
     correlationId: string | null,
+    startedFrom: PaymentStartedFrom = 'app',
   ): Promise<Checkout> {
     const organizationId = organizationOf(principal);
     // SPK-PAY-007: a card page (or bank step) still open for this checkout is closed first, so it
@@ -1314,6 +1319,7 @@ export class CheckoutService {
         paymentMethodRef: method.paymentMethodRef,
         paymentMethodId: method.paymentMethodId,
         actionClosesAt: basket?.holdExpiresAt ? new Date(basket.holdExpiresAt) : null,
+        startedFrom,
         actor: principal,
       });
       await trx

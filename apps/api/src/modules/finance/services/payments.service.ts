@@ -18,6 +18,7 @@ import {
   type Db,
   type EvidenceSource,
   type PaymentAttemptPurpose,
+  type PaymentStartedFrom,
 } from '@sportspark/db';
 import { sql, type ExpressionBuilder } from 'kysely';
 import {
@@ -48,6 +49,7 @@ import {
   type ProviderPaymentStatus,
 } from '../finance.ports';
 import {
+  paymentReturnUrl,
   LIVE_ATTEMPT_STATES,
   financeSystem,
   hoursFrom,
@@ -96,6 +98,8 @@ export interface CreateAttemptInput {
    * held place). Without it the page is open for `cardPageMinutes`.
    */
   actionClosesAt?: Date | null;
+  /** The client the payer used; `app` when the system or the desk starts the payment. */
+  startedFrom?: PaymentStartedFrom;
   actor: Principal;
 }
 
@@ -362,6 +366,7 @@ export class PaymentsService {
             ? (input.actionClosesAt ??
               minutesFrom(this.clock.now(), this.policy.configuration.cardPageMinutes))
             : null,
+          started_from: input.startedFrom ?? 'app',
           status: 'created',
           action_required_payload: null,
           failure_reason: null,
@@ -503,7 +508,9 @@ export class PaymentsService {
         ...(savedMethod ? { savedMethod } : {}),
         // SPK-PAY-006: nobody is there to answer their bank when the system collects.
         offSession: submitted.purpose === 'installment',
-        returnUrl: paymentReturnUrl(this.config),
+        returnUrl: paymentReturnUrl(this.config, submitted.started_from, {
+          payment: submitted.id,
+        }),
         ...(hosted
           ? {
               page: {
@@ -1785,14 +1792,4 @@ function pageNotClosed(row: PaymentAttemptRow): DomainError {
     'A card payment for this is still open and could not be stopped just now, so no other payment was taken. Try again in a minute.',
     { code: 'PAYMENT_PAGE_NOT_CLOSED', paymentAttemptId: row.id },
   );
-}
-
-/**
- * Where the browser goes after the provider's page: this installation's own page, which hands over
- * to the app and claims nothing (PaymentReturnController). Null without a public address.
- */
-export function paymentReturnUrl(config: AppConfig): string | null {
-  return config.PUBLIC_LINK_BASE_URL
-    ? `${config.PUBLIC_LINK_BASE_URL.replace(/\/+$/u, '')}/v1/payment-return`
-    : null;
 }

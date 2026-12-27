@@ -3,13 +3,8 @@
  * the system browser, and coming back is never taken as a payment.
  */
 import * as WebBrowser from 'expo-web-browser';
-import {
-  PAYMENT_RETURN_ADDRESS,
-  hostedCardEntry,
-  mayOpen,
-  openPageOf,
-  takeStarted,
-} from '../cards/card-entry';
+import { mayOpen, openPageOf, takeStarted } from '../cards/card-entry';
+import { PAYMENT_RETURN_ADDRESS, hostedCardEntry } from '../cards/hosted-page';
 
 jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }));
 const browser = jest.mocked(WebBrowser.openAuthSessionAsync);
@@ -21,12 +16,14 @@ const bank = (url: string) => ({ type: 'authenticate' as const, url });
 describe('card entry (SPK-PAY-007)', () => {
   it('§4.13: opens the page in the system browser without keeping cookies, and waits for the app’s own return address', async () => {
     browser.mockResolvedValueOnce({ type: 'success', url: PAYMENT_RETURN_ADDRESS } as never);
-    await expect(hostedCardEntry.open(`${ORIGIN}/p/1`)).resolves.toBe('returned');
+    await expect(hostedCardEntry.open(`${ORIGIN}/p/1`, { payment: 'p1' })).resolves.toBe(
+      'returned',
+    );
     expect(browser).toHaveBeenCalledWith(`${ORIGIN}/p/1`, 'sportspark://payment-return', {
       preferEphemeralSession: true,
     });
     browser.mockResolvedValueOnce({ type: 'cancel' } as never);
-    await expect(hostedCardEntry.open(`${ORIGIN}/p/1`)).resolves.toBe('closed');
+    await expect(hostedCardEntry.open(`${ORIGIN}/p/1`, { payment: 'p1' })).resolves.toBe('closed');
   });
 
   it('§4.14: a card page opens only on the origin the API names, a bank’s page only encrypted', () => {

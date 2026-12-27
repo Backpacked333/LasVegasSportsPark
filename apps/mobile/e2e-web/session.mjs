@@ -2,7 +2,8 @@
 /**
  * The session of the app in a browser, in real browsers (ADR-010; SPK-UX-001 as PA-23 proposes,
  * §4.12, §4.13, §4.14): the release export, the built API and a stand-in for the sign-in service
- * (DEC-018 leaves the service open), all on this machine and over https, as cookies need it.
+ * (DEC-018 leaves the service open) and one for the card page (DEC-019 likewise), all on this
+ * machine and over https, as cookies need it.
  *
  *   pnpm build                                        # the API
  *   pnpm --filter @sportspark/mobile e2e:web          # about a minute; needs openssl
@@ -39,6 +40,9 @@ const ISSUER_PORT = 4646;
 // Another site than the app's, as the real one will be, and https: Safari's engine lets a page
 // that came over https ask nothing over http, not even on the same machine.
 const ISSUER = `https://127.0.0.1:${ISSUER_PORT}`;
+const CARD_SERVICE_PORT = 4647;
+const CARD_PAGE_PORT = 4648;
+const CARD_PAGES = `https://127.0.0.1:${CARD_PAGE_PORT}`;
 const CLIENT = 'browser-app';
 const COOKIE = '__Secure-sportspark-session';
 const expect = playwright.expect.configure({ timeout: 20_000 });
@@ -126,6 +130,19 @@ async function startAll() {
     ISSUER_PORT,
   );
 
+  // The built stand-in: its source uses what only the compiler understands.
+  const { CardServiceStub, ...keys } =
+    await import('../../api/dist/modules/finance/testing/card-service-stub.js');
+  const cards = await CardServiceStub.start(CARD_SERVICE_PORT);
+  stops.push(() => cards.stop());
+  // The API asks it directly; people see its page over https, as the real one.
+  const cardService = cards.url;
+  cards.url = CARD_PAGES;
+  await listen(
+    https.createServer(tls, (req, res) => passOn(req, res, CARD_SERVICE_PORT)),
+    CARD_PAGE_PORT,
+  );
+
   const site = path.join(mobile, 'dist-e2e');
   if (!process.argv.includes('--keep-build') || !existsSync(site)) {
     await step('a release export of the app for the browser', () =>
@@ -183,9 +200,16 @@ async function startAll() {
         AUTH_ISSUER: ISSUER,
         AUTH_JWKS_URL: `${ISSUER}/jwks.json`,
         AUTH_AUDIENCE: 'sportspark-api',
-        PROVIDER_DECISIONS: 'identity=DEC-018',
+        PROVIDER_DECISIONS: 'identity=DEC-018,payments=DEC-019',
+        PAYMENT_PROVIDER: 'stripe',
+        PAYMENT_SECRET_KEY: keys.STUB_SECRET_KEY,
+        PAYMENT_WEBHOOK_SECRET: keys.STUB_WEBHOOK_SECRET,
+        PAYMENT_PUBLISHABLE_KEY: keys.STUB_PUBLISHABLE_KEY,
+        PAYMENT_API_URL: cardService,
+        PAYMENT_PAGE_ORIGIN: CARD_PAGES,
         CUSTOMER_WEB: 'on',
         CUSTOMER_WEB_ORIGIN: SITE,
+        PUBLIC_LINK_BASE_URL: SITE,
         AUTH_CUSTOMER_WEB_CLIENT_ID: CLIENT,
       }),
     );
@@ -506,6 +530,35 @@ async function rehearse(name) {
         await signIn(page, `parent-${name}@example.test`);
         await expect.poll(at).toBe('/inbox');
         await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+      },
+    );
+
+    await step(
+      'SPK-PAY-017: the card page opens in the same tab and leads back, saved or not',
+      async () => {
+        const add = page.getByRole('button', { name: 'Continue to the card page' });
+        const kept = () => page.evaluate(() => sessionStorage.getItem('sportspark.card-page-from'));
+        const leave = async () => {
+          await add.click();
+          await expect(page.getByRole('heading', { name: 'Test card page' })).toBeVisible();
+          expect(new URL(page.url()).origin).toBe(CARD_PAGES);
+        };
+        await page.goto(`${SITE}/payments/methods`);
+        // The browser's own way back finds the app usable, whether it was kept or is loaded again.
+        await leave();
+        await page.goBack();
+        await expect(add).toBeEnabled();
+        await leave();
+        await page.getByRole('button', { name: 'Go back' }).click();
+        await expect(page.getByText(/The card isn't saved yet/)).toBeVisible();
+        await expect.poll(at).toBe('/payments/methods');
+        await leave();
+        await page.getByRole('button', { name: 'Pay with a card that works' }).click();
+        await expect(page.getByText('Visa ending 4242 was saved.')).toBeVisible();
+        await expect.poll(at).toBe('/payments/methods');
+        await expect(page.getByRole('button', { name: /^Remove Visa/ })).toBeVisible();
+        expect(await kept()).toBeNull();
+        expect(context.pages()).toHaveLength(2);
       },
     );
     expect(errors).toEqual([]);

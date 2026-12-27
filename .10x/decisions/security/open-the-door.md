@@ -16,3 +16,6 @@
   account is read again after each renewal, so a tab never shows one person's screens with another
   person's session. A tab opened in the moment a first sign-in is still making its account
   finds no account and ends that sign-in: safe, but the person has to sign in again.
+  The card page's way back takes the client from `X-Sportspark-Client`, which a caller can write as
+  they like: it picks one of two fixed addresses and nothing else. The payment's id stands in the
+  address and the history of the browser; it is no secret, and only its payer can ask about it.

@@ -40,7 +40,7 @@ import {
   type MyInstallmentPlansQuery,
   type Principal,
 } from '@sportspark/contracts';
-import { json, type Db } from '@sportspark/db';
+import { json, type Db, type PaymentStartedFrom } from '@sportspark/db';
 import {
   AuditWriter,
   AuthorizationService,
@@ -205,6 +205,7 @@ export class PayTimePlansService {
     obligationId: string,
     input: ChooseInstallmentPlanInput,
     correlationId: string | null,
+    startedFrom: PaymentStartedFrom = 'app',
   ): Promise<ChosenInstallmentPlan> {
     const organizationId = organizationOf(principal);
     await this.obligations.closeOwnOpenPage(principal, async () => obligationId, correlationId);
@@ -358,6 +359,7 @@ export class PayTimePlansService {
         currency: first.currency,
         paymentMethodRef: method.provider_method_ref as string,
         paymentMethodId: method.id,
+        startedFrom,
         actor: principal,
       });
       await this.audit.record(trx, {

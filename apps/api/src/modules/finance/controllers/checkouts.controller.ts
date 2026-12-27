@@ -31,7 +31,8 @@ import {
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
-import { CorrelationId } from '../finance.shared';
+import type { PaymentStartedFrom } from '@sportspark/db';
+import { CorrelationId, StartedFrom } from '../finance.shared';
 import { CheckoutFinalizer } from '../services/checkout-finalizer.service';
 import { CheckoutService } from '../services/checkout.service';
 import { MoneyReadsService } from '../services/money-reads.service';
@@ -85,8 +86,9 @@ export class CheckoutsController {
     @CurrentPrincipal() principal: Principal,
     @ZodBody(CreateCheckoutBody) body: z.infer<typeof CreateCheckoutBody>,
     @CorrelationId() correlationId: string | null,
+    @StartedFrom() startedFrom: PaymentStartedFrom,
   ): Promise<Checkout> {
-    return this.checkouts.create(principal, body, correlationId);
+    return this.checkouts.create(principal, body, correlationId, startedFrom);
   }
 
   @Get(':id')
@@ -104,8 +106,9 @@ export class CheckoutsController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(RetryCheckoutPaymentBody) body: z.infer<typeof RetryCheckoutPaymentBody>,
     @CorrelationId() correlationId: string | null,
+    @StartedFrom() startedFrom: PaymentStartedFrom,
   ): Promise<Checkout> {
-    return this.checkouts.retryPayment(principal, params.id, body, correlationId);
+    return this.checkouts.retryPayment(principal, params.id, body, correlationId, startedFrom);
   }
 
   @Post(':id/abort')

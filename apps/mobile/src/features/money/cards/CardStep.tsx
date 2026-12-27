@@ -10,10 +10,12 @@
  *   payer receives the address (`actionRequired`).
  * - After coming back the API is asked at once; "Check now" asks again. Nothing here ever says
  *   that a payment was made because a page returned.
+ * - In a browser the whole app can be closed on the card page. Whoever comes back later to a payment
+ *   that still waits has it asked about once, without a tap (spec 3.7 "We are checking").
  */
 import type { Schema } from '@sportspark/api-client';
-import { useEffect } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Platform, View } from 'react-native';
 import { useConnectivity, useNow } from '../../../providers/AppProviders';
 import { LiveRegion, sentences } from '../../../ui/announce';
 import { Button } from '../../../ui/Button';
@@ -29,6 +31,13 @@ import { useCardStep, type PaymentDetail } from './useCardStep';
 
 export const PAGE_TEXT =
   'Enter your card on the secure payment page. It opens in your browser and brings you back here.';
+/** The app in a browser goes to the page itself, in the same tab (ADR-010). */
+export const PAGE_TEXT_IN_BROWSER =
+  'Enter your card on the secure payment page. It brings you back here afterwards.';
+const inBrowser = () => Platform.OS === 'web';
+/** What the button that opens the provider's or the bank's page does. */
+export const pageHint = () =>
+  inBrowser() ? 'Leaves this page and brings you back afterwards' : 'Opens in your browser';
 export const PAGE_CLOSED_TEXT =
   'The payment page has closed. Check what became of this payment before you pay again.';
 export const BANK_TEXT =
@@ -40,12 +49,14 @@ export const OTHERS_BANK_TEXT =
 export const NOT_OPENED_TEXT = "The page couldn't be opened. Nothing was paid. Try again.";
 export const NOT_FINISHED_TEXT =
   "This payment isn't finished yet. If you did finish it, check again in a moment.";
+/** Older than this when first shown, a payment was not started here a moment ago (technical value). */
+const LEFT_WAITING_MS = 60_000;
 const DEV_TEXT =
   'The development payment provider finishes this step by itself; this screen updates when it does.';
 
 type WaitingPayment = Pick<
   NonNullable<Schema<'PaymentAttempt'>>,
-  'id' | 'status' | 'actionRequired' | 'waitingFor'
+  'id' | 'status' | 'actionRequired' | 'waitingFor' | 'createdAt'
 >;
 
 export function CardStep({
@@ -76,6 +87,15 @@ export function CardStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per payment; `open` is new each render
   }, [ready, payment.id, action?.url]);
 
+  const { check } = step;
+  const askedOnce = useRef(false);
+  useEffect(() => {
+    if (!inBrowser() || !ready || !action || askedOnce.current) return;
+    askedOnce.current = true;
+    if (+now - Date.parse(payment.createdAt) > LEFT_WAITING_MS) void check(payment.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the step is first shown
+  }, [ready, payment.id, action?.url]);
+
   if (offer.kind === 'test') return <Text variant="body">{DEV_TEXT}</Text>;
   if (!action) {
     return (
@@ -86,7 +106,13 @@ export function CardStep({
   }
   const page = action.type === 'hosted_page';
   const closed = page && action.expiresAt !== undefined && Date.parse(action.expiresAt) <= +now;
-  const words = closed ? PAGE_CLOSED_TEXT : page ? PAGE_TEXT : BANK_TEXT;
+  const words = closed
+    ? PAGE_CLOSED_TEXT
+    : page
+      ? inBrowser()
+        ? PAGE_TEXT_IN_BROWSER
+        : PAGE_TEXT
+      : BANK_TEXT;
   const note = step.notOpened
     ? NOT_OPENED_TEXT
     : step.stillWaiting > 0 && step.working === null && step.failure === null
@@ -132,7 +158,7 @@ export function CardStep({
             if (offer.kind === 'unreachable') offer.retry();
             void step.open(payment.id, action);
           }}
-          accessibilityHint="Opens in your browser"
+          accessibilityHint={pageHint()}
           testID="card-step-open"
         />
       )}
