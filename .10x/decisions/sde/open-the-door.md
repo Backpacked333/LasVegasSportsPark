@@ -9,6 +9,24 @@
 - **23 minor and patch updates**, and Node.js 22.24.0 with jsdom 31. The pinned Node.js 22.22.0 was
   behind on security releases.
 
+## M2, built
+
+- **Part 2, the API's browser session** (ADR-010): `POST /v1/web-session`, `POST /v1/web-session/renew`
+  and `DELETE /v1/web-session` in identity, the port `WEB_SIGN_IN_PROVIDER` with its adapter for any
+  OpenID Connect service and a fake. Off unless `CUSTOMER_WEB=on`; no migration, no dependency.
+  - Only the service's refusal ends a session. Our own wrong settings there (`invalid_client`) read
+    as an outage, so a typing mistake signs nobody out.
+  - Two cookies of our name count as none: a neighboring address can add one.
+  - The stand-in sign-in service of the tests now binds codes and refresh tokens to the client they
+    were issued to, as RFC 6749 asks.
+- **Part 3, sign-in and session in the app** (ADR-010): `apps/mobile/src/session/browser/`, the
+  browser sign-in view, storage for a release build and `export:web`. No dependency added. The
+  rehearsal in a real browser (`e2e:web`, CI job `e2e-app-web`) found what the unit tests had not:
+  - A device with a wrong clock renewed too early and ended a sign-in that was still being made. The
+    end of a token is now measured from the answer's `Date`, and a session without an account waits.
+  - The router wrote the sign-in code back into the address. It is told to forget it.
+  - A new parent lost the class they came for. Account setup now leads back to it.
+
 ## Deviations from the specification
 
 - **Not taken from the grouped update (35):** React, React Native and their packages. Expo 57 names

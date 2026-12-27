@@ -1,5 +1,11 @@
-import { Module } from '@nestjs/common';
+import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import {
+  APP_CONFIG,
+  type AppConfig,
+  CLOCK,
+  type Clock,
+  INTEGRATION_REGISTRY,
+  type IntegrationRegistryPort,
   PRINCIPAL_RESOLVER_IMPL,
   RELATIONSHIP_AUTHORITY_IMPL,
   moduleSettings,
@@ -21,12 +27,15 @@ import {
   StaffDirectoryController,
   StaffMembershipsController,
 } from './controllers/staff-memberships.controller';
+import { WebSessionController } from './controllers/web-session.controller';
 import {
   AUTHORITY_LOOKUP_PORT,
   PERSON_DIRECTORY_PORT,
   STAFF_DIRECTORY_PORT,
 } from './identity.ports';
 import { IdentitySettings } from './identity.settings';
+import { OidcWebSignInProvider } from './providers/oidc-web-sign-in.provider';
+import { WEB_SIGN_IN_PROVIDER, type WebSignInProviderPort } from './providers/web-sign-in.provider';
 import { AccessReviewsService } from './services/access-reviews.service';
 import { AccountsService } from './services/accounts.service';
 import { AgreementsService } from './services/agreements.service';
@@ -75,6 +84,7 @@ import { identityPersonalData } from './personal-data';
     StaffAccessController,
     MyPrivacyController,
     PrivacyRequestsController,
+    WebSessionController,
   ],
   providers: [
     moduleSettings(IdentitySettings.module),
@@ -101,6 +111,20 @@ import { identityPersonalData } from './personal-data';
     IdentityJobs,
     PrincipalResolver,
     RelationshipAuthority,
+    {
+      provide: WEB_SIGN_IN_PROVIDER,
+      inject: [APP_CONFIG, CLOCK],
+      // Asked by the browser session's routes only, which answer 404 while CUSTOMER_WEB is off.
+      useFactory: (config: AppConfig, clock: Clock): WebSignInProviderPort =>
+        new OidcWebSignInProvider(
+          {
+            issuer: config.AUTH_ISSUER,
+            clientId: config.AUTH_CUSTOMER_WEB_CLIENT_ID ?? '',
+            redirectUri: `${config.CUSTOMER_WEB_ORIGIN ?? ''}/sign-in`,
+          },
+          clock,
+        ),
+    },
     { provide: PRINCIPAL_RESOLVER_IMPL, useExisting: PrincipalResolver },
     { provide: RELATIONSHIP_AUTHORITY_IMPL, useExisting: RelationshipAuthority },
     { provide: PERSON_DIRECTORY_PORT, useExisting: PeopleService },
@@ -132,4 +156,23 @@ import { identityPersonalData } from './personal-data';
     STAFF_DIRECTORY_PORT,
   ],
 })
-export class IdentityModule {}
+export class IdentityModule implements OnModuleInit {
+  constructor(
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(INTEGRATION_REGISTRY) private readonly integrations: IntegrationRegistryPort,
+  ) {}
+
+  onModuleInit(): void {
+    if (!this.config.CUSTOMER_WEB) return;
+    // §5.2, DEC-018, ADR-010: refused unless the identity decision is recorded.
+    this.integrations.register({
+      id: 'identity.web_sign_in',
+      gate: 'identity',
+      port: 'WEB_SIGN_IN_PROVIDER',
+      adapter: { name: 'oidc-token-endpoint', kind: 'provider' },
+      productionAllowed: true,
+      scenarios: [],
+      reconciliationOwner: null,
+    });
+  }
+}

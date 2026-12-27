@@ -203,9 +203,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
     ],
-    // The web build is a development preview for screenshots (`pnpm demo --web`,
-    // scripts/screenshots.mjs), never a product surface: the customer app is native (§2.2). One
-    // page, no static rendering, so routes resolve in the browser as they do in the app.
+    // The app in a browser (ADR-010; opening it is DEC-133, pending) and the development preview for
+    // screenshots (`pnpm demo --web`, scripts/screenshots.mjs). One page, no static rendering, so
+    // routes resolve in the browser as they do in the app.
     web: { bundler: 'metro', output: 'single' },
     // Over-the-air updates (docs/runbooks/app-release.md): asked for at every cold start, applied
     // at once when they arrive within two seconds and at the next start otherwise. They reach only

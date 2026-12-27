@@ -9,10 +9,22 @@ import { useApp } from '../providers/AppProviders';
 import { StateView } from '../ui/StateView';
 
 export function RequireSession({ what, children }: { what: string; children: ReactNode }) {
-  const { session } = useApp();
+  const { session, services } = useApp();
   const router = useRouter();
   if (session.status === 'loading') return <StateView variant="loading" label="your account" />;
   if (session.status === 'signed_out') {
+    // ADR-010, §4.12: an outage is not a sign-out, so nobody is told to sign in again.
+    if (session.undecided) {
+      return (
+        <StateView
+          variant="unavailable"
+          title="We can't check your sign-in right now"
+          description="You may still be signed in. This page asks again by itself."
+          actionLabel="Try again"
+          onAction={() => void services.browser?.session.retry()}
+        />
+      );
+    }
     return (
       <StateView
         variant="empty"

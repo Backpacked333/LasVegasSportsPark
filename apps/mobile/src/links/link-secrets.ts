@@ -19,6 +19,10 @@
  * - a link opened while nobody is signed in (or before the stored session has loaded) is kept for
  *   the account that signs in next, which is how "open the link, then sign in" works.
  *
+ * In a browser signing in is a visit to another page, and memory ends with this one. For that one
+ * attempt the secrets wait in the tab's own storage with the owner they had, and leave it as soon as
+ * the person is back (`linkSecretsForVisit`, `linkSecretsAfterVisit`; ADR-010).
+ *
  * So the next person to sign in on a shared device is never offered the previous person's claim or
  * invitation code. Reads return only the secrets of the account signed in now (or, while nobody
  * is, the ones opened since), and `useLinkSecret` reads again when that changes.
@@ -113,6 +117,27 @@ export function linkSecretsSessionExpired(): void {
     for (const [key, held] of secrets) if (held.owner === currentOwner) secrets.delete(key);
   }
   setOwner(null, false);
+}
+
+/** What is held, as text for the tab's storage while the person is on the sign-in page (ADR-010). */
+export function linkSecretsForVisit(): string {
+  return JSON.stringify([...secrets].map(([key, { token, owner }]) => [key, token, owner]));
+}
+
+/** Takes back what `linkSecretsForVisit` wrote. Anything else is ignored; a newer link wins. */
+export function linkSecretsAfterVisit(value: unknown): void {
+  let held: unknown;
+  try {
+    held = JSON.parse(String(value));
+  } catch {
+    return;
+  }
+  if (!Array.isArray(held)) return;
+  for (const entry of held) {
+    const [key, token, owner] = Array.isArray(entry) ? (entry as unknown[]) : [];
+    if (typeof key !== 'string' || typeof token !== 'string' || secrets.has(key)) continue;
+    if (owner === null || typeof owner === 'string') secrets.set(key, { token, owner });
+  }
 }
 
 /** The owner reads are answered for now (for `useLinkSecret`). */

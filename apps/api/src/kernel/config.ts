@@ -384,6 +384,27 @@ export const ConfigSchema = z
       .string()
       .optional()
       .transform((value, ctx) => parseOrigins(value, ctx)),
+    /**
+     * The customer app in a browser (SPK-UX-001 as PA-23 proposes; DEC-133, pending): `on` serves
+     * `/v1/web-session` (ADR-010), `off` answers 404 there. `on` needs `AUTH_MODE=oidc` and the two
+     * settings below.
+     */
+    CUSTOMER_WEB: z
+      .enum(['on', 'off'])
+      .default('off')
+      .transform((value) => value === 'on'),
+    /** The exact address the browser app is served at (`https://play.example.org`), without a path. */
+    CUSTOMER_WEB_ORIGIN: blankIsUnset(z.string().trim().max(300)),
+    /**
+     * The browser app's own public client id at the sign-in service, not the phone app's: its
+     * sessions can then be ended apart from the phones' (ADR-010).
+     */
+    AUTH_CUSTOMER_WEB_CLIENT_ID: blankIsUnset(z.string().trim().max(300)),
+    /**
+     * Days without use after which "Keep me signed in on this device" ends (DEC-134, pending;
+     * proposed 30). Browsers keep no cookie longer than 400 days.
+     */
+    CUSTOMER_WEB_STAY_DAYS: z.coerce.number().int().min(1).max(400).default(30),
     /** How long a browser may cache a CORS preflight answer (technical value). */
     CORS_MAX_AGE_SECONDS: z.coerce.number().int().min(0).max(86_400).default(600),
     /**
@@ -556,6 +577,7 @@ export const ConfigSchema = z
     }
     checkMessagingSettings(cfg, ctx);
     checkPaymentSettings(cfg, ctx);
+    checkCustomerWebSettings(cfg, ctx);
     if (cfg.NODE_ENV === 'production') {
       // §4.14 (security review M-3): the rate limits of the public and token routes key on the
       // client address Express reports. Unset behind a proxy, every visitor shares the proxy's
@@ -708,6 +730,53 @@ function checkPaymentSettings(
     refuse(
       key,
       `${key} must be an https address${production ? ' in production' : ' (or one on this machine)'} (§4.14 encrypted transport)`,
+    );
+  }
+}
+
+/**
+ * The browser app is on only with everything its sign-in needs (ADR-010, §4.14): the managed
+ * sign-in service, the app's own client there, and the one origin its requests may come from. That
+ * origin is compared as a whole string, so it is written exactly as a browser sends it.
+ */
+function checkCustomerWebSettings(
+  cfg: {
+    NODE_ENV: string;
+    AUTH_MODE: string;
+    CUSTOMER_WEB: boolean;
+    CUSTOMER_WEB_ORIGIN?: string | undefined;
+    AUTH_CUSTOMER_WEB_CLIENT_ID?: string | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (!cfg.CUSTOMER_WEB) return;
+  const refuse = (key: string, message: string): void => {
+    ctx.addIssue({ code: 'custom', path: [key], message });
+  };
+  if (cfg.AUTH_MODE !== 'oidc') {
+    refuse('CUSTOMER_WEB', 'CUSTOMER_WEB=on needs AUTH_MODE=oidc (a managed sign-in service)');
+  }
+  if (cfg.AUTH_CUSTOMER_WEB_CLIENT_ID === undefined) {
+    refuse(
+      'AUTH_CUSTOMER_WEB_CLIENT_ID',
+      "AUTH_CUSTOMER_WEB_CLIENT_ID is required when CUSTOMER_WEB=on (the browser app's own client id at the sign-in service)",
+    );
+  }
+  const origin = cfg.CUSTOMER_WEB_ORIGIN;
+  if (origin === undefined) {
+    refuse(
+      'CUSTOMER_WEB_ORIGIN',
+      'CUSTOMER_WEB_ORIGIN is required when CUSTOMER_WEB=on (the address of the browser app, such as https://play.example.org)',
+    );
+    return;
+  }
+  const exact = URL.canParse(origin) && new URL(origin).origin === origin;
+  const encrypted =
+    origin.startsWith('https://') || (cfg.NODE_ENV !== 'production' && LOOPBACK.test(origin));
+  if (!exact || !encrypted) {
+    refuse(
+      'CUSTOMER_WEB_ORIGIN',
+      'CUSTOMER_WEB_ORIGIN must be an https address alone, in lower case, without a path or a slash at the end, such as https://play.example.org',
     );
   }
 }
@@ -994,6 +1063,7 @@ export const RATE_LIMIT_NAMES = [
   'account_registration',
   'client_reports',
   'public_catalog',
+  'web_sessions',
   'calendar_feeds',
   'payment_checks',
   'discount_codes',

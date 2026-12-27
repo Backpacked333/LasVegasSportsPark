@@ -223,6 +223,7 @@ that looks generous for one phone shuts out a registration evening. `RATE_LIMITS
 | `public_views`         | 120 a minute      | lobby screens and the public schedule                                                                  |
 | `calendar_feeds`       | 120 a minute      | phones reading private calendars                                                                       |
 | `payment_checks`       | 300 a minute      | the app asking whether a card payment went through                                                     |
+| `web_sessions`         | 600 a minute      | sign-in, renewal and sign-out in the browser app; every reload of a signed-in page counts once         |
 | `discount_codes`       | 60 in 10 minutes  | promo codes one login tries; the only limit that is per login and not per address                      |
 | `client_reports`       | 60 in 10 minutes  | the app or the staff site telling that a page failed; past it reports are dropped, which costs nothing |
 | `dev_tokens`           | 10 a minute       | staging only                                                                                           |
@@ -235,14 +236,18 @@ Docker then hands IPv6 visitors to the proxy from one address of its own, so the
 
 Also useful:
 
-| Variable                                           | Value                                                               |
-| -------------------------------------------------- | ------------------------------------------------------------------- |
-| `CORS_ALLOWED_ORIGINS`                             | only when a browser app is served from another address than the API |
-| `METRICS_TOKEN` \*                                 | enables `GET /v1/metrics`; the watch uses it for its counts         |
-| `CLIENT_MIN_VERSIONS`                              | when DEC-061 sets minimum app versions                              |
-| `RECOVERY_RESTORE_REFERENCE`                       | after a restore (section 5)                                         |
-| `HTTP_BODY_LIMIT_BYTES`                            | larger only while old records are imported                          |
-| `API_SHUTDOWN_DELAY_MS`, `API_SHUTDOWN_TIMEOUT_MS` | under the 30 seconds the stack gives a process to stop              |
+| Variable                                           | Value                                                                                                      |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `CORS_ALLOWED_ORIGINS`                             | only when a browser app is served from another address than the API                                        |
+| `METRICS_TOKEN` \*                                 | enables `GET /v1/metrics`; the watch uses it for its counts                                                |
+| `CLIENT_MIN_VERSIONS`                              | when DEC-061 sets minimum app versions                                                                     |
+| `CUSTOMER_WEB`                                     | `off`. `on` answers the browser app's sign-in (ADR-010), needs the next two, and waits for DEC-133         |
+| `CUSTOMER_WEB_ORIGIN`                              | the exact address of the browser app, such as `https://play.example.org`, without a `/` at the end         |
+| `AUTH_CUSTOMER_WEB_CLIENT_ID`                      | the browser app's own public client at the sign-in service, with `<address>/sign-in` as its return address |
+| `CUSTOMER_WEB_STAY_DAYS`                           | days without use after which "Keep me signed in" ends; 30 is proposed (DEC-134)                            |
+| `RECOVERY_RESTORE_REFERENCE`                       | after a restore (section 5)                                                                                |
+| `HTTP_BODY_LIMIT_BYTES`                            | larger only while old records are imported                                                                 |
+| `API_SHUTDOWN_DELAY_MS`, `API_SHUTDOWN_TIMEOUT_MS` | under the 30 seconds the stack gives a process to stop                                                     |
 
 Never set in production: `AUTH_LOCAL_SECRET`, `DEV_TOKENS_PASSCODE`, `PGLITE_DATA_DIR`,
 `STAGING_INLINE_WORKER`, `SPORTSPARK_DEMO_TIME_SHIFT_MS` (the demo clock; the API refuses to boot with it),

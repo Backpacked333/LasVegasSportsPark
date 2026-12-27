@@ -3,7 +3,9 @@
 ## Open the door (`open-the-door`, branch `claude/peaceful-albattani-7k5n37`)
 
 - **State:** M1 is complete (`e33fc353`). M2 is designed: ADR-010, and nine parts in
-  `decisions/engineering-manager/open-the-door.md`. Part 2, the API's web-session routes, is next.
+  `decisions/engineering-manager/open-the-door.md`. Parts 2 and 3, the session in the
+  API and in the app, are built and off (`CUSTOMER_WEB`). Part 4 is next: a shared class opens signed
+  out, sharing by web address, and saying what a browser cannot do.
 - **Decided by the owner, 2026-12-27:** launch before new features; the customer app also ships in a
   browser (changes SPK-UX-001).
 - **Tricky parts of M2:** `decisions/senior-engineer/open-the-door.md`; what must be proved:

@@ -94,6 +94,8 @@ export interface TestAppOptions {
   toasts?: boolean;
   /** A managed sign-in double; absent as in a build that names no identity provider. */
   managedSignIn?: ManagedSignIn;
+  /** The app in a browser (ADR-010); its session replaces the memory store. */
+  browser?: NonNullable<AppServices['browser']>;
   /** The browser that shows a card page; absent: a test that opens one fails to open it. */
   cardEntry?: CardEntry;
   /** Notices on this phone (`src/push/testing.ts`); absent as in a build without them. */
@@ -129,7 +131,7 @@ export function createTestApp(options: TestAppOptions = {}) {
       staleDataThresholdMs: null,
       ...options.config,
     },
-    sessionStore,
+    sessionStore: options.browser?.session ?? sessionStore,
     knownRecordStore,
     connectivity: sources.connectivity,
     appState: sources.appState,
@@ -140,6 +142,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     personFilterStore,
     haptics,
     ...(options.managedSignIn ? { managedSignIn: options.managedSignIn } : {}),
+    ...(options.browser ? { browser: options.browser } : {}),
     cardEntry: options.cardEntry ?? {
       open: () => Promise.reject(new Error('This test opens no browser.')),
     },

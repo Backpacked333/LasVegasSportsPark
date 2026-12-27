@@ -20,7 +20,8 @@ const MARKERS = [
   // Demo mode (src/demo) is development-server only.
   'Sign in as the parent',
   'Family tour',
-  // The web build's storage stand-ins (`*.web.ts`): a native bundle must use the secure store.
+  // The demo's storage in a browser: a phone uses its secure store, and the browser app keeps no
+  // session and no pass where a script could read them (ADR-010).
   'Browser preview storage',
   // The development gallery of the visual system (ADR-008).
   'Design system gallery',

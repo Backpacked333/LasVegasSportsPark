@@ -683,6 +683,8 @@ export const API_ROUTES: readonly string[] = [
   "/waiver-acceptances",
   "/waiver-overrides",
   "/walk-times",
+  "/web-session",
+  "/web-session/renew",
   "/webhooks/access-control/{provider}",
   "/webhooks/messaging/{provider}",
   "/webhooks/payments/{provider}",

@@ -17,6 +17,11 @@ export interface Session {
    * as the bearer token: kept only in the session store, never logged, never put in a URL.
    */
   refreshToken?: string | null;
+  /**
+   * The session is renewed without a refresh token in here: the app in a browser never sees it, the
+   * API keeps it in a cookie no script can read (ADR-010).
+   */
+  renewable?: boolean;
 }
 
 export interface SessionStore {
@@ -51,7 +56,7 @@ export class MemorySessionStore implements SessionStore {
  * only answer such a token with "sign in again", which would end a session that is still good.
  */
 export function awaitsRenewal(session: Session, now: Date): boolean {
-  if (!session.refreshToken || !session.expiresAt) return false;
+  if (!(session.refreshToken || session.renewable) || !session.expiresAt) return false;
   const expires = Date.parse(session.expiresAt);
   return !Number.isNaN(expires) && expires <= now.getTime();
 }

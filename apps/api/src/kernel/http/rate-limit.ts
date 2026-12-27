@@ -145,6 +145,12 @@ export const DEFAULT_RATE_LIMITS = {
    * (SPK-PAY-007). Each one is a question to the provider; the address is shared like above.
    */
   payment_checks: { limit: 300, windowSeconds: 60 },
+  /**
+   * Sign-in, renewal and sign-out of the browser app (ADR-010, §4.14). Each one is a question to
+   * the sign-in service, and every reload of a signed-in page asks once. The address is shared by
+   * everyone in the building, so the limit stops a flood, not a busy evening (proposed value).
+   */
+  web_sessions: { limit: 600, windowSeconds: 60 },
   /** Private calendar feeds, whose address is the credential: against token guessing. */
   calendar_feeds: { limit: 120, windowSeconds: 60 },
   /**

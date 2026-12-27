@@ -46,5 +46,6 @@ export * from './scheduling-slot-holds';
 export * from './scheduling';
 export * from './support-contact-log';
 export * from './support';
+export * from './web-session';
 export * from './workforce-offering-coaches';
 export * from './workforce';

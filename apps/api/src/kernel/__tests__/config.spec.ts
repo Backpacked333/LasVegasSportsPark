@@ -168,6 +168,51 @@ describe('configuration security boundaries', () => {
     }
   });
 
+  it('ADR-010, §4.14: CUSTOMER_WEB is off by default, and on only with everything its sign-in needs', () => {
+    const oidc = {
+      NODE_ENV: 'development',
+      AUTH_MODE: 'oidc',
+      AUTH_JWKS_URL: 'https://idp.example.test/jwks.json',
+      AUTH_ISSUER: 'https://idp.example.test',
+    };
+    expect(loadConfig(oidc).CUSTOMER_WEB).toBe(false);
+    const on = { ...oidc, CUSTOMER_WEB: 'on' };
+    expect(() => loadConfig(on)).toThrow(/CUSTOMER_WEB_ORIGIN is required/);
+    expect(() => loadConfig(on)).toThrow(/AUTH_CUSTOMER_WEB_CLIENT_ID is required/);
+    const full = {
+      ...on,
+      CUSTOMER_WEB_ORIGIN: 'https://play.example.test',
+      AUTH_CUSTOMER_WEB_CLIENT_ID: 'browser-app',
+    };
+    expect(loadConfig(full)).toMatchObject({ CUSTOMER_WEB: true, CUSTOMER_WEB_STAY_DAYS: 30 });
+    expect(() =>
+      loadConfig({
+        ...full,
+        AUTH_MODE: 'local',
+        AUTH_LOCAL_SECRET: 'a-private-secret-of-this-test-only-123456',
+      }),
+    ).toThrow(/CUSTOMER_WEB=on needs AUTH_MODE=oidc/);
+    for (const wrong of [
+      'play.example.test',
+      'https://play.example.test/',
+      'https://play.example.test/app',
+      'https://Play.example.test',
+      'https://play.example.test:443',
+      'http://play.example.test',
+      '*',
+    ]) {
+      expect(() => loadConfig({ ...full, CUSTOMER_WEB_ORIGIN: wrong }), wrong).toThrow(
+        /must be an https address alone/,
+      );
+    }
+    // A browser app on this machine, for development only.
+    const local = { ...full, CUSTOMER_WEB_ORIGIN: 'http://localhost:8081' };
+    expect(loadConfig(local).CUSTOMER_WEB_ORIGIN).toBe('http://localhost:8081');
+    expect(() => loadConfig({ ...local, NODE_ENV: 'production' })).toThrow(
+      /must be an https address alone/,
+    );
+  });
+
   it("§5.2, DEC-018: AUTH_MODE=oidc needs the key set URL and the provider's own issuer", () => {
     const base = { NODE_ENV: 'development', AUTH_MODE: 'oidc' };
     expect(() => loadConfig(base)).toThrow(/AUTH_JWKS_URL is required/);

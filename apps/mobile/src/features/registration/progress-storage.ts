@@ -1,7 +1,7 @@
 /**
  * Where the registration progress (`progress.tsx`) is kept on a device: the platform secure store
  * (expo-secure-store), readable only while the device is unlocked and never restored to another
- * device (§4.13). The web preview build uses `progress-storage.web.ts` instead.
+ * device (§4.13). A browser uses `progress-storage.web.ts` instead.
  */
 import * as SecureStore from 'expo-secure-store';
 import type { ProgressBackend } from './progress';

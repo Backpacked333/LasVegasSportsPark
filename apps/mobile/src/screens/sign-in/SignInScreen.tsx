@@ -1,7 +1,7 @@
 /**
  * Sign-in entry (SCR-C-01, SCR-C-02, §4.13). A build that names an identity service
  * (`services.managedSignIn`, `src/config/app-config.ts` `auth`) offers managed sign-in on the night
- * welcome (`ManagedSignInView`). Which service that is stays DEC-018 (Technical lead/account
+ * welcome (`ManagedSignInView`; in a browser `BrowserSignInView`, ADR-010). Which service that is stays DEC-018 (Technical lead/account
  * owners, §5.2); a release build that names none says in plain words that signing in to the app is
  * not available yet and that the front desk can help, over the welcome artwork, with the way to
  * account recovery (SCR-C-02). The decision and its owner are in the "Details for support" fold
@@ -26,6 +26,7 @@ import { Screen } from '../../ui/Screen';
 import { SupportDetails } from '../../ui/SupportDetails';
 import { Text } from '../../ui/Text';
 import { layout, makeStyles, spacing } from '../../ui/theme';
+import { BrowserSignInView } from './BrowserSignInView';
 import { ManagedSignInView } from './ManagedSignInView';
 
 /** What a release build that names no identity service says about signing in (DEC-018). */
@@ -38,6 +39,9 @@ export function SignInScreen() {
   const styles = useStyles();
   // Demo mode: the redesigned welcome and code (handoff M 5a, 5b) with the demo's stand-in.
   if (DemoWelcome && services.config.appMode === 'demo') return <DemoWelcome />;
+  if (services.browser) {
+    return <BrowserSignInView signIn={services.browser.signIn} expired={session.expired} />;
+  }
   if (services.managedSignIn) {
     return <ManagedSignInView managedSignIn={services.managedSignIn} expired={session.expired} />;
   }
