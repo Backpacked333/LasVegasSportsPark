@@ -302,6 +302,9 @@ export type PaymentAttemptPurpose =
 export type PaymentAttemptStatusValue =
   'created' | 'action_required' | 'processing' | 'succeeded' | 'failed' | 'canceled' | 'unknown';
 export type EvidenceSource = 'sync_response' | 'webhook' | 'reconciliation';
+/** 0621: the client a payment was started with; the way back from the provider's page leads there. */
+export type PaymentStartedFrom = 'app' | 'browser';
+
 export interface PaymentAttemptsTable {
   id: string;
   organization_id: string;
@@ -325,6 +328,8 @@ export interface PaymentAttemptsTable {
   charge_reference: Generated<string | null>;
   /** 0618: when a hosted page must stop taking money; the worker has it closed then. */
   action_closes_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  /** 0621: written with the row, never changed. */
+  started_from: Generated<PaymentStartedFrom>;
   status: Generated<PaymentAttemptStatusValue>;
   action_required_payload: Json<Record<string, unknown>> | null;
   failure_reason: string | null;

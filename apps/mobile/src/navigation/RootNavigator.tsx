@@ -97,6 +97,7 @@ export function RootNavigator() {
           <Stack.Screen name="registration/basket/[basketId]" options={{ title: 'Cart' }} />
           <Stack.Screen name="registration/quote/[quoteId]" options={{ title: 'Review' }} />
           <Stack.Screen name="registration/checkout/[quoteId]" options={{ title: 'Checkout' }} />
+          <Stack.Screen name="payment-return" options={{ title: 'Payment' }} />
           <Stack.Screen name="payments/index" options={{ title: 'Payments' }} />
           <Stack.Screen name="enrollments/index" options={{ title: 'Registrations' }} />
           {/* Game day draws its own back button and title on the team's band (handoff M 1i). */}

@@ -11,7 +11,7 @@ import {
   type SavedPaymentMethod,
   type SavedPaymentMethodList,
 } from '@sportspark/contracts';
-import { json, type Db, type PaymentMethodsTable } from '@sportspark/db';
+import { json, type Db, type PaymentMethodsTable, type PaymentStartedFrom } from '@sportspark/db';
 import { sql, type Selectable } from 'kysely';
 import {
   APP_CONFIG,
@@ -40,6 +40,7 @@ import {
   type ProviderSaveMethodResult,
 } from '../finance.ports';
 import {
+  paymentReturnUrl,
   LIVE_ATTEMPT_STATES,
   financeSystem,
   iso,
@@ -50,7 +51,6 @@ import {
   type Reader,
 } from '../finance.shared';
 import { SavedPaymentMethodMachine } from '../finance.state-machines';
-import { paymentReturnUrl } from './payments.service';
 import { ProviderCustomersService } from './provider-customers.service';
 
 export type PaymentMethodRow = Selectable<PaymentMethodsTable>;
@@ -242,6 +242,7 @@ export class PaymentMethodsService {
     principal: Principal,
     input: AddPaymentMethodInput,
     correlationId: string | null,
+    startedFrom: PaymentStartedFrom = 'app',
   ): Promise<SavedPaymentMethod> {
     const { organizationId, personId } = await this.requireSelf(
       principal,
@@ -313,7 +314,7 @@ export class PaymentMethodsService {
         idempotencyKey: id,
         // Null: the card is entered on the provider's own page.
         setupToken: input.setupToken ?? null,
-        returnUrl: paymentReturnUrl(this.appConfig),
+        returnUrl: paymentReturnUrl(this.appConfig, startedFrom, { card: id }),
         submittedAt: this.clock.now(),
         metadata: { organizationId, paymentMethodId: id },
       });

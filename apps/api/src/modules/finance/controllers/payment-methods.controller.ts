@@ -19,7 +19,8 @@ import {
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
-import { CorrelationId } from '../finance.shared';
+import type { PaymentStartedFrom } from '@sportspark/db';
+import { CorrelationId, StartedFrom } from '../finance.shared';
 import { PaymentMethodsService } from '../services/payment-methods.service';
 
 const IdParams = z.object({ id: z.uuid() });
@@ -53,8 +54,9 @@ export class PaymentMethodsController {
     @CurrentPrincipal() principal: Principal,
     @ZodBody(AddPaymentMethodBody) body: z.infer<typeof AddPaymentMethodBody>,
     @CorrelationId() correlationId: string | null,
+    @StartedFrom() startedFrom: PaymentStartedFrom,
   ): Promise<SavedPaymentMethod> {
-    return this.methods.add(principal, body, correlationId);
+    return this.methods.add(principal, body, correlationId, startedFrom);
   }
 
   /** After the provider's page: asks the provider what became of the card. Works while turned off. */

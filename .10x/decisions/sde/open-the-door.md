@@ -34,9 +34,17 @@
   - On a computer the photo of a class filled the window and pushed its dates off the screen.
   - An invitation link would have read as damaged, because only the phone reads the part after `#`.
   - Every tab was called "Sportspark".
+- **Part 5, back from the card page:** a payment records the client it was started with
+  (`payment_attempts.started_from`, migration 0621), and `paymentReturnUrl` picks the phone app's or
+  the browser app's address by it. In a browser the card page opens in the same tab
+  (`cards/hosted-page.web.ts`) and `PaymentReturnScreen` asks the API before it goes on. The
+  rehearsal has a stand-in for the card service and saves a card. No dependency added.
 
 ## Deviations from the specification
 
+- **Part 5:** the address the browser comes back to names the payment by its id, so the way back also
+  works in another tab (a bank's app may open one). A whole payment, and closing the browser on the
+  card page, run in unit tests; in a real browser they come with the whole path in 8.
 - **Part 4:** a class that is not available leads to the open ones with a button; it does not list
   them on the same page. The app says "activity", as it does everywhere.
 - **Moved to later parts:** offering the store app after registration goes with links and serving

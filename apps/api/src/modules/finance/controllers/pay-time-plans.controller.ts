@@ -26,7 +26,8 @@ import {
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
-import { CorrelationId } from '../finance.shared';
+import type { PaymentStartedFrom } from '@sportspark/db';
+import { CorrelationId, StartedFrom } from '../finance.shared';
 import { PayTimePlansService } from '../services/pay-time-plans.service';
 
 const IdParams = z.object({ id: z.uuid() });
@@ -53,8 +54,9 @@ export class PayTimePlansController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(ChooseInstallmentPlanBody) body: z.infer<typeof ChooseInstallmentPlanBody>,
     @CorrelationId() correlationId: string | null,
+    @StartedFrom() startedFrom: PaymentStartedFrom,
   ): Promise<ChosenInstallmentPlan> {
-    return this.plans.choose(principal, params.id, body, correlationId);
+    return this.plans.choose(principal, params.id, body, correlationId, startedFrom);
   }
 
   @Get('me/installment-plans')

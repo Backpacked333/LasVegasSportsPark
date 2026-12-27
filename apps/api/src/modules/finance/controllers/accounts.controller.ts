@@ -42,7 +42,8 @@ import {
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
-import { CorrelationId } from '../finance.shared';
+import type { PaymentStartedFrom } from '@sportspark/db';
+import { CorrelationId, StartedFrom } from '../finance.shared';
 import { CashTenderReversalsService } from '../services/cash-tender-reversals.service';
 import { CashTendersService } from '../services/cash-tenders.service';
 import { CreditsService } from '../services/credits.service';
@@ -105,8 +106,9 @@ export class ObligationsController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(PayObligationBody) body: z.infer<typeof PayObligationBody>,
     @CorrelationId() correlationId: string | null,
+    @StartedFrom() startedFrom: PaymentStartedFrom,
   ): Promise<PaymentOutcome> {
-    return this.obligations.pay(principal, params.id, body, correlationId);
+    return this.obligations.pay(principal, params.id, body, correlationId, startedFrom);
   }
 
   @Post('obligations/:id/contribution-requests')
@@ -135,8 +137,9 @@ export class ObligationsController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(PayContributionBody) body: z.infer<typeof PayContributionBody>,
     @CorrelationId() correlationId: string | null,
+    @StartedFrom() startedFrom: PaymentStartedFrom,
   ): Promise<PaymentOutcome> {
-    return this.obligations.payContribution(principal, params.id, body, correlationId);
+    return this.obligations.payContribution(principal, params.id, body, correlationId, startedFrom);
   }
 }
 

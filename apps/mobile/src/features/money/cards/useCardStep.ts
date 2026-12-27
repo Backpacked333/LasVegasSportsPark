@@ -8,12 +8,13 @@ import { useCallback, useRef, useState } from 'react';
 import { useApiCommand } from '../../../api/useApiCommand';
 import { useApp } from '../../../providers/AppProviders';
 import { PAYMENT_EFFECT_KEYS } from '../payment-effects';
-import { hostedCardEntry, mayOpen, type PaymentAction } from './card-entry';
+import { mayOpen, type PaymentAction } from './card-entry';
+import { hostedCardEntry } from './hosted-page';
 import type { CardOffer } from './useCardOffer';
 
 export type PaymentDetail = Schema<'PaymentDetail'>;
 
-const STEP_KEYS: readonly (readonly unknown[])[] = [
+export const STEP_KEYS: readonly (readonly unknown[])[] = [
   ...PAYMENT_EFFECT_KEYS,
   ['api', '/payments/{id}'],
   ['api', '/registration-checkouts/{id}'],
@@ -68,7 +69,7 @@ export function useCardStep(offer: CardOffer, onChanged: (payment: PaymentDetail
       run('page', async () => {
         try {
           if (!mayOpen(action, pageOrigin)) throw new Error('not an address this app opens');
-          await entry.open(action.url);
+          await entry.open(action.url, { payment: paymentId });
         } catch {
           // Never the cause: it could hold the address.
           setNotOpened(true);

@@ -1,44 +1,28 @@
 /**
  * Entering a card (SPK-PAY-007, §4.11, §4.13, §4.14; DEC-019). The card is typed on the payment
- * provider's own page, in the operating system's browser (expo-web-browser: the system sign-in
- * window on iOS, a Custom Tab on Android), never in this app. The provider's page returns to the
- * API's return page, which opens `sportspark://payment-return`; the browser window hands that
- * address straight back here.
+ * provider's own page, never in this app: on a phone in the operating system's browser
+ * (`hosted-page.ts`), and for the app in a browser in the same tab (`hosted-page.web.ts`).
  *
  * Coming back says nothing about the payment: a person can also just close the window. Every caller
  * asks the API what became of it (`POST /v1/payments/{id}/check`).
  *
  * The address of a page is a key to one payment, so it is never logged, stored or shown.
- *
- * Not verified on a device: backgrounding while the page is open and the Android return path are
- * §6.2 native acceptance scenarios (native-acceptance-matrix.md).
  */
 import type { Schema } from '@sportspark/api-client';
-import * as WebBrowser from 'expo-web-browser';
 
 export type PaymentAction = Schema<'PaymentAction'>;
 
-/** Where the API's return page sends the phone (`PAYMENT_RETURN_APP_LINK` in the API). */
-export const PAYMENT_RETURN_ADDRESS = 'sportspark://payment-return';
+/** What the page is opened for: a payment, or a card to be saved. */
+export type CardPageSubject = { payment: string } | { card: string };
 
 export interface CardEntry {
   /**
    * Shows the page until the person is back in the app: `returned` by the page's own way back,
-   * `closed` by closing it. Rejects when the browser could not be opened.
+   * `closed` by closing it. Rejects when the page could not be opened. In a browser the app itself
+   * makes way for the page; the way back then opens `/payment-return` (`PaymentReturnScreen`).
    */
-  open(url: string): Promise<'returned' | 'closed'>;
+  open(url: string, subject: CardPageSubject): Promise<'returned' | 'closed'>;
 }
-
-/** The provider's page in the system browser. */
-export const hostedCardEntry: CardEntry = {
-  async open(url) {
-    // Ephemeral (iOS): no cookies stay behind on a shared phone, and no "wants to sign in" question.
-    const result = await WebBrowser.openAuthSessionAsync(url, PAYMENT_RETURN_ADDRESS, {
-      preferEphemeralSession: true,
-    });
-    return result.type === 'success' ? 'returned' : 'closed';
-  },
-};
 
 /** Scheme and host of a web address, in lower case; null for anything else. */
 function originOf(url: string): { origin: string; secure: boolean; loopback: boolean } | null {

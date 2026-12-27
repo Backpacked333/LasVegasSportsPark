@@ -15,7 +15,7 @@ import {
   type PaymentOutcome,
   type Principal,
 } from '@sportspark/contracts';
-import { isUniqueViolation, json, type Db } from '@sportspark/db';
+import { isUniqueViolation, json, type Db, type PaymentStartedFrom } from '@sportspark/db';
 import {
   AuditWriter,
   AuthorizationService,
@@ -717,6 +717,7 @@ export class ObligationsService {
     id: string,
     input: PayContributionInput,
     correlationId: string | null,
+    startedFrom: PaymentStartedFrom = 'app',
   ): Promise<PaymentOutcome> {
     const organizationId = organizationOf(principal);
     await this.closeOwnOpenPage(
@@ -790,6 +791,7 @@ export class ObligationsService {
         currency: request.currency,
         paymentMethodRef: method.paymentMethodRef,
         paymentMethodId: method.paymentMethodId,
+        startedFrom,
         actor: principal,
       });
     });
@@ -805,6 +807,7 @@ export class ObligationsService {
     obligationId: string,
     input: PayObligationInput,
     correlationId: string | null,
+    startedFrom: PaymentStartedFrom = 'app',
   ): Promise<PaymentOutcome> {
     const organizationId = organizationOf(principal);
     await this.closeOwnOpenPage(principal, async () => obligationId, correlationId);
@@ -863,6 +866,7 @@ export class ObligationsService {
         currency: obligation.currency,
         paymentMethodRef: method.paymentMethodRef,
         paymentMethodId: method.paymentMethodId,
+        startedFrom,
         actor: principal,
       });
     });

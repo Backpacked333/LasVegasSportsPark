@@ -155,7 +155,7 @@ carry `revision` and `touch_updated_at`.
 | POST     | `/cash-tenders/{id}/void`                                                                   | finance operator, GM, sysadmin (`finance.void_tender`), with a reason                                                                                                            |
 | POST     | `/cash-tenders/{id}/refunds`                                                                | finance operator, GM, sysadmin (`finance.refund`), with a reason and evidence                                                                                                    |
 | POST/GET | `/settlement-reconciliations`, `/finance/reconciliation-report`, `/finance/ledger-balances` | finance roles (`finance.reconcile`)                                                                                                                                              |
-| GET      | `/payment-configuration`, `/payment-return`                                                 | public: whether cards are taken here and on which page; the browser's way back to the app, which proves nothing                                                                  |
+| GET      | `/payment-configuration`, `/payment-return`                                                 | public: whether cards are taken here and on which page; the browser's way back to the phone app, which proves nothing                                                            |
 | POST     | `/payments/{id}/check`                                                                      | the payer alone (`finance.check_payment`): asks the provider what became of a payment that waited for its page or bank                                                           |
 | POST     | `/payments/{id}/close-page`                                                                 | the payer or desk staff (`finance.close_card_page`): closes an open card page so the payment can be made another way                                                             |
 | POST     | `/me/payment-methods/{id}/check`                                                            | the owner of the card: asks whether the card typed on the provider's page was saved                                                                                              |
@@ -1151,7 +1151,10 @@ not start otherwise. Production refuses test keys and every other environment re
   confirmation) is in an answer only when the caller is the payer; every other reader gets
   `waitingFor: 'card_page' | 'bank'`. It is in no audit record, event, log line or error.
 - **What decides.** A signed webhook, `POST /payments/{id}/check` or the worker's sweep; never the
-  return address (`GET /payment-return` only hands over to the app). An older event never moves a
+  return address. That address is one of two this installation has, never one from the request
+  (`paymentReturnUrl`): the page that hands over to the phone app (`GET /payment-return`), or, while
+  `CUSTOMER_WEB=on` and for a payment started in the browser app (`payment_attempts.started_from`,
+  0621), the browser app's own `/payment-return` with the id of the payment or card. An older event never moves a
   payment back, a second one changes nothing, and an event about a payment nobody here knows is
   recorded and raised to the finance operator (`finance.unmatched_provider_event`).
 - **One charge.** Every request carries the attempt id as idempotency key and is repeated only with

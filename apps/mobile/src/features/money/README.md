@@ -85,12 +85,15 @@ makeups. Those screens, their states and what stays open are in
 
 ## Entering a card (`cards/`, SPK-PAY-007, §4.11, §4.14)
 
-- The card is typed on the payment provider's own page in the system browser (`card-entry.ts`,
-  expo-web-browser), which comes back through `sportspark://payment-return`. No card number, and no
+- The card is typed on the payment provider's own page: on a phone in the system browser
+  (`hosted-page.ts`, expo-web-browser), which comes back through `sportspark://payment-return`; for
+  the app in a browser in the same tab (`hosted-page.web.ts`), which comes back to `/payment-return`
+  (`PaymentReturnScreen`): "We are checking your payment", then the screen that shows it. No card number, and no
   field for one, exists in the app. The page's address is a key to one payment: it is opened only on
   the origin the API names, and never logged, stored or shown.
 - Coming back proves nothing. `CardStep.tsx` asks the API (`POST /v1/payments/{id}/check`) and shows
-  its answer; "Check now" asks again. "Pay another way" closes the page at the provider first
+  its answer; "Check now" asks again. A browser that was closed on the card page asks once by itself
+  when the waiting payment is opened again. "Pay another way" closes the page at the provider first
   (`POST /v1/payments/{id}/close-page`), so a payment can never be made twice.
 - "Authenticate with your bank" is the same step for a bank that wants the payer's confirmation.
   Only the payer receives either address; anyone else reads what the payment waits for.
