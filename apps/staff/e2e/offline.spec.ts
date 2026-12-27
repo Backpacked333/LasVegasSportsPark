@@ -11,10 +11,9 @@ test('§4.15: the first visit is enough for a refresh without a connection', asy
   context,
 }) => {
   await page.goto(BUILT_SITE);
-  const shown = page.locator('#root > *').first();
+  // The sign-in page itself: before it come a loading state and, for a moment, an empty page.
+  const shown = page.getByRole('heading', { name: 'Sportspark staff' });
   await expect(shown).toBeVisible();
-  const words = await page.locator('#root').innerText();
-  expect(words.trim()).not.toBe('');
   // The page is kept last, after its files.
   await page.waitForFunction(async () => (await caches.match('/index.html')) !== undefined);
   // Keeping it ends the installation; only an active worker answers the refresh.
@@ -25,5 +24,4 @@ test('§4.15: the first visit is enough for a refresh without a connection', asy
   await page.reload();
   await expect(shown).toBeVisible();
   await expect(page.getByText('This page could not be loaded')).toHaveCount(0);
-  await expect(page.locator('#root')).not.toBeEmpty();
 });
