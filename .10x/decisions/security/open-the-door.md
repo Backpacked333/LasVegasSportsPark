@@ -34,3 +34,6 @@
   app's sign-out does not end the session at the service.
 - **M2 part 8:** "Check" can only ask about a payment, never start one; the money captured was counted in every
   case. `axe-core` is a development dependency and in no build.
+- **M3, what must be proved:** the desk's new read answers only holders of `enrollment.manage_basket` at that
+  facility, says nothing about a person of another organization that differs from an unknown one, and holds and
+  writes nothing. Typed names stay out of addresses and logs. A code on the desk's screen never lets the desk sign.

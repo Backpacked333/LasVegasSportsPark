@@ -5,15 +5,15 @@
 Branch: `claude/peaceful-albattani-7k5n37` (pull request 37). Specification:
 `specs/2026-12-27-open-the-door-design.md`, approved by the owner 2026-12-27.
 
-| Phase            | State              | Notes                                                         |
-| ---------------- | ------------------ | ------------------------------------------------------------- |
-| 0 Brainstorming  | Complete           | Approved by the owner 2026-12-27                              |
-| 1 Strategy       | Complete           | `decisions/cto`, `decisions/product-manager`                  |
-| 2 Design         | M1 and M2 complete | ADR-011; ADR-010, ADR-012 to ADR-015, PA-23, DEC-133, DEC-134 |
-| 3 Planning       | M1 and M2 complete | `decisions/engineering-manager`, `decisions/senior-engineer`  |
-| 4 Implementation | M1 and M2 complete | The browser app is built and off (`CUSTOMER_WEB`)             |
-| 5 Verification   | M1 and M2 complete | `reviews/2026-12-27-security-review.md`, `-qa-report.md`      |
-| 6 Delivery       | M2 ready, not open | Waits for the owner's items; `docs/runbooks/launch.md` 11a    |
+| Phase            | State              | Notes                                                                  |
+| ---------------- | ------------------ | ---------------------------------------------------------------------- |
+| 0 Brainstorming  | Complete           | Approved by the owner 2026-12-27                                       |
+| 1 Strategy       | Complete           | `decisions/cto`, `decisions/product-manager`                           |
+| 2 Design         | M1 to M3 complete  | ADR-011; ADR-010, ADR-012 to ADR-015, PA-23, DEC-133, DEC-134; ADR-016 |
+| 3 Planning       | M1 to M3 complete  | `decisions/engineering-manager`, `decisions/senior-engineer`           |
+| 4 Implementation | M1 and M2 complete | The browser app is built and off (`CUSTOMER_WEB`)                      |
+| 5 Verification   | M1 and M2 complete | `reviews/2026-12-27-security-review.md`, `-qa-report.md`               |
+| 6 Delivery       | M2 ready, not open | Waits for the owner's items; `docs/runbooks/launch.md` 11a             |
 
 | M1 task                                   | State                                                                              |
 | ----------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -22,7 +22,7 @@ Branch: `claude/peaceful-albattani-7k5n37` (pull request 37). Specification:
 | Dependency updates                        | Done (pull request 39, `e33fc353`); three majors wait for Expo, one for Node.js 26 |
 | Pull request 2: look through it, close it | Done; `main` has the newer demo                                                    |
 
-Next: M3, the desk, with a plan of its own. Opening M2 and the pilot wait for the owner: specification,
+Next: M3, the desk, part 2 (the API's read). Opening M2 and the pilot wait for the owner: specification,
 section 8, and DEC-133 and DEC-134.
 
 ---

@@ -12,3 +12,5 @@
   loads that screen with the page. Such helpers stand beside it, in a file named after what they are.
 - **Accessibility in a browser** (ADR-014): write React Native's words in the screens, not `aria-*`. A fault in how a
   browser says them belongs in `patches/`, and a new screen on the path belongs in `path.mjs`.
+- **M3:** the new desk screen is a folder of small files (family, classes, basket, payment), not one of 1,300 lines.
+  What both screens use stays in `features/registration-finance`; nothing is imported from the old screen.

@@ -25,3 +25,23 @@ M2, the tricky parts:
   marker check runs on the web export too.
 - **Card return:** the payment records which client started it. The return page reads that, never an
   address from the request.
+
+M3, the tricky parts:
+
+- **The read** asks catalog for the open classes of a facility in one page (a new method of its lookup port,
+  with the next session and whether choices exist), then runs `RegistrationEvaluator.evaluate` for each person
+  and kind. Policies repeat between classes: read each version once per request. Places come from the pools in
+  one query. A class whose registration opens tomorrow is not in it.
+- **"Already in":** the same check as the command (`findEquivalentActive`), so the list never offers what the
+  basket refuses.
+- **Kinds of registration:** one possible kind is taken silently. The words for several belong to the screen.
+  `create_team_entry`, rentals and parties stay out, as on the old screen.
+- **The household adult:** when a child is found first, the household's adult is taken; with two, the screen
+  asks. Somebody without a household is shown alone, with "New child".
+- **Payment:** hold, price and take money are three commands and three keys. After a hold that worked and a
+  price that did not, "try again" starts at the price. `useSameRequest` and `outcomePending` stay the only way
+  to send money again.
+- **Which tests first:** the cases of `AssistedRegistrationScreen.test.tsx` and `AssistedRegistrationExtras.test.tsx`
+  are copied to the new screen before it takes the address; each is ticked or explained.
+- **The waiver code** for a parent without an account is the claim code the record already gives; for one who
+  has an account a new link target opens the forms. A code is made only when staff ask for it.
