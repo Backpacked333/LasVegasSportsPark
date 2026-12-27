@@ -15,12 +15,12 @@ Branch: `claude/peaceful-albattani-7k5n37` (pull request 37). Specification:
 | 5 Verification   | Not started |                                                              |
 | 6 Delivery       | Not started |                                                              |
 
-| M1 task                                   | State                                               |
-| ----------------------------------------- | --------------------------------------------------- |
-| Merge pull request 36                     | Done (`73ed9c32`); 19, 20 and 29 to 33 went with it |
-| Faster checks (ADR-011)                   | In progress                                         |
-| Dependency updates                        | Next                                                |
-| Pull request 2: look through it, close it | Next                                                |
+| M1 task                                   | State                                                                       |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| Merge pull request 36                     | Done (`73ed9c32`); 19, 20 and 29 to 33 went with it                         |
+| Faster checks (ADR-011)                   | Done (pull request 37, `aca49093`): 15 minutes, 72 before                   |
+| Dependency updates                        | In review; three majors wait for Expo, one for Node.js 26 (`decisions/sde`) |
+| Pull request 2: look through it, close it | Done; `main` has the newer demo                                             |
 
 Blockers: none for M1. The owner's items for M2 and the pilot: specification, section 8.
 
