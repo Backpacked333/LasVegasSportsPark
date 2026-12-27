@@ -5,24 +5,24 @@
 Branch: `claude/peaceful-albattani-7k5n37` (pull request 37). Specification:
 `specs/2026-12-27-open-the-door-design.md`, approved by the owner 2026-12-27.
 
-| Phase            | State       | Notes                                                        |
-| ---------------- | ----------- | ------------------------------------------------------------ |
-| 0 Brainstorming  | Complete    | Approved by the owner 2026-12-27                             |
-| 1 Strategy       | Complete    | `decisions/cto`, `decisions/product-manager`                 |
-| 2 Design         | M1 complete | ADR-011. ADR-010, PA-23, DEC-133 and DEC-134 come with M2    |
-| 3 Planning       | M1 complete | `decisions/engineering-manager`, `decisions/senior-engineer` |
-| 4 Implementation | M1 running  | See the tasks                                                |
-| 5 Verification   | Not started |                                                              |
-| 6 Delivery       | Not started |                                                              |
+| Phase            | State              | Notes                                                        |
+| ---------------- | ------------------ | ------------------------------------------------------------ |
+| 0 Brainstorming  | Complete           | Approved by the owner 2026-12-27                             |
+| 1 Strategy       | Complete           | `decisions/cto`, `decisions/product-manager`                 |
+| 2 Design         | M1 and M2 complete | ADR-011; ADR-010, PA-23, DEC-133, DEC-134                    |
+| 3 Planning       | M1 and M2 complete | `decisions/engineering-manager`, `decisions/senior-engineer` |
+| 4 Implementation | M1 complete        | M2 part 2 is next                                            |
+| 5 Verification   | Not started        |                                                              |
+| 6 Delivery       | Not started        |                                                              |
 
-| M1 task                                   | State                                                                       |
-| ----------------------------------------- | --------------------------------------------------------------------------- |
-| Merge pull request 36                     | Done (`73ed9c32`); 19, 20 and 29 to 33 went with it                         |
-| Faster checks (ADR-011)                   | Done (pull request 37, `aca49093`): 15 minutes, 72 before                   |
-| Dependency updates                        | In review; three majors wait for Expo, one for Node.js 26 (`decisions/sde`) |
-| Pull request 2: look through it, close it | Done; `main` has the newer demo                                             |
+| M1 task                                   | State                                                                              |
+| ----------------------------------------- | ---------------------------------------------------------------------------------- |
+| Merge pull request 36                     | Done (`73ed9c32`); 19, 20 and 29 to 33 went with it                                |
+| Faster checks (ADR-011)                   | Done (pull request 37, `aca49093`): 15 minutes, 72 before                          |
+| Dependency updates                        | Done (pull request 39, `e33fc353`); three majors wait for Expo, one for Node.js 26 |
+| Pull request 2: look through it, close it | Done; `main` has the newer demo                                                    |
 
-Blockers: none for M1. The owner's items for M2 and the pilot: specification, section 8.
+Blockers: none for building M2. The owner's items for M2 and the pilot: specification, section 8.
 
 ---
 

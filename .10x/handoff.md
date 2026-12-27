@@ -2,11 +2,12 @@
 
 ## Open the door (`open-the-door`, branch `claude/peaceful-albattani-7k5n37`)
 
-- **State:** specification approved; `main` holds the pilot release since `73ed9c32`. M1 ends with
-  the dependency updates: `decisions/engineering-manager/open-the-door.md`.
+- **State:** M1 is complete (`e33fc353`). M2 is designed: ADR-010, and nine parts in
+  `decisions/engineering-manager/open-the-door.md`. Part 2, the API's web-session routes, is next.
 - **Decided by the owner, 2026-12-27:** launch before new features; the customer app also ships in a
   browser (changes SPK-UX-001).
-- **Before any code of M2:** ADR-010 (browser session), amendment PA-23, records DEC-133 and DEC-134.
+- **Tricky parts of M2:** `decisions/senior-engineer/open-the-door.md`; what must be proved:
+  `decisions/security/open-the-door.md`.
 - Measured on 2026-12-27: browser export 1.02 MB compressed (0.80 MB with `asyncRoutes`); CI 15
   minutes (72 before).
 

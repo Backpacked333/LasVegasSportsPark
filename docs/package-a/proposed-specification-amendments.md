@@ -16,6 +16,8 @@ PA-16 and PA-17 come from the same handoff (parent app M 2b, M 3b, M 4a, M 4b; s
 
 PA-20 to PA-22 come from the same handoff (parent app M 4c, M 3e, M 3h, M 5c and M 1j; staff S 2a, S 2d and S 3g). They add requirements to §3.18, §3.1 and §3.8; they do not come from the legacy review and have no questionnaire row.
 
+PA-23 comes from the product owner's choice of 2026-12-27 that families can also use the app in a browser. It changes SPK-UX-001; it does not come from the legacy review and has no questionnaire row.
+
 "Observed" below means seen in the facility's current system during that review and recorded in the third column of the questionnaire. It is evidence of how the facility works today, not of what it wants; the facility confirms or corrects it by answering.
 
 ## 2. How to accept one
@@ -53,6 +55,7 @@ PA-20 to PA-22 come from the same handoff (parent app M 4c, M 3e, M 3h, M 5c and
 | PA-20 | SPK-COMMS-011            | §3.18      | Notification topics, a mute per child, quiet hours                       | Built behind capability `notification_topics`, off by default (`notification-settings.spec.ts`)                                                     | none (handoff M 4c)             | DEC-124                   |
 | PA-21 | SPK-IAM-008, SPK-IAM-009 | §3.1       | A child's colour chosen by the family; which care notes flag at check-in | Built behind capabilities `person_colours` and `care_note_flags`, off by default (`person-colours-and-care-flags.spec.ts`)                          | none (handoff M 3e, M 3h, M 5c) | DEC-125, DEC-126          |
 | PA-22 | SPK-ENTRY-010            | §3.8       | The pass as a scannable symbol                                           | Built in the parent app behind capability `pass_symbol`, off by default (`qr-code.test.ts`, `PassScreen.test.tsx`)                                  | none (handoff M 1j)             | DEC-127                   |
+| PA-23 | SPK-UX-001               | §1.3, §2.2 | The customer app in a browser                                            | A development preview only; the release check refuses its storage (`check-release-bundle.mjs`)                                                      | none (owner request)            | DEC-133, DEC-134          |
 
 ## 4. Amendments
 
@@ -538,6 +541,30 @@ Built as proposed defaults (**Verified** by the tests named, 2026-12-12):
 Open values (**Pending decision**): DEC-127 (accept, edit or reject; the symbology and error correction level; whether the symbol should change over time so a screenshot stops working, which this build does not do). Which scanners the desk buys stays DEC-023. Raising the screen brightness while the pass is open is **not built**: it needs a native module the app does not have. Add to Wallet stays hidden (DEC-023).
 
 Known limits: the symbol was read back by a decoder in the test and, outside the repository, by an independent open-source reader; it was not scanned from a phone screen by a facility scanner or tablet camera (§6.2, §6.3).
+
+### PA-23. The customer app in a browser
+
+Chosen by the product owner on 2026-12-27 (`.10x/specs/2026-12-27-open-the-door-design.md`, approved the same day). The direction is decided; the wording below is **Proposed**, and nothing in it is built.
+
+**Need.** The baseline asks for installed apps and says of the web build that it "is not a substitute for native acceptance or an additional customer website requirement". The stores check a business before they accept its app, which takes weeks, and a parent who receives a link must install an app before the first registration.
+
+**SPK-UX-001** (changed, **Proposed**): replace its second paragraph with:
+
+> The same application must also run in current browsers on phones and computers. It must offer discovery without an account, and sign-in, family records, registration, acknowledgements, payment and the pass with the same rules, prices and commands as the installed applications. It is not a second product: one code base serves both.
+>
+> In a browser:
+>
+> - A script on the page must not be able to read the credential that keeps a person signed in.
+> - No personal record is kept on the device after the page is closed.
+> - A link sent by the facility opens the installed application where there is one, and the same place in the browser otherwise.
+> - Notices come by email and the in-app inbox; the application says that a browser receives no push notices.
+> - A browser result is not evidence for native acceptance (§6.2), nor the reverse.
+
+§1.3 (changed, **Proposed**): "Native iOS and Android replace the original mobile-web-first direction" becomes "Native iOS and Android lead; the same application is also offered in a browser."
+
+Acceptance (**Proposed**): a person who has never seen the product registers a child on their own phone from a link, without help, on staging; the path passes in three browser engines; WCAG 2.2 AA from the link to the confirmation; the storage and foreign-origin tests of ADR-010.
+
+Open values (**Pending decision**): DEC-133 (accept, edit or reject the wording; whether the browser app opens with the pilot) and DEC-134 (how long a browser stays signed in). The sign-in service, the domain and the card provider stay DEC-018, DEC-021 and DEC-019.
 
 ## 5. Found in the same review, not drafted
 
