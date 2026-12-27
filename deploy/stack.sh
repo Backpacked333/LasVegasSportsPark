@@ -30,7 +30,7 @@ fi
 setting() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
 
 export ENV_FILE
-for name in SITE_ADDRESS ACME_EMAIL STACK_NAME HTTP_PORT HTTPS_PORT TRUST_PROXY METRICS_TOKEN \
+for name in SITE_ADDRESS CUSTOMER_WEB CUSTOMER_WEB_ORIGIN ACME_EMAIL STACK_NAME HTTP_PORT HTTPS_PORT TRUST_PROXY METRICS_TOKEN \
   WORKER_STATEMENT_TIMEOUT_MS BACKUP_HOST_DIR BACKUP_CHECK_SPACE WATCH_NAME WATCH_EVERY_SECONDS \
   ALERT_WEBHOOK_URL ALERT_WEBHOOK_FORMAT ALERT_SMTP_URL ALERT_EMAIL_FROM ALERT_EMAIL_TO; do
   value=$(setting "$name")
@@ -43,6 +43,9 @@ SITE_HOST=${SITE_HOST#*://}
 SITE_HOST=${SITE_HOST%%/*}
 SITE_HOST=${SITE_HOST%%:*}
 export SITE_HOST=${SITE_HOST// /}
+# The browser app's address without its scheme; empty while there is none.
+CUSTOMER_WEB_HOST=${CUSTOMER_WEB_ORIGIN:-}
+export CUSTOMER_WEB_HOST=${CUSTOMER_WEB_HOST#https://}
 
 # The compose file the release came with; a newer one may already lie here for the next release.
 compose=${RELEASE_FILE%.env}.yml

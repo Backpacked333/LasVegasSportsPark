@@ -3,6 +3,7 @@
 ## Features
 
 - `glass-demo-amendments`: `glass-demo-amendments.md`.
+- `open-the-door`: `open-the-door.md`.
 
 ## Discovered [DISCOVERED]
 

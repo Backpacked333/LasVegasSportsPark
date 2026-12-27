@@ -103,6 +103,15 @@ curl -i https://<link host>/delete-account/
 
 `node scripts/check-staff-headers.mjs https://<link host> --app-links` asks the same and says what is wrong.
 
+### The same app in a browser
+
+The web image can hold it (production.md sections 3a and 3e; `scripts/build-browser-app.mjs`). It is built
+with `SPORTSPARK_ENV=browser`, which needs only the organization, the sign-in service, the support contact
+and the two documents. The Dockerfile sets `SPORTSPARK_AUTH_CLIENT_ID` to the browser app's own client id,
+and `SPORTSPARK_API_BASE_URL` must stay empty: it asks the API at its own address. After a registration on a
+phone it offers the store page of `SPORTSPARK_IOS_STORE_URL` or `SPORTSPARK_ANDROID_STORE_URL`, when there
+is one.
+
 ## 3. Once per project
 
 All commands run in `apps/mobile`, with Node as in the repository. `npx eas-cli@latest` is the build

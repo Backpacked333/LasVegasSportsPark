@@ -17,7 +17,12 @@ export const APP_VERSION = '0.1.0';
 
 /** Build environments (eas.json profiles set SPORTSPARK_ENV). */
 export const BUILD_ENVIRONMENTS = ['development', 'preview', 'production'] as const;
-export type BuildEnvironment = (typeof BUILD_ENVIRONMENTS)[number];
+/**
+ * The browser app's release (scripts/build-browser-app.mjs; ADR-012) is no phone build: it has no
+ * store identifiers, no link host and no address of the API, which it finds at its own address.
+ */
+export const BROWSER_BUILD = 'browser';
+export type BuildEnvironment = (typeof BUILD_ENVIRONMENTS)[number] | typeof BROWSER_BUILD;
 
 /** The one path of the link host that opens the app; its page is link-site/ (SCR-C-39). */
 export const LINK_PATH = '/link';
@@ -46,7 +51,7 @@ const NO_LINK_HOST = 'none';
 
 /**
  * What a build for people may not be made without (§4.13, DEC-061), as sentences that say what to
- * set. Expo evaluates this file for every build, export and update, so a forgotten value stops here
+ * set; the browser app needs only what does not belong to a phone. Expo evaluates this file for every build, export and update, so a forgotten value stops here
  * instead of on a parent's phone. Empty means buildable; a development build needs nothing.
  */
 export function buildProblems(environment: BuildEnvironment, env: Env): string[] {
@@ -58,13 +63,21 @@ export function buildProblems(environment: BuildEnvironment, env: Env): string[]
 
   const api = env.SPORTSPARK_API_BASE_URL ?? '';
   const lan = environment === 'preview' && env.SPORTSPARK_ALLOW_LAN_API === 'true';
-  need(
-    'SPORTSPARK_API_BASE_URL',
-    (lan ? /^https?:\/\/[^/]+\/v1$/ : /^https:\/\/[^/]+\/v1$/).test(api),
-    environment === 'preview'
-      ? 'set the https address of the API, ending in /v1 (http only for a test on your own network, with SPORTSPARK_ALLOW_LAN_API=true)'
-      : 'set the https address of the API, ending in /v1',
-  );
+  if (environment === BROWSER_BUILD) {
+    need(
+      'SPORTSPARK_API_BASE_URL',
+      api === '',
+      'leave it empty: the browser app asks the API at its own address',
+    );
+  } else {
+    need(
+      'SPORTSPARK_API_BASE_URL',
+      (lan ? /^https?:\/\/[^/]+\/v1$/ : /^https:\/\/[^/]+\/v1$/).test(api),
+      environment === 'preview'
+        ? 'set the https address of the API, ending in /v1 (http only for a test on your own network, with SPORTSPARK_ALLOW_LAN_API=true)'
+        : 'set the https address of the API, ending in /v1',
+    );
+  }
   need(
     'SPORTSPARK_ORGANIZATION_SLUG',
     !!env.SPORTSPARK_ORGANIZATION_SLUG,
@@ -95,6 +108,7 @@ export function buildProblems(environment: BuildEnvironment, env: Env): string[]
     WEB_ADDRESS.test(env.SPORTSPARK_TERMS_URL ?? ''),
     'set the https address of the terms people agree to',
   );
+  if (environment === BROWSER_BUILD) return problems;
   need(
     'SPORTSPARK_IOS_BUNDLE_ID',
     IOS_BUNDLE_ID.test(env.SPORTSPARK_IOS_BUNDLE_ID ?? ''),
@@ -154,13 +168,15 @@ function withLanApi(config: ExpoConfig): ExpoConfig {
 export default ({ config }: ConfigContext): ExpoConfig => {
   const env = process.env;
   const environment = (env.SPORTSPARK_ENV ?? 'development') as BuildEnvironment;
-  if (!BUILD_ENVIRONMENTS.includes(environment)) {
-    throw new Error(`SPORTSPARK_ENV must be one of ${BUILD_ENVIRONMENTS.join(', ')}`);
+  if (environment !== BROWSER_BUILD && !BUILD_ENVIRONMENTS.includes(environment)) {
+    throw new Error(
+      `SPORTSPARK_ENV must be one of ${[...BUILD_ENVIRONMENTS, BROWSER_BUILD].join(', ')}`,
+    );
   }
   const problems = buildProblems(environment, env);
   if (problems.length > 0) {
     throw new Error(
-      `${environment === 'preview' ? 'Preview' : 'Production'} build refused:\n  ${problems.join('\n  ')}\nSee docs/runbooks/app-release.md.`,
+      `${{ preview: 'Preview', browser: 'Browser app' }[environment as string] ?? 'Production'} build refused:\n  ${problems.join('\n  ')}\nSee docs/runbooks/app-release.md.`,
     );
   }
   const hosts = linkHosts(env);
@@ -203,10 +219,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
     ],
-    // The app in a browser (ADR-010; opening it is DEC-133, pending) and the development preview for
+    // The app in a browser (ADR-010, ADR-012; opening it is DEC-133, pending) and the development preview for
     // screenshots (`pnpm demo --web`, scripts/screenshots.mjs). One page, no static rendering, so
     // routes resolve in the browser as they do in the app.
-    web: { bundler: 'metro', output: 'single' },
+    web: { bundler: 'metro', output: 'single', favicon: './assets/icon/ios.png' },
     // Over-the-air updates (docs/runbooks/app-release.md): asked for at every cold start, applied
     // at once when they arrive within two seconds and at the next start otherwise. They reach only
     // builds of the same app version, because a newer version may hold different native code.

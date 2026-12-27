@@ -122,7 +122,8 @@ describe('the settings file of a production server (§4.14, SPK-READY-001)', () 
   ].filter(
     // Written by release.sh and stack.sh, or fixed in the compose file.
     (name) =>
-      !/_IMAGE$/.test(name) && !['ENV_FILE', 'SITE_HOST', 'BACKUP_CHECK_DIR'].includes(name),
+      !/_IMAGE$/.test(name) &&
+      !['ENV_FILE', 'SITE_HOST', 'CUSTOMER_WEB_HOST', 'BACKUP_CHECK_DIR'].includes(name),
   );
   const excluded = Object.values(NOT_ON_A_SERVER).flat();
 

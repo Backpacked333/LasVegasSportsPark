@@ -5,6 +5,7 @@ export declare function checkSite(
   options?: {
     api?: boolean;
     appLinks?: boolean;
+    browserApp?: string | null;
     headers?: Array<{ key: string; value: string }>;
   },
 ): Promise<string[]>;

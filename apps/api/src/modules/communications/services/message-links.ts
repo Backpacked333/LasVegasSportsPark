@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { NotificationCategoryValue } from '@sportspark/contracts';
-import { APP_CONFIG, MODULE_SETTINGS, type AppConfig } from '../../../kernel';
+import { APP_CONFIG, browserAppAddress, MODULE_SETTINGS, type AppConfig } from '../../../kernel';
 import type { NotificationRow } from '../communications.shared';
 import { StaffSite } from '../../identity';
 import type { CommunicationsSettingsValue } from './activity-reminders';
@@ -25,8 +25,10 @@ export type MessageLinkTarget =
 
 /**
  * Every address written into a message (§4.13, SPK-COMMS-001). A mail app opens only `https`
- * links, so a message points at `PUBLIC_LINK_BASE_URL` (the one place that address is set): its
- * `/v1/open` page hands over to the app, and `/v1/unsubscribe` switches promotional email off.
+ * links. While the browser app is on, a link into the app is its own `/link` page: a phone with the
+ * app opens the app, everybody else the same place in the browser (ADR-012). While it is off, the
+ * `/v1/open` page at `PUBLIC_LINK_BASE_URL` hands over to the app. `/v1/unsubscribe`, there too,
+ * switches promotional email off.
  *
  * An unsubscribe link names the delivery attempt it came with, signed with `PUBLIC_LINK_SECRET`: it
  * cannot be guessed or changed to another person's, it holds no address or name, and it keeps
@@ -41,8 +43,10 @@ export class MessageLinks {
     private readonly staffSite: StaffSite,
   ) {}
 
-  /** The https page that opens the target in the app; null without a public address. */
+  /** The https address that opens the target; null without a public address. */
   open(target: MessageLinkTarget): string | null {
+    const inBrowser = this.inBrowser(target);
+    if (inBrowser !== null) return inBrowser;
     const base = this.base();
     return base === null ? null : `${base}/v1/open?${queryOf(target)}`;
   }
@@ -66,6 +70,12 @@ export class MessageLinks {
   /** The same target as an address of the app itself (push notices, and the page's own button). */
   static inApp(target: MessageLinkTarget): string {
     return `${APP_LINK}?${queryOf(target)}`;
+  }
+
+  /** The same target in the browser app; null while it is off. */
+  inBrowser(target: MessageLinkTarget): string | null {
+    const app = browserAppAddress(this.config);
+    return app === null ? null : `${app}/link/?${queryOf(target)}`;
   }
 
   /** Switches promotional email off for the person this attempt was for, without signing in. */

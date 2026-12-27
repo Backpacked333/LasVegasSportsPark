@@ -7,7 +7,8 @@
 #     migrate node /app/packages/db/dist/cli/migrate.js [--status | --dry-run]
 #     setup   node dist/cli/bootstrap.js --help   (once, after the first migrate: the organization,
 #             its facility and the first administrator; docs/runbooks/first-run-setup.md)
-#   --target web         the built staff site behind a reverse proxy that terminates TLS
+#   --target web         the built staff site, and the browser app when the build asks for it, behind a
+#                        reverse proxy that terminates TLS
 #   --target operations  backups, restores and the health watch (PostgreSQL 16, 17 and 18 tools)
 # deploy/docker-compose.production.yml runs them on any Linux server with Docker, and
 # docs/deploy/production.md describes it. The API image is host-agnostic and configured only by
@@ -81,12 +82,46 @@ ARG VITE_SIGN_IN_PAGE= VITE_AUTH_PUBLIC_KEY= VITE_AUTH_APP_CLIENT_IDS= VITE_PARK
 ARG VITE_STAGING= VITE_ALLOW_NO_SIGN_IN=
 RUN pnpm exec tsc -b packages/contracts && pnpm --filter @sportspark/staff build
 
+# The customer app in a browser (ADR-012), served at an address of its own while CUSTOMER_WEB=on. Only a
+# build that names the browser app's client id has it; every other one leaves an empty folder. The
+# sign-in service, the organization and what the pages say are those of the staff site above.
+FROM base AS customer
+ARG SPORTSPARK_WEB_CLIENT_ID=
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json ./
+COPY patches patches
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/api-client/package.json packages/api-client/
+COPY apps/mobile/package.json apps/mobile/
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    if [ -n "$SPORTSPARK_WEB_CLIENT_ID" ]; then \
+      pnpm install --frozen-lockfile --filter "@sportspark/mobile..."; fi
+COPY packages/contracts packages/contracts
+COPY packages/api-client packages/api-client
+COPY apps/mobile apps/mobile
+ARG VITE_ORGANIZATION_SLUG= VITE_AUTH_ISSUER= VITE_AUTH_AUDIENCE= VITE_AUTH_BEARER=
+ARG SPORTSPARK_IOS_STORE_URL= SPORTSPARK_ANDROID_STORE_URL=
+ARG SPORTSPARK_SUPPORT_PHONE= SPORTSPARK_SUPPORT_EMAIL= SPORTSPARK_SUPPORT_HOURS=
+ARG SPORTSPARK_PRIVACY_URL= SPORTSPARK_TERMS_URL=
+# What the phone app is built with too, when it is: the same values (docs/runbooks/app-release.md).
+ARG SPORTSPARK_AUTH_SCOPE= SPORTSPARK_PLACEMENT_FIELDS= SPORTSPARK_STALE_DATA_THRESHOLD_MINUTES=
+RUN mkdir -p /srv/customer && printf '%s' "$SPORTSPARK_WEB_CLIENT_ID" > /srv/customer.client-id && \
+    if [ -n "$SPORTSPARK_WEB_CLIENT_ID" ]; then \
+      pnpm exec tsc -b packages/contracts && \
+      SPORTSPARK_AUTH_CLIENT_ID="$SPORTSPARK_WEB_CLIENT_ID" \
+      SPORTSPARK_ORGANIZATION_SLUG="$VITE_ORGANIZATION_SLUG" SPORTSPARK_AUTH_ISSUER="$VITE_AUTH_ISSUER" \
+      SPORTSPARK_AUTH_AUDIENCE="$VITE_AUTH_AUDIENCE" SPORTSPARK_AUTH_BEARER="$VITE_AUTH_BEARER" \
+      node apps/mobile/scripts/build-browser-app.mjs /srv/customer; fi
+
 FROM ${PROXY_IMAGE} AS web
 ARG SOURCE_COMMIT=unknown
 LABEL org.opencontainers.image.title="sportspark-web" \
       org.opencontainers.image.revision="${SOURCE_COMMIT}"
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY deploy/customer-web /etc/caddy/customer-web
 COPY --from=staff /app/apps/staff/dist /srv/staff
+# release.sh compares the client id with the API's setting before anything is replaced.
+COPY --from=customer /srv/customer.client-id /srv/customer.client-id
+COPY --from=customer /srv/customer /srv/customer
 
 # PostgreSQL's own tools must fit the server's major version, so each supported one is carried
 # (packages/db/src/pg-tools.ts); the newest also runs the throwaway server a backup is checked in.
@@ -107,7 +142,7 @@ COPY --from=prod-deps /app /app
 COPY --from=build /app/packages/contracts/dist /app/packages/contracts/dist
 COPY --from=build /app/packages/db/dist /app/packages/db/dist
 COPY --from=build /app/packages/db/migrations /app/packages/db/migrations
-COPY scripts/watch.mjs scripts/check-staff-headers.mjs scripts/check-sign-in-provider.mjs /app/scripts/
+COPY scripts/watch.mjs scripts/check-staff-headers.mjs scripts/check-customer-site.mjs scripts/check-sign-in-provider.mjs /app/scripts/
 COPY apps/staff/vercel.json /app/apps/staff/vercel.json
 RUN mkdir -p /backups /scratch && chown postgres:postgres /backups /scratch && chmod 700 /backups /scratch
 USER postgres

@@ -11,6 +11,7 @@
  * - "Sign forms now" opens the sign sheet for any form the new activity still needs (hidden when
  *   nothing is left to sign);
  * - "Turn on notifications", once, where the phone has not been asked (`push/PushInvite.tsx`, DEC-061);
+ * - in a browser on a phone, the app from its store (`StoreAppOffer.tsx`);
  * - one sibling suggestion: another child's activity by age (`GET /v1/me/offering-suggestions`),
  *   the same day of the week first ("Same Saturdays, for Leo");
  * - "Add to phone" opens the "Add to calendar" sheet that connects the device calendar to the family's private
@@ -48,6 +49,7 @@ import { StatusBadge } from '../../../ui/StatusBadge';
 import { Text } from '../../../ui/Text';
 import { elevation, fonts, layout, makeStyles, radius, spacing, useTheme } from '../../../ui/theme';
 import { FormsContent } from '../RequiredFormsScreen';
+import { StoreAppOffer } from './StoreAppOffer';
 import { namesList } from './WhoStep';
 import { LOADING_NAME } from '../../../features/registration/participants';
 
@@ -330,6 +332,7 @@ export function DoneView({
           />
         ) : null}
         <PushInvite />
+        <StoreAppOffer />
         {forms.outstanding > 0 ? (
           <Button
             label="Sign forms now"

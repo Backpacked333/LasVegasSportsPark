@@ -246,6 +246,7 @@ export class ClaimsService {
         kind: claim.kind,
         recipientEmail,
         validFor: validFor(this.clock.now(), expiresAt),
+        browserApp: this.codeMails.browserApp,
       }),
       expiresAt,
     };

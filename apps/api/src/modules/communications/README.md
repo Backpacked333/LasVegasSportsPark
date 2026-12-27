@@ -467,20 +467,20 @@ code): `providers/{resend-email,expo-push}.provider.spec.ts`, `__tests__/real-ad
 (**pending**: accounts, a sending domain and a test with real mailboxes and phones). Text messages
 (SMS) have no real adapter.
 
-| Setting                          | For                                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| `MESSAGING_EMAIL_PROVIDER`       | `resend`, `none` (or `fake` outside production)                                           |
-| `MESSAGING_EMAIL_API_KEY`        | secret; the email service's key                                                           |
-| `MESSAGING_EMAIL_FROM`           | sender address on a domain verified with the service; the facility's name is put in front |
-| `MESSAGING_EMAIL_REPLY_TO`       | the inbox that answers go to                                                              |
-| `MESSAGING_EMAIL_WEBHOOK_SECRET` | secret; `whsec_...` of the webhook endpoint `/v1/webhooks/messaging/resend`               |
-| `MESSAGING_PUSH_PROVIDER`        | `expo`, `none` (or `fake` outside production)                                             |
-| `MESSAGING_PUSH_ACCESS_TOKEN`    | secret; the push service's access token                                                   |
-| `MESSAGING_SEND_TIMEOUT_MS`      | how long one call may take before its outcome is `unknown` (15000)                        |
-| `PUBLIC_LINK_BASE_URL`           | the one public https address message links are built on (`/v1/open`, `/v1/unsubscribe`)   |
-| `IDENTITY_STAFF_SITE_URL`        | identity's setting: a notice about somebody's own work links to `/workspace` there        |
-| `PUBLIC_LINK_SECRET`             | secret; signs unsubscribe links                                                           |
-| `COMMUNICATIONS_POSTAL_ADDRESS`  | the facility's postal address, printed under promotional email; without it none is sent   |
+| Setting                          | For                                                                                                                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `MESSAGING_EMAIL_PROVIDER`       | `resend`, `none` (or `fake` outside production)                                                                                                                                                                    |
+| `MESSAGING_EMAIL_API_KEY`        | secret; the email service's key                                                                                                                                                                                    |
+| `MESSAGING_EMAIL_FROM`           | sender address on a domain verified with the service; the facility's name is put in front                                                                                                                          |
+| `MESSAGING_EMAIL_REPLY_TO`       | the inbox that answers go to                                                                                                                                                                                       |
+| `MESSAGING_EMAIL_WEBHOOK_SECRET` | secret; `whsec_...` of the webhook endpoint `/v1/webhooks/messaging/resend`                                                                                                                                        |
+| `MESSAGING_PUSH_PROVIDER`        | `expo`, `none` (or `fake` outside production)                                                                                                                                                                      |
+| `MESSAGING_PUSH_ACCESS_TOKEN`    | secret; the push service's access token                                                                                                                                                                            |
+| `MESSAGING_SEND_TIMEOUT_MS`      | how long one call may take before its outcome is `unknown` (15000)                                                                                                                                                 |
+| `PUBLIC_LINK_BASE_URL`           | the one public https address message links are built on (`/v1/open`, `/v1/unsubscribe`); while `CUSTOMER_WEB=on` a link into the app names `CUSTOMER_WEB_ORIGIN` instead and `/v1/open` offers both ways (ADR-012) |
+| `IDENTITY_STAFF_SITE_URL`        | identity's setting: a notice about somebody's own work links to `/workspace` there                                                                                                                                 |
+| `PUBLIC_LINK_SECRET`             | secret; signs unsubscribe links                                                                                                                                                                                    |
+| `COMMUNICATIONS_POSTAL_ADDRESS`  | the facility's postal address, printed under promotional email; without it none is sent                                                                                                                            |
 
 The process refuses to start when a selected adapter lacks one of its settings (`kernel/config.ts`)
 or `PROVIDER_DECISIONS` does not carry `messaging=DEC-020` (`IntegrationRegistry`).

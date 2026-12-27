@@ -29,6 +29,7 @@ case "$*" in
   'pull '*) [ -f registry-open ] ;;
   'inspect --format {{.State.Running}} '*) echo true ;;
   'inspect --format {{.RestartCount}} '*) echo 0 ;;
+  'run --rm --entrypoint cat '*' /srv/customer.client-id') [ -f client-id ] && cat client-id ;;
   'exec '*) echo "ready $(sed -n 's/^RELEASE_VERSION=//p' next.env)" ;;
   'compose '*' --dry-run') echo 'dry run: 0 migration(s) would be applied; 5 already applied' ;;
   'compose '*' up '*)
@@ -174,6 +175,68 @@ describe.skipIf(process.platform !== 'linux')('§5.8 putting a release on a serv
     expect(existsSync(file('current.env'))).toBe(false);
     expect(await started('a.example.test, b.example.test')).toBe(0);
   }, 30_000);
+
+  describe('ADR-012: with the browser app on', () => {
+    const app = 'https://play.example.test';
+    const asked = (): string[] => read('calls.log').trim().split('\n');
+    const turnOn = (origin = app): void =>
+      writeFileSync(
+        file('.env.production'),
+        `CUSTOMER_WEB=on\nCUSTOMER_WEB_ORIGIN=${origin}\nAUTH_CUSTOMER_WEB_CLIENT_ID=browser-app\n`,
+        { flag: 'a' },
+      );
+
+    it('checks both addresses after a release, and the links between them', async () => {
+      turnOn();
+      writeFileSync(file('client-id'), 'browser-app');
+      expect((await run([release('one', 'a')])).code).toBe(0);
+      const checks = asked().filter((call) => call.includes('/app/scripts/check-'));
+      expect(checks).toHaveLength(2);
+      expect(checks[0]).toMatch(
+        /check-staff-headers\.mjs --wait 90 --browser-app https:\/\/play\.example\.test https:\/\/park\.example\.test$/,
+      );
+      expect(checks[1]).toMatch(
+        /check-customer-site\.mjs --wait 90 https:\/\/play\.example\.test$/,
+      );
+    }, 30_000);
+
+    it('refuses a release nobody could sign in to, and one address for both sites', async () => {
+      const settings = read('.env.production');
+      turnOn();
+      const first = release('one', 'a');
+      const old = await run([first]);
+      expect(old.code).toBe(2);
+      expect(old.said).toContain('was built without the browser app');
+      writeFileSync(file('client-id'), 'another');
+      const other = await run([first]);
+      expect(other.code).toBe(2);
+      expect(other.said).toContain('was built for the client id another');
+      writeFileSync(file('client-id'), 'browser-app');
+      writeFileSync(file('.env.production'), settings);
+      turnOn('https://park.example.test');
+      const same = await run([first]);
+      expect(same.code).toBe(2);
+      expect(same.said).toContain('also in SITE_ADDRESS');
+      expect(existsSync(file('current.env'))).toBe(false);
+    }, 30_000);
+
+    it('goes back to a release from before it all the same, and says so', async () => {
+      expect((await run([release('one', 'a')])).code).toBe(0);
+      turnOn();
+      writeFileSync(file('client-id'), 'browser-app');
+      expect((await run([release('two', 'b')])).code).toBe(0);
+      rmSync(file('client-id'));
+      const back = await run(['--previous']);
+      expect(back.code).toBe(0);
+      expect(back.said).toContain('WARNING: families who use the browser app cannot get in');
+      // Its links open the page of that release, so that is what is checked.
+      expect(
+        asked()
+          .filter((call) => call.includes('/app/scripts/check-'))
+          .at(-1),
+      ).toMatch(/check-staff-headers\.mjs --wait 90 https:\/\/park\.example\.test$/);
+    }, 30_000);
+  });
 
   it('the workflow changes nothing on the server but the release when it goes back', () => {
     const workflow = readFileSync(path.join(DEPLOY, '../.github/workflows/deploy.yml'), 'utf8');

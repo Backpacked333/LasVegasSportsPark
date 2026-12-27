@@ -57,11 +57,17 @@ SPORTSPARK_API_BASE_URL=http://localhost:3000/v1 pnpm --filter @sportspark/mobil
 
 **Verified** in Chromium, on this repository's own build (not on a phone, and not with a hosted
 sign-in service, which is DEC-018, **Pending decision**). **Not open to anyone**: the API answers a
-browser only with `CUSTOMER_WEB=on`, and the size of the page and serving it are still to build. Whether it opens is DEC-133 (**Pending decision**).
+browser only with `CUSTOMER_WEB=on`, and the size of the page is
+still to work on. Whether it opens is DEC-133 (**Pending decision**). How it is served: ADR-012 and
+`docs/deploy/production.md` section 3e.
 
 - `pnpm --filter @sportspark/mobile export:web` writes the release build to `dist-web/` and checks
-  that it holds no preview, demo or development code. It needs `SPORTSPARK_AUTH_ISSUER` and
-  `SPORTSPARK_AUTH_CLIENT_ID`, the browser app's own client id; without them nobody can sign in.
+  that it holds no preview, demo or development code (`scripts/build-browser-app.mjs`, with
+  `SPORTSPARK_ENV=browser`; the web image runs the same script). It is refused without the
+  organization, the sign-in service, the browser app's own client id, a support contact and the two
+  documents. It asks the API at its own address, and its page names the only places it sends data to.
+- After a registration on a phone it offers the app from the store, when the build names a store page
+  (`StoreAppOffer`); never before.
 - Signing in is a visit to the service's page and back to `/sign-in` (`src/session/browser/`). The
   lasting sign-in is in a cookie that no script can read; the short-lived token is only in the
   memory of the tab. A tab that opens asks the API to renew. Tabs take turns, so two of them renew

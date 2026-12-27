@@ -31,7 +31,7 @@ export function emailContent(facts: EmailFacts): EmailContent {
   const link = facts.staffLink
     ? { label: 'Open it on the staff site', url: facts.staffLink }
     : facts.link
-      ? { label: 'Open it in the app', url: facts.link }
+      ? { label: 'Open it', url: facts.link }
       : null;
   const paragraphs = facts.body
     .replace(/\r\n?/g, '\n')

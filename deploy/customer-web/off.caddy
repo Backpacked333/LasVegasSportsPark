@@ -1,0 +1,11 @@
+# The browser app is off (CUSTOMER_WEB, DEC-133): no address of its own.
+
+# The page a link of the customer app opens when the app does not
+# (apps/staff/scripts/build-link-site.mjs). A link it does not know opens it too.
+(link_page) {
+	@link path /link /link/*
+	handle @link {
+		try_files {path} /link/index.html
+		file_server
+	}
+}

@@ -5,6 +5,9 @@
 # it issues the certificate itself (rehearsals). SITE_ADDRESS may hold several names, with a
 # comma and a space between them: each one serves everything.
 #
+# With CUSTOMER_WEB=on the browser app is served too, at an address of its own (CUSTOMER_WEB_ORIGIN;
+# ADR-012), and the links lead there: customer-web/on.caddy. Without it customer-web/off.caddy.
+#
 # The security headers below are the ones in apps/staff/vercel.json; a test compares the two lists
 # and scripts/check-staff-headers.mjs checks what a deployed address really sends.
 {
@@ -17,10 +20,8 @@ http://:2080 {
 	respond /healthz 200
 }
 
-{$SITE_ADDRESS} {
-	encode zstd gzip
-	header -Server
-
+# --- What both sites have -------------------------------------------------------------------------
+(api) {
 	# No access log here: the API writes one with secrets masked, and an address can hold one
 	# (a private calendar feed). Turn a proxy log on only with the path left out.
 	handle /v1/* {
@@ -31,6 +32,40 @@ http://:2080 {
 			header_down -Via
 		}
 	}
+}
+
+# Apple's and Android's own question which app may open this site's links. They want JSON and
+# no redirect; an answer that is not there is a 404. The dashboard in its place would be read
+# as a broken file, and links would open the browser for as long as the phone remembers it.
+(app_association) {
+	handle /.well-known/* {
+		root * /srv/staff
+		@association {
+			path /.well-known/apple-app-site-association /.well-known/assetlinks.json
+			file
+		}
+		header @association Content-Type application/json
+		file_server
+	}
+}
+
+# Built files have their content in their name, so they never change; a missing one is a
+# 404 and never the page. A browser must not keep that 404: the same file is back when its
+# release is.
+(built_files) {
+	@built file
+	header @built Cache-Control "public, max-age=31536000, immutable"
+	file_server
+}
+
+# (link_page), and the browser app's own site when it is on.
+import customer-web/{$CUSTOMER_WEB:off}.caddy
+
+# --- The staff site -------------------------------------------------------------------------------
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	header -Server
+	import api
 
 	handle {
 		root * /srv/staff
@@ -44,35 +79,13 @@ http://:2080 {
 			Cache-Control "no-cache"
 		}
 
-		# Built files have their content in their name, so they never change; a missing one is a
-		# 404 and never the page. A browser must not keep that 404: the same file is back when its
-		# release is.
 		@assets path /assets/*
 		handle @assets {
-			@built file
-			header @built Cache-Control "public, max-age=31536000, immutable"
-			file_server
+			import built_files
 		}
 
-		# The page a link of the customer app opens when the app does not
-		# (apps/staff/scripts/build-link-site.mjs). A link it does not know opens it too.
-		@link path /link /link/*
-		handle @link {
-			try_files {path} /link/index.html
-			file_server
-		}
-
-		# Apple's and Android's own question which app may open this site's links. They want JSON and
-		# no redirect; an answer that is not there is a 404. The dashboard in its place would be read
-		# as a broken file, and links would open the browser for as long as the phone remembers it.
-		handle /.well-known/* {
-			@association {
-				path /.well-known/apple-app-site-association /.well-known/assetlinks.json
-				file
-			}
-			header @association Content-Type application/json
-			file_server
-		}
+		import link_page
+		import app_association
 
 		handle {
 			try_files {path} /index.html
