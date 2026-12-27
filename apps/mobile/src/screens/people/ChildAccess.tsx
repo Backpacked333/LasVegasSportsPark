@@ -31,7 +31,7 @@ import {
   useSpokenPermissions,
 } from '../account/components/account-data';
 import { groupByActor } from '../family/AccessOverMeSection';
-import { ACCESS_GRANTS_KEY } from '../family/GiveUpPermission';
+import { ACCESS_GRANTS_KEY } from '../family/grants';
 import { grantStatusLabel, sourceText, type GrantView } from '../family/grants';
 
 const OVER_MY_CHILDREN = { query: { direction: 'over_my_children', limit: 100 } } as const;

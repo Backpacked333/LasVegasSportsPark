@@ -18,7 +18,8 @@
 # `version` (apps/api/src/kernel/config.ts `buildVersion`); APP_VERSION names a release instead.
 
 ARG NODE_VERSION=22.24.0
-ARG PROXY_IMAGE=caddy:2.10-alpine
+# 2.11 or newer: 2.10 answers 206 instead of 200 for a file with a compressed copy (ADR-013).
+ARG PROXY_IMAGE=caddy:2.11-alpine
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true

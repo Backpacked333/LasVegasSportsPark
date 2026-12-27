@@ -46,7 +46,7 @@ import { formatMoney } from '../../features/registration/format';
 import { basketLinePrice } from '../../features/registration/price-basis';
 import { INTENT_LABELS } from '../../features/registration/intents';
 import { JoinWaitlistButton } from '../../features/registration/JoinWaitlist';
-import { BOOKED_KINDS } from './OfferingDetailScreen';
+import { BOOKED_KINDS } from './booked-kinds';
 import { useParticipantNames } from '../../features/registration/participants';
 import {
   basketCheckoutOf,

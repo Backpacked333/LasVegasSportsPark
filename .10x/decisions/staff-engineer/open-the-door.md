@@ -5,3 +5,8 @@
 - The gate finds test files itself, by the folders and not by the test runners' configurations, so a
   configuration that leaves a file out is noticed.
 - `pnpm test` and `pnpm verify` stay what a developer runs.
+- **Browser files of the customer app** (ADR-013): a part that differs stands behind one file with a
+  `.web` file beside it, and that one takes its types from the phone's (`typeof Phone`). Never
+  `Platform.OS` around an import: the library would still be loaded.
+- **What two screens share does not live in a screen's file.** Importing a word or a route from a screen
+  loads that screen with the page. Such helpers stand beside it, in a file named after what they are.

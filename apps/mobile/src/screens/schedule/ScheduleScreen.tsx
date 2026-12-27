@@ -88,7 +88,7 @@ import { useApp, useConnectivity, useNow } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
-import { addIsoDays } from '../../ui/DateField';
+import { addIsoDays } from '../../ui/iso-date';
 import { DateStrip, todayIn, weekStartOf } from '../../ui/DateStrip';
 import { EmptyState } from '../../ui/EmptyState';
 import { Icon } from '../../ui/Icon';

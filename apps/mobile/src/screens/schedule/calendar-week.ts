@@ -16,7 +16,7 @@ import { entryPersonIds, fixtureOverlaps, type TodayEntry } from '../../features
 import { fixtureTitle } from '../../features/today/fixture-model';
 import { nameOf, SCHEDULE_WINDOW_DAYS } from '../../features/today/queries';
 import { localDayKey, startOfLocalDay } from '../../features/today/time';
-import { addIsoDays } from '../../ui/DateField';
+import { addIsoDays } from '../../ui/iso-date';
 
 type FamilyCalendar = Schema<'FamilyCalendar'>;
 type MyTeamEntry = Schema<'MyTeamEntry'>;

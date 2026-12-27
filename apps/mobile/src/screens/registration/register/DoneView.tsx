@@ -50,7 +50,7 @@ import { Text } from '../../../ui/Text';
 import { elevation, fonts, layout, makeStyles, radius, spacing, useTheme } from '../../../ui/theme';
 import { FormsContent } from '../RequiredFormsScreen';
 import { StoreAppOffer } from './StoreAppOffer';
-import { namesList } from './WhoStep';
+import { namesList } from './names';
 import { LOADING_NAME } from '../../../features/registration/participants';
 
 type Checkout = Schema<'Checkout'>;

@@ -11,18 +11,11 @@
  *   (`skeleton`); with motion reduced, and in every test without a `MotionProvider`, the shapes
  *   are static.
  */
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, View, type DimensionValue, type ViewStyle } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
 import { useMotion } from './motion';
-import { continuousCorners, elevation, makeStyles, motionTokens, radius, spacing } from './theme';
+import { Breathing } from './moving';
+import { continuousCorners, elevation, makeStyles, radius, spacing } from './theme';
 
 export type SkeletonShape = 'line' | 'block' | 'circle';
 
@@ -54,27 +47,12 @@ const useStyles = makeStyles(({ colors }) => ({
 function Shimmer() {
   const motion = useMotion();
   const themed = useStyles();
-  const opacity = useSharedValue(0);
-  const half = motion.duration('slow') * SHIMMER_STEPS;
-  useEffect(() => {
-    if (motion.reduced) {
-      cancelAnimation(opacity);
-      opacity.value = 0;
-      return undefined;
-    }
-    opacity.value = withRepeat(
-      withTiming(1, { duration: half, easing: Easing.bezier(...motionTokens.easings.standard) }),
-      -1,
-      true,
-    );
-    return () => cancelAnimation(opacity);
-  }, [motion.reduced, half, opacity]);
-  const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
   // Nothing is drawn over the fill while motion is reduced: the shape is static.
   if (motion.reduced) return null;
   return (
-    <Animated.View
-      style={[StyleSheet.absoluteFill, themed.highlight, animated]}
+    <Breathing
+      half={motion.duration('slow') * SHIMMER_STEPS}
+      style={[StyleSheet.absoluteFill, themed.highlight]}
       testID="skeleton-shimmer"
     />
   );

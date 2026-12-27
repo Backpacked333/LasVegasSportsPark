@@ -17,7 +17,7 @@ import { shortTime } from '../../features/home/when';
 import { entryPersonIds, isCanceled, type TodayEntry } from '../../features/today/entries';
 import { venueOf } from '../../features/today/fixture-model';
 import { placeLabel, type SpaceRef, type Wayfinding } from '../../features/today/wayfinding';
-import { isoWeekday, WEEKDAYS } from '../../ui/DateField';
+import { isoWeekday, WEEKDAYS } from '../../ui/iso-date';
 
 type MyTeamEntry = Schema<'MyTeamEntry'>;
 

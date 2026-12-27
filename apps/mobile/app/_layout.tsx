@@ -1,4 +1,4 @@
-// Root layout: the bundled fonts (src/ui/theme FONT_ASSETS), device services and providers, then
+// Root layout: the bundled fonts (src/ui/font-assets), device services and providers, then
 // the root stack (src/navigation/RootNavigator). Nothing renders until the fonts are loaded or
 // failed to load; a failed load falls back to system fonts of the same weight.
 //
@@ -6,9 +6,7 @@
 // glass (src/ui/GlassSurface) and motion (src/ui/motion) where the device offers them, then the
 // bottom-sheet provider, so sheets render above the navigator with every context available
 // (ADR-008). src/testing/test-app.tsx mirrors this, without motion.
-import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useFonts } from 'expo-font';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppProviders } from '../src/providers/AppProviders';
 import { consoleCrashReporter, installGlobalCrashHandler } from '../src/providers/crash-report';
 import { createDeviceServices } from '../src/providers/services';
@@ -16,9 +14,10 @@ import { PushProvider } from '../src/push/PushProvider';
 import { RootNavigator } from '../src/navigation/RootNavigator';
 import { AppColumn } from '../src/ui/app-column';
 import { ErrorBoundary } from '../src/ui/ErrorBoundary';
+import { FONT_ASSETS } from '../src/ui/font-assets';
 import { GlassProvider } from '../src/ui/GlassSurface';
 import { MotionProvider } from '../src/ui/motion';
-import { FONT_ASSETS } from '../src/ui/theme';
+import { GestureRoot, NativeSheets } from '../src/ui/sheet-native';
 import { ToastProvider } from '../src/ui/Toast';
 
 const services = createDeviceServices();
@@ -32,7 +31,7 @@ export default function RootLayout() {
   const [loaded, error] = useFonts(FONT_ASSETS);
   if (!loaded && !error) return null;
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureRoot>
       <AppProviders services={services}>
         <ErrorBoundary reporter={reporter} now={services.now}>
           {/* Glass where the device offers it (src/ui/GlassSurface); solid everywhere else. */}
@@ -40,19 +39,19 @@ export default function RootLayout() {
             {/* Motion follows the device's reduce-motion setting (src/ui/motion). */}
             <MotionProvider>
               <AppColumn>
-                <BottomSheetModalProvider>
+                <NativeSheets>
                   <ToastProvider>
                     {/* Notices on this phone, registered for whoever is signed in (src/push). */}
                     <PushProvider>
                       <RootNavigator />
                     </PushProvider>
                   </ToastProvider>
-                </BottomSheetModalProvider>
+                </NativeSheets>
               </AppColumn>
             </MotionProvider>
           </GlassProvider>
         </ErrorBoundary>
       </AppProviders>
-    </GestureHandlerRootView>
+    </GestureRoot>
   );
 }

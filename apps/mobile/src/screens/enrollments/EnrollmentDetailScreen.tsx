@@ -61,7 +61,7 @@ import { Text } from '../../ui/Text';
 import { layout, spacing } from '../../ui/theme';
 import { NotFoundScreen } from '../not-found/NotFoundScreen';
 import { StatusBadge } from '../../ui/StatusBadge';
-import { INTENT_LABELS, offeringLabel, recoveryContext } from './EnrollmentsScreen';
+import { INTENT_LABELS, offeringLabel, recoveryContext } from './enrollment-words';
 import { MembershipSection } from './MembershipSection';
 import { enrollmentOffering } from './participation';
 import { pendingEnrollmentRecovery, recoveryIndex, RecoveryReadState } from './recovery';

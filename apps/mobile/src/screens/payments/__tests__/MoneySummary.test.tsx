@@ -16,7 +16,8 @@ import {
   createMoneyTestApp as createTestApp,
   settleApps,
 } from '../../../features/money/testing/money-test-app';
-import { amountDueSublabel, amountsText } from '../MoneySummary';
+import { amountDueSublabel } from '../MoneySummary';
+import { amountsText } from '../amounts-text';
 import { PaymentsScreen } from '../PaymentsScreen';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 

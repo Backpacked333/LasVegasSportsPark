@@ -8,17 +8,14 @@ import { useState } from 'react';
 import { pickDate } from '../../testing/ui';
 import { drawnStyle, renderUi, THEME_NAMES } from '../../testing/ui-actions';
 import {
-  addIsoDays,
   DateField,
   DateRangeField,
   datePresentationFor,
   dateProblem,
   END_BEFORE_START,
-  fullDateName,
-  isIsoDate,
-  isoWeekday,
   type DateRange,
 } from '../DateField';
+import { addIsoDays, fullDateName, isIsoDate, isoWeekday } from '../iso-date';
 import { MIN_TOUCH_SIZE } from '../theme';
 
 const FORMAT_ERROR = 'Enter the date as year-month-day, for example 2026-11-18.';

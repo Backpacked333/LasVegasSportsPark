@@ -14,7 +14,7 @@ import { Button } from '../../ui/Button';
 import { TextField } from '../../ui/Field';
 import { Section } from '../../ui/Section';
 import { spacing } from '../../ui/theme';
-import { holdSecretOf, routeForTarget } from '../link/LinkLandingScreen';
+import { holdSecretOf, routeForTarget } from '../link/link-route';
 
 export function PasteLink() {
   const router = useRouter();

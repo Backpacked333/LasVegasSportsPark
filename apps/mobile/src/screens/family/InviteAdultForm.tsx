@@ -60,8 +60,8 @@ import {
 } from '../account/components/account-data';
 import { CommandError } from '../../ui/CommandError';
 
-import { INVITATION_KEYS, invitationStateLabel } from '../invitations/InvitationScreen';
-import { contactFormatError } from '../onboarding/ContactPointStep';
+import { INVITATION_KEYS, invitationStateLabel } from '../invitations/invitation-words';
+import { contactFormatError } from '../onboarding/contact-format';
 import { SupportDetails } from '../../ui/SupportDetails';
 
 type RelationshipKind = 'guardian' | 'delegate';

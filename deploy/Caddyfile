@@ -55,7 +55,10 @@ http://:2080 {
 (built_files) {
 	@built file
 	header @built Cache-Control "public, max-age=31536000, immutable"
-	file_server
+	file_server {
+		# The browser app's scripts have a smaller copy beside them (ADR-013).
+		precompressed br
+	}
 }
 
 # (link_page), and the browser app's own site when it is on.

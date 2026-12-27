@@ -55,6 +55,7 @@ import {
   useTheme,
 } from '../../ui/theme';
 import type { MeData } from './components/account-data';
+import { peopleRoutes } from '../people/routes';
 
 type Obligation = Schema<'Obligation'>;
 
@@ -73,14 +74,6 @@ export function tileMoney(minor: number, currency: string): string {
 export function needsSomething(items: readonly TodoItem[]): Set<string> {
   return new Set(items.filter((i) => i.kind !== 'join').map((i) => i.personId));
 }
-
-/** People routes of the redesign (opaque ids only, §4.14). */
-export const peopleRoutes = {
-  profile: (personId: string) => ({ pathname: '/people/[id]', params: { id: personId } }) as Href,
-  careNotes: (personId: string) =>
-    ({ pathname: '/people/[id]/care-notes', params: { id: personId } }) as Href,
-  add: () => '/people/new' as Href,
-};
 
 function FamilyCard({
   me,

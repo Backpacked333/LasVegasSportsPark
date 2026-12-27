@@ -42,7 +42,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { spacing } from '../../ui/theme';
-import { orderRevisions } from './FixtureResultsScreen';
+import { orderRevisions } from './revisions';
 import { pendingMessage } from '../../copy/pending';
 import { SupportDetails } from '../../ui/SupportDetails';
 

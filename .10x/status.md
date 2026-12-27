@@ -9,9 +9,9 @@ Branch: `claude/peaceful-albattani-7k5n37` (pull request 37). Specification:
 | ---------------- | ------------------ | ------------------------------------------------------------ |
 | 0 Brainstorming  | Complete           | Approved by the owner 2026-12-27                             |
 | 1 Strategy       | Complete           | `decisions/cto`, `decisions/product-manager`                 |
-| 2 Design         | M1 and M2 complete | ADR-011; ADR-010, ADR-012, PA-23, DEC-133, DEC-134           |
+| 2 Design         | M1 and M2 complete | ADR-011; ADR-010, ADR-012, ADR-013, PA-23, DEC-133, DEC-134  |
 | 3 Planning       | M1 and M2 complete | `decisions/engineering-manager`, `decisions/senior-engineer` |
-| 4 Implementation | M1 complete        | M2 parts 2 to 6 built; part 7 (its size) next                |
+| 4 Implementation | M1 complete        | M2 parts 2 to 7 built; part 8 (the whole path) next          |
 | 5 Verification   | Not started        |                                                              |
 | 6 Delivery       | Not started        |                                                              |
 

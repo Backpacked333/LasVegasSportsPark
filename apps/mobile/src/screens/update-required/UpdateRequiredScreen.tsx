@@ -21,15 +21,12 @@
 import type { UpdateRequiredError } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet } from 'react-native';
+import { NEW_VERSION_TEXT, NEW_VERSION_TITLE } from '../../copy/new-version';
 import { LiveRegion, sentences } from '../../ui/announce';
 import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import { makeStyles, spacing } from '../../ui/theme';
-
-/** In a browser the newest version is one reload away (section 3.7 of the ADR-010 specification). */
-export const NEW_VERSION_TITLE = 'A new version is ready';
-export const NEW_VERSION_TEXT = 'Reload the page to go on. A registration you started is kept.';
 
 /** What a screen reader hears when the update screen appears, with the next action. */
 export const UPDATE_REQUIRED_ANNOUNCEMENT = sentences(

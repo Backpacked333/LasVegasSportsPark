@@ -7,6 +7,11 @@
 - **Opening and closing** is a changed settings file and one run of `release.sh`, without a build
   (`docs/deploy/production.md` section 3e). `deploy/rehearse.sh` does both, and first tries an image built for
   another client id, which must be refused.
+- **M2 part 7** (ADR-013): the build writes a `.br` file beside each script and the proxy sends it
+  (`precompressed br`). A release whose scripts are sent in another form fails its check. The proxy is now
+  Caddy 2.11, because 2.10 sends such a file as a part (206); the check found it in CI.
+- **`deploy/rehearse.sh` does not build the images.** A run on images from before the change passed and
+  proved nothing about part 7. It now says at the start when each image was built.
 - **Going back** works as before. A release from before the browser app is put back with a warning, and its
   links are checked as that release serves them.
 - **Open:** the watch does not look at the second address yet (part 9). The owner's items: a second DNS

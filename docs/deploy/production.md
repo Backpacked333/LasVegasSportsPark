@@ -516,8 +516,8 @@ pass for the second step. The command is on the server too:
 ### 3e. The customer app in a browser
 
 **Status (§6.7). Verified** on one machine (`deploy/rehearse.sh`: switched on, checked from outside,
-switched off again). **Not finished**: its page is still large, the whole path to a paid place has not run in
-every browser, and the security review is open. **Pending decision**: whether and when it opens (DEC-133) and
+switched off again). **Not finished**: the whole path to a paid place has not run in every
+browser, its speed was not measured on a server, and the security review is open. **Pending decision**: whether and when it opens (DEC-133) and
 how long people stay signed in (DEC-134). Until then `CUSTOMER_WEB` stays off, and nothing on the server
 answers for it ([ADR-012](../../.10x/adrs/012-two-addresses-one-image.md)).
 

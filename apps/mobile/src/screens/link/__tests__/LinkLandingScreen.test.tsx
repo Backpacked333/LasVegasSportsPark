@@ -15,7 +15,8 @@ import { resolveLinkParams, withFragment } from '../../../links/link-targets';
 import * as nativeIntent from '../../../../app/+native-intent';
 import { RootNavigator } from '../../../navigation/RootNavigator';
 import { createTestApp } from '../../../testing/test-app';
-import { LinkLanding, operationStatus, routeForTarget } from '../LinkLandingScreen';
+import { LinkLanding, operationStatus } from '../LinkLandingScreen';
+import { routeForTarget } from '../link-route';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 
 const INVITATION = '0192f1a0-0000-7000-8000-00000000c001';

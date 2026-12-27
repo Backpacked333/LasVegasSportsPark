@@ -1,5 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { brotliCompressSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   checkCustomerSite,
@@ -32,6 +33,10 @@ describe('§4.14, ADR-012 the check of the deployed browser app', () => {
     deletion?: 'page';
     /** The built script may be kept by a browser: not when false. */
     kept?: boolean;
+    /** The built script is sent in its smallest form: not when false. */
+    small?: boolean;
+    /** The built script is sent as a part of itself, which a browser may not keep. */
+    partial?: boolean;
   }
 
   async function problems(wrong: Wrong = {}): Promise<string[]> {
@@ -55,7 +60,12 @@ describe('§4.14, ADR-012 the check of the deployed browser app', () => {
       }
       if (pathname === SCRIPT) {
         if (wrong.kept !== false) response.setHeader('cache-control', 'max-age=1, immutable');
-        return answer(200, 'text/javascript', 'ok');
+        if (wrong.small === false) return answer(200, 'text/javascript', 'ok');
+        expect(request.headers['accept-encoding']).toMatch(/\bbr\b/);
+        response.setHeader('content-type', 'text/javascript');
+        response.setHeader('content-encoding', 'br');
+        response.statusCode = wrong.partial ? 206 : 200;
+        return void response.end(brotliCompressSync('ok'));
       }
       if (/^\/(_expo|assets)\//.test(pathname)) {
         if (wrong.missing === 'page') return answer(200, 'text/html', page);
@@ -108,6 +118,11 @@ describe('§4.14, ADR-012 the check of the deployed browser app', () => {
     expect(await problems({ missing: 'page' })).toHaveLength(2);
     expect((await problems({ missing: 'kept' })).join()).toMatch(/told to keep the answer/);
     expect((await problems({ kept: false })).join()).toMatch(/loads it again every time/);
+  });
+
+  it('ADR-013: fails when a script is not sent in its smallest form', async () => {
+    expect((await problems({ small: false })).join()).toMatch(/not sent in its smallest form/);
+    expect((await problems({ partial: true })).join()).toMatch(/script is not served \(206\)/);
   });
 
   it('ADR-010: fails when nobody can sign in here, or somebody can from another site', async () => {

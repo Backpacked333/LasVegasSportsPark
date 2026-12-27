@@ -18,6 +18,7 @@ import { useMemo } from 'react';
 import { ConnectivityAnnouncer } from '../connectivity/ConnectivityBanner';
 import { DemoOverlay } from '../demo';
 import { PushTaps } from '../push/PushTaps';
+import { MissingPartBoundary } from '../ui/MissingPart';
 import { useMotion } from '../ui/motion';
 import { fonts, useTheme, type Theme } from '../ui/theme';
 import { AccountGate } from './AccountGate';
@@ -78,7 +79,9 @@ export function RootNavigator() {
         <Stack
           screenOptions={screenOptions}
           screenLayout={({ route, children }) => (
-            <AccountGate screen={route.name}>{children}</AccountGate>
+            <AccountGate screen={route.name}>
+              <MissingPartBoundary>{children}</MissingPartBoundary>
+            </AccountGate>
           )}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

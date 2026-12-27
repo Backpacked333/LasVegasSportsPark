@@ -29,7 +29,7 @@ import { Screen } from '../../ui/Screen';
 import { Text } from '../../ui/Text';
 import { useToast } from '../../ui/Toast';
 import { fonts, layout, makeStyles, MIN_TOUCH_SIZE, spacing, type, useTheme } from '../../ui/theme';
-import { peopleRoutes } from '../account/YouHub';
+import { peopleRoutes } from './routes';
 import {
   contactProblems,
   EMERGENCY_CONTACT_LIMIT,

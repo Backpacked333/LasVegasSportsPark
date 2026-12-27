@@ -8,5 +8,10 @@
 - **Failure modes of part 6:** an image built for another client id, one name for both sites, a header or a
   file missing at the new address. The first two are refused before anything is replaced, the third puts
   the previous release back. A fault of the new name alone between releases is not seen by the watch yet.
+- **M2 part 7:** ADR-013. Screens are loaded one by one, three phone parts and the fonts have browser files,
+  compression happens in the build, and the size is a check.
+- **Failure modes of part 7:** a file that a release removed, a connection that ends before a screen is
+  there, an icon missing from the small font. The first two are told apart and answered in the screen's own
+  place; the third fails a test.
 - **Failure modes of M1:** a part that runs nothing, a file in no part, a renamed check that blocks
   releases. The first two fail the gate; the third fails a test.

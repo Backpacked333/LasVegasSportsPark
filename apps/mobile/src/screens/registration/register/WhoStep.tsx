@@ -40,15 +40,9 @@ import {
 } from '../../../ui/theme';
 import { StepBar } from './StepChrome';
 import { a11yState } from '../../../ui/a11y-state';
+import { namesList } from './names';
 
 type Offering = Schema<'Offering'>;
-
-/** "Maya", "Maya and Leo", "Maya, Leo and Ava". */
-export function namesList(names: readonly string[]): string {
-  return names.length <= 1
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
 
 /** "Who's playing?", or "Who's it for?" for what is not played (a membership, a class pack). */
 export function whoHeading(kind: Offering['kind']): string {

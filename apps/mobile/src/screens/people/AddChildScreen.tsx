@@ -43,7 +43,7 @@ import { CommandError } from '../../ui/CommandError';
 import { DateField } from '../../ui/DateField';
 import { TextField } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
-import { colourOfSlot, PERSON_COLOUR_KEYS, type PersonColourKey } from '../../ui/person-colors';
+import { PERSON_COLOUR_KEYS, type PersonColourKey } from '../../ui/person-colors';
 import { PersonColourPicker } from '../../ui/PersonColourPicker';
 import { ChoiceCard } from '../../ui/ChoiceList';
 import { Screen } from '../../ui/Screen';
@@ -59,18 +59,7 @@ import {
   useTheme,
 } from '../../ui/theme';
 import { emergencyContactsRoute } from './emergency-contacts';
-
-/** Who in the family has each colour (by given name), for the picker's faded swatches. */
-export function coloursInUse(
-  people: readonly { givenName: string; self: boolean; slot: 'self' | number }[],
-): Partial<Record<PersonColourKey, string[]>> {
-  const used: Partial<Record<PersonColourKey, string[]>> = {};
-  for (const person of people) {
-    const colour = person.self ? null : colourOfSlot(person.slot);
-    if (colour) used[colour] = [...(used[colour] ?? []), person.givenName];
-  }
-  return used;
-}
+import { coloursInUse } from './colours-in-use';
 
 /** The first colour nobody in the family has; the first of all once every one is used. */
 export function nextFreeColour(used: Partial<Record<PersonColourKey, unknown>>): PersonColourKey {

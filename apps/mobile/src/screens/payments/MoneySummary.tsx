@@ -18,7 +18,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
-import { formatMoney } from '../../features/money/format';
+
 import type { AccountPerson } from '../../features/money/people';
 import { formatInstantIn } from '../../features/money/time-zone';
 import { Card } from '../../ui/Card';
@@ -29,16 +29,9 @@ import { StatTile } from '../../ui/StatTile';
 import { StateView } from '../../ui/StateView';
 import { Text } from '../../ui/Text';
 import { makeStyles, spacing } from '../../ui/theme';
+import { amountsText } from './amounts-text';
 
-type Amount = Schema<'CurrencyAmount'>;
 type Summary = Schema<'PersonMoneySummary'>;
-
-/** "$45.00", "$45.00 and CA$10.00"; `none` when the list is empty. */
-export function amountsText(amounts: readonly Amount[], none: string): string {
-  const shown = amounts.filter((a) => a.amountMinor !== 0);
-  if (shown.length === 0) return none;
-  return shown.map((a) => formatMoney(a.amountMinor, a.currency)).join(' and ');
-}
 
 /** "Jan 1, 2026" in the zone the API took the year in. */
 function yearStart(iso: string, zone: string): string {

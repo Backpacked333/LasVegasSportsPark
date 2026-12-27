@@ -19,7 +19,8 @@ import {
   SELF,
   TOKEN,
 } from '../../account/__tests__/fixtures';
-import { InvitationScreen, invitationStateLabel } from '../InvitationScreen';
+import { InvitationScreen } from '../InvitationScreen';
+import { invitationStateLabel } from '../invitation-words';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 
 const INVITATION = '0192f1a0-0000-7000-8000-00000000c001';

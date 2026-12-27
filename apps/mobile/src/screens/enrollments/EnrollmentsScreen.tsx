@@ -35,7 +35,7 @@
  * its activity's picture (`RegistrationCard`, `artworkFor`); the status keeps the journeys.md
  * section 3 phrase word for word. Pull to refresh reads every list again.
  */
-import { presentationForError, type ApiError, type Schema } from '@sportspark/api-client';
+import { presentationForError, type ApiError } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -79,44 +79,10 @@ import {
 } from './recovery';
 import { RegistrationCard, registrationArt } from './RegistrationCard';
 import { illustrations } from '../../artwork/manifest';
-
-type Offering = Schema<'Offering'>;
+import { INTENT_LABELS, offeringLabel, recoveryContext } from './enrollment-words';
 
 const CURRENT: readonly Enrollment['status'][] = ['pending', 'confirmed'];
 export const ENROLLMENTS_PAGE_SIZE = 50;
-
-/** SPK-YOUTH-003: a trial stays distinct from a paid enrollment. */
-export const INTENT_LABELS: Record<Enrollment['intent'], string> = {
-  individual_league: 'League registration',
-  join_team: 'Team member',
-  create_team_entry: 'Team entry',
-  youth: 'Youth program',
-  trial: 'Trial (not a paid registration)',
-  makeup: 'Makeup session',
-  pickup: 'Pickup session',
-  rental_request: 'Rental request',
-  membership: 'Membership',
-  package_purchase: 'Class pack',
-  party_request: 'Party booking',
-};
-
-export function offeringLabel(
-  record: { data: Offering | undefined; loading: boolean } | undefined,
-): string {
-  if (record?.data) return record.data.name;
-  return record?.loading ? 'Loading activity…' : 'Activity no longer listed';
-}
-
-/** The recovery answer as `enrollmentStatus` takes it (list row and record alike). */
-export function recoveryContext(recovery: ReturnType<typeof pendingEnrollmentRecovery>): {
-  recoveryRequired: boolean;
-  recoveryUnknown: boolean;
-} {
-  return {
-    recoveryRequired: recovery === 'recovery_required',
-    recoveryUnknown: recovery === 'unknown',
-  };
-}
 
 function EnrollmentRows({
   items,

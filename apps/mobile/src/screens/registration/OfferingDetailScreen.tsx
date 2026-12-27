@@ -111,6 +111,7 @@ import { useKnownFacilityZone } from '../../features/today/known-zone';
 import { useGate } from '../../features/today/wayfinding';
 import { usePersonFilter } from '../../ui/PersonFilter';
 import { shortDates } from '../discover/offering-look';
+import { BOOKED_KINDS } from './booked-kinds';
 
 type Offering = Schema<'Offering'>;
 type OfferingSession = Schema<'OfferingSession'>;
@@ -124,14 +125,6 @@ export const SESSIONS_SHOWN = 8;
 export const DESCRIPTION_LINES = 4;
 /** A description longer than this many characters is clamped (text cannot be measured in tests). */
 export const DESCRIPTION_CLAMP_CHARS = 180;
-
-/** Kinds that are booked (a trial, a pickup game, a rental, a party) rather than registered for. */
-export const BOOKED_KINDS: ReadonlySet<Offering['kind']> = new Set([
-  'trial',
-  'pickup',
-  'rental',
-  'party',
-]);
 /** Booked on their own booking screen (Package G), never through the who-and-intent step. */
 const DIRECT_BOOKING_KINDS: ReadonlySet<Offering['kind']> = new Set(['rental', 'party']);
 

@@ -24,7 +24,8 @@ import { createTeamsTestApp } from '../../../features/teams/testing/teams-test-a
 import { mePermissions } from '../../../testing/test-app';
 import { classicTheme } from '../../../ui/theme';
 import { FixtureResultsScreen } from '../FixtureResultsScreen';
-import { StandingsScreen, standingsRowLabel } from '../StandingsScreen';
+import { StandingsScreen } from '../StandingsScreen';
+import { standingsRowLabel } from '../StandingsTable';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() };

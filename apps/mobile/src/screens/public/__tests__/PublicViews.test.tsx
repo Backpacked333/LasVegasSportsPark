@@ -9,13 +9,13 @@ import { formatInstant } from '../../../features/teams/format';
 import { createTestApp } from '../../../testing/test-app';
 import { pullToRefresh } from '../../../testing/ui-surfaces';
 import {
-  PublicLinks,
   PublicScheduleScreen,
   PublicStandingsScreen,
   entryDetail,
   entryTitle,
   standingsRowText,
 } from '../PublicViews';
+import { PublicLinks } from '../PublicLinks';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() };
 jest.mock('expo-router', () => ({

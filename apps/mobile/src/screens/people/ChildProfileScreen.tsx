@@ -67,8 +67,8 @@ import {
   type,
   useTheme,
 } from '../../ui/theme';
-import { peopleRoutes } from '../account/YouHub';
-import { coloursInUse } from './AddChildScreen';
+import { peopleRoutes } from './routes';
+import { coloursInUse } from './colours-in-use';
 import { ChildAccessList, collectorsAmong, useChildAccess } from './ChildAccess';
 import { careSummary } from './care-notes-model';
 import { EmergencyContactsRow } from './EmergencyContactsRow';

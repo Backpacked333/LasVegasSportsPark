@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppHeader } from '../ui/AppHeader';
 import { GlassSurface, useGlassMode } from '../ui/GlassSurface';
 import { Icon } from '../ui/Icon';
+import { MissingPartBoundary } from '../ui/MissingPart';
 import { useHaptics } from '../ui/PressableScale';
 import { BottomBarInsetContext } from '../ui/Screen';
 import { fonts, layout, makeStyles, radius, spacing, useTheme } from '../ui/theme';
@@ -71,6 +72,7 @@ export function TabsNavigator() {
   return (
     <BottomBarInsetContext.Provider value={floating ? TAB_ROW_HEIGHT + insets.bottom : 0}>
       <Tabs
+        screenLayout={({ children }) => <MissingPartBoundary>{children}</MissingPartBoundary>}
         // A press on another tab than the one shown: the selection tick (ADR-008).
         screenListeners={({ navigation }) => ({
           tabPress: () => {

@@ -39,7 +39,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { spacing } from '../../ui/theme';
-import { StandingsTable, TiebreakList } from './StandingsScreen';
+import { StandingsTable, TiebreakList } from './StandingsTable';
 
 type Pool = Schema<'Pool'>;
 type PoolStandings = Schema<'PoolStandings'>;

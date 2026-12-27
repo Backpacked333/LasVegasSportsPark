@@ -48,11 +48,8 @@ import {
   waiverBlocksCheckIn,
 } from '../../features/home/todo';
 import { registrationRoutes } from '../../features/registration/routes';
-import {
-  JoinTeamSheet,
-  snoozeInvitation,
-  snoozedInvitations,
-} from '../../features/teams/JoinTeamSheet';
+import { JoinTeamSheet } from '../../features/teams/JoinTeamSheet';
+import { snoozeInvitation, snoozedInvitations } from '../../features/teams/snoozed-invitations';
 import { calendarWindowQuery } from '../../features/today/calendar';
 import {
   entryPersonIds,

@@ -45,6 +45,10 @@ const CARD_SERVICE_PORT = 4647;
 const CARD_PAGE_PORT = 4648;
 const CARD_PAGES = `https://127.0.0.1:${CARD_PAGE_PORT}`;
 const CLIENT = 'browser-app';
+/** The release export this run makes. */
+const DIST = path.join(mobile, 'dist-e2e');
+/** What a class opened from a link may cost in compressed scripts (ADR-013, section 3.6). */
+const MOST_KB = 500;
 const COOKIE = '__Secure-sportspark-session';
 const expect = playwright.expect.configure({ timeout: 20_000 });
 const run = promisify(execFile);
@@ -68,7 +72,7 @@ const TYPES = {
   '.json': 'application/json',
   '.webp': 'image/webp',
   '.png': 'image/png',
-  '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
 };
 /** What deploy/customer-web/on.caddy sends, so a browser refuses here what it refuses there. */
@@ -110,8 +114,13 @@ function serve(folder, tls) {
     }
     const file = there ? asked : path.join(folder, 'index.html');
     const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
-    res.writeHead(200, { ...HEADERS, 'content-type': type });
-    res.end(readFileSync(file));
+    const small = existsSync(`${file}.br`);
+    res.writeHead(200, {
+      ...HEADERS,
+      'content-type': type,
+      ...(small ? { 'content-encoding': 'br' } : {}),
+    });
+    res.end(readFileSync(small ? `${file}.br` : file));
   });
   return listen(server, SITE_PORT);
 }
@@ -159,7 +168,7 @@ async function startAll() {
     CARD_PAGE_PORT,
   );
 
-  const site = path.join(mobile, 'dist-e2e');
+  const site = DIST;
   if (!process.argv.includes('--keep-build') || !existsSync(site)) {
     await step('the release build of the browser app, without preview or demo code', () =>
       run(process.execPath, [path.join(mobile, 'scripts/build-browser-app.mjs'), site], {
@@ -360,6 +369,79 @@ async function rehearse(name) {
     });
 
     await step(
+      `a shared class needs at most ${MOST_KB} KB of scripts and no large font`,
+      async () => {
+        const first = await browser.newContext({ ignoreHTTPSErrors: true });
+        const sent = new Map();
+        first.on('response', (answer) => {
+          const { pathname } = new URL(answer.url());
+          const file = path.join(DIST, pathname);
+          if (!/\.(js|woff2)$/.test(pathname)) return;
+          sent.set(pathname, statSync(existsSync(`${file}.br`) ? `${file}.br` : file).size / 1024);
+        });
+        const visit = await first.newPage();
+        await visit.goto(SITE + classPage);
+        await expect(visit.getByRole('heading', { name: open.name })).toBeVisible();
+        await visit.waitForLoadState('networkidle');
+        await first.close();
+        const total = (type) =>
+          [...sent].reduce((sum, [name, size]) => sum + (name.endsWith(type) ? size : 0), 0);
+        console.log(
+          `      scripts ${total('.js').toFixed(0)} KB, fonts ${total('.woff2').toFixed(0)} KB`,
+        );
+        expect(total('.js')).toBeGreaterThan(100);
+        expect(total('.js')).toBeLessThanOrEqual(MOST_KB);
+        expect(total('.woff2')).toBeLessThanOrEqual(200);
+      },
+    );
+
+    await step('a screen whose file is slow, gone or out of reach says so', async () => {
+      const other = await browser.newContext({ ignoreHTTPSErrors: true });
+      const visit = await other.newPage();
+      const file = /\/_expo\/static\/js\/web\/sign-in-/;
+      const openSignIn = async () => {
+        await visit.goto(SITE + classPage);
+        await visit.getByRole('button', { name: 'Sign in to register' }).click();
+      };
+      let answer = null;
+      let held = () => undefined;
+      await visit.route(file, async (route) => {
+        if (answer === 'slow') await new Promise((resolve) => (held = resolve));
+        if (answer === 'gone') await route.fulfill({ status: 404 });
+        else if (answer === 'unreachable') await route.abort('internetdisconnected');
+        else await route.continue();
+      });
+      answer = 'slow';
+      await openSignIn();
+      await expect(visit.getByText('Loading the page')).toBeVisible();
+      held();
+      await expect(visit.getByRole('button', { name: /^Continue|^Sign in/ }).first()).toBeVisible();
+      // A release took the file's place while the page was open.
+      answer = 'gone';
+      await openSignIn();
+      await expect(visit.getByRole('heading', { name: 'A new version is ready' })).toBeVisible();
+      // Only that screen is missing: the way back is there, and the address is the screen's own.
+      await expect.poll(() => new URL(visit.url()).pathname).toBe('/sign-in');
+      await visit.goBack();
+      await expect(visit.getByRole('heading', { name: open.name })).toBeVisible();
+      await visit.goForward();
+      await expect(visit.getByRole('heading', { name: 'A new version is ready' })).toBeVisible();
+      answer = null;
+      await visit.getByRole('button', { name: 'Reload' }).click();
+      await expect(visit.getByRole('button', { name: /^Continue|^Sign in/ }).first()).toBeVisible();
+      await expect.poll(() => new URL(visit.url()).pathname).toBe('/sign-in');
+      answer = 'unreachable';
+      await openSignIn();
+      await expect(visit.getByRole('heading', { name: 'This page did not load' })).toBeVisible();
+      await visit.getByRole('button', { name: 'Try again' }).click();
+      await expect(visit.getByRole('heading', { name: 'This page did not load' })).toBeVisible();
+      answer = null;
+      await visit.getByRole('button', { name: 'Try again' }).click();
+      await expect(visit.getByRole('button', { name: /^Continue|^Sign in/ }).first()).toBeVisible();
+      await other.close();
+    });
+
+    await step(
       'a link in a message opens the app here, and an older one offers both ways',
       async () => {
         await page.goto(`${SITE}/link/?to=activity&id=${open.id}`);
@@ -488,9 +570,14 @@ async function rehearse(name) {
         await signedIn(page).click();
         await expect(signedIn(second)).toHaveCount(0);
         await expect.poll(async () => (await context.cookies()).length).toBe(0);
-        const seen = await stored(second);
-        expect(seen.session).toEqual({});
-        expect(Object.keys(seen.local).filter((key) => key !== 'sportspark.theme')).toEqual([]);
+        expect((await stored(second)).session).toEqual({});
+        // The browser drops the cookie a moment before the page reads the answer and removes its
+        // note that somebody is leaving, and another tab sees that a moment later still.
+        await expect
+          .poll(async () =>
+            Object.keys((await stored(second)).local).filter((key) => key !== 'sportspark.theme'),
+          )
+          .toEqual([]);
         await second.reload();
         await expect(signedIn(second)).toHaveCount(0);
       },
