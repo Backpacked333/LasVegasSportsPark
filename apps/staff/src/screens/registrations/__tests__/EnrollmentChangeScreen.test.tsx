@@ -17,6 +17,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import {
   ADULT_ID,
   ENROLLMENT_ID,
@@ -44,6 +45,7 @@ import {
   program,
   transferPreview,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const OFFERINGS = [
   offering(),
@@ -97,7 +99,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     expect(within(consequence).getByText('Credit')).toBeInTheDocument();
     expect(within(consequence).getByText(/\$50\.00/)).toBeInTheDocument();
     expect(within(consequence).getByText(/partial credit applies/)).toBeInTheDocument();
-    expect(within(consequence).getByText(/pending DEC-009/)).toBeInTheDocument();
+    expectNothingUndecided();
 
     // ENR-03: a credit needs the customer's acceptance before the command can be sent.
     const submit = c.getByRole('button', { name: 'Cancel the enrollment' });
@@ -148,9 +150,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.click(c.getByRole('button', { name: 'Cancel the enrollment' }));
     expect(await c.findByText('The financial consequence changed')).toBeInTheDocument();
     expect(c.getByText('Half the sessions have run.')).toBeInTheDocument();
-    expect(
-      c.getByText(/Error code: RESOURCE_CONFLICT \(CONSEQUENCE_CHANGED\)/),
-    ).toBeInTheDocument();
+    expect(getErrorCode(cancel, 'RESOURCE_CONFLICT (CONSEQUENCE_CHANGED)')).toBeInTheDocument();
     const reads = app.fake.requests.filter(
       (r) => r.route === '/enrollments/{id}/cancellation-preview',
     ).length;
@@ -591,7 +591,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.type(p.getByLabelText(/^Reason for the suspension/), 'Injury');
     await user.click(p.getByRole('button', { name: 'Suspend the membership' }));
     expect(await p.findByText(/already suspended in that period/)).toBeInTheDocument();
-    expect(p.getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(panel, 'RESOURCE_CONFLICT')).toBeInTheDocument();
   });
 
   it('ENR-11: a package purchase lists its session package and reverses a redemption with a reason', async () => {
@@ -666,7 +666,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.type(within(list).getByLabelText(/^Reason for reversing/), 'Duplicate');
     await user.click(within(list).getByRole('button', { name: 'Reverse the redemption' }));
     expect(await within(list).findByText(/already reversed/)).toBeInTheDocument();
-    expect(within(list).getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(list, 'RESOURCE_CONFLICT')).toBeInTheDocument();
   });
 
   it('ENR-12: a suspension refused with CAPABILITY_DISABLED shows turned off with its code', async () => {
@@ -688,9 +688,7 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.type(await p.findByLabelText(/^Suspended from/), '2026-11-02T00:00');
     await user.type(p.getByLabelText(/^Reason for the suspension/), 'Injury');
     await user.click(p.getByRole('button', { name: 'Suspend the membership' }));
-    expect(
-      await p.findByText(/Error code: ACCESS_DENIED \(CAPABILITY_DISABLED\)/),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 
   it('ENR-11: a redemption already reversed is shown without Reverse, with its reversal', async () => {
@@ -812,7 +810,10 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Alex Rivera as the participant' }),
     );
-    expect(screen.getByLabelText(/^Or participant reference/)).toHaveValue(PERSON_ID);
+    expect(screen.getByLabelText(/^Or participant reference/)).toHaveAttribute(
+      'data-person-id',
+      PERSON_ID,
+    );
     await waitFor(() =>
       expect(app.fake.requests.find((r) => r.route === '/enrollments')?.query).toMatchObject({
         participantPersonId: PERSON_ID,
@@ -868,5 +869,106 @@ describe('SCR-S-27 EnrollmentChangeScreen', () => {
         .filter((r) => r.route === '/programs/{id}/offerings')
         .map((r) => r.query.cursor ?? null),
     ).toEqual([null, 'o2']);
+  });
+
+  it('SPK-YOUTH-004: staff give a makeup for a missed session, see the ones the child has, and take an unused one back with a reason', async () => {
+    const user = userEvent.setup();
+    const MAKEUP = '0192f1a0-0000-7000-8000-000000007001';
+    const MISSED = '0192f1a0-0000-7000-8000-000000007002';
+    const makeup = (over: Record<string, unknown> = {}) => ({
+      id: MAKEUP,
+      participantPersonId: PERSON_ID,
+      originatingEnrollmentId: ENROLLMENT_ID,
+      originatingSessionId: MISSED,
+      originKind: 'absence',
+      originReference: null,
+      eligibleOfferingIds: [OFFERING_ID],
+      eligibleProgramIds: [PROGRAM_ID],
+      reason: 'Was ill',
+      expiresAt: '2026-12-24T07:59:59.999Z',
+      redemptionLimit: 1,
+      redeemedCount: 0,
+      status: 'active',
+      redemptions: [],
+      revokedAt: null,
+      revision: 4,
+      createdAt: NOW,
+      ...over,
+    });
+    let items: unknown[] = [];
+    const session = (n: number, start: string, status = 'scheduled') => ({
+      id: n === 1 ? MISSED : `0192f1a0-0000-7000-8000-00000000701${n}`,
+      offeringId: OFFERING_ID,
+      sequence: n,
+      title: null,
+      scheduledStart: start,
+      scheduledEnd: start,
+      status,
+      revision: 1,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({ actions: ['enrollment.issue_makeup'] }),
+        'GET /enrollments/{id}': ok(enrollment({ offering: enrollmentOffering() })),
+        'GET /makeup-entitlements': () => fakeResponse(200, items),
+        'GET /offerings/{id}/sessions': ok([
+          session(1, '2026-10-20T23:00:00.000Z'),
+          session(2, '2026-11-20T23:00:00.000Z'),
+          session(3, '2026-11-27T23:00:00.000Z', 'canceled'),
+        ]),
+        'POST /makeup-entitlements': () => {
+          items = [makeup()];
+          return fakeResponse(201, makeup());
+        },
+        'POST /makeup-entitlements/{id}/revoke': () => {
+          items = [makeup({ status: 'revoked', revision: 5 })];
+          return fakeResponse(200, items[0]);
+        },
+      }),
+    });
+    render(app.at(PATH));
+    const panel = within(await screen.findByRole('region', { name: 'Makeups' }));
+    expect(await panel.findByText('No makeups')).toBeInTheDocument();
+    await user.click(panel.getByRole('button', { name: 'Give a makeup' }));
+    const form = within(await panel.findByRole('form', { name: 'Give a makeup' }));
+    // only what can have been missed: a session that started, or one that was canceled
+    await waitFor(() =>
+      expect(form.getAllByRole('option').map((o) => o.textContent)).toEqual([
+        'Choose a session',
+        expect.stringMatching(/^Session 1, .*Oct 20/),
+        expect.stringMatching(/^Session 3, .*Nov 27.*\(canceled\)$/),
+        'No particular session',
+        'Any activity of the same program',
+        'One other activity',
+      ]),
+    );
+    await user.selectOptions(form.getByLabelText('Session it makes up for'), MISSED);
+    await user.type(form.getByLabelText(/^Reason/), 'Was ill');
+    await user.click(form.getByRole('button', { name: 'Give the makeup' }));
+    const list = within(await panel.findByRole('list', { name: 'Makeups' }));
+    expect(list.getByText('Ready to use')).toBeInTheDocument();
+    expect(
+      list.getByText(
+        // SPK-YOUTH-004: the last day staff chose, as the family reads it, not the midnight after it.
+        /^Can be used until the end of .*2026 in any activity of the same program\. Reason: Was ill$/,
+      ),
+    ).toBeInTheDocument();
+    const sent = (route: string) =>
+      app.fake.requests.find((r) => r.method === 'POST' && r.route === route)?.body;
+    expect(sent('/makeup-entitlements')).toMatchObject({
+      participantPersonId: PERSON_ID,
+      originKind: 'absence',
+      originatingEnrollmentId: ENROLLMENT_ID,
+      originatingSessionId: MISSED,
+      eligibleProgramIds: [PROGRAM_ID],
+    });
+    await user.click(list.getByRole('button', { name: 'Take back' }));
+    await user.type(list.getByLabelText(/^Reason/), 'Entered twice');
+    await user.click(list.getByRole('button', { name: 'Take it back' }));
+    expect(await panel.findByText('Taken back')).toBeInTheDocument();
+    expect(sent('/makeup-entitlements/{id}/revoke')).toEqual({
+      reason: 'Entered twice',
+      expectedRevision: 4,
+    });
   });
 });

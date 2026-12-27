@@ -6,7 +6,8 @@
  * Today feed: that read computes every operational source and belongs to the Today screen alone
  * (§4.5 bounded reads). While the directory has not answered, or when it fails, the scope from
  * `GET /v1/me` (`principal.facilityIds`, empty = the whole organization) is offered, and an
- * unnamed facility shows a short reference.
+ * unnamed facility shows a short reference. With a single facility in scope it is hidden (redesign
+ * handoff, staff shell row 3); changing it re-reads the current area for that site.
  */
 import { useEffect, useId, useMemo } from 'react';
 import { hasAnswered, useFacilityDirectory } from '../api/facility-directory';
@@ -14,8 +15,16 @@ import { useApiQuery } from '../api/useApiQuery';
 import { useApp } from '../providers/AppProviders';
 import { Icon } from '../ui/Icon';
 
-export function facilityLabel(id: string, names: ReadonlyMap<string, string>): string {
-  return names.get(id) ?? `Facility ${id.slice(0, 8)}`;
+/**
+ * A facility's name. One the directory does not name reads "A facility", or, in a list of
+ * choices, "Facility 2" by its place in that list (walkthrough wording: never a short id).
+ */
+export function facilityLabel(
+  id: string,
+  names: ReadonlyMap<string, string>,
+  position?: number,
+): string {
+  return names.get(id) ?? (position !== undefined ? `Facility ${position}` : 'A facility');
 }
 
 export interface FacilityChoices {
@@ -69,14 +78,8 @@ export function FacilitySwitcher() {
   }, [facilityId, scopeKnown, options, setFacilityId]);
 
   if (!isStaff) return null;
-  if (options.length === 1 && scoped.length === 1) {
-    return (
-      <p className="facility-switcher">
-        <Icon name="location_on" size={18} />
-        Facility: {facilityLabel(options[0] as string, names)}
-      </p>
-    );
-  }
+  // Redesign handoff (shell row 3): a single facility needs no switcher; the page names it.
+  if (options.length <= 1 && scopeKnown) return null;
   return (
     <div className="facility-switcher">
       <Icon name="location_on" size={18} />
@@ -87,9 +90,9 @@ export function FacilitySwitcher() {
         onChange={(event) => setFacilityId(event.target.value === '' ? null : event.target.value)}
       >
         <option value="">{scoped.length > 0 ? 'All my facilities' : 'All facilities'}</option>
-        {options.map((id) => (
+        {options.map((id, index) => (
           <option key={id} value={id}>
-            {facilityLabel(id, names)}
+            {facilityLabel(id, names, index + 1)}
           </option>
         ))}
       </select>

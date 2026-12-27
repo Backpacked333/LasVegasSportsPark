@@ -28,9 +28,11 @@ export {
   type FakeDeviceCommandOutcome,
 } from './providers/fake-access-control.provider';
 export { VisitsService } from './services/visits.service';
+export { CHILD_STILL_ON_SITE, CHILDREN_STILL_ON_SITE_JOB } from './services/late-collection-items';
 export { PassesService } from './services/passes.service';
 export { CheckinsService } from './services/checkins.service';
 export { AttendanceService } from './services/attendance.service';
+export { ExpectedAbsencesService } from './services/expected-absences.service';
 export { ReleasesService, denialReasonFor } from './services/releases.service';
 export { OfflineSyncService } from './services/offline-sync.service';
 export { OccupancyService } from './services/occupancy.service';

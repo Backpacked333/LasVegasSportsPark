@@ -5,7 +5,8 @@
  *   the API's message so staff see which permission is missing; a protected NOT_FOUND only says the
  *   record is not available and never implies that it exists;
  * - stale version (STALE_REVISION, INVALID_TRANSITION): "Reload" fetches the current record; the
- *   form keeps what was typed;
+ *   form keeps what was typed. An INVALID_TRANSITION that names a rule (`details.code`) shows the
+ *   rule's own words instead: nobody else changed the record;
  * - no definite answer (`mayHaveTakenEffect`: a timeout, a connection lost after sending, the same
  *   key still running, a 5xx): the outcome may be unknown, and "Try again" resends the same intent
  *   with the same idempotency key, so the effect is never applied twice;
@@ -13,12 +14,14 @@
  * - validation and eligibility: the code, the API's message, and each field message or reason;
  * - anything else: code, safe message, correlation reference and the API's recovery action.
  */
+import { queueLabel } from '../../ui/codes';
 import { presentationForError, type ApiError } from '@sportspark/api-client';
 import { Button } from '../../ui/Button';
 import { sharedCommandOutcome } from '../../ui/CommandOutcome';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { ISSUE_SEVERITY, humanizeCode } from './labels';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 interface FieldIssue {
   path: string;
@@ -63,6 +66,16 @@ export function reasonsOf(error: ApiError | null | undefined): ReasonDetail[] {
   );
 }
 
+/**
+ * An INVALID_TRANSITION that names its own reason (`details.code`, e.g. ENTRY_HAS_GAMES): nobody
+ * else changed the record, a rule refuses the step, so its message is shown. Null otherwise.
+ */
+function namedRefusalOf(error: ApiError): string | null {
+  if (error.code !== 'INVALID_TRANSITION' || !error.details) return null;
+  const { code } = error.details as { code?: unknown };
+  return typeof code === 'string' ? error.message : null;
+}
+
 export function ReasonList({
   reasons,
   label,
@@ -83,7 +96,7 @@ export function ReasonList({
               <span className="caption">Code: {humanizeCode(reason.code)}</span>
               {reason.responsibleRole ? (
                 <span className="caption">
-                  Resolved by: {humanizeCode(reason.responsibleRole)}
+                  Resolved by: {queueLabel(reason.responsibleRole)}
                   {reason.requiredAction ? `. Required action: ${reason.requiredAction}` : ''}
                 </span>
               ) : null}
@@ -122,7 +135,7 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
   // flight: the outcome is unknown, never "not sent" (§4.9).
   const shared = sharedCommandOutcome(error, { onRetry, onReload });
   if (shared) return shared;
-  if (error.isStale) {
+  if (error.isStale && !namedRefusalOf(error)) {
     return (
       <section className="state" aria-live="polite" data-testid="state-stale">
         <StatusBadge tone="warning" label="This record changed" />
@@ -130,10 +143,7 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
           Someone else changed this record since it was loaded. Reload to see the current version;
           what you typed is kept.
         </p>
-        <p className="caption">
-          Error code: {error.code}
-          {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-        </p>
+        <ErrorReference error={error} />
         {onReload ? <Button onClick={onReload}>Reload</Button> : null}
       </section>
     );
@@ -159,10 +169,22 @@ export function CommandError({ error, onRetry, onReload }: CommandErrorProps) {
           </ul>
         ) : null}
         <ReasonList reasons={reasons} label="Eligibility reasons" />
-        <p className="caption">
-          Error code: {error.code}
-          {error.correlationId ? `. Reference: ${error.correlationId}` : ''}
-        </p>
+        <ErrorReference error={error} />
+      </section>
+    );
+  }
+  const refusal = namedRefusalOf(error);
+  if (refusal) {
+    return (
+      <section className="state" aria-live="polite" data-testid="state-refused">
+        <StatusBadge tone="warning" label="Not possible now" />
+        <p>{refusal}</p>
+        <ErrorReference error={error} />
+        {onReload ? (
+          <Button variant="secondary" onClick={onReload}>
+            Reload
+          </Button>
+        ) : null}
       </section>
     );
   }

@@ -216,12 +216,9 @@ function Detail({ booking }: { booking: Booking }) {
       <Payment booking={booking} />
       <BookingRoster booking={booking} />
       {booking.status === 'requested' && booking.terms.confirmationMode === 'request' ? (
-        <StateView
-          variant="pending-decision"
-          subject="Reserving the time or taking a deposit before approval"
-          decisions={['DEC-029', 'DEC-030']}
-          owner="Product and operations; Finance for refund rules"
-        />
+        <p className="caption">
+          The time is not held while the request waits. Approve it to reserve the space.
+        </p>
       ) : null}
       {CAN.decide(booking.status) ? (
         <section className="pg-panel" aria-labelledby="booking-decision">

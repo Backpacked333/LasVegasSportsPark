@@ -23,6 +23,7 @@
  * read again and the next attempt sends the revision just read (§4.9).
  */
 import { formatAge, type Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../../ui/codes';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
@@ -125,7 +126,7 @@ function DeviceBody({ device }: { device: Device }) {
           ],
           [
             'Registered',
-            `${formatInstant(device.registeredAt, zone)} by ${device.registeredBy.actorLabel}`,
+            `${formatInstant(device.registeredAt, zone)} by ${actorPhrase(device.registeredBy.actorLabel)}`,
           ],
           ...(device.retiredAt
             ? ([
@@ -282,9 +283,9 @@ function Commands({ device, zone }: { device: Device; zone: string | null }) {
     <section aria-labelledby="access-commands-title">
       <h4 id="access-commands-title">Command queue</h4>
       <p className="caption">
-        The API delivers policy synchronizations and credential revocations outside any transaction.
-        Failed and unknown deliveries are retried by the API; an unknown one is asked again and
-        never sent twice from here.
+        The system delivers policy synchronizations and credential revocations outside any
+        transaction. Failed and unknown deliveries are retried by the system; an unknown one is
+        asked again and never sent twice from here.
       </p>
       <SelectField
         label="Show commands"

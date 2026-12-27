@@ -23,12 +23,20 @@ import { act, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import type { AppConfig } from '../config/app-config';
+import type { CardEntry } from '../features/money/cards/card-entry';
 import { createManualSources, type Reachability } from '../connectivity/sources';
 import { AppProviders, MUTATION_DEFAULTS } from '../providers/AppProviders';
 import { RecordingHaptics } from '../providers/haptics';
 import type { AppServices } from '../providers/services';
+import type { DevicePush } from '../push/device-push';
+import { MemoryPushChoiceStore, type PushChoice } from '../push/push-choice-store';
+import { PushProvider } from '../push/PushProvider';
+import { MemoryPersonFilterStore } from '../ui/person-filter-store';
 import type { ThemeName } from '../ui/theme';
 import { MemoryThemeStore } from '../ui/theme-preference';
+import { ToastProvider } from '../ui/Toast';
+import { MemoryKnownRecordStore } from '../session/known-record-store';
+import type { ManagedSignIn } from '../session/managed-sign-in';
 
 export const TEST_NOW = new Date('2026-10-24T12:00:00.000Z');
 export const TEST_SESSION: Session = {
@@ -49,6 +57,26 @@ export function mePermissions(options: FakePermissionsOptions = {}) {
   };
 }
 
+/**
+ * `GET /v1/payment-configuration` (SPK-PAY-007, §5.2). `test`: the API runs its stand-in provider,
+ * as a development installation does (the default here); `page`: the provider's own card page;
+ * `none`: no payment provider is selected.
+ */
+export const TEST_PAGE_ORIGIN = 'https://pay.example.test';
+export function paymentConfiguration(entry: 'test' | 'page' | 'none') {
+  return {
+    status: 200,
+    body: {
+      cards: {
+        accepted: entry !== 'none',
+        entry: entry === 'none' ? null : entry === 'page' ? 'hosted_page' : 'test_token',
+        publishableKey: null,
+        pageOrigin: entry === 'page' ? TEST_PAGE_ORIGIN : null,
+      },
+    },
+  };
+}
+
 export interface TestAppOptions {
   routes?: Record<string, FakeHandler>;
   /** `null` for a signed-out app. */
@@ -58,11 +86,29 @@ export interface TestAppOptions {
   now?: () => Date;
   /** The stored theme choice at launch (`'legends'` for Legends mode); none by default. */
   theme?: ThemeName | null;
+  /** The remembered household "who" filter (a person id); "Everyone" by default. */
+  personFilter?: string | null;
+  /** The account id remembered as having a record; none by default, as on a first start. */
+  knownRecord?: string | null;
+  /** Mount the app's `ToastProvider` (as the root layout does), so toasts can be asserted. */
+  toasts?: boolean;
+  /** A managed sign-in double; absent as in a build that names no identity provider. */
+  managedSignIn?: ManagedSignIn;
+  /** The browser that shows a card page; absent: a test that opens one fails to open it. */
+  cardEntry?: CardEntry;
+  /** Notices on this phone (`src/push/testing.ts`); absent as in a build without them. */
+  push?: DevicePush;
+  /** The remembered choice about notices; none by default. */
+  pushChoice?: PushChoice | null;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
   // A default for the permissions read (only screens that need it read it).
-  const fake = createFakeFetch({ 'GET /me/permissions': mePermissions(), ...options.routes });
+  const fake = createFakeFetch({
+    'GET /me/permissions': mePermissions(),
+    'GET /payment-configuration': paymentConfiguration('test'),
+    ...options.routes,
+  });
   // TanStack's managers are process-wide: start every test from the state it asks for.
   onlineManager.setOnline(options.reachable !== false);
   focusManager.setFocused(undefined);
@@ -71,6 +117,9 @@ export function createTestApp(options: TestAppOptions = {}) {
     options.session === undefined ? TEST_SESSION : options.session,
   );
   const themeStore = new MemoryThemeStore(options.theme ?? null);
+  const personFilterStore = new MemoryPersonFilterStore(options.personFilter ?? null);
+  const knownRecordStore = new MemoryKnownRecordStore(options.knownRecord ?? null);
+  const pushChoiceStore = new MemoryPushChoiceStore(options.pushChoice ?? null);
   const haptics = new RecordingHaptics();
   const services: AppServices = {
     config: {
@@ -81,13 +130,21 @@ export function createTestApp(options: TestAppOptions = {}) {
       ...options.config,
     },
     sessionStore,
+    knownRecordStore,
     connectivity: sources.connectivity,
     appState: sources.appState,
     fetch: fake.fetch,
     generateKey: sequentialKeys(),
     now: options.now ?? (() => TEST_NOW),
     themeStore,
+    personFilterStore,
     haptics,
+    ...(options.managedSignIn ? { managedSignIn: options.managedSignIn } : {}),
+    cardEntry: options.cardEntry ?? {
+      open: () => Promise.reject(new Error('This test opens no browser.')),
+    },
+    push: options.push ?? null,
+    pushChoiceStore,
   };
   // No retries and no cache time in tests: each assertion sees the API's first answer.
   const queryClient = new QueryClient({
@@ -100,12 +157,28 @@ export function createTestApp(options: TestAppOptions = {}) {
     return (
       <GestureHandlerRootView style={{ flex: 1 }}>
         <AppProviders services={services} queryClient={queryClient}>
-          <BottomSheetModalProvider>{children}</BottomSheetModalProvider>
+          <PushProvider>
+            <BottomSheetModalProvider>
+              {options.toasts ? <ToastProvider>{children}</ToastProvider> : children}
+            </BottomSheetModalProvider>
+          </PushProvider>
         </AppProviders>
       </GestureHandlerRootView>
     );
   }
-  return { services, fake, sources, sessionStore, themeStore, haptics, queryClient, wrapper };
+  return {
+    services,
+    fake,
+    sources,
+    sessionStore,
+    themeStore,
+    personFilterStore,
+    knownRecordStore,
+    pushChoiceStore,
+    haptics,
+    queryClient,
+    wrapper,
+  };
 }
 
 /**

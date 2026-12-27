@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { AssignmentKind, AssignmentTargetType } from '@sportspark/contracts';
+import { DomainError, type AssignmentKind, type AssignmentTargetType } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
 import { sql } from 'kysely';
 import {
@@ -34,6 +34,7 @@ import {
 import { settleIfStillOpen } from './exception-settlement';
 import { QualificationsService } from './qualifications.service';
 import { lockRequirementKey, lockRequirementShared } from './requirement-locks';
+import { TargetResolver } from './target-resolver';
 
 export interface UncoveredNotice {
   exceptionId: string;
@@ -123,6 +124,7 @@ export class CoverageService implements AssignmentCheckPort, AssignmentCoverageP
     private readonly exceptions: OperationalExceptions,
     private readonly outbox: Outbox,
     private readonly qualifications: QualificationsService,
+    private readonly targets: TargetResolver,
   ) {}
 
   /** The target's requirements in force (WRK-02: retired requirements are skipped). */
@@ -345,6 +347,35 @@ export class CoverageService implements AssignmentCheckPort, AssignmentCoverageP
     return (await q.execute()).map((r) => r.person_id).sort();
   }
 
+  /**
+   * ASSIGNMENT_CHECK_PORT (competition, S 4d): a program session's facility, resolved through the
+   * owning modules (outside any transaction), and whether the person holds an accepted (or
+   * completed) coach assignment for it. Null when the session is not a scheduled session of the
+   * offering.
+   */
+  async sessionCoverage(
+    organizationId: string,
+    offeringId: string,
+    sessionId: string,
+    personId: string | null,
+    trx?: Trx,
+  ): Promise<{ facilityId: string; acceptedCoach: boolean } | null> {
+    const target = await this.targets
+      .resolve(organizationId, { targetType: 'session', targetId: sessionId, offeringId })
+      .catch((error: unknown) => {
+        if (DomainError.is(error)) return null;
+        throw error;
+      });
+    if (!target) return null;
+    const coaches = personId
+      ? await this.acceptedAssignees(organizationId, 'session', sessionId, 'coach', trx)
+      : [];
+    return {
+      facilityId: target.facilityId,
+      acceptedCoach: personId !== null && coaches.includes(personId),
+    };
+  }
+
   /** ASSIGNMENT_CHECK_PORT (competition): an accepted (or completed) official assignment for the fixture. */
   async isAcceptedOfficial(
     organizationId: string,
@@ -364,6 +395,36 @@ export class CoverageService implements AssignmentCheckPort, AssignmentCoverageP
       .where(notOfRetiredRequirement('a'))
       .executeTakeFirst();
     return row !== undefined;
+  }
+
+  /**
+   * ASSIGNMENT_CHECK_PORT (competition): the people `isAcceptedOfficial` answers yes for, per
+   * fixture (SPK-RESULT-001: a missing result is asked of them).
+   */
+  async acceptedOfficials(
+    organizationId: string,
+    fixtureIds: readonly string[],
+    trx?: Trx,
+  ): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    if (fixtureIds.length === 0) return out;
+    const rows = await (trx ?? this.uow.reader())
+      .selectFrom('assignments as a')
+      .select(['a.target_id', 'a.person_id'])
+      .distinct()
+      .where('a.organization_id', '=', organizationId)
+      .where('a.target_type', '=', 'fixture')
+      .where('a.target_id', 'in', [...fixtureIds])
+      .where('a.kind', '=', 'official')
+      .where('a.status', 'in', [...COVERING_STATUSES])
+      .where(notOfRetiredRequirement('a'))
+      .orderBy('a.target_id')
+      .orderBy('a.person_id')
+      .execute();
+    for (const row of rows) {
+      out.set(row.target_id, [...(out.get(row.target_id) ?? []), row.person_id]);
+    }
+    return out;
   }
 
   /**
@@ -544,6 +605,7 @@ export class CoverageService implements AssignmentCheckPort, AssignmentCoverageP
         assignmentId: row.id,
         role: row.role,
         slot: row.slot,
+        targetTitle: row.target_title,
         cause,
         startsAt: start.toISOString(),
         replacementsHref: `/v1/assignments/${row.id}/replacements`,

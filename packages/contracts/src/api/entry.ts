@@ -4,6 +4,7 @@ import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { PageRequestSchema, pageSchema } from '../pagination';
 import { Instant } from '../time';
 import { ActorSnapshotSchema } from './facilities';
+import { PersonColourSchema } from './identity';
 import { ScanCareNoteSchema } from './identity-staff-access';
 
 /**
@@ -70,6 +71,9 @@ export const ArrivalIssueCodeSchema = z
     // this offering, not for this session; the message names the days they are registered for.
     'not_registered_for_session',
     'enrollment_not_confirmed',
+    // SPK-AT-013, SPK-DISC-004: a rostered player who may not play this game (a suspension); the
+    // reason stays with the league.
+    'may_not_play',
     'missing_acknowledgment',
     // SPK-REG-011 (proposed amendment PA-01): a required waiver that was never accepted, or whose
     // acceptance has lapsed; a warning or a block by the approved waiver rule.
@@ -181,8 +185,11 @@ export const ScanActivitySchema = z
     title: z.string(),
     scheduledStart: Instant,
     scheduledEnd: Instant,
+    /** Where it is, by name (a game's field); absent when the activity names no space. */
+    place: z.string().optional(),
+    /** `roster_membership`: a league game of a team the person plays in (SPK-ENTRY-006). */
     basis: z.object({
-      kind: z.enum(['enrollment', 'session_booking']),
+      kind: z.enum(['enrollment', 'session_booking', 'roster_membership']),
       id: z.uuid(),
       status: z.string(),
     }),
@@ -190,6 +197,14 @@ export const ScanActivitySchema = z
     checkin: z
       .object({ id: z.uuid(), status: z.enum(['held', 'admitted']), revision: Revision })
       .nullable(),
+    /**
+     * S 2a arrival desk (SPK-ENTRY-004): the arrival checks for this person and activity as they
+     * stand at the scan, judged exactly as a check-in would judge them, so the desk can say
+     * "cleared" or "not cleared" before anyone is checked in. Nothing is recorded (SPK-ENTRY-003);
+     * a check-in evaluates them again when it is recorded. A `blocking` issue keeps the person
+     * not cleared; warnings and information never do.
+     */
+    issues: z.array(ArrivalIssueSchema),
   })
   .openapi('ScanActivity');
 export type ScanActivity = z.infer<typeof ScanActivitySchema>;
@@ -230,6 +245,21 @@ export const PassScanSchema = z
   .openapi('PassScan');
 export type PassScan = z.infer<typeof PassScanSchema>;
 
+/**
+ * S 2a arrival desk "Name, phone or pass reference" (SPK-ENTRY-003, SPK-ENTRY-004): a family found
+ * by name opens the same selection a pass of that holder opens (a household's members, or a person
+ * and the people they may view), with the same arrival checks. Records nobody.
+ */
+export const ArrivalLookupBody = z
+  .object({ facilityId: z.uuid(), holder: PassHolderSchema })
+  .openapi('ArrivalLookupRequest');
+export type ArrivalLookupBody = z.infer<typeof ArrivalLookupBody>;
+
+export const ArrivalLookupSchema = PassScanSchema.omit({ pass: true })
+  .extend({ holder: PassHolderSchema })
+  .openapi('ArrivalLookup');
+export type ArrivalLookup = z.infer<typeof ArrivalLookupSchema>;
+
 // ---------------------------------------------------------------------------------------------
 // Visits: facility arrival (SPK-ENTRY-001, SPK-ENTRY-006)
 // ---------------------------------------------------------------------------------------------
@@ -246,7 +276,7 @@ export const ArrivalInputSchema = z
     path: ['personId'],
   })
   .refine((v) => v.visitorCategory !== 'participant' || v.personId !== undefined, {
-    message: 'a participant must be a registered person (SPK-ENTRY-006)',
+    message: 'a participant must be a registered person',
     path: ['personId'],
   })
   .refine((v) => v.personId === undefined || (v.partySize ?? 1) === 1, {
@@ -445,6 +475,15 @@ export const AttendanceHistoryItemSchema = AttendanceObservationSchema.extend({
 }).openapi('AttendanceHistoryItem');
 export type AttendanceHistoryItem = z.infer<typeof AttendanceHistoryItemSchema>;
 
+export const LatestReleaseSchema = z
+  .object({
+    releasedAt: Instant,
+    collectorDisplayName: z.string().nullable(),
+    staffDisplayName: z.string().nullable(),
+  })
+  .openapi('LatestRelease');
+export type LatestRelease = z.infer<typeof LatestReleaseSchema>;
+
 export const PersonAttendanceSchema = z
   .object({
     personId: z.uuid(),
@@ -455,19 +494,44 @@ export const PersonAttendanceSchema = z
     givenName: z.string().nullable(),
     familyName: z.string().nullable(),
     displayName: z.string().nullable(),
+    /** The colour the family chose, read with the name (SPK-IAM-008, Proposed; PA-21). */
+    colour: PersonColourSchema.nullable().optional(),
     /** The single current state, or null when nothing is recorded or the current heads conflict. */
     effectiveState: ObservedStateSchema.nullable(),
     status: z.enum(['recorded', 'conflict']),
     currentObservationIds: z.array(z.uuid()),
     history: z.array(AttendanceHistoryItemSchema),
+    /**
+     * SPK-ENTRY-007: the release after which the child has not come back, so two members of staff
+     * see the same "left". Staff readers only: absent from a customer's read; null when the child
+     * was not released (or arrived again since).
+     */
+    latestRelease: LatestReleaseSchema.nullable().optional(),
   })
   .openapi('PersonAttendance');
 export type PersonAttendance = z.infer<typeof PersonAttendanceSchema>;
 
 /**
- * A participant a session expects (SPK-PAY-014, proposed amendment PA-03): someone registered for
- * the offering whose selection includes this session (a registration without a day selection
- * attends every session), with the add-ons they bought for this day.
+ * SPK-ENTRY-001, §4.14: what the desk reads about a player of a league game beside the name.
+ * Whether a form or waiver the season asks for is missing, and whether the player may play; never
+ * which form, and never why somebody may not play (SPK-DISC-004).
+ */
+export const GamePlayerStandingSchema = z
+  .object({
+    teamName: z.string(),
+    jerseyNumber: z.number().int().nullable(),
+    formsMissing: z.boolean(),
+    mayPlay: z.boolean(),
+  })
+  .openapi('GamePlayerStanding');
+export type GamePlayerStanding = z.infer<typeof GamePlayerStandingSchema>;
+
+/**
+ * A participant a session expects (SPK-ENTRY-001, SPK-PAY-014, proposed amendment PA-03): someone
+ * registered for the offering whose selection includes this session (a registration without a day
+ * selection attends every session), with the add-ons they bought for this day; or someone with a
+ * booking of this one session (a makeup, a trial, a pickup game); or, for a league game, a player
+ * on the roster of either team at kickoff.
  */
 export const ExpectedParticipantSchema = z
   .object({
@@ -475,21 +539,48 @@ export const ExpectedParticipantSchema = z
     givenName: z.string().nullable(),
     familyName: z.string().nullable(),
     displayName: z.string().nullable(),
-    enrollmentId: z.uuid(),
+    colour: PersonColourSchema.nullable().optional(),
+    /** The offering's registration, a booking of this one session, or a game's team roster. */
+    via: z.enum(['enrollment', 'booking', 'roster']),
+    /** The registration; null for a booking of the one session and for a player of a game. */
+    enrollmentId: z.uuid().nullable(),
     addons: z.array(z.object({ addonId: z.uuid(), code: z.string(), name: z.string() })),
+    /** Only for a player of a league game. */
+    player: GamePlayerStandingSchema.optional(),
   })
   .openapi('ExpectedParticipant');
 export type ExpectedParticipant = z.infer<typeof ExpectedParticipantSchema>;
+
+/**
+ * PA-19 (SPK-ENTRY-009): a participant the desk was told is not coming to this activity. An
+ * expectation, never an observation: "Absent" is observed at the activity.
+ */
+export const NotComingSchema = z
+  .object({
+    personId: z.uuid(),
+    givenName: z.string().nullable(),
+    familyName: z.string().nullable(),
+    displayName: z.string().nullable(),
+    expectedAbsenceId: z.uuid(),
+    recordedAt: Instant,
+  })
+  .openapi('NotComing');
+export type NotComing = z.infer<typeof NotComingSchema>;
 
 export const ActivityAttendanceSchema = z
   .object({
     activity: ActivityDetailSchema,
     people: z.array(PersonAttendanceSchema),
     /**
-     * SPK-PAY-014 (PA-03): for a session read by staff (or its assigned coach) while
-     * `price_tiers_addons` is on, the participants the session expects, only those whose
-     * selection includes it, with their add-ons for the day. Null otherwise (an event, a
-     * customer's read of one person, or the capability off).
+     * SPK-ENTRY-009 (PA-19): who the desk was told is not coming, for a staff read or the
+     * assigned coach's; without the reason or who told staff. Null for a customer's read.
+     */
+    notComing: z.array(NotComingSchema).nullable(),
+    /**
+     * SPK-ENTRY-001: for a session read by staff or its assigned coach, the participants the
+     * session expects (registered with this day selected, or booked into it), with their add-ons
+     * for the day (SPK-PAY-014, PA-03; empty while `price_tiers_addons` is off); for a league
+     * game, the players of both teams. Null otherwise (another event, or a read of one person).
      */
     expected: z.array(ExpectedParticipantSchema).nullable(),
   })
@@ -542,6 +633,15 @@ export const CollectorSchema = z
   .openapi('Collector');
 export type Collector = z.infer<typeof CollectorSchema>;
 
+/**
+ * SPK-ENTRY-007: how staff matched the adult in front of them with the person released to: a photo
+ * ID they looked at, an adult they know, or that adult's pass.
+ */
+export const CollectorIdentityCheckSchema = z
+  .enum(['photo_id', 'known_to_staff', 'pass'])
+  .openapi('CollectorIdentityCheck');
+export type CollectorIdentityCheck = z.infer<typeof CollectorIdentityCheckSchema>;
+
 export const RecordReleaseBody = withCommandMeta({
   facilityId: z.uuid(),
   childPersonId: z.uuid(),
@@ -555,10 +655,16 @@ export const RecordReleaseBody = withCommandMeta({
   escalationNotes: Note.optional(),
   /** Record the departure of the child's open visit together with a release (default true). */
   recordDeparture: z.boolean().default(true),
+  /** How the member of staff knew the adult in front of them is the one on the list. */
+  identityCheck: CollectorIdentityCheckSchema.optional(),
 })
   .refine((v) => v.decision === 'release' || v.restrictionNotes !== undefined, {
     message: 'withholding a verified release needs restriction notes',
     path: ['restrictionNotes'],
+  })
+  .refine((v) => v.identityCheck === undefined || 'personId' in v.collector, {
+    message: 'an identity check needs the person who was checked',
+    path: ['identityCheck'],
   })
   .openapi('RecordReleaseRequest');
 export type RecordReleaseBody = z.infer<typeof RecordReleaseBody>;
@@ -570,6 +676,8 @@ export const ReleaseRecordSchema = z
     childPersonId: z.uuid(),
     collectorPersonId: z.uuid().nullable(),
     collectorDescription: z.string().nullable(),
+    /** How staff matched the adult with the record; staff readers only, null when not recorded. */
+    identityCheck: CollectorIdentityCheckSchema.nullable(),
     activity: ActivityDetailSchema.nullable(),
     visitId: z.uuid().nullable(),
     verificationMethod: z.enum(['online_relationship_check', 'manual_outage_procedure']),
@@ -620,7 +728,14 @@ export type CollectorCheckBody = z.infer<typeof CollectorCheckBody>;
 
 export const CollectorRestrictionSchema = z
   .object({
-    code: z.enum(['authority_rechecked_at_release', 'participant_not_on_site', 'not_a_child']),
+    code: z.enum([
+      'authority_rechecked_at_release',
+      'participant_not_on_site',
+      'not_a_child',
+      // SPK-IAM-005: somebody disputes who may collect this child and no manager has decided yet;
+      // the desk hands the child over, an assigned coach is refused.
+      'access_review_open',
+    ]),
     message: z.string(),
   })
   .openapi('CollectorRestriction');
@@ -641,6 +756,201 @@ export const CollectorCheckSchema = z
   })
   .openapi('CollectorCheck');
 export type CollectorCheck = z.infer<typeof CollectorCheckSchema>;
+
+/**
+ * S 3g (SPK-ENTRY-007, SCR-W-09): the adults who may collect one participant of an activity right
+ * now, for the assigned coach or the pickup desk to match the person in front of them before a
+ * release. Only people holding `collect` over the participant now are listed (names only, never
+ * contacts or other permissions); a participant outside the activity reads as not found (§4.10).
+ * The release itself re-checks authority when it is recorded.
+ *
+ * A child who is on site without a session has no activity: the pickup desk (never a coach) names
+ * the facility instead, and the child must have an open arrival there.
+ */
+export const AuthorizedCollectorsQuery = z
+  .object({
+    activityType: z.enum(['session', 'event']).optional(),
+    activityId: z.uuid().optional(),
+    offeringId: z.uuid().optional(),
+    facilityId: z.uuid().optional(),
+    participantPersonId: z.uuid(),
+  })
+  .refine((v) => (v.activityType === undefined) === (v.activityId === undefined), {
+    message: 'activityType and activityId go together',
+    path: ['activityId'],
+  })
+  .refine((v) => (v.activityId === undefined) !== (v.facilityId === undefined), {
+    message: 'name either the activity or the facility',
+    path: ['facilityId'],
+  });
+export type AuthorizedCollectorsQuery = z.infer<typeof AuthorizedCollectorsQuery>;
+
+export const AuthorizedCollectorsSchema = z
+  .object({
+    participantPersonId: z.uuid(),
+    collectors: z.array(
+      z.object({
+        personId: z.uuid(),
+        givenName: z.string(),
+        familyName: z.string(),
+        displayName: z.string(),
+      }),
+    ),
+    checkedAt: Instant,
+    restrictions: z.array(CollectorRestrictionSchema),
+  })
+  .openapi('AuthorizedCollectors');
+export type AuthorizedCollectors = z.infer<typeof AuthorizedCollectorsSchema>;
+
+/** `?personIds=a,b` or repeated: 1 to 60 participants of the activity. */
+const PersonIdList = z.preprocess(
+  (value) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((v) => v.trim())
+          .filter((v) => v.length > 0)
+      : value,
+  z.array(z.uuid()).min(1).max(60),
+);
+
+/**
+ * S 2d (SPK-ENTRY-004 actionable information, §1.7, §4.14): which participants of an activity have
+ * operational care notes, by kind only, for the assigned coach's attendance tiles (or desk staff
+ * who may read care notes). People outside the activity are left out. No note text is returned,
+ * so nothing is audited; the text is read one person at a time (`/attendance/care-notes`).
+ */
+export const ParticipantCareFlagsQuery = z.object({
+  activityType: z.enum(['session', 'event']),
+  activityId: z.uuid(),
+  offeringId: z.uuid().optional(),
+  personIds: PersonIdList,
+});
+export type ParticipantCareFlagsQuery = z.infer<typeof ParticipantCareFlagsQuery>;
+
+export const ParticipantCareFlagsSchema = z
+  .object({
+    items: z.array(
+      z.object({
+        personId: z.uuid(),
+        kinds: z.array(z.enum(['allergy', 'care_instruction'])),
+        /**
+         * SPK-REG-011: titles of the waivers the activity requires that this participant has not
+         * signed or whose acceptance lapsed. Always empty while liability waivers are off.
+         */
+        missingForms: z.array(z.string()),
+      }),
+    ),
+  })
+  .openapi('ParticipantCareFlags');
+export type ParticipantCareFlags = z.infer<typeof ParticipantCareFlagsSchema>;
+
+/** S 2d: one participant's care notes, for the assigned coach; every read is audited (§4.14). */
+export const ParticipantCareNotesQuery = z.object({
+  activityType: z.enum(['session', 'event']),
+  activityId: z.uuid(),
+  offeringId: z.uuid().optional(),
+  personId: z.uuid(),
+});
+export type ParticipantCareNotesQuery = z.infer<typeof ParticipantCareNotesQuery>;
+
+export const ParticipantCareNotesSchema = z
+  .object({
+    personId: z.uuid(),
+    notes: z.array(ScanCareNoteSchema),
+    readAt: Instant,
+  })
+  .openapi('ParticipantCareNotes');
+export type ParticipantCareNotes = z.infer<typeof ParticipantCareNotesSchema>;
+
+/**
+ * SPK-ENTRY-004 (§4.14): who to phone about one participant, for the coach assigned to the activity
+ * or the desk, on the day of the activity only; every read is audited. Guardians are the adults who
+ * may collect the child or receive messages about them, with their phone; emergency contacts are the
+ * people the family named. Nothing else about any of them is returned.
+ */
+export const ParticipantContactsQuery = z.object({
+  activityType: z.enum(['session', 'event']),
+  activityId: z.uuid(),
+  offeringId: z.uuid().optional(),
+  personId: z.uuid(),
+});
+export type ParticipantContactsQuery = z.infer<typeof ParticipantContactsQuery>;
+
+export const ParticipantContactsSchema = z
+  .object({
+    personId: z.uuid(),
+    guardians: z.array(
+      z.object({
+        personId: z.uuid(),
+        givenName: z.string(),
+        displayName: z.string(),
+        /** Null when the family gave no phone number for this adult. */
+        phone: z.string().nullable(),
+        /** Whether this adult may collect the child now. */
+        mayCollect: z.boolean(),
+        /** False for another adult the family named, who only collects or gets messages. */
+        isGuardian: z.boolean(),
+      }),
+    ),
+    emergencyContacts: z.array(
+      z.object({ name: z.string(), phone: z.string(), relationship: z.string() }),
+    ),
+    readAt: Instant,
+  })
+  .openapi('ParticipantContacts');
+export type ParticipantContacts = z.infer<typeof ParticipantContactsSchema>;
+
+/**
+ * Which of up to 60 participants have an emergency contact on file: yes or no, no names. Children
+ * only; an adult answers for themselves.
+ */
+export const ParticipantContactFlagsSchema = z
+  .object({ items: z.array(z.object({ personId: z.uuid(), hasEmergencyContact: z.boolean() })) })
+  .openapi('ParticipantContactFlags');
+export type ParticipantContactFlags = z.infer<typeof ParticipantContactFlagsSchema>;
+
+/**
+ * The printed list the desk keeps for a Wi-Fi drop (§4.15): everybody one session expects, on the
+ * day of the session only, one audit record per read. A name, up to two numbers to phone and
+ * whether there is a care note; never a birth date, the note's text or its kind.
+ */
+export const SessionDaySheetQuery = z.object({
+  offeringId: z.uuid().optional(),
+  sessionId: z.uuid().optional(),
+  /** Instead of a session: the scheduling event of a league game. */
+  eventId: z.uuid().optional(),
+});
+export type SessionDaySheetQuery = z.infer<typeof SessionDaySheetQuery>;
+
+export const SessionDaySheetSchema = z
+  .object({
+    /** The session, or null for a league game (`eventId`). */
+    sessionId: z.uuid().nullable(),
+    eventId: z.uuid().nullable(),
+    readAt: Instant,
+    people: z.array(
+      z.object({
+        personId: z.uuid(),
+        displayName: z.string(),
+        kind: z.enum(['adult', 'child']),
+        /** Only for a player of a league game. */
+        player: GamePlayerStandingSchema.optional(),
+        /** Null when the reader's role may not read care notes. */
+        hasCareNote: z.boolean().nullable(),
+        /** A guardian first, then an emergency contact; an adult participant's own number. */
+        phones: z.array(
+          z.object({
+            name: z.string(),
+            phone: z.string(),
+            relation: z.enum(['guardian', 'emergency_contact', 'participant']),
+          }),
+        ),
+      }),
+    ),
+  })
+  .openapi('SessionDaySheet');
+export type SessionDaySheet = z.infer<typeof SessionDaySheetSchema>;
 
 // ---------------------------------------------------------------------------------------------
 // Offline synchronization (§4.15, SPK-AT-018)
@@ -934,6 +1244,14 @@ command(
   false,
 );
 command(
+  '/arrival-lookups',
+  'Open the arrival selection for a household or person found by name, as a scan of their pass would (S 2a; records nobody, SPK-ENTRY-003)',
+  ArrivalLookupBody,
+  ArrivalLookupSchema,
+  200,
+  false,
+);
+command(
   '/visits',
   'Record facility arrivals for the selected people (SPK-ENTRY-001, SPK-ENTRY-006)',
   RecordVisitsBody,
@@ -986,6 +1304,36 @@ query(
   AttendanceQuery,
   ActivityAttendanceSchema,
 );
+query(
+  '/attendance/care-flags',
+  "Which participants of an activity have operational care notes, by kind only, or miss a waiver it requires, by title (the assigned coach's tiles, S 2d; SPK-ENTRY-004, SPK-REG-011)",
+  ParticipantCareFlagsQuery,
+  ParticipantCareFlagsSchema,
+);
+query(
+  '/attendance/care-notes',
+  "One participant's operational care notes for the assigned coach or desk; every read is audited (S 2d, §4.14)",
+  ParticipantCareNotesQuery,
+  ParticipantCareNotesSchema,
+);
+query(
+  '/attendance/contacts',
+  "Who to phone about one participant, for the assigned coach or the desk on the activity's day only; every read is audited (SPK-ENTRY-004, §4.14)",
+  ParticipantContactsQuery,
+  ParticipantContactsSchema,
+);
+query(
+  '/attendance/contact-flags',
+  "Which participants of an activity have an emergency contact, yes or no, on the activity's day (SPK-ENTRY-004)",
+  ParticipantCareFlagsQuery,
+  ParticipantContactFlagsSchema,
+);
+query(
+  '/attendance/day-sheet',
+  'The list for paper of one session or league game, on its day only: names, who to phone and a care mark; every read is audited (§4.15, §4.14)',
+  SessionDaySheetQuery,
+  SessionDaySheetSchema,
+);
 command('/departures', 'Record a departure (SPK-ENTRY-001)', RecordDepartureBody, DepartureSchema);
 command(
   '/releases',
@@ -1000,6 +1348,12 @@ command(
   CollectorCheckSchema,
   200,
   false,
+);
+query(
+  '/releases/authorized-collectors',
+  'The adults who may collect a participant of the activity now, for the assigned coach or the pickup desk (S 3g, SPK-ENTRY-007)',
+  AuthorizedCollectorsQuery,
+  AuthorizedCollectorsSchema,
 );
 query('/releases/{id}', 'Read a release record', null, ReleaseRecordSchema);
 command(

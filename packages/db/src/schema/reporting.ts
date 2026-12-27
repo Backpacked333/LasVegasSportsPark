@@ -700,6 +700,30 @@ export interface ReportingPosOpenAmountReturnLinesView {
   tender_kind: V<string>;
 }
 
+/** Migration 1312: a charge that belongs to no order (a team fee, or one staff entered). */
+export interface ReportingChargesView {
+  obligation_id: V<string>;
+  organization_id: V<string>;
+  /** Null when no facility is known for the charge. */
+  facility_id: V<string | null>;
+  charge_kind: V<string>;
+  currency: V<string>;
+  /** As it ended up: a canceled charge counts what had been paid of it. */
+  amount_minor: V<number>;
+  charged_at: V<Date>;
+}
+
+/** Migration 1312: money given back of such a charge. */
+export interface ReportingChargeRefundsView {
+  refund_id: V<string>;
+  organization_id: V<string>;
+  facility_id: V<string | null>;
+  charge_kind: V<string>;
+  currency: V<string>;
+  amount_minor: V<number>;
+  refunded_at: V<Date>;
+}
+
 export interface ReportingPosMoneyView {
   movement_id: V<string>;
   organization_id: V<string>;
@@ -863,6 +887,8 @@ export interface ReportingTables {
   reporting_pos_return_lines_v: ReportingPosReturnLinesView;
   reporting_pos_open_amount_lines_v: ReportingPosOpenAmountLinesView;
   reporting_pos_open_amount_return_lines_v: ReportingPosOpenAmountReturnLinesView;
+  reporting_charges_v: ReportingChargesView;
+  reporting_charge_refunds_v: ReportingChargeRefundsView;
   reporting_order_lines_v: ReportingOrderLinesView;
   reporting_restrictions_v: ReportingRestrictionsView;
   reporting_maintenance_tasks_v: ReportingMaintenanceTasksView;

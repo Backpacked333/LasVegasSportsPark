@@ -98,7 +98,7 @@ export function ContactOperations({ workspace }: { workspace: Workspace }) {
   if (send.data) {
     const sent = send.data;
     const status = supportCaseStatus(sent.status);
-    const summary = `Request sent ${formatInstant(sent.createdAt)}: "${sent.title}". The operating team answers through Support.`;
+    const summary = `Request sent ${formatInstant(sent.createdAt)}: "${sent.title}". The operating team answers you by phone or email. Its status shows under Support.`;
     return (
       <LiveRegion
         style={styles.group}
@@ -143,7 +143,7 @@ export function ContactOperations({ workspace }: { workspace: Workspace }) {
         busy={send.isProcessing}
       />
       <Text variant="caption" tone="muted">
-        {`The operating team answers through Support. ${pendingMessage('DEC-015')}`}
+        {`The operating team answers you by phone or email. ${pendingMessage('DEC-015')}`}
       </Text>
       <SupportDetails decisions={['DEC-015']} />
       {send.error ? (

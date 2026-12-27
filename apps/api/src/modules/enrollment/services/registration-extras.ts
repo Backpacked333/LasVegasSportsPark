@@ -25,7 +25,7 @@ import {
 } from '../../catalog';
 import { BOOKING_INTENTS } from '../enrollment.policy';
 import type { Reader } from '../enrollment.shared';
-import { CapacityService, type PoolRow } from './capacity.service';
+import { CapacityService, hasSessionSeats, type PoolRow } from './capacity.service';
 import { CatalogSessions } from './catalog-sessions';
 import { MembershipPricing } from './membership-pricing';
 
@@ -829,11 +829,15 @@ export class RegistrationExtras {
   }
 
   /**
-   * Quality review M-3 (SPK-PAY-014): for a command that takes a session's seat outside a
-   * selection (a pickup, trial or makeup booking, a session queue's offer). Where the offering's
-   * price rule lets customers choose days and `price_tiers_addons` is on, every live
-   * registration is first committed to the seat pools of the sessions it still attends, under
-   * the offering's pool locks. Does nothing, and reads only the switch, otherwise.
+   * For a command that takes a session's seat outside a selection (a pickup, trial or makeup
+   * booking, a session queue's offer): every live registration is first committed to the seat
+   * pools of the sessions it still attends, under the offering's pool locks, so the seat is taken
+   * beside everybody who comes that day (§4.7 invariant 3, SPK-REG-008). Two kinds of session
+   * share their seats that way: those of an offering whose days can be chosen while
+   * `price_tiers_addons` is on (quality review M-3, SPK-PAY-014), and those of an offering
+   * without `session_seats`, which use its places (`CapacityService.ensureSessionPool`): a full
+   * class has no seat left for a makeup or a trial. An offering with `session_seats` keeps them
+   * beside its places, and nothing happens for it.
    */
   async reconcileSessionSeats(
     trx: Trx,
@@ -841,8 +845,10 @@ export class RegistrationExtras {
     snapshot: OfferingSnapshot,
     correlationId: string | null = null,
   ): Promise<void> {
-    if (!countsPerSession(snapshot.priceRule)) return;
-    if (!(await this.capabilities.isEnabled(organizationId, 'price_tiers_addons', trx))) return;
+    const daysAreSold =
+      countsPerSession(snapshot.priceRule) &&
+      (await this.capabilities.isEnabled(organizationId, 'price_tiers_addons', trx));
+    if (!daysAreSold && hasSessionSeats(snapshot.capacityUnits)) return;
     await this.capacity.lockOfferingPools(trx, organizationId, snapshot.offering.id);
     const open = await this.pricing.remainingSessions(
       organizationId,

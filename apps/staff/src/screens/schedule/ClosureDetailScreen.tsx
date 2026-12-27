@@ -19,6 +19,7 @@
  * - Lift (`POST /v1/closures/{id}/lift`) for closures not created by maintenance; a maintenance
  *   restriction returns to service by an authorized release on SCR-S-42 (SPK-FAC-004).
  */
+import { eventCount } from '../../ui/codes';
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -169,12 +170,6 @@ function ResolutionBuilder({
         Choose what happens to each affected event. Your choices become one schedule draft; it is
         validated and then published together, so customers are told once, with old and new details.
       </p>
-      <StateView
-        variant="pending-decision"
-        subject="The closure resolution policy (which relocation, rescheduling and cancellation options apply) and the policy-governed financial adjustment that follows"
-        decisions={['POL-041', 'DEC-009']}
-        owner="Operations; Finance"
-      />
       <ul className="list" aria-label="Affected events to resolve">
         {events.map((e) => {
           const c = choices[e.eventId] as ResolutionChoice;
@@ -554,7 +549,7 @@ function ClosureDetail({ closure, facility }: { closure: Closure; facility: Faci
         <div role="status" className="banner" data-testid="closure-applied">
           <StatusBadge tone="success" label="Closure applied" />
           <span>
-            {applied.resolution?.canceledEventIds.length ?? 0} event(s) canceled,{' '}
+            {eventCount(applied.resolution?.canceledEventIds.length ?? 0)} canceled,{' '}
             {applied.resolution?.unresolvedEventIds.length ?? 0} awaiting resolution.
           </span>
           {added.length > 0 || removed.length > 0 ? (

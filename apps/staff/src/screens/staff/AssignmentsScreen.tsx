@@ -18,6 +18,11 @@
  *   slot's activity, or chosen from the facility's sessions (`GET /v1/sessions`, which carries the
  *   offering) and events and fixtures (`GET /v1/events`); a record id is only a fallback
  *   (AssignmentTarget).
+ * - A coach can be proposed for one session or for every upcoming session of its offering
+ *   (SessionRun: one assignment and one idempotency key each); `?offering=<id>` opens the form for
+ *   that offering ("Assign a coach" on its setup). Anyone at a children's session without a
+ *   verified background check is named as such on the form and on the row (SPK-STAFF-001,
+ *   SPK-YOUTH-002).
  * - Times are in the facility's zone (SPK-SCHED-008): the report's scope zone, and for each
  *   assignment the zone of its facility (`GET /v1/facilities/{id}`).
  * - The client never decides who may manage assignments: ACCESS_DENIED renders as not available.
@@ -27,7 +32,8 @@
  */
 import { formatMinorUnits, presentationForError, type Schema } from '@sportspark/api-client';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { AreaTabs, STAFF_TABS } from '../../features/operations/AreaTabs';
@@ -59,12 +65,20 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { StaffPicker, type StaffRole } from '../../features/operations/StaffPicker';
+import {
+  SAFEGUARDING_WORDS,
+  SafeguardingNote,
+  SessionRunResult,
+  useSessionRun,
+  useUpcomingSessions,
+} from './SessionRun';
 import { AssignmentTargetPicker, type ChosenTarget, type TargetType } from './AssignmentTarget';
 import { CompeteHeader, initials } from '../../features/competition/page';
 import { CardHead } from '../../ui/Page';
 import './staff.css';
 
 type Assignment = Schema<'Assignment'>;
+type ListedAssignment = Schema<'StaffAssignment'>;
 type AssignmentStatus = Schema<'AssignmentStatus'>;
 type ReportRow = Schema<'ReportRow'>;
 
@@ -80,19 +94,19 @@ const STATUSES: readonly AssignmentStatus[] = [
 /** Assignment states whose slot can be offered to someone else (as on the assignment page). */
 const REPLACEABLE: ReadonlySet<AssignmentStatus> = new Set(['offered', 'accepted', 'declined']);
 
-/** "18:00" and "Sat 24 Oct" in the facility zone, for the condensed time column. */
+/** "6:00 PM" and "Sat, Oct 24" in the facility zone, for the condensed time column (tour issue 2-7). */
 function clockParts(iso: string, timeZone: string | null): { time: string; day: string } {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return { time: iso, day: '' };
   const zone = timeZone ? { timeZone } : {};
   try {
     return {
-      time: new Intl.DateTimeFormat('en-GB', {
-        hour: '2-digit',
+      time: new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
         minute: '2-digit',
         ...zone,
       }).format(date),
-      day: new Intl.DateTimeFormat('en-GB', {
+      day: new Intl.DateTimeFormat('en-US', {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -106,7 +120,11 @@ function clockParts(iso: string, timeZone: string | null): { time: string; day: 
 
 export function AssignmentsScreen() {
   const facility = useOperatingFacility();
-  const [proposal, setProposal] = useState<ProposalSeed | null>(null);
+  const [params] = useSearchParams();
+  const offering = params.get('offering');
+  const [proposal, setProposal] = useState<ProposalSeed | null>(
+    offering ? { targetType: 'session', kind: 'coach', offeringId: offering } : null,
+  );
   const [replacing, setReplacing] = useState<Assignment | null>(null);
   const [openSlot, setOpenSlot] = useState<OpenSlotSeed | null>(null);
   return (
@@ -195,6 +213,8 @@ interface ProposalSeed {
   when?: string;
   kind?: string;
   role?: string;
+  /** Staff every upcoming session of this offering. */
+  offeringId?: string;
 }
 
 interface OpenSlotSeed {
@@ -428,7 +448,7 @@ function AssignmentRow({
   selected,
   onReplace,
 }: {
-  assignment: Assignment;
+  assignment: ListedAssignment;
   name: string;
   selected: boolean;
   onReplace: (a: Assignment) => void;
@@ -436,6 +456,7 @@ function AssignmentRow({
   const zone = useFacilityZone(a.facilityId);
   const badge = ASSIGNMENT_STATUS[a.status];
   const when = clockParts(a.scheduledStart, zone ?? null);
+  const check = a.safeguarding ? SAFEGUARDING_WORDS[a.safeguarding.status] : null;
   const title = `${a.targetTitle}: ${humanize(a.role)} ${a.slot > 1 ? `(slot ${a.slot})` : ''}`;
   return (
     <li data-selected={selected} data-tone={a.status === 'declined' ? 'danger' : undefined}>
@@ -454,6 +475,7 @@ function AssignmentRow({
       <span className="cover-role">{humanize(a.role)}</span>
       <span className="cover-who">
         <StatusBadge tone={badge.tone} label={badge.label} />
+        {check ? <StatusBadge tone="warning" label={check} /> : null}
         {REPLACEABLE.has(a.status) ? (
           <Button
             variant={selected ? 'primary' : 'secondary'}
@@ -567,7 +589,13 @@ function CandidateList({
  * true); the API checks qualification, availability, overlaps and turnaround again and its refusal
  * is shown with its code.
  */
-function OpenSlotCandidatesCard({ seed, onClose }: { seed: OpenSlotSeed; onClose: () => void }) {
+export function OpenSlotCandidatesCard({
+  seed,
+  onClose,
+}: {
+  seed: OpenSlotSeed;
+  onClose: () => void;
+}) {
   const candidates = useApiQuery({
     path: '/assignment-requirements/{id}/candidates',
     request: { path: { id: seed.requirementId } },
@@ -576,6 +604,7 @@ function OpenSlotCandidatesCard({ seed, onClose }: { seed: OpenSlotSeed; onClose
     invalidate: [
       ['api', '/assignments'],
       ['api', '/reports/uncovered-assignments'],
+      ['api', '/assignment-requirements'],
       ['api', '/assignment-requirements/{id}/candidates'],
     ],
   });
@@ -731,12 +760,23 @@ function ReplacementCandidatesCard({
   );
 }
 
-/** Fee claims waiting for approval (`GET /v1/fee-submissions?status=submitted`), per currency. */
+/**
+ * Fee claims waiting for approval (`GET /v1/fee-submissions?status=submitted`), per currency.
+ * Read only by a role holding `workforce.read_fees` (finance, the general manager); for anyone
+ * else (the league manager) the card is not shown and the read is never made, so the page causes
+ * no refusal (walkthrough issue 8).
+ */
+const READ_FEES = 'workforce.read_fees';
+
 function FeeSummary() {
+  const permissions = usePermissions();
+  const allowed = permissions.isPermitted(READ_FEES);
   const fees = useApiQuery({
     path: '/fee-submissions',
     request: { query: { status: 'submitted', limit: 50 } },
+    enabled: allowed === true,
   });
+  if (allowed !== true) return null;
   const items = fees.data?.items ?? [];
   const totals = new Map<string, number>();
   for (const f of items)
@@ -788,6 +828,25 @@ const ROLE_OF_KIND: Record<string, StaffRole | undefined> = {
   coach: 'coach',
 };
 
+/** What the role is usually called, filled in when the kind is chosen. */
+const USUAL_ROLE: Record<string, string> = {
+  official: 'referee',
+  coach: 'coach',
+  supervisor: 'supervisor',
+  organizer: 'organizer',
+};
+
+/** "Head coach" as the API keeps roles: `head_coach`. */
+export const roleKey = (typed: string): string =>
+  typed
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+
+const isAssignmentKind = (v: string): v is Assignment['kind'] =>
+  KIND_OPTIONS.some((o) => o.value === v);
+
 const isTargetType = (v: string | undefined): v is TargetType =>
   v === 'fixture' || v === 'event' || v === 'session';
 
@@ -809,7 +868,9 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
   const [targetType, setTargetType] = useState(seed.targetType ?? '');
   const [target, setTarget] = useState<ChosenTarget | null>(seededTarget);
   const [fromSlot, setFromSlot] = useState(seededTarget !== null);
-  const [role, setRole] = useState(seed.role ?? '');
+  const [role, setRole] = useState(seed.role ?? USUAL_ROLE[seed.kind ?? ''] ?? '');
+  // One session, or every upcoming session of its offering.
+  const [every, setEvery] = useState(seed.offeringId !== undefined);
   const [engagement, setEngagement] = useState('regular');
   const [turnaround, setTurnaround] = useState('');
   const [offer, setOffer] = useState(true);
@@ -822,7 +883,19 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
     enabled: targetType === 'session' && targetId.length > 0 && !target?.offeringId,
   });
   const sessionOffering =
-    target?.offeringId ?? requirement.data?.find((r) => r.offeringId)?.offeringId ?? null;
+    target?.offeringId ??
+    requirement.data?.find((r) => r.offeringId)?.offeringId ??
+    (targetType === 'session' && targetId === '' ? (seed.offeringId ?? null) : null);
+  const upcoming = useUpcomingSessions(targetType === 'session' ? sessionOffering : null);
+  const offeringName = useApiQuery({
+    path: '/offerings/{id}',
+    request: { path: { id: sessionOffering ?? '' } },
+    enabled: targetType === 'session' && sessionOffering !== null,
+  }).data?.name;
+  // The whole offering is offered as a choice only when there is more than the one session.
+  const canRun = targetType === 'session' && (upcoming.items?.length ?? 0) > 0;
+  const running = every && canRun;
+  const sessionRun = useSessionRun();
   const command = useApiCommand('post', '/assignments', { invalidate: [['api', '/assignments']] });
   const apiErrors = fieldErrorsOf(command.error);
 
@@ -833,12 +906,25 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
     if (!personId) next.personId = 'Choose the person from the staff directory.';
     if (!kind) next.kind = 'Choose the kind of assignment.';
     if (!targetType) next.targetType = 'Choose what the assignment is for.';
-    else if (!targetId) next.targetId = `Choose the ${targetType}.`;
-    if (!role.trim()) next.role = 'Name the role.';
+    else if (!targetId && !running) next.targetId = `Choose the ${targetType}.`;
+    if (!roleKey(role)) next.role = 'Name the role.';
     if (targetType === 'session' && targetId && !sessionOffering)
       next.targetId = 'A session needs its offering: choose the session from the list.';
     setMissing(next);
     if (Object.keys(next).length > 0) return;
+    if (running && sessionOffering) {
+      command.reset();
+      void sessionRun.start(upcoming.items ?? [], {
+        personId,
+        kind: kind as Assignment['kind'],
+        offeringId: sessionOffering,
+        role: roleKey(role),
+        engagement: engagement as Assignment['engagement'],
+        ...(turnaround.trim() ? { turnaroundMinutes: Number(turnaround) } : {}),
+        offer,
+      });
+      return;
+    }
     void command
       .submit({
         body: {
@@ -847,7 +933,7 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
           targetType: targetType as Assignment['targetType'],
           targetId,
           ...(targetType === 'session' && sessionOffering ? { offeringId: sessionOffering } : {}),
-          role: role.trim(),
+          role: roleKey(role),
           engagement: engagement as Assignment['engagement'],
           ...(turnaround.trim() ? { turnaroundMinutes: Number(turnaround) } : {}),
           offer,
@@ -874,6 +960,10 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
           onChange={(v) => {
             setKind(v);
             setPersonId('');
+            // The usual name follows the kind until someone types another one.
+            if (role === '' || Object.values(USUAL_ROLE).includes(role)) {
+              setRole(USUAL_ROLE[v] ?? '');
+            }
           }}
           options={KIND_OPTIONS}
           placeholder="Choose a kind"
@@ -896,6 +986,7 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
             setTargetType(v);
             setTarget(null);
             setFromSlot(false);
+            setEvery(false);
           }}
           options={TARGET_OPTIONS}
           placeholder="Choose a target"
@@ -919,6 +1010,22 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
               </Button>
             </div>
           </div>
+        ) : seed.offeringId && targetType === 'session' && every ? (
+          <div className="ops-section" role="group" aria-label="The sessions to staff">
+            <p>
+              <strong>{offeringName ?? 'This offering'}</strong>
+              {upcoming.items
+                ? upcoming.items.length === 0
+                  ? ': no upcoming sessions. Add its sessions first.'
+                  : `: every upcoming session (${upcoming.items.length})`
+                : ''}
+            </p>
+            <div className="ops-actions">
+              <Button variant="secondary" onClick={() => setEvery(false)}>
+                Choose one session instead
+              </Button>
+            </div>
+          </div>
         ) : isTargetType(targetType) ? (
           <AssignmentTargetPicker
             key={targetType}
@@ -929,12 +1036,36 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
             error={missing.targetId ?? apiErrors.targetId ?? apiErrors.offeringId}
           />
         ) : null}
+        {targetType === 'session' && targetId && canRun ? (
+          <SelectField
+            label="Which sessions"
+            value={every ? 'every' : 'one'}
+            onChange={(v) => setEvery(v === 'every')}
+            options={[
+              { value: 'one', label: 'Only this session' },
+              {
+                value: 'every',
+                label: `Every upcoming session of ${offeringName ?? 'this offering'} (${upcoming.items?.length ?? 0})`,
+              },
+            ]}
+          />
+        ) : null}
+        {isAssignmentKind(kind) && isTargetType(targetType) ? (
+          <SafeguardingNote
+            personId={personId}
+            kind={kind}
+            targetType={targetType}
+            // For a run, the last session: a check that runs out before it is worth knowing now.
+            targetId={running ? (upcoming.items?.at(-1)?.id ?? '') : targetId}
+            offeringId={sessionOffering}
+          />
+        ) : null}
         <TextField
           label="Role"
           value={role}
           onChange={setRole}
           required
-          hint="For example referee or assistant_coach."
+          hint="For example referee, coach or assistant coach."
           error={missing.role ?? apiErrors.role}
         />
         <SelectField
@@ -942,7 +1073,7 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
           value={engagement}
           onChange={setEngagement}
           options={ENGAGEMENT_OPTIONS}
-          hint="Temporary and substitute work receives time-bounded access (SPK-STAFF-004)."
+          hint="Temporary and substitute work receives time-bounded access."
         />
         <TextField
           label="Turnaround minutes (optional)"
@@ -954,9 +1085,15 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
         />
         <CheckboxField label="Offer it to the person now" checked={offer} onChange={setOffer} />
         <div className="ops-actions">
-          <CommandButton type="submit" busy={command.isProcessing}>
+          <CommandButton type="submit" busy={command.isProcessing || sessionRun.progress !== null}>
             {offer ? 'Propose and offer' : 'Propose'}
+            {running ? ` for ${upcoming.items?.length ?? 0} sessions` : ''}
           </CommandButton>
+          {sessionRun.progress ? (
+            <span className="caption" role="status">
+              Session {sessionRun.progress.at} of {sessionRun.progress.of}…
+            </span>
+          ) : null}
         </div>
       </form>
       {command.error && Object.keys(apiErrors).length === 0 ? (
@@ -967,8 +1104,14 @@ function ProposeForm({ seed }: { seed: ProposalSeed }) {
           }}
         />
       ) : null}
+      {sessionRun.run ? <SessionRunResult run={sessionRun.run} timezone={timezone} /> : null}
       {outcome ? (
         <CommandSuccess label={ASSIGNMENT_STATUS[outcome.assignment.status].label}>
+          {(outcome.warnings ?? []).map((w) => (
+            <p key={w.code}>
+              <StatusBadge tone="warning" label={w.message} />
+            </p>
+          ))}
           <Link to={`/staff/assignments/${outcome.assignment.id}`}>Manage this assignment</Link>
           {outcome.uncovered ? (
             <UncoveredNotice notice={outcome.uncovered} timezone={outcomeZone ?? timezone} />

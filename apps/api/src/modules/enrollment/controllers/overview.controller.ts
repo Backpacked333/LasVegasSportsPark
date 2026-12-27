@@ -11,12 +11,15 @@ import {
   type OfferingSuggestions,
   type ParticipantActivities,
   type Principal,
+  type SessionCancelPreview,
   type WaitlistQueuePage,
 } from '@sportspark/contracts';
 import { CurrentPrincipal, ZodParams, ZodQuery } from '../../../kernel';
 import { EnrollmentOverviewService } from '../services/enrollment-overview.service';
+import { SessionCancelPreviewService } from '../services/session-cancel-preview.service';
 
 const PersonParams = z.object({ personId: z.uuid() });
+const SessionParams = z.object({ id: z.uuid(), sessionId: z.uuid() });
 
 /**
  * Read-only overview reads for the park UI (programs overview and camp readiness, registrations
@@ -25,7 +28,18 @@ const PersonParams = z.object({ personId: z.uuid() });
  */
 @Controller()
 export class EnrollmentOverviewController {
-  constructor(private readonly overview: EnrollmentOverviewService) {}
+  constructor(
+    private readonly overview: EnrollmentOverviewService,
+    private readonly cancelPreviews: SessionCancelPreviewService,
+  ) {}
+
+  @Get('offerings/:id/sessions/:sessionId/cancel-preview')
+  sessionCancelPreview(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(SessionParams) params: z.infer<typeof SessionParams>,
+  ): Promise<SessionCancelPreview> {
+    return this.cancelPreviews.preview(principal, params.id, params.sessionId);
+  }
 
   @Get('offering-enrollment-summaries')
   summaries(

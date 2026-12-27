@@ -20,7 +20,9 @@ describe('money (SPK-PAY-001)', () => {
     expect(formatMoney(-500, 'USD')).toBe('-$5.00');
     expect(formatMoney(1500, 'JPY')).toBe('¥1,500');
     expect(formatMoney(null, 'USD')).toBe('Not stated');
-    expect(formatMoney(100, null)).toBe('100 minor units (currency not stated)');
+    // Walkthrough issue 7 (adapted): no "minor units" on screen; a zero without a currency is none.
+    expect(formatMoney(100, null)).toBe('An amount without its currency (not shown)');
+    expect(formatMoney(0, null)).toBe('None');
   });
 
   it('parses typed amounts into minor units without floating point and refuses extra decimals', () => {
@@ -59,7 +61,7 @@ describe('time (SPK-SCHED-008)', () => {
 
   it('names the zone when formatting and does not shift calendar dates', () => {
     expect(formatInstant('2026-11-02T01:00:00.000Z', 'America/Los_Angeles')).toMatch(
-      /Nov 1, 2026, 05:00 PM PST/,
+      /Nov 1, 2026, 5:00 PM PST/,
     );
     expect(formatInstant(null)).toBe('Not set');
     expect(formatDate('2026-11-02')).toBe('Nov 2, 2026');

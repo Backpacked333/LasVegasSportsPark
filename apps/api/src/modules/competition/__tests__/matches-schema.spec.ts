@@ -10,6 +10,7 @@ import {
   type Db,
   type TestDatabase,
 } from '@sportspark/db';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FixedClock, loadConfig, LocalJwtIdentityProvider } from '../../../kernel';
 import { TEST_CONFIG_ENV } from '../../../testing/test-app';
@@ -581,5 +582,34 @@ describe('competition matches schema invariants (migrations 0450 and 0451)', () 
         })
         .execute(),
     ).rejects.toSatisfy(isCheckViolation);
+  });
+
+  it('SPK-FIX-002 (migration 0468): the database keeps the first time a fixture was given; a postponement, a new time or a cancellation never moves or clears it, and a fixture without a time has none', async () => {
+    const { fixtureId } = await fixtureWithTeams();
+    const read = () =>
+      db
+        .selectFrom('fixtures')
+        .select(['first_scheduled_start', 'status'])
+        .where('id', '=', fixtureId)
+        .executeTakeFirstOrThrow();
+    const first = new Date('2026-11-07T17:00:00Z');
+    const set = (row: { status: 'unscheduled' | 'postponed' | 'canceled' }, start: Date | null) =>
+      db
+        .updateTable('fixtures')
+        .set({
+          status: row.status,
+          scheduled_start: start,
+          scheduled_end: start ? new Date(start.getTime() + 3_600_000) : null,
+        })
+        .where('id', '=', fixtureId)
+        .execute();
+    expect((await read()).first_scheduled_start).toBeNull();
+    await set({ status: 'unscheduled' }, first);
+    expect((await read()).first_scheduled_start).toEqual(first);
+    await set({ status: 'postponed' }, null);
+    await set({ status: 'unscheduled' }, new Date('2026-11-14T17:00:00Z'));
+    await sql`update fixtures set first_scheduled_start = null where id = ${fixtureId}`.execute(db);
+    await set({ status: 'canceled' }, null);
+    expect(await read()).toEqual({ first_scheduled_start: first, status: 'canceled' });
   });
 });

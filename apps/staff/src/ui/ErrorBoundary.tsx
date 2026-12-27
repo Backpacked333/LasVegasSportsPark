@@ -12,6 +12,8 @@ interface BoundaryProps {
   reporter: CrashReporter;
   now: () => Date;
   path: string | null;
+  /** Shown instead of the staff site's words, on a page that is not part of it. */
+  fallback?: ReactNode;
   children: ReactNode;
 }
 
@@ -46,6 +48,7 @@ export class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children;
+    if (this.props.fallback) return this.props.fallback;
     const { correlationId } = describeFailure(this.state.error);
     return (
       <main className="page-head" role="alert" aria-live="assertive">

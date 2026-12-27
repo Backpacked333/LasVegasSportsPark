@@ -117,6 +117,13 @@ describe('reconciliation (§5.5)', () => {
       });
     }
 
+    // SPK-REPORT-004: what the system before this one had sold is no sale of the day it was imported.
+    const balances = await t.db.selectFrom('obligations').select('id').execute();
+    expect(balances).toHaveLength(2);
+    expect(await t.db.selectFrom('reporting_charges_v').select('obligation_id').execute()).toEqual(
+      [],
+    );
+
     // Approvals per area (§5.5): finance approves opening balances; accepting needs a reason.
     const noReason = await post(
       t,

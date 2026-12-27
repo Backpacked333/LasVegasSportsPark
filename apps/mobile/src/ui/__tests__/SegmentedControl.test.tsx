@@ -49,6 +49,24 @@ describe('SegmentedControl (ADR-008)', () => {
     expect(screen.getByRole('radio', { name: 'Past' })).toBeChecked();
   });
 
+  it('tour issue 13 (SPK-UX-009): the checked state is also passed as aria-checked, which the browser preview reads', async () => {
+    await renderUi(<Tabs pattern="radio" />);
+    // React Native folds aria props into accessibilityState on the host view; React Native for Web
+    // reads them from the props the pressable is given, which carry them.
+    const checkedOf = () => {
+      const byLabel = new Map<string, unknown>();
+      for (const node of screen.UNSAFE_root.findAll(
+        (n) => n.props['aria-checked'] !== undefined && n.props.accessibilityRole === 'radio',
+      )) {
+        byLabel.set(String(node.props.accessibilityLabel), node.props['aria-checked']);
+      }
+      return Object.fromEntries(byLabel);
+    };
+    expect(checkedOf()).toEqual({ 'Upcoming sessions': true, Past: false });
+    fireEvent.press(screen.getByRole('radio', { name: 'Past' }));
+    expect(checkedOf()).toEqual({ 'Upcoming sessions': false, Past: true });
+  });
+
   it('every segment is at least 44 pt', async () => {
     await renderUi(<Tabs />);
     for (const tab of screen.getAllByRole('tab')) {

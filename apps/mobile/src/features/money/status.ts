@@ -307,6 +307,15 @@ export function makeupRedeemable(makeup: MakeupEntitlement, now: Date): boolean 
   );
 }
 
+/**
+ * The last moment something can be used. Staff choose a last day, which ends at midnight: the
+ * instant itself is already the next day, when it no longer works.
+ */
+export function lastMoment(expiresAt: string): string {
+  const end = Date.parse(expiresAt);
+  return Number.isNaN(end) ? expiresAt : new Date(end - 1).toISOString();
+}
+
 /** journeys.md: "Makeup sessions available: <count>, expires <date>" (SPK-YOUTH-004). */
 export function makeupStatus(makeup: MakeupEntitlement, now: Date): Status {
   switch (makeup.status) {
@@ -316,7 +325,7 @@ export function makeupStatus(makeup: MakeupEntitlement, now: Date): Status {
         return { tone: 'neutral', label: 'All makeup sessions used' };
       return {
         tone: 'success',
-        label: `Makeup sessions available: ${makeupRemaining(makeup)}, expires ${formatDay(makeup.expiresAt)}`,
+        label: `Makeup sessions available: ${makeupRemaining(makeup)}, expires ${formatDay(lastMoment(makeup.expiresAt))}`,
       };
     case 'exhausted':
       return { tone: 'neutral', label: 'All makeup sessions used' };
@@ -358,3 +367,29 @@ export const MAKEUP_ORIGIN_LABELS: Record<MakeupEntitlement['originKind'], strin
   policy_event: 'Under the program’s makeup policy',
   manual: 'Issued by the facility',
 };
+
+/**
+ * Why a payment failed, in words (family walkthrough issue 15: "card_declined" was printed under
+ * the amount). The provider's code stays for "Details for support"; a code without words of its
+ * own reads as a payment that did not go through. Money did not move either way (SPK-PAY-007:
+ * only `failed` reaches here).
+ */
+export function failureWords(reason: string | null | undefined): string {
+  switch (reason) {
+    case 'card_declined':
+    case 'declined':
+      return "Your bank said no to this card. You weren't charged.";
+    case 'insufficient_funds':
+      return "Your bank said there isn't enough money on this card. You weren't charged.";
+    case 'expired_card':
+      return "This card has expired. You weren't charged.";
+    case 'canceled':
+    case 'abandoned':
+      return "The payment was stopped before it finished. You weren't charged.";
+    default:
+      // A reason the provider wrote as a sentence is shown as written; a code never is.
+      return reason && !/^[a-z0-9_]+$/u.test(reason)
+        ? reason
+        : "The payment did not go through. You weren't charged.";
+  }
+}

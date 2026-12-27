@@ -18,7 +18,7 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Button } from '../../ui/Button';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { namesOf } from '../../features/schedule-facilities/inventory';
 import { EVENT_KIND_LABEL, eventBadge } from '../../features/schedule-facilities/labels';
 import { usePersonNames } from '../../features/schedule-facilities/person-names';
@@ -244,12 +244,10 @@ export function ImpactParties({ impact }: { impact: ClosureImpact }) {
         </ul>
       )}
       {impact.obligations.length > 0 ? (
-        <StateView
-          variant="pending-decision"
-          subject="A financial adjustment for these obligations"
-          decisions={['POL-041', 'DEC-009']}
-          owner="Operations; Finance"
-        />
+        <p className="caption">
+          Closing does not change these amounts. Cancel the place or the booking, or refund its
+          payment, once you know what happens to the event.
+        </p>
       ) : null}
       <h6>Messages not yet sent</h6>
       {impact.messages.length === 0 ? (
@@ -265,7 +263,7 @@ export function ImpactParties({ impact }: { impact: ClosureImpact }) {
                 <div className="row-text">
                   <span className="row-title">{words(m.kind)}</span>
                   <span className="caption">
-                    About {eventTitles(impact, [m.eventId])} · status {m.status}
+                    About {eventTitles(impact, [m.eventId])} · status {plainWords(m.status)}
                   </span>
                 </div>
               </li>

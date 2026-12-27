@@ -11,8 +11,9 @@
  * Rows are aggregates only; the API sends no person-level rows (rule G9, §4.14).
  */
 import type { Schema } from '@sportspark/api-client';
-import { StatusBadge } from '../../ui/StatusBadge';
-import { formatInstant, formatQuantity, formatScalar, shortId } from './format';
+import { decisionWords, fieldLabel, withoutCodes } from '../../ui/codes';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
+import { formatInstant, formatPeriod, formatQuantity, formatScalar } from './format';
 import { FRESHNESS_LABELS, POINT_IN_TIME_LABELS } from './labels';
 import { UtilizationHeatmap } from './UtilizationHeatmap';
 
@@ -35,6 +36,26 @@ export function consistencyText(consistency: Schema<'ReportingConsistency'> | un
     : 'Stored before reports were read in one snapshot.';
 }
 
+/**
+ * The module settings in words (walkthrough wording): the setting's name in the deployment
+ * configuration is for the operator who sets it, not a word on the screen.
+ */
+const SETTING_LABELS: Readonly<Record<string, string>> = {
+  REPORTING_OPERATING_DAY_START: 'Start of the operating day',
+  REPORTING_AGING_BANDS_DAYS: 'Aging bands for balances',
+  REPORTING_UNKNOWN_DELIVERY_MINUTES: 'When an unknown delivery counts as unresolved',
+  REPORTING_EXPORT_LIFETIME_MINUTES: 'How long an export stays downloadable',
+};
+
+export function settingLabel(setting: string): string {
+  return (
+    SETTING_LABELS[setting] ??
+    plainWords(setting.replace(/^REPORTING_/u, '').toLowerCase()).replace(/^\w/u, (c) =>
+      c.toUpperCase(),
+    )
+  );
+}
+
 /** The module settings a report used (REP-03): configuration, never a client default. */
 export function ReportSettings({ settings }: { settings: readonly ReportSettingUse[] }) {
   if (settings.length === 0) return null;
@@ -43,18 +64,18 @@ export function ReportSettings({ settings }: { settings: readonly ReportSettingU
       <h4>Settings this report used</h4>
       <ul>
         {settings.map((setting) => (
-          <li key={setting.setting}>
+          <li key={setting.setting} data-setting={setting.setting}>
             <StatusBadge
               tone={setting.configured ? 'info' : 'pending'}
               label={setting.configured ? 'configured' : 'not configured'}
             />{' '}
-            {setting.setting}
-            {setting.configured && setting.value !== null ? ` = ${setting.value}` : ''}.{' '}
-            {setting.effect}{' '}
-            <span className="caption">
+            {settingLabel(setting.setting)}
+            {setting.configured && setting.value !== null ? `: ${setting.value}` : ''}.{' '}
+            {withoutCodes(setting.effect)}{' '}
+            <span className="caption" data-decisions={setting.pendingDecision}>
               {setting.configured
-                ? `Configured by the operator; ${setting.pendingDecision} is still pending.`
-                : `Pending ${setting.pendingDecision}.`}
+                ? `Configured by the operator; ${decisionWords(setting.pendingDecision)} is still to be made.`
+                : `Waiting on ${decisionWords(setting.pendingDecision)}.`}
             </span>
           </li>
         ))}
@@ -75,24 +96,31 @@ export function MetricDefinitionDetails({
   definition: MetricDefinition;
   anchorPrefix?: string;
 }) {
-  const list = (items: readonly string[]) => (items.length > 0 ? items.join('; ') : 'none');
+  // The definitions are written for the documentation and cite requirement and metric codes; the
+  // screen shows the words without them (walkthrough wording, SPK-UX-010).
+  const list = (items: readonly string[]) =>
+    items.length > 0 ? items.map(withoutCodes).join('; ') : 'none';
   return (
-    <details className="ia-definition" id={metricAnchor(definition.metricKey, anchorPrefix)}>
+    <details
+      className="ia-definition"
+      id={metricAnchor(definition.metricKey, anchorPrefix)}
+      data-metric={definition.metricKey}
+    >
       <summary>
-        {definition.metricKey} {definition.name}{' '}
+        {withoutCodes(definition.name)}{' '}
         <span className="caption">(version {definition.version})</span>
       </summary>
       <dl className="ia-dl">
         <dt>Business question</dt>
-        <dd>{definition.businessQuestion}</dd>
+        <dd>{withoutCodes(definition.businessQuestion)}</dd>
         <dt>Grain</dt>
-        <dd>{definition.grain}</dd>
+        <dd>{withoutCodes(definition.grain)}</dd>
         <dt>Numerator</dt>
-        <dd>{definition.numerator}</dd>
+        <dd>{withoutCodes(definition.numerator)}</dd>
         <dt>Denominator</dt>
-        <dd>{definition.denominator}</dd>
+        <dd>{withoutCodes(definition.denominator)}</dd>
         <dt>Time basis</dt>
-        <dd>{definition.timeBasis}</dd>
+        <dd>{withoutCodes(definition.timeBasis)}</dd>
         <dt>Exclusions</dt>
         <dd>{list(definition.exclusions)}</dd>
         <dt>Dimensions</dt>
@@ -106,13 +134,9 @@ export function MetricDefinitionDetails({
         <dt>Freshness</dt>
         <dd>{FRESHNESS_LABELS[definition.freshness]}</dd>
         <dt>Access scope</dt>
-        <dd>{definition.accessScope}</dd>
+        <dd>{withoutCodes(definition.accessScope)}</dd>
         <dt>Unit</dt>
-        <dd>{definition.unit}</dd>
-        <dt>Requirements</dt>
-        <dd>{list(definition.requirementIds)}</dd>
-        <dt>Pending decisions</dt>
-        <dd>{list(definition.pendingDecisions)}</dd>
+        <dd>{UNIT_LABELS[definition.unit] ?? plainWords(definition.unit)}</dd>
       </dl>
     </details>
   );
@@ -131,7 +155,7 @@ export function MetricDefinitionList({
     <section aria-label={title} className="ia-section">
       <h3>{title}</h3>
       {definitions.length === 0 ? (
-        <p className="caption">The API listed no definitions for this report.</p>
+        <p className="caption">No definitions were listed for this report.</p>
       ) : (
         definitions.map((definition) => (
           <MetricDefinitionDetails
@@ -154,11 +178,17 @@ function ValueCard({
   definition: MetricDefinition | undefined;
   report: ReportResponse;
 }) {
-  const dims = Object.entries(value.dimensions).filter(([key]) => key !== 'series');
+  // Record ids are not shown to people (walkthrough wording): a dimension that is an id is left out.
+  const dims = Object.entries(value.dimensions).filter(
+    ([key, v]) =>
+      key !== 'series' &&
+      !/Id$|_id$/u.test(key) &&
+      !(typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-/iu.test(v)),
+  );
   const available = value.value !== null;
   return (
     <li className="ia-value" data-testid={`metric-${value.metric}`}>
-      <span className="row-title">{value.label}</span>
+      <span className="row-title">{withoutCodes(value.label)}</span>
       {available ? (
         <span className="ia-figure">
           {formatQuantity(value.value as number, value.unit, value.currency)}
@@ -166,16 +196,26 @@ function ValueCard({
       ) : (
         <span>
           <StatusBadge tone="warning" label="Not available" />{' '}
-          <span className="caption">{value.unavailableReason ?? 'No reason was given.'}</span>
+          <span className="caption">
+            {value.unavailableReason
+              ? withoutCodes(value.unavailableReason)
+              : 'No reason was given.'}
+          </span>
         </span>
       )}
       {dims.length > 0 ? (
-        <span className="caption">{dims.map(([k, v]) => `${k}: ${v}`).join(' · ')}</span>
+        <span className="caption">
+          {dims
+            .map(
+              ([k, v]) =>
+                `${fieldLabel(k)}: ${typeof v === 'string' ? stringText(v, report.scope.timezone) : v}`,
+            )
+            .join(' · ')}
+        </span>
       ) : null}
       <span className="caption">
-        {value.metric}
         {definition
-          ? ` · freshness ${FRESHNESS_LABELS[definition.freshness]} as of ${formatInstant(report.asOf, report.scope.timezone)}`
+          ? `Freshness: ${FRESHNESS_LABELS[definition.freshness].toLowerCase()} as of ${formatInstant(report.asOf, report.scope.timezone)}`
           : ''}
         {definition ? (
           <>
@@ -199,10 +239,25 @@ function groupBySeries(values: readonly MetricValue[]): [string | null, MetricVa
   return [...groups.entries()];
 }
 
+/** A metric's unit in words. */
+const UNIT_LABELS: Readonly<Record<string, string>> = {
+  count: 'Count',
+  hours: 'Hours',
+  ratio: 'Percentage',
+  minutes: 'Minutes',
+  minor_units: 'Money',
+};
+
 const SERIES_TITLES: Record<string, string> = {
   observed: 'Observed',
   forecast: 'Forecast (a separate series, never combined with observed demand)',
 };
+
+/** A string the API sent: a date or instant formatted (never raw ISO), any other code in words. */
+function stringText(value: string, timezone: string | null): string {
+  const formatted = formatScalar(value, timezone);
+  return formatted !== value ? formatted : plainWords(value);
+}
 
 function cellText(column: ReportColumn, row: ReportRow, timezone: string | null): string {
   const value = row[column.key];
@@ -217,11 +272,14 @@ function cellText(column: ReportColumn, row: ReportRow, timezone: string | null)
     }
   }
   if (column.type === 'instant' && typeof value === 'string') return formatInstant(value, timezone);
-  if (column.type === 'id' && typeof value === 'string') return shortId(value);
-  return formatScalar(value);
+  if (typeof value === 'string') return stringText(value, timezone);
+  return formatScalar(value, timezone);
 }
 
 export function ReportTable({ report, title }: { report: ReportResponse; title: string }) {
+  // A record id is a reference, not a word (walkthrough wording): the row's name columns say what
+  // it is, so id columns are left out of the table (an export keeps them).
+  const columns = report.columns.filter((column) => column.type !== 'id');
   if (report.rows.length === 0) {
     return (
       <section className="state" aria-label={`${title}: no rows`}>
@@ -238,7 +296,7 @@ export function ReportTable({ report, title }: { report: ReportResponse; title: 
         </caption>
         <thead>
           <tr>
-            {report.columns.map((column) => (
+            {columns.map((column) => (
               <th key={column.key} scope="col">
                 {column.label}
               </th>
@@ -248,14 +306,9 @@ export function ReportTable({ report, title }: { report: ReportResponse; title: 
         <tbody>
           {report.rows.map((row, index) => (
             <tr key={index}>
-              {report.columns.map((column) => {
-                const raw = row[column.key];
-                return (
-                  <td key={column.key} title={column.type === 'id' ? String(raw ?? '') : undefined}>
-                    {cellText(column, row, report.scope.timezone)}
-                  </td>
-                );
-              })}
+              {columns.map((column) => (
+                <td key={column.key}>{cellText(column, row, report.scope.timezone)}</td>
+              ))}
             </tr>
           ))}
         </tbody>
@@ -275,11 +328,7 @@ export function ReportView({
   const unavailable = report.values.filter((v) => v.value === null).length;
   const tz = report.scope.timezone;
   const period =
-    report.scope.from && report.scope.to
-      ? report.scope.from === report.scope.to
-        ? report.scope.from
-        : `${report.scope.from} to ${report.scope.to}`
-      : null;
+    report.scope.from && report.scope.to ? formatPeriod(report.scope.from, report.scope.to) : null;
   return (
     <article className="ia-report" aria-labelledby="ia-report-title">
       <header>
@@ -287,11 +336,9 @@ export function ReportView({
         <dl className="ia-dl ia-dl-inline">
           <dt>Scope</dt>
           <dd>
-            {report.scope.facilityId
-              ? (facilityName ?? `Facility ${shortId(report.scope.facilityId)}`)
-              : 'Whole organization'}
+            {report.scope.facilityId ? (facilityName ?? 'One facility') : 'Whole organization'}
             {period ? `, ${period}` : ''}
-            {tz ? ` (facility time zone ${tz})` : ''}
+            {tz ? ` (times in the facility's time zone)` : ''}
           </dd>
           <dt>As of</dt>
           <dd>{formatInstant(report.asOf, tz)}</dd>
@@ -300,18 +347,17 @@ export function ReportView({
           <dt>Freshness</dt>
           <dd>
             {FRESHNESS_LABELS[report.freshness.class]}.{' '}
-            {POINT_IN_TIME_LABELS[report.freshness.pointInTime]}. {report.freshness.note}
+            {POINT_IN_TIME_LABELS[report.freshness.pointInTime]}.{' '}
+            {withoutCodes(report.freshness.note)}
           </dd>
           <dt>Read</dt>
           <dd>{consistencyText(report.freshness.consistency)}</dd>
           {report.runId ? (
             <>
               <dt>Stored run</dt>
-              <dd title={report.runId}>{shortId(report.runId)}</dd>
+              <dd>Yes: these figures are kept exactly as produced</dd>
             </>
           ) : null}
-          <dt>Requirements</dt>
-          <dd>{report.report.requirementIds.join(', ')}</dd>
         </dl>
       </header>
 
@@ -349,7 +395,7 @@ export function ReportView({
           <h4>Disclosures</h4>
           <ul>
             {report.disclosures.map((text, index) => (
-              <li key={index}>{text}</li>
+              <li key={index}>{withoutCodes(text)}</li>
             ))}
           </ul>
         </section>

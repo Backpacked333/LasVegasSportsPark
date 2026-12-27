@@ -25,6 +25,9 @@ import {
   standings,
   venue,
 } from '../../../features/competition/__tests__/fixtures';
+import { RESULT_READS } from '../../../features/competition/feedback';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const official = resultRevision({
   id: ID.result1,
@@ -76,7 +79,7 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
     const list = await screen.findByRole('list', { name: 'Result revisions, newest first' });
     expect(within(list).getByText('Revision 1: Red 3 – 1 Blue')).toBeInTheDocument();
     expect(within(list).getByText('Result submitted')).toBeInTheDocument();
-    expect(screen.getByText(/depends on DEC-065/)).toBeInTheDocument();
+    expectNothingUndecided();
     await user.click(within(list).getByRole('button', { name: 'Publish as official' }));
     const outcome = await screen.findByTestId('publish-outcome');
     expect(within(outcome).getByText('Result official')).toBeInTheDocument();
@@ -272,11 +275,75 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
     expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
   });
 
+  it('SPK-RESULT-004: publishing the result just entered opens no correction, and every read it changes is asked again', async () => {
+    const user = userEvent.setup();
+    let revisions: unknown[] = [];
+    const entered = resultRevision({ status: 'submitted' });
+    const app = createTestApp({
+      routes: {
+        ...routes([]),
+        'GET /fixtures/{id}/results': () =>
+          new Response(JSON.stringify(revisions), { status: 200 }),
+        'POST /fixtures/{id}/results': () => {
+          revisions = [entered];
+          return new Response(JSON.stringify(entered), { status: 201 });
+        },
+        'POST /results/{id}/publish': () => {
+          revisions = [official];
+          return new Response(
+            JSON.stringify({
+              revision: official,
+              published: true,
+              supersededRevisionId: null,
+              reviewExceptionId: null,
+              standings: standings(),
+              proposedSuspensionIds: [],
+              progressedBracketNodeIds: [],
+              operationId: ID.operation,
+            }),
+            { status: 200 },
+          );
+        },
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}/results`));
+    await user.click(await screen.findByRole('button', { name: 'Enter the result' }));
+    const form = screen.getByRole('form', { name: 'Submit a result' });
+    await user.selectOptions(within(form).getByLabelText(/^Classification/), 'completed');
+    await user.type(within(form).getByLabelText(/^Red score/), '3');
+    await user.type(within(form).getByLabelText(/^Blue score/), '1');
+    await user.click(within(form).getByRole('button', { name: 'Submit the result for review' }));
+    await user.click(await screen.findByRole('button', { name: 'Publish as official' }));
+    expect(await screen.findByText('Correct the official result')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start a correction' })).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: /correction/i })).not.toBeInTheDocument();
+    // the table's recent form and the games waiting for a result are read from these
+    const changed = RESULT_READS.map((key) => key[1]);
+    expect(changed).toEqual(
+      expect.arrayContaining([
+        '/seasons/{id}/standings',
+        '/seasons/{id}/result-revisions',
+        '/seasons/{id}/results-awaiting',
+        '/seasons/{id}/fixtures',
+      ]),
+    );
+  });
+
   it('CMP-12 / SPK-RESULT-001: a played result before kickoff is explained, never as a changed record', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
         ...routes([]),
+        'GET /fixtures/{id}': ok(
+          fixtureDetail({
+            venue: {
+              facilityId: ID.facility,
+              facilityName: 'North Park',
+              timezone: 'America/Los_Angeles',
+              resources: [],
+            },
+          }),
+        ),
         'POST /fixtures/{id}/results': fail(409, 'INVALID_TRANSITION', 'reload_and_retry', {
           message: 'The fixture has not started yet.',
           details: {
@@ -298,14 +365,46 @@ describe('SCR-S-11 ResultsReviewScreen (SPK-RESULT-001, SPK-RESULT-004)', () => 
     expect(await within(form).findByText('The game has not started yet')).toBeInTheDocument();
     expect(
       within(form).getByText(
-        /once the game has kicked off \(scheduled .*2026.*\)\. Before then only/,
+        // SPK-SCHED-008: the park's time, wherever the browser is
+        /once the game has kicked off \(scheduled .*2026.* 10:00 AM PST\)\. Before then only/,
       ),
     ).toBeInTheDocument();
-    expect(
-      within(form).getByText('Error code: INVALID_TRANSITION (FIXTURE_NOT_STARTED)'),
-    ).toBeInTheDocument();
+    expect(getErrorCode(form, 'INVALID_TRANSITION (FIXTURE_NOT_STARTED)')).toBeInTheDocument();
     expect(within(form).queryByText('This record changed')).toBeNull();
     expect(within(form).queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('SPK-RESULT-002: a forfeit asks only who forfeited: the score is the rule set’s, against that team, and is not sent', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...routes([]),
+        'GET /fixtures/{id}': ok({
+          ...fixtureDetail(),
+          forfeitScore: { scoreFor: 5, scoreAgainst: 0 },
+        }),
+        'POST /fixtures/{id}/results': created(resultRevision({ classification: 'forfeit' })),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}/results`));
+    await user.click(await screen.findByRole('button', { name: 'Enter the result' }));
+    const form = screen.getByRole('form', { name: 'Submit a result' });
+    await user.selectOptions(within(form).getByLabelText(/^Classification/), 'forfeit');
+    expect(within(form).queryByLabelText(/^Red score/)).toBeNull();
+    expect(within(form).getByTestId('forfeit-score')).toHaveTextContent(
+      'Choose the team that forfeited',
+    );
+    await user.selectOptions(within(form).getByLabelText(/^Forfeiting team/), ID.entryBlue);
+    expect(within(form).getByText('Recorded as 5–0 to Red.')).toBeInTheDocument();
+    await user.selectOptions(within(form).getByLabelText(/^Forfeiting team/), ID.entryRed);
+    expect(within(form).getByText('Recorded as 5–0 to Blue.')).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Submit the result for review' }));
+    await waitFor(() =>
+      expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
+        classification: 'forfeit',
+        forfeitingEntryId: ID.entryRed,
+      }),
+    );
   });
 
   it('SPK-RESULT-004: a correction starts from the official result and carries its cards unchanged', async () => {
@@ -526,7 +625,7 @@ describe('SCR-S-11 shootout winner of a drawn bracket game (CMP-10, SPK-COMP-001
     await user.selectOptions(await within(form).findByLabelText(/^Shootout winner/), ID.entryRed);
     await user.click(within(form).getByRole('button', { name: 'Submit the result for review' }));
     expect(await within(form).findByText(/Leave the shootout winner empty/)).toBeInTheDocument();
-    expect((await within(form).findAllByText(/VALIDATION_FAILED/)).length).toBeGreaterThan(0);
+    expect(await findErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
   });
 
   it('offers no shootout for a league game or a rule set that decides draws another way', async () => {
@@ -586,7 +685,8 @@ describe('SCR-S-11 ResultsReviewQueueScreen (SPK-AT-014, SPK-FIX-002)', () => {
               title: 'Season published with unscheduled fixtures',
               affected: { type: 'season', id: ID.season },
               severity: 'warning',
-              details: { unscheduledFixtures: 2 },
+              // A game that lost its date names the game; the follow-up is still the season's.
+              details: { unscheduledFixtures: 2, fixtureId: ID.fixture, eventId: null },
               deadlineAt: '2026-10-31T12:00:00.000Z',
             }),
             reviewTask({ id: ID.dispute, category: 'other.thing', title: 'Unrelated' }),
@@ -605,6 +705,9 @@ describe('SCR-S-11 ResultsReviewQueueScreen (SPK-AT-014, SPK-FIX-002)', () => {
     ).toHaveAttribute('href', `/leagues/fixtures/${ID.fixture}/results`);
     const seasons = screen.getByRole('list', { name: 'Seasons with remaining obligations' });
     expect(within(seasons).getByText('2 fixture(s) still unscheduled.')).toBeInTheDocument();
+    expect(
+      within(seasons).getByRole('link', { name: 'Open the games that need a date' }),
+    ).toHaveAttribute('href', `/leagues/seasons/${ID.season}/fixtures?show=needs-date`);
     expect(screen.queryByText('Unrelated')).toBeNull();
     expect(
       screen.getByRole('heading', { name: 'Submitted results awaiting publication' }),

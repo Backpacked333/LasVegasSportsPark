@@ -10,20 +10,29 @@
  * (`financial_status_unknown`), or settled when neither is present. The bare obligation reference
  * is never shown as if it were a status.
  *
+ * Team fee (SPK-PAY-004): an approved entry shows what the team was charged and what is left, with
+ * a way to take the payment, or a form to charge it. Nothing is charged by approving a team, and no
+ * amount is suggested; the form is there for the roles that may charge.
+ *
+ * Staff enter a team for a captain who did not apply in the app (`AddTeamForm.tsx`) and correct a
+ * team's name (`RenameTeam.tsx`). An accepted team gets its division, or moves to another one
+ * (`PlaceInDivision.tsx`).
+ *
  * Team waiting list (SPK-COMP-006, proposed amendment PA-10; capability `team_waitlist`): with the
  * switch on, an applied entry can be made to wait for a full division, a placement that meets a
  * full division makes the entry wait, and the season's waiting list shows the order, the free
  * places and the offers, where staff offer a place to the team they choose.
  */
+import { queueLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, ReasonList } from '../../features/competition/CommandError';
-import { keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { SuccessNote, useRefetch } from '../../features/competition/feedback';
 import { SelectField, TextAreaField } from '../../features/competition/fields';
 import { formatInstant, shortRef } from '../../features/competition/format';
 import { ENTRY_ELIGIBILITY, TEAM_ENTRY_STATUS } from '../../features/competition/labels';
@@ -31,10 +40,15 @@ import { SeasonLinks } from '../../features/competition/nav';
 import { CompeteHeader } from '../../features/competition/page';
 import { WAITING_KEYS, WaitingListPanel } from '../../features/competition/WaitingListPanel';
 import { SeasonEyebrow } from '../../features/competition/season-context';
+import { ChargeForm, useMayCharge } from '../../features/registration-finance/ChargeForm';
+import { formatMoney } from '../../features/registration-finance/format';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { Toolbar } from '../../ui/glass/GlassCard';
+import { AddTeamForm, CREATE_ENTRY_ACTION, ENTRY_KEYS } from './AddTeamForm';
+import { PlaceInDivision, placesUsed } from './PlaceInDivision';
+import { MANAGE_TEAM_ACTION, RenameTeam } from './RenameTeam';
 
 type TeamEntry = Schema<'TeamEntry'>;
 type Division = Schema<'Division'>;
@@ -74,19 +88,105 @@ function FinancialFacet({ entryId }: { entryId: string }) {
         }
       />{' '}
       <span className="caption">
-        {issue.message} Resolved by: {issue.responsibleRole}. Required action:{' '}
+        {issue.message} Resolved by: {queueLabel(issue.responsibleRole)}. Required action:{' '}
         {issue.requiredAction}
       </span>
     </>
   );
 }
 
-const ENTRY_KEYS = keys(
-  '/team-entries',
-  '/team-entries/{id}',
-  '/divisions',
-  '/seasons/{id}/waiting-list',
-);
+/**
+ * The money of an approved team (SPK-PAY-004, SPK-PAY-005): its charges as finance reports them,
+ * or the form that charges the season's fee. Absent for staff who may not read team money (§4.10).
+ */
+function TeamFee({ entry }: { entry: TeamEntry }) {
+  const permissions = usePermissions();
+  const mayCharge = useMayCharge();
+  const mayTake = permissions.isPermitted('finance.record_tender') === true;
+  const reads = permissions.isPermitted('finance.read_obligation') === true;
+  const [charging, setCharging] = useState(false);
+  const workspace = useApiQuery({
+    path: '/team-entries/{id}',
+    request: { path: { id: entry.id } },
+    enabled: reads,
+  });
+  const charges = useApiQuery({
+    path: '/obligations',
+    request: { query: { teamEntryId: entry.id, limit: 20 } },
+    enabled: reads,
+  });
+  if (!reads || charges.data === undefined) return null;
+  const items = charges.data.items.filter((o) => o.status !== 'canceled');
+  const captain = workspace.data?.roles?.find((r) => r.role === 'captain' && !r.effectiveTo);
+  if (items.length > 0) {
+    return (
+      <ul className="list" aria-label={`Charges of ${entry.teamName}`}>
+        {items.map((o) => (
+          <li key={o.id}>
+            <span>
+              {o.description}: {formatMoney(o.totals.amountMinor, o.totals.currency)}
+              <span className="caption">
+                {' '}
+                {o.status === 'open'
+                  ? `${formatMoney(o.totals.remainingMinor, o.totals.currency)} left to pay`
+                  : plainWords(o.status)}
+              </span>
+            </span>
+            <Link to={`/finance/obligations/${o.id}`}>
+              {o.status === 'open' && mayTake ? 'Take a payment' : 'Open the charge'}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (!mayCharge) return null;
+  if (!charging) {
+    return (
+      <Button variant="secondary" onClick={() => setCharging(true)}>
+        Charge the team fee
+      </Button>
+    );
+  }
+  // The captain is prefilled, so the form waits until the entry's roles were read (or could not be).
+  if (workspace.data === undefined && !workspace.isError) return null;
+  return (
+    <ChargeForm
+      debtor={{ kind: 'team_entry', teamEntryId: entry.id, teamName: entry.teamName }}
+      source={{ kind: 'team_fee', id: entry.seasonId }}
+      payerPersonId={captain?.personId ?? null}
+      description={`${entry.teamName}: ${workspace.data?.season?.name ?? 'season'} team fee`}
+    />
+  );
+}
+
+/** The API lists at most this many games on a team's page; a full list may not be all of them. */
+const LISTED_GAMES = 20;
+
+/**
+ * SPK-COMP-004, SPK-SCHED-009: said before a team is taken out. Its games stay on the schedule and
+ * are decided one by one, so nobody thinks that they went with the team. Read from the same page
+ * of the team as its financial status.
+ */
+function GamesAhead({ entryId }: { entryId: string }) {
+  const team = useApiQuery({ path: '/team-entries/{id}', request: { path: { id: entryId } } });
+  if (team.isPending) return null;
+  if (!team.data) {
+    return <p>Games this team still has ahead stay on the schedule until each one is decided.</p>;
+  }
+  const listed = team.data.upcomingFixtures;
+  const games = listed.filter((g) => g.opponent && g.fixture.status !== 'canceled').length;
+  if (games === 0) return null;
+  const count = `${listed.length >= LISTED_GAMES ? 'at least ' : ''}${games} ${games === 1 ? 'game' : 'games'}`;
+  return (
+    <p>
+      This team still has {count} ahead.{' '}
+      {games === 1
+        ? 'It stays on the schedule until somebody decides about it.'
+        : 'They stay on the schedule until somebody decides about each one.'}
+    </p>
+  );
+}
 
 function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: readonly Division[] }) {
   const approve = useApiCommand('post', '/team-entries/{id}/approve', { invalidate: ENTRY_KEYS });
@@ -200,6 +300,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
           Withdraw
         </Button>
       </div>
+      <PlaceInDivision entry={entry} divisions={divisions} />
       {mode === 'approve' ? (
         <form
           className="form"
@@ -214,13 +315,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
             label="Place in division"
             value={divisionId}
             onChange={setDivisionId}
-            options={divisions.map((d) => ({
-              value: d.id,
-              label:
-                d.capacityTeamEntries !== null
-                  ? `${d.name} (${d.entryCount} of ${d.capacityTeamEntries} places used)`
-                  : d.name,
-            }))}
+            options={divisions.map((d) => ({ value: d.id, label: placesUsed(d) }))}
             placeholder="Do not place yet"
             hint="Division capacity is checked when the entry is placed."
           />
@@ -244,13 +339,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
             label="Wait for division"
             value={waitDivisionId}
             onChange={setWaitDivisionId}
-            options={divisions.map((d) => ({
-              value: d.id,
-              label:
-                d.capacityTeamEntries !== null
-                  ? `${d.name} (${d.entryCount} of ${d.capacityTeamEntries} places used)`
-                  : d.name,
-            }))}
+            options={divisions.map((d) => ({ value: d.id, label: placesUsed(d) }))}
             placeholder="Any division of the season"
             hint="A team waits only where no place is free. It keeps its order, holds no place and owes nothing."
           />
@@ -269,6 +358,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
             doReasoned(mode === 'reject' ? 'reject' : 'withdraw');
           }}
         >
+          <GamesAhead entryId={entry.id} />
           <TextAreaField
             label="Reason"
             required
@@ -294,7 +384,7 @@ function EntryActions({ entry, divisions }: { entry: TeamEntry; divisions: reado
         <SuccessNote>
           {last === 'approve' && success.status === 'waiting'
             ? 'The division is full: the team is now waiting'
-            : `Entry ${success.status}`}
+            : `Entry ${plainWords(success.status)}`}
         </SuccessNote>
       ) : null}
       {/* SPK-COMP-006 (QA M-5): the move to waiting changes no money; staff are told what stays. */}
@@ -334,6 +424,9 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
   const division = divisions.find((d) => d.id === entry.divisionId);
   const waitingFor = divisions.find((d) => d.id === entry.waitingDivisionId);
   const missingPlayers = Math.max(0, entry.rosterMin - entry.rosterCount);
+  const renames = usePermissions().isPermitted(MANAGE_TEAM_ACTION) !== false;
+  const [renaming, setRenaming] = useState(false);
+  const [renamed, setRenamed] = useState<string | null>(null);
   return (
     <li aria-labelledby={`entry-${entry.id}`}>
       <div className="row-text">
@@ -342,7 +435,7 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
         </span>
         <span className="caption">
           Applied {formatInstant(entry.appliedAt)} ·{' '}
-          {division ? `Division ${division.name}` : 'Not placed in a division'}
+          {division ? division.name : 'Not placed in a division'}
           {entry.renewedFromEntryId
             ? ` · renewal of entry ${shortRef(entry.renewedFromEntryId)}`
             : ''}
@@ -398,7 +491,33 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
         ) : null}
         {entry.rejectionReason ? <span>Declined: {entry.rejectionReason}</span> : null}
         {entry.withdrawalReason ? <span>Withdrawn: {entry.withdrawalReason}</span> : null}
-        <Link to={`/teams/entries/${entry.id}/roster`}>Roster</Link>
+        {entry.status === 'approved' ? <TeamFee entry={entry} /> : null}
+        <span className="actions-row">
+          <Link to={`/teams/entries/${entry.id}/roster`}>Roster</Link>
+          {renames && !renaming ? (
+            <Button
+              variant="secondary"
+              className="button-sm"
+              aria-label={`Rename ${entry.teamName}`}
+              onClick={() => {
+                setRenamed(null);
+                setRenaming(true);
+              }}
+            >
+              Rename team
+            </Button>
+          ) : null}
+        </span>
+        {renaming ? (
+          <RenameTeam
+            teamId={entry.teamId}
+            onDone={(name) => {
+              setRenaming(false);
+              setRenamed(name);
+            }}
+          />
+        ) : null}
+        {renamed ? <SuccessNote>{`The team is now called ${renamed}`}</SuccessNote> : null}
       </div>
       <EntryActions entry={entry} divisions={divisions} />
     </li>
@@ -407,8 +526,16 @@ function EntryRow({ entry, divisions }: { entry: TeamEntry; divisions: readonly 
 
 export function TeamEntryReviewScreen() {
   const { seasonId = '' } = useParams();
-  const [status, setStatus] = useState('');
+  // The applications a count elsewhere stands for open filtered (`?show=applied`).
+  const [params] = useSearchParams();
+  const shown = params.get('show') ?? '';
+  const [status, setStatus] = useState(shown in TEAM_ENTRY_STATUS ? shown : '');
   const [divisionId, setDivisionId] = useState('');
+  // `?add=team` (from the season's page) opens the form that enters a team.
+  const [adding, setAdding] = useState(params.get('add') === 'team');
+  const adds = usePermissions().isPermitted(CREATE_ENTRY_ACTION) !== false;
+  const season = useApiQuery({ path: '/seasons/{id}', request: { path: { id: seasonId } } });
+  const over = season.data?.status === 'completed' || season.data?.status === 'archived';
   const divisions = useApiQuery({ path: '/divisions', request: { query: { seasonId } } });
   const entries = useApiQuery({
     path: '/team-entries',
@@ -427,6 +554,11 @@ export function TeamEntryReviewScreen() {
         title="Team entries"
         titleId="entries-title"
         intro="Approve or decline the teams that applied for this season. Eligibility is evaluated by the service and every reason is shown."
+        actions={
+          adds && !over && !adding ? (
+            <Button onClick={() => setAdding(true)}>Add a team</Button>
+          ) : null
+        }
       />
       <SeasonLinks seasonId={seasonId} />
       <Toolbar>
@@ -448,6 +580,13 @@ export function TeamEntryReviewScreen() {
           placeholder="All divisions"
         />
       </Toolbar>
+      {adding && adds && !over ? (
+        <AddTeamForm
+          seasonId={seasonId}
+          divisions={divisions.data ?? []}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
       <WaitingListPanel seasonId={seasonId} actions />
       <QueryBoundary
         query={entries}

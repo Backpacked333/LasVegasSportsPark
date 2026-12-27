@@ -1,27 +1,22 @@
 /**
  * SCR-S-08 Competition, season and division setup, part 3: one season, its lifecycle and rule-set
  * version, and its divisions with documented criteria (SPK-COMP-001, SPK-COMP-003, SPK-UX-008).
- * Season moves follow SeasonMachine with `expectedRevision` (§4.9). Division criteria are the
+ * The season's details (`SeasonForm.tsx`) and each division (`DivisionForm.tsx`) can be corrected
+ * where they are shown. Season moves follow SeasonMachine with `expectedRevision` (§4.9). Division criteria are the
  * documented fields of SPK-COMP-003 (age band, level, category, format; location; capacity); which
  * combinations are approved is pending DEC-048, so nothing is preset. Capacity cannot drop below
  * the entries already placed: the API refuses it and the answer is shown with its code.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
-import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
-import {
-  ConfirmMove,
-  keys,
-  PendingNote,
-  SuccessNote,
-  useRefetch,
-} from '../../features/competition/feedback';
-import { NumberField, TextField, parseWholeNumber } from '../../features/competition/fields';
-import { useFacilityDirectory } from '../../features/competition/facilities';
+import { CommandError } from '../../features/competition/CommandError';
+import { ConfirmMove, keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { useFacilityDirectory, useSeasonClock } from '../../features/competition/facilities';
 import { formatDateOnly, formatInstant } from '../../features/competition/format';
 import {
   COMPETITION_KIND,
@@ -33,19 +28,50 @@ import {
 import { SeasonLinks } from '../../features/competition/nav';
 import { Chip, CompeteHeader, localDay, seasonProgress } from '../../features/competition/page';
 import { RuleSetLabel } from '../../features/competition/names';
-import { PENDING } from '../../features/competition/pending';
+import { useMayManageCompetitions } from '../../features/competition/permissions';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { Icon } from '../../ui/Icon';
 import { CardHead } from '../../ui/Page';
 import { useNow } from '../../providers/AppProviders';
+import { CREATE_ENTRY_ACTION } from '../teams/AddTeamForm';
+import { DivisionForm } from './DivisionForm';
 import { NeedsYourCall } from './NeedsYourCall';
 import { MessageScheduleLink } from '../communications/sequences/MessageScheduleLink';
+import { SeasonForm } from './SeasonForm';
 import { GameReadinessCard, SeasonStandingsCard } from './SeasonHome';
+import { SeasonRegistrationCard } from './SeasonRegistration';
 
 type Season = Schema<'Season'>;
 type Division = Schema<'Division'>;
+
+const GAME_COUNT_LIMIT = 100;
+
+/**
+ * SPK-FIX-002: what the season still owes when it is completed: games on the calendar without a
+ * result, and games without a date. Null while nothing is owed or the reads did not answer.
+ */
+function useUnplayedGames(seasonId: string, enabled: boolean): string | null {
+  const read = (query: { status: 'scheduled' } | { needsDate: 'true' }) => ({
+    path: '/seasons/{id}/fixtures' as const,
+    request: { path: { id: seasonId }, query: { ...query, limit: GAME_COUNT_LIMIT } },
+    enabled,
+  });
+  const scheduled = useApiQuery(read({ status: 'scheduled' }));
+  const undated = useApiQuery(read({ needsDate: 'true' }));
+  const count = (
+    read: { items: unknown[]; nextCursor: string | null } | undefined,
+    what: string,
+  ) =>
+    read && read.items.length > 0
+      ? `${read.nextCursor ? 'More than ' : ''}${read.items.length} ${
+          read.items.length === 1 ? 'game has' : 'games have'
+        } no ${what}.`
+      : null;
+  const parts = [count(scheduled.data, 'official result'), count(undated.data, 'date')];
+  return parts.filter((part) => part !== null).join(' ') || null;
+}
 
 function SeasonLifecycle({ season }: { season: Season }) {
   const update = useApiCommand('patch', '/seasons/{id}', {
@@ -68,6 +94,7 @@ function SeasonLifecycle({ season }: { season: Season }) {
       })
       .catch(() => undefined);
   };
+  const unplayed = useUnplayedGames(season.id, confirming === 'completed');
   const transitions = SEASON_TRANSITIONS[season.status];
   const confirmLabel = transitions.find((t) => t.to === confirming)?.label;
   return (
@@ -85,7 +112,9 @@ function SeasonLifecycle({ season }: { season: Season }) {
       {confirming && confirmLabel ? (
         <ConfirmMove
           label={confirmLabel}
-          consequence={IRREVERSIBLE_MOVES[confirming] ?? ''}
+          consequence={[IRREVERSIBLE_MOVES[confirming], confirming === 'completed' && unplayed]
+            .filter(Boolean)
+            .join(' ')}
           reason={reason}
           onReason={setReason}
           busy={update.isProcessing}
@@ -94,7 +123,7 @@ function SeasonLifecycle({ season }: { season: Season }) {
         />
       ) : null}
       {update.status === 'success' && update.data ? (
-        <SuccessNote>{`Season ${update.data.status}`}</SuccessNote>
+        <SuccessNote>{`Season ${plainWords(update.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={update.error}
@@ -123,152 +152,74 @@ export function describeCriteria(criteria: Division['criteria']): string {
   return parts.length > 0 ? parts.join(' · ') : 'No documented criteria';
 }
 
-function CreateDivisionForm({ season }: { season: Season }) {
-  const create = useApiCommand('post', '/divisions', { invalidate: keys('/divisions') });
-  const [name, setName] = useState('');
-  const [minAge, setMinAge] = useState('');
-  const [maxAge, setMaxAge] = useState('');
-  const [level, setLevel] = useState('');
-  const [category, setCategory] = useState('');
-  const [format, setFormat] = useState('');
-  const [capacity, setCapacity] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const apiErrors = fieldErrorsOf(create.error);
-
-  const submit = () => {
-    const next: Record<string, string> = {};
-    if (!name.trim()) next.name = 'Enter the division name.';
-    const min = minAge.trim() ? parseWholeNumber(minAge) : null;
-    const max = maxAge.trim() ? parseWholeNumber(maxAge) : null;
-    if (minAge.trim() && min === null) next.minAge = 'Enter a whole number of years.';
-    if (maxAge.trim() && max === null) next.maxAge = 'Enter a whole number of years.';
-    if (min !== null && max !== null && min > max)
-      next.maxAge = 'The maximum age is below the minimum.';
-    const cap = capacity.trim() ? parseWholeNumber(capacity) : null;
-    if (capacity.trim() && (cap === null || cap < 1))
-      next.capacity = 'Enter at least 1 team, or leave empty.';
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
-    void create
-      .submit({
-        body: {
-          seasonId: season.id,
-          name: name.trim(),
-          criteria: {
-            ageBand: min !== null || max !== null ? { minAge: min, maxAge: max } : null,
-            level: level.trim() || null,
-            category: category.trim() || null,
-            format: format.trim() || null,
-          },
-          ...(cap !== null ? { capacityTeamEntries: cap } : {}),
-        },
-      })
-      .then(() => {
-        setName('');
-        setMinAge('');
-        setMaxAge('');
-        setLevel('');
-        setCategory('');
-        setFormat('');
-        setCapacity('');
-      })
-      .catch(() => undefined);
-  };
-
-  return (
-    <form
-      className="form"
-      noValidate
-      aria-label="New division"
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      <TextField
-        label="Division name"
-        required
-        value={name}
-        onChange={setName}
-        error={errors.name ?? apiErrors.name}
-      />
-      <fieldset>
-        <legend>Documented criteria (SPK-COMP-003)</legend>
-        <div className="field-grid">
-          <NumberField
-            label="Minimum age"
-            value={minAge}
-            onChange={setMinAge}
-            error={errors.minAge}
-          />
-          <NumberField
-            label="Maximum age"
-            value={maxAge}
-            onChange={setMaxAge}
-            error={errors.maxAge}
-          />
-          <TextField label="Playing level" value={level} onChange={setLevel} />
-          <TextField label="Competition category" value={category} onChange={setCategory} />
-          <TextField label="Format" value={format} onChange={setFormat} />
-        </div>
-        <p className="caption">
-          Ages are evaluated from the date of birth at the rule set&apos;s reference date, never a
-          stored age.
-        </p>
-      </fieldset>
-      <NumberField
-        label="Team capacity"
-        value={capacity}
-        onChange={setCapacity}
-        error={errors.capacity ?? apiErrors.capacityTeamEntries}
-        hint="Leave empty for no division limit."
-      />
-      <div className="actions">
-        <CommandButton type="submit" busy={create.isProcessing}>
-          Create division
-        </CommandButton>
-      </div>
-      {create.status === 'success' && create.data ? (
-        <SuccessNote>{`Division ${create.data.name} created`}</SuccessNote>
-      ) : null}
-      <CommandError error={create.error} onRetry={submit} />
-    </form>
-  );
+/** Whether the season's competition is public now; false while unknown or the pages are off. */
+function useIsPublic(competitionId: string): boolean {
+  const pagesOn = usePermissions().isCapabilityEnabled('public_schedule') === true;
+  const publication = useApiQuery({
+    path: '/competitions/{id}/publication',
+    request: { path: { id: competitionId } },
+    enabled: pagesOn,
+  });
+  return publication.data?.visibility === 'public';
 }
 
-function Divisions({ season }: { season: Season }) {
+function Divisions({ season, editing: opened }: { season: Season; editing: string | null }) {
   const divisions = useApiQuery({
     path: '/divisions',
     request: { query: { seasonId: season.id } },
   });
+  const isPublic = useIsPublic(season.competitionId);
+  const entersTeams = usePermissions().isPermitted(CREATE_ENTRY_ACTION) !== false;
+  // The API adds no division to a season that is over, and an archived one stays as it is.
+  const adds = season.status !== 'completed' && season.status !== 'archived';
+  const manages = useMayManageCompetitions();
+  const corrects = manages && season.status !== 'archived';
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<string | null>(opened);
+  const [saved, setSaved] = useState<string | null>(null);
   const facilities = useFacilityDirectory();
   return (
     <section className="card card-flush" aria-labelledby="divisions-title">
       <CardHead
         aside={
-          <Button
-            variant="secondary"
-            className="button-sm"
-            aria-expanded={creating}
-            onClick={() => setCreating((open) => !open)}
-          >
-            {creating ? 'Close the new division form' : 'New division'}
-          </Button>
+          adds ? (
+            <span className="actions-row">
+              {entersTeams ? (
+                <Link
+                  className="button button-secondary button-sm"
+                  to={`/teams/seasons/${season.id}/entries?add=team`}
+                >
+                  Add a team
+                </Link>
+              ) : null}
+              {manages ? (
+                <Button
+                  variant="secondary"
+                  className="button-sm"
+                  aria-expanded={creating}
+                  onClick={() => setCreating((open) => !open)}
+                >
+                  {creating ? 'Close the new division form' : 'New division'}
+                </Button>
+              ) : null}
+            </span>
+          ) : null
         }
       >
         <h3 id="divisions-title">Divisions</h3>
       </CardHead>
       <div className="card-body">
-        <PendingNote decision={PENDING.divisionCombinations} />
-        {creating ? <CreateDivisionForm season={season} /> : null}
+        {creating && adds ? <DivisionForm season={season} isPublic={isPublic} /> : null}
+        {saved ? <SuccessNote>{`${saved} saved`}</SuccessNote> : null}
         <QueryBoundary
           query={divisions}
           label="divisions"
           isEmpty={(data) => data.length === 0}
           empty={{
             title: 'No divisions',
-            description: 'Divisions of this season appear here. Use "New division" to add one.',
+            description: manages
+              ? 'Divisions of this season appear here. Use "New division" to add one.'
+              : 'Divisions of this season appear here once a league manager adds one.',
           }}
           unavailableOffline={['creating divisions', 'generating fixtures']}
         >
@@ -319,7 +270,34 @@ function Divisions({ season }: { season: Season }) {
                     >
                       Tournament pools of {division.name}
                     </Link>
+                    {corrects ? (
+                      <Button
+                        variant="secondary"
+                        className="button-sm"
+                        aria-expanded={editing === division.id}
+                        onClick={() => {
+                          setSaved(null);
+                          setEditing((open) => (open === division.id ? null : division.id));
+                        }}
+                      >
+                        Edit {division.name}
+                      </Button>
+                    ) : null}
                   </div>
+                  {corrects && editing === division.id ? (
+                    <DivisionForm
+                      key={division.revision}
+                      season={season}
+                      division={division}
+                      isPublic={isPublic}
+                      takeFocus={opened === division.id}
+                      onSaved={(changed) => {
+                        setEditing(null);
+                        setSaved(changed.name);
+                      }}
+                      onClose={() => setEditing(null)}
+                    />
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -346,8 +324,58 @@ function SeasonEyebrowText({ competitionId }: { competitionId: string }) {
   );
 }
 
+/** When registration opens and closes, in the clock the form reads it in (SPK-SCHED-008). */
+function RegistrationWindow({ season }: { season: Season }) {
+  const clock = useSeasonClock(season.id);
+  const { registrationOpensAt: opens, registrationClosesAt: closes } = season;
+  if (!opens && !closes) return 'No registration window set';
+  if (!clock.settled) return 'Finding the facility’s time zone.';
+  return `${formatInstant(opens, clock.zone)} to ${formatInstant(closes, clock.zone)}`;
+}
+
+/** Correcting the season's own details; the format decides which rule sets are offered. */
+function SeasonCorrection({ season, opened }: { season: Season; opened: boolean }) {
+  const competition = useApiQuery({
+    path: '/competitions/{id}',
+    request: { path: { id: season.competitionId } },
+    staleTime: 5 * 60_000,
+  });
+  const [editing, setEditing] = useState(opened);
+  const [saved, setSaved] = useState(false);
+  if (season.status === 'archived' || !competition.data) return null;
+  return editing ? (
+    <SeasonForm
+      key={season.revision}
+      competition={competition.data}
+      season={season}
+      onSaved={() => {
+        setEditing(false);
+        setSaved(true);
+      }}
+      onClose={() => setEditing(false)}
+    />
+  ) : (
+    <div className="actions">
+      <Button
+        variant="secondary"
+        onClick={() => {
+          setSaved(false);
+          setEditing(true);
+        }}
+      >
+        Edit season details
+      </Button>
+      {saved ? <SuccessNote>Season saved</SuccessNote> : null}
+    </div>
+  );
+}
+
 export function SeasonScreen() {
   const { seasonId = '' } = useParams();
+  const manages = useMayManageCompetitions();
+  // `?edit=season` or `?edit=<division>` opens that form: the reasons under Public pages link here.
+  const [params] = useSearchParams();
+  const edit = params.get('edit');
   const now = useNow(60_000);
   const season = useApiQuery({ path: '/seasons/{id}', request: { path: { id: seasonId } } });
   // The same read as the divisions card (one request): divisions feed the chips, the standings
@@ -418,10 +446,11 @@ export function SeasonScreen() {
                 divisions={divisions.data ?? (divisions.error ? [] : undefined)}
               />
               <GameReadinessCard seasonId={data.id} divisions={divisions.data} />
-              <Divisions season={data} />
+              <Divisions season={data} editing={edit === 'season' ? null : edit} />
             </div>
             <aside className="season-side" aria-label="Season decisions and details">
               <NeedsYourCall seasonId={data.id} />
+              <SeasonRegistrationCard season={data} />
               <section className="card" aria-labelledby="season-details-title">
                 <h3 id="season-details-title">Season details</h3>
                 <dl className="facets" aria-label="Season details">
@@ -449,9 +478,7 @@ export function SeasonScreen() {
                   <div>
                     <dt>Registration</dt>
                     <dd>
-                      {data.registrationOpensAt || data.registrationClosesAt
-                        ? `${formatInstant(data.registrationOpensAt)} to ${formatInstant(data.registrationClosesAt)}`
-                        : 'No registration window set'}
+                      <RegistrationWindow season={data} />
                     </dd>
                   </div>
                 </dl>
@@ -459,7 +486,12 @@ export function SeasonScreen() {
                   The rule set can change only while the season is a draft. Renewal creates new
                   season records and never rewrites this one.
                 </p>
-                <SeasonLifecycle season={data} />
+                {manages ? (
+                  <>
+                    <SeasonCorrection season={data} opened={edit === 'season'} />
+                    <SeasonLifecycle season={data} />
+                  </>
+                ) : null}
               </section>
             </aside>
           </div>

@@ -90,7 +90,7 @@ export function afterCursor(
   return sql<SqlBool>`(${sql.ref(createdColumn)}, ${sql.ref(idColumn)}) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`;
 }
 
-export function audienceOf(row: NotificationRow): Audience {
+export function audienceOf(row: Pick<NotificationRow, 'audience'>): Audience {
   return AudienceSchema.parse(row.audience);
 }
 
@@ -213,8 +213,11 @@ export function toInboxItem(row: InboxRow): InboxItem {
         : null,
     detailsBefore: (row.details_before as Record<string, unknown> | null) ?? null,
     detailsAfter: (row.details_after as Record<string, unknown> | null) ?? null,
-    status: row.attempt_status,
-    deliveredAt: isoOrNull(row.delivered_at),
+    // A copy that waited for its reader's account has reached them now that they read it.
+    status: row.attempt_status === 'queued' ? 'delivered' : row.attempt_status,
+    deliveredAt: isoOrNull(
+      row.delivered_at ?? (row.attempt_status === 'queued' ? row.attempt_created_at : null),
+    ),
     readAt: isoOrNull(row.read_at),
     acknowledgedAt: isoOrNull(row.acknowledged_at),
     supersededByNotificationId: row.superseded_by_notification_id,

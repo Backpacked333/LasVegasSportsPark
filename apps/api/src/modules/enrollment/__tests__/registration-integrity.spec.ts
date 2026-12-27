@@ -14,6 +14,7 @@ import {
   adult,
   basketWith,
   child,
+  drain,
   enrollmentTestApp,
   offering,
   post,
@@ -471,6 +472,75 @@ describe('registration integrity: price basis, applications, overrides, checkout
       'confirmed',
       'failed',
     ]);
+  });
+
+  it('SPK-REG-007: an approval given after the held place ran out is kept: the family registers again and pays without a second review', async () => {
+    const setup = await approvalOffering({ seats: 4 });
+    const kid = await kidFor(setup);
+    const first = await basketWith(t, parent, [
+      { participantPersonId: kid, offeringId: setup.offeringId },
+    ]);
+    const held = await post(t, `/v1/baskets/${first.id}/hold`, parent.header, {});
+    expect(held.status).toBe(200);
+    const applicationId = held.body.lines[0].applicationId as string;
+    t.clock.advance(11 * MINUTE);
+    await drain(t);
+    const expired = await t.http.get(`/v1/baskets/${first.id}`).set(parent.header);
+    expect(expired.body.status).toBe('expired');
+    const accepted = await post(
+      t,
+      `/v1/applications/${applicationId}/accept`,
+      programManager.header,
+      { expectedRevision: 1 },
+    );
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+    await drain(t);
+    const told = await t.db
+      .selectFrom('notifications')
+      .select(['title', 'body'])
+      .where('subject_type', '=', 'application')
+      .where('subject_id', '=', applicationId)
+      .execute();
+    expect(told.map((n) => n.title)).toEqual(['Registration approved']);
+    expect(told[0]?.body).toContain('Register again in the app to pay; the approval is kept.');
+
+    // Another household does not inherit it.
+    const other = await adult(t);
+    const shared = await kidFor(setup, [other]);
+    const theirs = await basketWith(t, other, [
+      { participantPersonId: shared, offeringId: setup.offeringId },
+    ]);
+    expect(
+      (theirs.body['lines'] as Array<{ applicationStatus: string }>)[0]?.applicationStatus,
+    ).toBe('awaiting_review');
+
+    const second = await basketWith(t, parent, [
+      { participantPersonId: kid, offeringId: setup.offeringId },
+    ]);
+    const line = (
+      second.body['lines'] as Array<{ applicationId: string; applicationStatus: string }>
+    )[0];
+    expect(line).toMatchObject({ applicationId, applicationStatus: 'accepted' });
+    const again = await post(t, `/v1/baskets/${second.id}/hold`, parent.header, {});
+    expect(again.status).toBe(200);
+    expect(again.body.approvalPending).toBe(false);
+    const done = await post(t, `/v1/baskets/${second.id}/complete`, parent.header, {});
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+
+    // A registration that was confirmed and then canceled has used its approval.
+    const enrollmentId = done.body.lines[0].enrollmentId as string;
+    const enrollment = await t.http.get(`/v1/enrollments/${enrollmentId}`).set(parent.header);
+    const canceled = await post(t, `/v1/enrollments/${enrollmentId}/cancel`, parent.header, {
+      expectedRevision: enrollment.body.revision,
+      reason: 'We changed our mind',
+    });
+    expect(canceled.status, JSON.stringify(canceled.body)).toBe(200);
+    const third = await basketWith(t, parent, [
+      { participantPersonId: kid, offeringId: setup.offeringId },
+    ]);
+    expect(
+      (third.body['lines'] as Array<{ applicationStatus: string }>)[0]?.applicationStatus,
+    ).toBe('awaiting_review');
   });
 
   it('SPK-REG-004 / DEC-026: an all-or-nothing basket whose line fails or is released after the hold cannot be completed or paid', async () => {

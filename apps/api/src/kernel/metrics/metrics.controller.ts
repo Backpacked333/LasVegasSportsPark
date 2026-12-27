@@ -9,7 +9,9 @@ import { CoreActions } from '../authorization/core-actions';
 import type { AppConfig } from '../config';
 import { AnyClientVersion } from '../http/client-compatibility.guard';
 import { APP_CONFIG } from '../tokens';
+import { ClientReportCounter } from '../client-reports/client-report-counter';
 import { MetricsSnapshotService, toPrometheusText } from './metrics-snapshot.service';
+import { ModuleGauges } from './module-gauges';
 
 /** The header a metrics scraper sends its token in (not Authorization, which carries identities). */
 export const METRICS_TOKEN_HEADER = 'x-metrics-token';
@@ -17,14 +19,17 @@ export const METRICS_TOKEN_HEADER = 'x-metrics-token';
 /**
  * §5.11 observability: the kernel's signal snapshot for the organization's managers
  * (`GET /v1/admin/metrics`, core.view_metrics) and, for an infrastructure scraper, the global
- * snapshot in Prometheus text (`GET /v1/metrics`, only when METRICS_TOKEN is configured, with
- * that token in X-Metrics-Token; otherwise it does not exist).
+ * snapshot, the modules' own gauges and the count of failure reports in Prometheus text
+ * (`GET /v1/metrics`, only when METRICS_TOKEN is configured, with that token in X-Metrics-Token;
+ * otherwise it does not exist).
  */
 @Controller()
 export class MetricsController {
   constructor(
     private readonly metrics: MetricsSnapshotService,
     private readonly authorization: AuthorizationService,
+    private readonly clientReports: ClientReportCounter,
+    private readonly gauges: ModuleGauges,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -53,7 +58,11 @@ export class MetricsController {
     res
       .status(200)
       .type('text/plain; version=0.0.4')
-      .send(toPrometheusText(await this.metrics.snapshot(null)));
+      .send(
+        toPrometheusText(await this.metrics.snapshot(null)) +
+          (await this.gauges.toPrometheusText()) +
+          this.clientReports.toPrometheusText(),
+      );
   }
 }
 

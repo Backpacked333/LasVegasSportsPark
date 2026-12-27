@@ -117,7 +117,7 @@ export function BaseParameterFields({
         />
       ) : (
         <p className="caption">
-          Organization-wide report: it needs organization-wide access, and the API refuses it to
+          Organization-wide report: it needs organization-wide access, and the system refuses it to
           staff scoped to particular facilities.
         </p>
       )}

@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { configureApp } from './kernel/app-setup';
-import { loadConfig } from './kernel/config';
+import { loadConfig, unsetPolicySettingLines } from './kernel/config';
 import { ReadinessState } from './kernel/health/readiness-state';
 import { createLogger } from './kernel/logging/json-logger';
 import { stopWithinBudget } from './kernel/workers/graceful-stop';
@@ -24,6 +24,7 @@ async function bootstrap(): Promise<void> {
   await app.listen(config.PORT);
   const logger = new Logger('Bootstrap');
   logger.log(`Sportspark API listening on :${config.PORT} (${config.NODE_ENV})`);
+  for (const line of unsetPolicySettingLines(config)) logger.warn(line);
 
   const readiness = app.get(ReadinessState);
   let stopping = false;

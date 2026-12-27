@@ -7,6 +7,7 @@
  */
 import type { ApiError } from '@sportspark/api-client';
 import { useId, type ReactNode } from 'react';
+import { plainWords } from '../../ui/StatusBadge';
 
 /** VALIDATION_FAILED details are `{ path, message }[]`; map them by top-level and full path. */
 export function fieldErrorsOf(error: ApiError | null | undefined): Record<string, string> {
@@ -178,7 +179,7 @@ export function SelectField({
           {placeholder !== undefined ? <option value="">{placeholder}</option> : null}
           {options.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {plainWords(o.label)}
             </option>
           ))}
         </select>

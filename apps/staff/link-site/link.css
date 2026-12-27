@@ -1,0 +1,106 @@
+/* The page behind the customer app's links (SCR-C-39): the app's night colours, no framework. */
+:root {
+  color-scheme: dark;
+  --night: #0c2219;
+  --raised: #122c21;
+  --line: #2c4a3c;
+  --light: #c6f36b;
+  --on-light: #0c2219;
+  --text: #ffffff;
+  --muted: #b9ccc2;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--night);
+  color: var(--text);
+  font:
+    17px/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+main {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 3rem;
+}
+.mark {
+  width: 4rem;
+  height: 4rem;
+}
+h1 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1.9rem;
+  line-height: 1.2;
+}
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+p {
+  margin: 0 0 1rem;
+}
+.lead,
+.small {
+  color: var(--muted);
+}
+.small {
+  font-size: 0.95rem;
+}
+.button {
+  display: block;
+  width: 100%;
+  min-height: 3.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0.8rem 1.25rem;
+  border: 2px solid var(--light);
+  border-radius: 999px;
+  background: var(--light);
+  color: var(--on-light);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button.quiet {
+  background: transparent;
+  color: var(--light);
+}
+.button:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+section {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--raised);
+}
+section > :last-child {
+  margin-bottom: 0;
+}
+.help {
+  margin-top: 1.5rem;
+}
+ol,
+ul {
+  margin: 0 0 1rem;
+  padding-left: 1.4rem;
+}
+li {
+  margin-bottom: 0.4rem;
+}
+a {
+  color: var(--light);
+}
+[hidden] {
+  display: none;
+}

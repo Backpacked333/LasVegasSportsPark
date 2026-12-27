@@ -8,6 +8,7 @@
  * `.card-dark` in both themes, so everything written for a dark card reads the same on it.
  */
 import { useLayoutEffect, useRef, type AriaAttributes, type AriaRole, type ReactNode } from 'react';
+import { Skeleton } from '../Skeleton';
 import { Glass } from './Glass';
 
 export interface GlassCardProps extends AriaAttributes {
@@ -84,9 +85,10 @@ export function Toolbar({
  * The glass track behind the tabs of an area (its segmented navigation). The navigation element,
  * its label and its links are the caller's and unchanged; this is only the surface. On a phone the
  * tabs stay on one row and scroll sideways; the current tab is brought into view when the screen
- * opens (SPK-UX-007).
+ * opens (SPK-UX-007). `held` keeps the row's place with blocks while it is not known which tabs the
+ * viewer may open, so no tab is shown and then taken away (SPK-UX-005, SPK-UX-008).
  */
-export function TabTrack({ children }: { children: ReactNode }) {
+export function TabTrack({ held = false, children }: { held?: boolean; children: ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -96,11 +98,19 @@ export function TabTrack({ children }: { children: ReactNode }) {
     if (left < el.scrollLeft || left + current.offsetWidth > el.scrollLeft + el.clientWidth) {
       el.scrollLeft = Math.max(0, left - (el.clientWidth - current.offsetWidth) / 2);
     }
-  }, []);
+  }, [held]);
   return (
     <Glass radius={16} bezel={12} material="frost" className="glass-track">
-      <div ref={scroller} className="glass-track-scroll">
-        {children}
+      <div ref={scroller} className="glass-track-scroll" aria-busy={held || undefined}>
+        {held ? (
+          <span className="glass-track-held" data-testid="tabs-held">
+            {[92, 124, 108].map((width) => (
+              <Skeleton key={width} width={width} height={34} radius={10} />
+            ))}
+          </span>
+        ) : (
+          children
+        )}
       </div>
     </Glass>
   );

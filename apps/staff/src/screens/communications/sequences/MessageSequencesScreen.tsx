@@ -19,7 +19,6 @@ import { CommandButton } from '../../../ui/CommandButton';
 import { CommandError, CommandSuccess, fieldErrorsOf } from '../../../ui/CommandFeedback';
 import { SelectField, TextField } from '../../../ui/FormFields';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
-import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import {
   ANCHORS,
@@ -615,11 +614,6 @@ function SequenceDetail({ sequence }: { sequence: Sequence }) {
       </section>
       <section className="card" aria-labelledby="ms-steps">
         <h3 id="ms-steps">Steps</h3>
-        <StateView
-          variant="pending-decision"
-          subject="Who sends and on which days, and which reminders are automatic"
-          decisions={['DEC-099']}
-        />
         {live.length === 0 ? (
           <p className="caption">No steps yet.</p>
         ) : (

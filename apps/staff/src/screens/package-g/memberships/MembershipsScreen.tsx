@@ -22,23 +22,6 @@ import { MembershipOfferings } from './MembershipOfferings';
 import { MEMBERSHIPS } from './meta';
 import '../../../features/grow/grow.css';
 
-function Overview() {
-  const pending = MEMBERSHIPS.pending;
-  return (
-    <>
-      {pending ? (
-        <StateView
-          variant="pending-decision"
-          subject={pending.subject}
-          decisions={[...pending.decisions]}
-          owner={pending.owner}
-        />
-      ) : null}
-      <MembershipOfferings />
-    </>
-  );
-}
-
 export function MembershipsScreen() {
   const meta = MEMBERSHIPS;
   const headingId = `package-g-${meta.slug}`;
@@ -47,9 +30,7 @@ export function MembershipsScreen() {
       <span className="eyebrow">Business · Finance · Memberships</span>
       <h2 id={headingId}>{meta.title}</h2>
       <SectionNav label="Finance" links={FINANCE_LINKS} />
-      <p className="caption">
-        {meta.id}: {meta.purpose}
-      </p>
+      <p className="caption">{meta.purpose}</p>
       <CapabilityGate
         capability={meta.capability}
         subject={meta.title}
@@ -57,7 +38,7 @@ export function MembershipsScreen() {
         stillAvailable="Existing memberships stay readable and suspensions can still be recorded and ended. Renewals and included-session bookings need the switch on."
       >
         <Routes>
-          <Route index element={<Overview />} />
+          <Route index element={<MembershipOfferings />} />
           <Route path=":enrollmentId" element={<MembershipDetail />} />
           <Route
             path="*"

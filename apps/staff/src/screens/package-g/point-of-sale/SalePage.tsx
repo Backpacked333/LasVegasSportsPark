@@ -45,11 +45,7 @@ import {
 } from '../../../features/pos-access-accounting/labels';
 import { POS_ACTIONS, useOffer } from '../../../features/pos-access-accounting/permission';
 import { ReasonAction } from '../../../features/pos-access-accounting/ReasonAction';
-import {
-  formatInstant,
-  formatMoney,
-  shortRef,
-} from '../../../features/registration-finance/format';
+import { formatInstant, formatMoney } from '../../../features/registration-finance/format';
 import { PersonName } from '../../../features/registration-finance/names';
 import { useOnline } from '../../../features/registration-finance/offline';
 import { Facts } from '../../../ui/FormFields';
@@ -82,7 +78,7 @@ function SaleView({ saleId }: { saleId: string }) {
   const sale = useApiQuery({ path: '/pos-sales/{id}', request: { path: { id: saleId } } });
   return (
     <section aria-labelledby="pos-sale-title" className="pos-sale">
-      <h3 id="pos-sale-title">Sale {sale.data?.saleNumber ?? shortRef(saleId)}</h3>
+      <h3 id="pos-sale-title">{sale.data ? `Sale ${sale.data.saleNumber}` : 'Sale'}</h3>
       <QueryBoundary
         query={sale}
         label="the sale"
@@ -173,7 +169,7 @@ function SaleBody({ sale, onReload }: { sale: Sale; onReload: () => void }) {
             [
               'Register session',
               <Link key="s" to={POS_PATHS.session(sale.registerSessionId)}>
-                Session {shortRef(sale.registerSessionId)}
+                Open the register session
               </Link>,
             ],
             ['Started at', formatInstant(sale.createdAt, zone)],
@@ -327,7 +323,7 @@ function UnknownCardRecovery({ tenders }: { tenders: Schema<'PosTender'>[] }) {
       <p>
         The provider has not confirmed this card payment. The sale stays open and is not paid. Do
         not take the card again: reconcile the payment attempt from the provider&apos;s evidence
-        first (SPK-PAY-007).
+        first.
       </p>
       <ul aria-label="Card payments to reconcile">
         {tenders.map((t) =>

@@ -11,7 +11,6 @@ import { useMemo } from 'react';
 import { useApiQuery } from '../../api/useApiQuery';
 import { Button } from '../../ui/Button';
 import { isUuid } from '../../ui/RecordRef';
-import { shortRef } from './format';
 
 const NAME_STALE_MS = 5 * 60_000;
 /** The API's limit for one `GET /v1/person-names` (ID-02). */
@@ -29,8 +28,12 @@ export function TeamName({ teamId }: { teamId: string | null | undefined }) {
   });
   if (!teamId) return <span>Team not set</span>;
   if (team.data) return <span>{team.data.name}</span>;
-  if (team.error) return <span>Team {shortRef(teamId)} (name not available)</span>;
-  return <span aria-busy="true">Team {shortRef(teamId)}</span>;
+  if (team.error) return <span data-id={teamId}>Team (name not available)</span>;
+  return (
+    <span aria-busy="true" data-id={teamId}>
+      Team …
+    </span>
+  );
 }
 
 export interface PersonNames {
@@ -125,8 +128,12 @@ function PersonNameText({
   if (entry === null || (error && presentationForError(error) === 'unavailable')) {
     return <span>Person not available to you</span>;
   }
-  if (error) return <span>Person {shortRef(personId)} (name could not load)</span>;
-  return <span aria-busy="true">Person {shortRef(personId)}</span>;
+  if (error) return <span data-id={personId}>Person (name could not load)</span>;
+  return (
+    <span aria-busy="true" data-id={personId}>
+      Person …
+    </span>
+  );
 }
 
 /** The season's team entries by id: each carries its team's name (CMP-01). */
@@ -159,7 +166,7 @@ export function EntryName({
   if (!entryId) return <span>To be decided</span>;
   if (name) return <span>{name}</span>;
   const entry = teamIdOf?.get(entryId);
-  if (!entry) return <span>Entry {shortRef(entryId)}</span>;
+  if (!entry) return <span data-id={entryId}>Team entry …</span>;
   if (entry.teamName) return <span>{entry.teamName}</span>;
   return <TeamName teamId={entry.teamId} />;
 }
@@ -189,6 +196,10 @@ export function RuleSetLabel({ ruleSetId }: { ruleSetId: string }) {
     staleTime: 5 * 60_000,
   });
   if (ruleSet.data) return <span>{`${ruleSet.data.name}, version ${ruleSet.data.version}`}</span>;
-  if (ruleSet.error) return <span>Rule set {shortRef(ruleSetId)} (not available)</span>;
-  return <span aria-busy="true">Rule set {shortRef(ruleSetId)}</span>;
+  if (ruleSet.error) return <span data-id={ruleSetId}>Rule set (not available)</span>;
+  return (
+    <span aria-busy="true" data-id={ruleSetId}>
+      Rule set …
+    </span>
+  );
 }

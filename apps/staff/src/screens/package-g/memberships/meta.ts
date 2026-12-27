@@ -14,9 +14,4 @@ export const MEMBERSHIPS = {
   purpose:
     'Eligibility benefits, effective dates, renewal, suspension, cancellation, entitlement effects; a membership never implies unlimited attendance unless its entitlement says so.',
   requirements: 'SPK-COND-001, §3.16 Memberships',
-  pending: {
-    subject: 'Membership entitlement terms and member pricing',
-    decisions: ['POL-038', 'DEC-007'],
-    owner: 'Finance (DEC-007)',
-  },
 } as const satisfies PackageGScreen;

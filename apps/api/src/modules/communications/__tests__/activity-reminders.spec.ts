@@ -1,6 +1,6 @@
 import { systemPrincipal, type Principal } from '@sportspark/contracts';
 import { isUniqueViolation } from '@sportspark/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestApp, type TestApp } from '../../../testing';
 import { createAccountFixture, createPersonFixture } from '../../identity';
 import {
@@ -12,6 +12,7 @@ import {
   type PitchFixture,
 } from '../../scheduling';
 import { CommunicationsModule } from '../communications.module';
+import { SESSION_AUDIENCE_PORT, type SessionAudiencePort } from '../ports';
 import { ActivityReminders, COMPOSE_ACTIVITY_REMINDERS_JOB } from '../services/activity-reminders';
 import { dispatchOutbox, recipientsOf } from '../testing/communications-fixtures';
 import { withDeclaredPortDoubles } from './support';
@@ -58,7 +59,7 @@ describe('activity reminders (COM-06, communications.compose_activity_reminders)
     w: { t: TestApp; pitch: PitchFixture; player: string; events: EventsService },
     startMinutes: number,
     half: 'north' | 'south' = 'north',
-    player: string = w.player,
+    player: string | null = w.player,
   ) {
     const from = (n: number) => new Date(w.t.clock.now().getTime() + n * 60_000).toISOString();
     const event = await createScheduledEvent(w.events, {
@@ -69,7 +70,7 @@ describe('activity reminders (COM-06, communications.compose_activity_reminders)
       end: from(startMinutes + 60),
       kind: 'practice',
       title: `Practice +${startMinutes}`,
-      commitments: [personCommitment(player, 'participant')],
+      commitments: player === null ? [] : [personCommitment(player, 'participant')],
     });
     await dispatchOutbox(w.t.app); // the calendar projection and the publication notice
     return event;
@@ -175,6 +176,43 @@ describe('activity reminders (COM-06, communications.compose_activity_reminders)
       ]);
       expect(results.reduce((sum, r) => sum + r.processed, 0)).toBe(1);
       expect(await remindersFor(w.t, event.id)).toHaveLength(1);
+    });
+
+    // The check of docs/runbooks/launch.md step 12 depends on this order.
+    it('a family that registers after the pass is reminded once the session is moved, not before', async () => {
+      const family = await createPersonFixture(w.t, { kind: 'adult' });
+      await createAccountFixture(w.t, { personId: family });
+      const registered = vi
+        .spyOn(
+          w.t.app.get<SessionAudiencePort>(SESSION_AUDIENCE_PORT),
+          'participantsOfSchedulingEvent',
+        )
+        .mockResolvedValue([]);
+      try {
+        w.t.clock.advance(2 * 60 * 60_000); // past the practices above
+        const session = await practice(w, 75, 'south', null);
+        await w.t.runPeriodicJobs([COMPOSE_ACTIVITY_REMINDERS_JOB]);
+        registered.mockResolvedValue([family]);
+        await w.t.runPeriodicJobs([COMPOSE_ACTIVITY_REMINDERS_JOB]);
+        expect(await remindersFor(w.t, session.id)).toHaveLength(0);
+
+        const from = (n: number) => new Date(w.t.clock.now().getTime() + n * 60_000).toISOString();
+        await w.events.moveEvent(system, session.id, {
+          scheduledStart: from(80),
+          scheduledEnd: from(110),
+          expectedRevision: session.revision,
+        });
+        await dispatchOutbox(w.t.app);
+        await w.t.runPeriodicJobs([COMPOSE_ACTIVITY_REMINDERS_JOB]);
+        const [reminder] = await remindersFor(w.t, session.id);
+        expect(
+          (await recipientsOf(w.t.db, w.t.organizationId, reminder?.id as string)).map(
+            (r) => r.person_id,
+          ),
+        ).toEqual([family]);
+      } finally {
+        registered.mockRestore();
+      }
     });
 
     it('the database rejects a second reminder mark for one event revision and any change to a mark', async () => {

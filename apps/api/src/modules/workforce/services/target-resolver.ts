@@ -18,6 +18,9 @@ import {
 } from '../../competition';
 import { EventsService } from '../../scheduling';
 
+/** Participants from this age on are adults (SPK-YOUTH-001). */
+const ADULT_AGE_YEARS = 18;
+
 export interface TargetRef {
   targetType: AssignmentTargetType;
   targetId: string;
@@ -100,6 +103,40 @@ export class TargetResolver {
     }
   }
 
+  /**
+   * SPK-YOUTH-002: whether children may take part in the offering an activity belongs to: named by
+   * the target, or by the sessions a scheduling event holds the space of. An offering is for adults
+   * only when its age band starts at 18; one without a lower age may have children in it.
+   */
+  async admitsChildren(
+    db: Db | Trx,
+    organizationId: string,
+    activity: { offeringId: string | null; schedulingEventId: string | null },
+  ): Promise<boolean> {
+    const offeringIds = activity.offeringId
+      ? [activity.offeringId]
+      : activity.schedulingEventId
+        ? (
+            await this.sessions.sessionsOfSchedulingEvents(db, organizationId, [
+              activity.schedulingEventId,
+            ])
+          ).map((s) => s.offeringId)
+        : [];
+    if (offeringIds.length === 0) return false;
+    const bands = await this.offerings.ageBandsOf(db, organizationId, offeringIds);
+    return [...bands.values()].some((band) => (band.minAgeYears ?? 0) < ADULT_AGE_YEARS);
+  }
+
+  /** The scheduling event of each session that holds space on one of these events, by session id. */
+  async eventsOfSessions(
+    db: Db | Trx,
+    organizationId: string,
+    eventIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const sessions = await this.sessions.sessionsOfSchedulingEvents(db, organizationId, eventIds);
+    return new Map(sessions.map((s) => [s.id, s.schedulingEventId]));
+  }
+
   /** Team names of a fixture (the only participant information the workspace shows, SPK-UX-007). */
   async participants(organizationId: string, fixtureId: string): Promise<TargetParticipant[]> {
     const fixture = await this.fixtures.findFixture(organizationId, fixtureId);
@@ -165,22 +202,31 @@ export class TargetResolver {
     return this.fixtures.findFixture(organizationId, fixtureId, trx);
   }
 
+  /** How many officials the league's schedule plan asks for on this game (SPK-STAFF-002). */
+  async officialsRequired(
+    trx: Trx,
+    organizationId: string,
+    fixtureId: string,
+  ): Promise<number | null> {
+    return this.fixtures.officialsRequired(organizationId, fixtureId, trx);
+  }
+
   /**
-   * R2-JOURNEYS-03: the catalog session's latest committed times, read through the handler's
-   * transaction from the sessions of its scheduling event, or null when the session is not linked
-   * to that event any more. Follow-ups apply this rather than a `catalog.session_retimed` payload,
-   * which can be delivered after a newer move (§4.12, §4.6).
+   * R2-JOURNEYS-03: the catalog session's latest committed times and scheduling event, read through
+   * the handler's transaction, or null when it is unknown. Follow-ups apply this rather than a
+   * `catalog.session_retimed` payload, which can be delivered after a newer move (§4.12, §4.6).
    */
   async currentSession(
     trx: Trx,
     organizationId: string,
-    schedulingEventId: string,
     sessionId: string,
-  ): Promise<{ status: string; scheduledStart: string; scheduledEnd: string } | null> {
-    const sessions = await this.sessions.sessionsOfSchedulingEvents(trx, organizationId, [
-      schedulingEventId,
-    ]);
-    return sessions.find((s) => s.id === sessionId) ?? null;
+  ): Promise<{
+    status: string;
+    scheduledStart: string;
+    scheduledEnd: string;
+    schedulingEventId: string | null;
+  } | null> {
+    return this.sessions.sessionNow(trx, organizationId, sessionId);
   }
 
   /**

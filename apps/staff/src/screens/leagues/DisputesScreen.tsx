@@ -12,13 +12,11 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
-import { PendingNote } from '../../features/competition/feedback';
 import { SelectField } from '../../features/competition/fields';
 import { formatInstant } from '../../features/competition/format';
 import { DISPUTE_STATUS } from '../../features/competition/labels';
 import { FixtureReadFailure } from '../../features/competition/names';
 import { LeaguesNav } from '../../features/competition/nav';
-import { PENDING } from '../../features/competition/pending';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { DisputeCard } from './FixtureDisputesScreen';
@@ -92,7 +90,6 @@ export function DisputesScreen() {
       <span className="eyebrow">Compete · Leagues and tournaments</span>
       <h2 id="all-disputes-title">Disputes</h2>
       <LeaguesNav />
-      <PendingNote decision={PENDING.discipline} />
       <div className="actions">
         <SelectField
           label="Season"

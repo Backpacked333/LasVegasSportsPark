@@ -16,6 +16,7 @@
  */
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { usePermissions } from '../../../api/permissions';
 import { useApiPages } from '../../../api/useApiPages';
 import { useApiQuery } from '../../../api/useApiQuery';
 import { formatMoney } from '../../../features/registration-finance/format';
@@ -23,9 +24,10 @@ import { useApp } from '../../../providers/AppProviders';
 import { SelectField } from '../../../ui/FormFields';
 import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
-import { StatusBadge } from '../../../ui/StatusBadge';
+import { plainWords, StatusBadge } from '../../../ui/StatusBadge';
 import { formatInstant, formatRange, plural } from '../participation/format';
 import { personNameText, usePersonNames } from '../participation/names';
+import { ACTIONS } from '../participation/permission';
 import { Icon } from '../../../ui/Icon';
 import './bookings.css';
 import {
@@ -53,7 +55,12 @@ function needsAttention(booking: Booking): boolean {
 
 /** The booking's price (basket price): ordered, or an estimate before discounts and credits. */
 function BookingPrice({ basketId }: { basketId: string }) {
-  const price = useApiQuery({ path: '/basket-prices/{id}', request: { path: { id: basketId } } });
+  const { mayRead } = usePermissions();
+  const price = useApiQuery({
+    path: '/basket-prices/{id}',
+    request: { path: { id: basketId } },
+    enabled: mayRead(ACTIONS.readPrice),
+  });
   const p = price.data;
   if (!p || p.totalMinor === null || p.currency === null) return null;
   const total = formatMoney(p.totalMinor, p.currency);
@@ -180,7 +187,7 @@ export function BookingList({ kind }: { kind: BookingKind }) {
         empty={{
           title: `No ${words.many}`,
           description: status
-            ? `No ${words.many} are ${BOOKING_STATUS[status].label} here.`
+            ? `No ${words.many} are ${plainWords(BOOKING_STATUS[status].label)} here.`
             : `No ${words.many} have been booked or requested here.`,
         }}
       >

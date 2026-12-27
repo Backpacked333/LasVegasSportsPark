@@ -9,6 +9,7 @@
 import { Link } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import type { StaffArea } from '../../navigation/areas';
+import { mayOpen } from '../../navigation/screen-reads';
 import { Icon, type IconName } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
 import { Placeholder } from '../../ui/Placeholder';
@@ -22,30 +23,32 @@ const LINK_ICON: Record<string, IconName> = {
   '/admin/integrations': 'link',
   '/admin/capabilities': 'tune',
   '/admin/provider-events': 'inbox',
+  '/admin/decisions': 'pending_actions',
   '/admin/migration': 'upload_file',
   '/support/cases': 'support_agent',
   '/admin/access-hardware': 'qr_code_scanner',
 };
 
+/**
+ * The Administration page's one-line description (walkthrough wording): what staff do here, in
+ * a sentence, not the list of screens the area links (those are the tiles below).
+ */
+const ADMIN_INTRO =
+  'Who works here and what they may do, the services the park connects to, and the settings that apply everywhere.';
+
 export function AreaScreen({ area }: { area: StaffArea }) {
   const permissions = usePermissions();
-  const links = (area.links ?? []).filter(
-    (link) => !link.actionId || permissions.isPermitted(link.actionId) === true,
-  );
+  const links = (area.links ?? []).filter((link) => mayOpen(permissions, link.path) === true);
+  const mayAssign = permissions.isPermitted('identity.manage_staff_membership') === true;
   return (
     <section aria-labelledby={`area-${area.id}`} className="area">
       <PageHeader
-        eyebrow={
-          <>
-            {area.group}
-            <span className="screen-id"> · {area.screenIds}</span>
-          </>
-        }
+        eyebrow={area.group}
         title={area.title}
         titleId={`area-${area.id}`}
-        intro={area.purpose}
+        intro={area.id === 'admin' ? ADMIN_INTRO : area.purpose}
         actions={
-          area.id === 'admin' ? (
+          area.id === 'admin' && mayAssign ? (
             <Link className="button button-primary" to="/admin/accounts">
               <Icon name="person_add" size={18} />
               Assign staff roles
@@ -65,7 +68,6 @@ export function AreaScreen({ area }: { area: StaffArea }) {
                 </span>
                 <span className="area-tile-text">
                   <Link to={link.path}>{link.title}</Link>
-                  <span className="label-caps screen-id">{link.screenIds}</span>
                 </span>
                 <span className="area-tile-chevron" aria-hidden="true">
                   <Icon name="chevron_right" size={20} />

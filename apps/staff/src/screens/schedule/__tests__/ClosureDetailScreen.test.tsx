@@ -22,6 +22,8 @@ import {
   restriction,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { findErrorCode, queryErrorCode } from '../../../testing/error-code';
 
 function affected(id: string, title: string, over: Record<string, unknown> = {}) {
   return {
@@ -159,9 +161,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     expect(screen.getByRole('list', { name: 'Affected financial obligations' })).toHaveTextContent(
       'enrollment charge',
     );
-    expect(
-      screen.getByText(/A financial adjustment for these obligations is not available yet/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Closing does not change these amounts/)).toBeInTheDocument();
     expect(
       screen.getByRole('list', { name: 'Unsent messages about affected events' }),
     ).toHaveTextContent('schedule reminderAbout Adult 7v7 final · status queued');
@@ -175,7 +175,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     expect(events).toHaveTextContent('U12 Red v Blue');
     await waitFor(() =>
       expect(events).toHaveTextContent(
-        '18:00 to 19:30 PDT on Pitch 1 · 2 teams, 1 person · from a fixture',
+        '6:00 PM to 7:30 PM PDT on Pitch 1 · 2 teams, 1 person · from a fixture',
       ),
     );
     expect(screen.getByText('pending: impact preview, not applied')).toBeInTheDocument();
@@ -221,7 +221,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     await user.click(screen.getByLabelText(/Leave them for resolution/));
     await user.click(screen.getByRole('button', { name: 'Apply closure' }));
     expect(await screen.findByTestId('closure-applied')).toHaveTextContent(
-      '0 event(s) canceled, 2 awaiting resolution.',
+      '0 events canceled, 2 awaiting resolution.',
     );
     expect(screen.getByTestId('affected-set-changed')).toHaveTextContent(
       'The affected set changed since the preview: 1 more event affected, 1 no longer affected.',
@@ -260,8 +260,8 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
       }),
     });
     render(app.at('/schedule/closures/c1'));
-    expect(await screen.findByText(/depends on POL-041, DEC-009/)).toBeInTheDocument();
-    const first = screen.getByRole('group', { name: /^U12 Red v Blue:/ });
+    const first = await screen.findByRole('group', { name: /^U12 Red v Blue:/ });
+    expectNothingUndecided();
     await user.click(within(first).getByLabelText('Relocate to another space'));
     const spaces = within(first).getByRole('group', { name: 'Spaces for U12 Red v Blue' });
     await user.click(within(spaces).getByLabelText(/Party room/));
@@ -385,9 +385,7 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     render(app.at('/schedule/closures/c1'));
     await user.click(await screen.findByLabelText(/Cancel them now/));
     await user.click(screen.getByRole('button', { name: 'Apply closure' }));
-    expect(
-      await screen.findByText(/the permission scheduling\.manage_closures/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/permission to manage closures/)).toBeInTheDocument();
   });
 
   it('SPK-UX-008 stale version: an apply refused as STALE_REVISION offers a Reload button that re-reads the closure', async () => {
@@ -401,13 +399,13 @@ describe('SCR-S-06 ClosureDetailScreen', () => {
     render(app.at('/schedule/closures/c1'));
     await user.click(await screen.findByLabelText(/Cancel them now/));
     await user.click(screen.getByRole('button', { name: 'Apply closure' }));
-    await screen.findByText(/Error code: STALE_REVISION/);
+    await findErrorCode(document.body, 'STALE_REVISION');
     const reads = app.fake.requests.filter((r) => r.route === '/closures/{id}').length;
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
       expect(app.fake.requests.filter((r) => r.route === '/closures/{id}').length).toBe(reads + 1),
     );
-    expect(screen.queryByText(/Error code: STALE_REVISION/)).toBeNull();
+    expect(queryErrorCode(document.body, 'STALE_REVISION')).toBeNull();
   });
 
   it('a closure the viewer may not see is not available', async () => {
@@ -521,16 +519,16 @@ describe('SCR-S-06 closure withdrawal (SPK-FAC-003)', () => {
     await user.click(screen.getByRole('button', { name: 'Withdraw closure' }));
     expect(
       await screen.findByText(
-        /Withdrawing the closure is not available to you\. Your role does not include the permission scheduling\.manage_closures/,
+        /Withdrawing the closure is not available to you\. Your role does not include permission to manage closures\./,
       ),
     ).toBeInTheDocument();
     app.fake.set('POST /closures/{id}/withdraw', () =>
       fakeResponse(409, apiErrorBody('STALE_REVISION', { nextAction: 'reload_and_retry' })),
     );
     await user.click(screen.getByRole('button', { name: 'Withdraw closure' }));
-    expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reload' }));
-    await waitFor(() => expect(screen.queryByText(/Error code: STALE_REVISION/)).toBeNull());
+    await waitFor(() => expect(queryErrorCode(document.body, 'STALE_REVISION')).toBeNull());
   });
 });
 
@@ -655,9 +653,7 @@ describe('SCR-S-06 closures list', () => {
       fireEvent.change(within(field).getByLabelText('Time'), { target: { value: time } });
     }
     await user.click(screen.getByRole('button', { name: 'Preview impact' }));
-    expect(
-      await screen.findByText(/the permission scheduling\.manage_closures/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/permission to manage closures/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create pending closure' })).toBeNull();
   });
 

@@ -255,8 +255,7 @@ describe('SCR-C-33 CancelEnrollmentScreen', () => {
             financialConsequence: consequence({
               kind: 'review_required',
               amountMinor: null,
-              explanation:
-                'The cancellation policy states no refund or credit share; finance reviews it.',
+              explanation: 'The cancellation policy sets no fixed amount; the park decides it.',
             }),
           }),
         },
@@ -265,7 +264,7 @@ describe('SCR-C-33 CancelEnrollmentScreen', () => {
     expect(
       await screen.findByLabelText('Any refund or credit is decided by the facility after review'),
     ).toBeOnTheScreen();
-    expect(screen.getByText(/finance reviews it\./)).toBeOnTheScreen();
+    expect(screen.getByText(/the park decides it\./)).toBeOnTheScreen();
   });
 
   it('permission restriction: ACCESS_DENIED on the preview reads "Not available"', async () => {

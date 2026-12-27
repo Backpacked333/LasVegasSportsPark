@@ -4,7 +4,7 @@
  * and the entry to the SCR-C-33 previews by record state.
  */
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import {
   IDS,
   accountRoutes,
@@ -275,6 +275,21 @@ describe('SCR-C-32 EnrollmentDetailScreen', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(`/enrollments/${IDS.enrollment}/cancel`);
     fireEvent.press(screen.getByRole('button', { name: 'Review a transfer' }));
     expect(mockRouter.push).toHaveBeenCalledWith(`/enrollments/${IDS.enrollment}/transfer`);
+  });
+
+  it('SPK-IAM-003: an adult who may only view the participant is not offered to change the registration', async () => {
+    const account = accountRoutes()['GET /me'].body;
+    renderDetail(enrollment({ participantPersonId: IDS.child }), {
+      'GET /me': {
+        status: 200,
+        body: { ...account, authorities: [{ subjectPersonId: IDS.child, permissions: ['view'] }] },
+      },
+    });
+    expect(await screen.findByTestId('enrollment-status')).toBeOnTheScreen();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Review cancellation' })).toBeNull(),
+    );
+    expect(screen.queryByRole('button', { name: 'Review a transfer' })).toBeNull();
   });
 
   it('a pending enrollment can be canceled but not transferred (EnrollmentMachine)', async () => {

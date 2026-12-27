@@ -11,6 +11,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { FACILITY_A, createTestApp, mePermissions, todayFeed } from '../../../testing/test-app';
 import { assistantRequest, exceptionItem, recommendation } from './fixtures';
+import { expectDecisions } from '../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../testing/error-code';
 
 const DISABLED = () =>
   fakeResponse(
@@ -65,7 +67,7 @@ describe('SCR-S-50 AssistantPanel', () => {
   it('SPK-AUTO-005: is closed by default and asks nothing of the API until opened', async () => {
     const app = createTestApp({ routes: { 'GET /today': todayFeed([exceptionItem()]) } });
     render(app.at('/today'));
-    await screen.findByRole('list', { name: 'Open issues' });
+    await screen.findByRole('list', { name: 'Needs action' });
     expect(screen.getByRole('button', { name: 'Assistant (optional)' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -73,18 +75,41 @@ describe('SCR-S-50 AssistantPanel', () => {
     expect(app.fake.requests.some((r) => r.route?.startsWith('/recommendations'))).toBe(false);
   });
 
-  it('SPK-AUTO-005: a disabled assistant says it is turned off and Today keeps working', async () => {
+  it('SPK-AUTO-005: an assistant the deployment has not set up says so and Today keeps working', async () => {
+    // Walkthrough issue 9: the deployment flag is not the organization's switch; the panel no
+    // longer says "turned off for this organization" (adapted from "Assistant turned off").
     const user = userEvent.setup();
     const app = createTestApp({
       routes: { 'GET /today': todayFeed([exceptionItem()]), 'GET /recommendations': DISABLED },
     });
     render(app.at('/today'));
     const panel = await openPanel(user);
-    expect(await within(panel).findByText('Assistant turned off')).toBeInTheDocument();
-    expect(within(panel).getByText(/product owner \(DEC-016\)/)).toBeInTheDocument();
+    expect(await within(panel).findByText('Assistant not set up')).toBeInTheDocument();
+    expect(within(panel).getByText(/not set up on this installation/)).toBeInTheDocument();
+    expect(within(panel).getByText(/switch is off as well/)).toBeInTheDocument();
     expect(within(panel).queryByRole('form', { name: 'Ask the assistant' })).toBeNull();
     // The rest of Today is unaffected.
     expect(screen.getByText('Payment outcome unknown for checkout')).toBeInTheDocument();
+  });
+
+  it("SPK-AUTO-005 (walkthrough issue 9): with the organization's switch on and the deployment not set up, the panel never says the organization turned it off", async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...ASSISTANT_ON,
+        'GET /today': todayFeed([exceptionItem()]),
+        'GET /recommendations': DISABLED,
+      },
+    });
+    render(app.at('/today'));
+    const panel = await openPanel(user);
+    expect(await within(panel).findByText('Assistant not set up')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(panel).toHaveTextContent(
+        "The organization's switch is on, so it answers once it is set up.",
+      ),
+    );
+    expect(panel).not.toHaveTextContent(/turned off for this organization/);
   });
 
   it('shows a temporary outage with its code and a retry, not as turned off', async () => {
@@ -97,9 +122,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     });
     render(app.at('/today'));
     const panel = await openPanel(user);
-    expect(
-      await within(panel).findByText(/Error code: INTEGRATION_UNAVAILABLE/),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(panel, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(within(panel).queryByText('Assistant turned off')).toBeNull();
   });
@@ -188,7 +211,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     const card = await within(panel).findByRole('listitem', {
       name: 'Tell U12 families about the pitch change',
     });
-    expect(within(card).getByText('Status: proposed')).toBeInTheDocument();
+    expect(within(card).getByText('Waiting for review')).toBeInTheDocument();
     expect(within(card).getByText('Changes records when applied')).toBeInTheDocument();
     const command = within(card).getByLabelText('Command to apply');
     expect(within(command).getByText('communications.send')).toBeInTheDocument();
@@ -241,7 +264,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     await user.click(within(card).getByRole('button', { name: /^Approve recommendation/ }));
     expect(await within(card).findByText('Recommendation approved.')).toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: /^Apply recommendation/ }));
-    expect(await within(card).findByText('Apply applied.')).toBeInTheDocument();
+    expect(await within(card).findByText('Applied.')).toBeInTheDocument();
     const approve = app.fake.requests.find((r) => r.route === '/recommendations/{id}/approve');
     const apply = app.fake.requests.find((r) => r.route === '/recommendations/{id}/apply');
     expect(approve?.body).toEqual({ expectedRevision: 2 });
@@ -327,7 +350,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     const answer = await within(panel).findByRole('list', { name: 'Proposals from this answer' });
     await user.click(within(answer).getByRole('button', { name: /^Approve recommendation/ }));
     const awaiting = within(panel).getByRole('list', { name: 'Recommendations awaiting review' });
-    await waitFor(() => expect(within(awaiting).getByText('Status: approved')).toBeInTheDocument());
+    await waitFor(() => expect(within(awaiting).getByText('Approved')).toBeInTheDocument());
     expect(within(awaiting).queryByRole('button', { name: /^Approve recommendation/ })).toBeNull();
   });
 
@@ -340,7 +363,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     const panel = await openPanel(user);
     const off = await within(panel).findByTestId('assistant-capability-off');
     expect(within(off).getByText('Assistant turned off')).toBeInTheDocument();
-    expect(within(off).getByText(/DEC-016/)).toBeInTheDocument();
+    expectDecisions(off, 'DEC-016');
     expect(within(off).getByText(/can still be rejected/)).toBeInTheDocument();
     expect(within(panel).queryByRole('form', { name: 'Ask the assistant' })).toBeNull();
     const card = await within(panel).findByRole('listitem', {
@@ -368,9 +391,7 @@ describe('SCR-S-50 AssistantPanel', () => {
       name: 'Tell U12 families about the pitch change',
     });
     expect(await within(card).findByText('Assistant turned off')).toBeInTheDocument();
-    expect(
-      within(card).getByText(/Error code: ACCESS_DENIED \(CAPABILITY_DISABLED\)/),
-    ).toBeInTheDocument();
+    expect(getErrorCode(card, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
     expect(within(card).queryByText('Not available to you')).toBeNull();
   });
 
@@ -389,7 +410,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     render(app.at('/today'));
     const panel = await openPanel(user);
     const unknown = await within(panel).findByTestId('assistant-capability-unknown');
-    expect(within(unknown).getByText(/Error code: INTERNAL_ERROR/)).toBeInTheDocument();
+    expect(getErrorCode(unknown, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(within(unknown).getByText(/rejecting stays available/)).toBeInTheDocument();
     expect(within(panel).queryByText(/Loading whether the assistant is turned on/)).toBeNull();
     // Until the switch is known only Reject is offered; nothing is guessed either way.
@@ -470,7 +491,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     await user.click(within(form).getByRole('button', { name: 'Record outcome' }));
     expect(
       await within(panel).findByText(
-        'Outcome recorded for “Tell U12 families about the pitch change”. Recommendation applied; apply applied.',
+        'Outcome recorded for “Tell U12 families about the pitch change”: applied.',
       ),
     ).toBeInTheDocument();
     // The settled recommendation left "Awaiting review" after the lists were re-read.
@@ -486,7 +507,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     );
     expect(
       within(panel).getByText(
-        'Outcome recorded for “Tell U12 families about the pitch change”. Recommendation applied; apply applied.',
+        'Outcome recorded for “Tell U12 families about the pitch change”: applied.',
       ),
     ).toBeInTheDocument();
     expect(within(panel).getByRole('status')).toHaveTextContent(/Outcome recorded/);
@@ -517,7 +538,7 @@ describe('SCR-S-50 AssistantPanel', () => {
     await user.type(within(form).getByLabelText(/^Evidence/), 'Refund r-1 failed');
     await user.type(within(form).getByLabelText(/^Reason/), 'Provider report');
     await user.click(within(form).getByRole('button', { name: 'Record outcome' }));
-    expect(await within(form).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(form, 'STALE_REVISION')).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
     // The typed evidence stays for the next attempt.
     expect(within(form).getByLabelText(/^Evidence/)).toHaveValue('Refund r-1 failed');

@@ -6,7 +6,9 @@
  *   (`{ path }`, `{ obligations }` for unmet fixture obligations, `{ changeSequence }`, and
  *   `{ code: 'dst_resolution_required', nonexistentLocalDates, ambiguousLocalDates, options }`
  *   from a series edit whose new local start time falls in a daylight-saving gap or overlap).
- * - RESOURCE_CONFLICT: `{ issues: ValidationIssue[], conflictingEventIds }` from publication.
+ * - RESOURCE_CONFLICT: `{ issues: ValidationIssue[], conflictingEventIds }` from publication;
+ *   `{ conflicts: [{ code, message, party? }], conflictingEventIds }` from a command on one event or
+ *   game.
  * - ACCESS_DENIED: `{ action }`, the permission the principal lacks (staff see which one, §4.10).
  * - ELIGIBILITY_FAILED: `{ code: 'inspection_required', latestInspection }` from release.
  * - STALE_REVISION: `{ expectedRevision, currentRevision }`.
@@ -97,6 +99,33 @@ export function conflictIssues(error: ApiError | null): ValidationIssue[] {
   return Array.isArray(issues) ? (issues as ValidationIssue[]) : [];
 }
 
+/** One reason a single event or game cannot take the chosen time. */
+export interface TimeConflict {
+  code: string;
+  message: string;
+  /** The team entry that is busy or needs its rest; null when the reason is the space. */
+  teamEntryId: string | null;
+}
+
+/** The conflicts a RESOURCE_CONFLICT answer to a command on one event or game lists. */
+export function timeConflicts(error: ApiError | null): TimeConflict[] {
+  if (!error || error.code !== 'RESOURCE_CONFLICT') return [];
+  const list = asRecord(error.details)?.conflicts;
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((conflict) => asRecord(conflict))
+    .filter((conflict): conflict is Record<string, unknown> => conflict !== null)
+    .map((conflict) => {
+      const party = asRecord(conflict.party);
+      return {
+        code: String(conflict.code ?? 'conflict'),
+        message: String(conflict.message ?? ''),
+        teamEntryId:
+          party?.partyType === 'team' && typeof party.partyId === 'string' ? party.partyId : null,
+      };
+    });
+}
+
 export function conflictingEventIds(error: ApiError | null): string[] {
   if (!error || error.code !== 'RESOURCE_CONFLICT') return [];
   const ids = asRecord(error.details)?.conflictingEventIds;
@@ -172,4 +201,56 @@ export function restrictionReleaseRequired(
     ? details.restrictionIds.filter((id): id is string => typeof id === 'string')
     : [];
   return { restrictionIds: ids };
+}
+
+/** One time that could not be booked: what holds the space, or why it cannot be used then. */
+export interface SpaceConflict {
+  /** The refused occurrence's start when several times were asked for at once; null for one. */
+  start: string | null;
+  holders: { title: string; scheduledStart: string; scheduledEnd: string }[];
+  /** The API's own words, for a refusal no other activity explains (a closure, opening hours). */
+  messages: string[];
+}
+
+/**
+ * RESOURCE_CONFLICT of a command that books a space (SPK-SCHED-001, SPK-UX-008):
+ * `{ conflicts: [{ occurrenceStart?, conflictingEventIds, details | message }], conflictingEvents }`.
+ * Empty when the answer names nothing (another booking took the space in the same moment).
+ */
+export function spaceConflicts(error: ApiError | null): SpaceConflict[] {
+  if (!error || error.code !== 'RESOURCE_CONFLICT') return [];
+  const details = asRecord(error.details);
+  if (!details || !Array.isArray(details.conflicts)) return [];
+  const events = new Map<string, { title: string; scheduledStart: string; scheduledEnd: string }>();
+  for (const item of Array.isArray(details.conflictingEvents) ? details.conflictingEvents : []) {
+    const event = asRecord(item);
+    if (event && typeof event.eventId === 'string') {
+      events.set(event.eventId, {
+        title: String(event.title ?? ''),
+        scheduledStart: String(event.scheduledStart ?? ''),
+        scheduledEnd: String(event.scheduledEnd ?? ''),
+      });
+    }
+  }
+  return details.conflicts.flatMap((item): SpaceConflict[] => {
+    const conflict = asRecord(item);
+    if (!conflict) return [];
+    const reasons = Array.isArray(conflict.details) ? conflict.details : [conflict];
+    return [
+      {
+        start: typeof conflict.occurrenceStart === 'string' ? conflict.occurrenceStart : null,
+        holders: strings(conflict.conflictingEventIds).flatMap((id) => {
+          const event = events.get(id);
+          return event ? [event] : [];
+        }),
+        messages: [
+          ...new Set(
+            reasons
+              .map((r) => asRecord(r)?.message)
+              .filter((m): m is string => typeof m === 'string'),
+          ),
+        ],
+      },
+    ];
+  });
 }

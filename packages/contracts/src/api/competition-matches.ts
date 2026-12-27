@@ -195,6 +195,11 @@ export type ResultRevision = z.infer<typeof ResultRevisionSchema>;
 
 const resultShape = {
   classification: ResultClassificationSchema,
+  /**
+   * Required for a completed match. A forfeit takes the season's rule-set score against the
+   * forfeiting side: leave the scores out, or send that score; another one is refused with
+   * `FORFEIT_SCORE_MISMATCH` (SPK-RESULT-002).
+   */
   homeScore: Score.optional(),
   awayScore: Score.optional(),
   /** Required for a forfeit: the entry that forfeited. */
@@ -225,9 +230,9 @@ function refineResult<T extends z.ZodType<ResultShapeOutput>>(schema: T): T {
   return schema
     .refine(
       (b) =>
-        !(b.classification === 'completed' || b.classification === 'forfeit') ||
+        b.classification !== 'completed' ||
         (b.homeScore !== undefined && b.awayScore !== undefined),
-      { message: 'scores are required for a completed or forfeited match', path: ['homeScore'] },
+      { message: 'scores are required for a completed match', path: ['homeScore'] },
     )
     .refine((b) => b.classification !== 'forfeit' || b.forfeitingEntryId !== undefined, {
       message: 'a forfeit names the forfeiting entry',
@@ -605,7 +610,7 @@ export const CreateFixtureSpecificationBody = withCommandMeta({
   /** CMP-15 compressed play (tournaments): optional cap of games per team per day. */
   maxGamesPerTeamPerDay: z.number().int().min(1).max(20).optional(),
   /** CMP-15: officials each game needs (reported per day, assigned in workforce). */
-  officialsPerGame: z.number().int().min(1).max(10).optional(),
+  officialsPerGame: z.number().int().min(0).max(10).optional(),
 })
   .refine((b) => b.startsOn <= b.endsOn, { message: 'startsOn must not be after endsOn' })
   .openapi('CreateFixtureSpecificationRequest');
@@ -637,7 +642,7 @@ export const UpdateFixtureSpecificationBody = withCommandMeta({
   playoffStructure: PlayoffStructureSchema.nullable().optional(),
   fairnessPreferences: z.array(FairnessPreferenceSchema).max(20).optional(),
   maxGamesPerTeamPerDay: z.number().int().min(1).max(20).nullable().optional(),
-  officialsPerGame: z.number().int().min(1).max(10).nullable().optional(),
+  officialsPerGame: z.number().int().min(0).max(10).nullable().optional(),
 })
   .extend({ expectedRevision: Revision })
   .refine((b) => !b.startsOn || !b.endsOn || b.startsOn <= b.endsOn, {
@@ -660,6 +665,14 @@ export const GenerateFixturesBody = withCommandMeta({
   searchSettings: SearchSettingsSchema.default({ maxCandidates: 40, timeLimitMs: 2_000, seed: 1 }),
   /** Compute and record the run without creating fixtures or a schedule draft. */
   dryRun: z.boolean().default(false),
+  /**
+   * SPK-FIX-002, SPK-FIX-005: replace the division's generated games that were never published.
+   * Their open draft is discarded and the games are canceled in the same transaction that creates
+   * the new ones. Without it a division that has such games is refused with RESOURCE_CONFLICT
+   * `DIVISION_HAS_FIXTURES` and `replaceable: true`; a division with a game that was ever
+   * published, played or added by hand is refused either way (`replaceable: false`).
+   */
+  replaceUnpublished: z.boolean().optional(),
   draftName: z.string().trim().min(1).max(200).optional(),
 }).openapi('GenerateFixturesRequest');
 export type GenerateFixturesInput = z.infer<typeof GenerateFixturesBody>;
@@ -756,6 +769,39 @@ export const SolverExplanationSchema = z
     stoppedBy: z.enum(['exhausted', 'candidate_limit', 'time_limit', 'proof']),
     /** Why the outcome is what it is, in plain words (SPK-AT-011). */
     summary: z.string(),
+    /**
+     * SPK-FIX-001, SPK-SCHED-002: start times left out because the calendar already holds the
+     * space then (other bookings and divisions, slot holds, closures), one per space and start.
+     * Absent on runs recorded before the generator read the calendar.
+     */
+    occupiedStartTimes: z.number().int().optional(),
+    /**
+     * SPK-FIX-001, SPK-SCHED-005: start times left out because the unpublished schedule draft of
+     * another division wants the space then, one per space and start, by division. Absent when no
+     * such draft was in the way.
+     */
+    plannedElsewhere: z
+      .array(
+        z.object({
+          divisionId: z.uuid(),
+          divisionName: z.string(),
+          scheduleDraftId: z.uuid(),
+          startTimes: z.number().int(),
+        }),
+      )
+      .optional(),
+    /**
+     * SPK-SCHED-004: the minutes between two games of one team the run planned with: the larger
+     * of the specification's own minimum and the least the schedule accepts at the facility.
+     * Absent on runs recorded before this was kept.
+     */
+    teamRest: z
+      .object({
+        specified: z.number().int(),
+        required: z.number().int(),
+        applied: z.number().int(),
+      })
+      .optional(),
     /**
      * CMP-15 (compressed play, SPK-FIX-004): per facility-local day, the games proposed, the most
      * games running at once, and the official assignments they need (null when the specification
@@ -953,6 +999,12 @@ export const MatchSheetSchema = z
             roles: z.array(TeamRoleSchema),
             /** The player's latest check-in mark (fixture attendance); null when unmarked or in the captain view. */
             attendance: z.enum(['present', 'absent']).nullable(),
+            /**
+             * False when the league's rules keep the player out of this game (a suspension, an age
+             * limit), so the official knows whom not to let play; the reason stays with the league.
+             * Null in the captain view, whose roster shows it already.
+             */
+            mayPlay: z.boolean().nullable(),
           }),
         ),
         /** Players of the side marked present. */
@@ -1054,6 +1106,9 @@ export const IncidentSchema = z
     fixtureId: z.uuid().nullable(),
     seasonId: z.uuid().nullable(),
     competitionId: z.uuid().nullable(),
+    /** S 4d: the program session an injury or operational incident happened in, and its facility. */
+    sessionId: z.uuid().nullable(),
+    facilityId: z.uuid().nullable(),
     subjectPersonId: z.uuid().nullable(),
     teamEntryId: z.uuid().nullable(),
     resultRevisionId: z.uuid().nullable(),
@@ -1080,6 +1135,12 @@ export const CreateIncidentBody = withCommandMeta({
   fixtureId: z.uuid().optional(),
   seasonId: z.uuid().optional(),
   competitionId: z.uuid().optional(),
+  /**
+   * S 4d: a program session the incident happened in (with its offering); its assigned coach may
+   * report an injury or an operational incident there. Never with a fixture.
+   */
+  offeringId: z.uuid().optional(),
+  sessionId: z.uuid().optional(),
   subjectPersonId: z.uuid().optional(),
   teamEntryId: z.uuid().optional(),
   occurredAt: Instant.optional(),
@@ -1099,6 +1160,19 @@ export const CreateIncidentBody = withCommandMeta({
     message: 'a card names the carded person',
     path: ['subjectPersonId'],
   })
+  .refine((i) => (i.sessionId === undefined) === (i.offeringId === undefined), {
+    message: 'a session is named with its offering',
+    path: ['offeringId'],
+  })
+  .refine(
+    (i) =>
+      i.sessionId === undefined ||
+      ((i.kind === 'injury' || i.kind === 'operational') && i.fixtureId === undefined),
+    {
+      message: 'a session incident is an injury or an operational incident, without a fixture',
+      path: ['sessionId'],
+    },
+  )
   .openapi('CreateIncidentRequest');
 export type CreateIncidentInput = z.infer<typeof CreateIncidentBody>;
 
@@ -1112,6 +1186,7 @@ export type UpdateIncidentInput = z.infer<typeof UpdateIncidentBody>;
 
 export const ListIncidentsQuery = z.object({
   fixtureId: z.uuid().optional(),
+  sessionId: z.uuid().optional(),
   seasonId: z.uuid().optional(),
   subjectPersonId: z.uuid().optional(),
   status: IncidentStatusSchema.optional(),

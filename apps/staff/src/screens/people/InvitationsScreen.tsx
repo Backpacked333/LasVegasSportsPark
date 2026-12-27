@@ -7,6 +7,7 @@
  * The token is never returned by a list. Roles without `identity.read_invitations` see "not
  * available to you"; an ACCESS_DENIED answer reads the same.
  */
+import { codeLabel } from '../../ui/codes';
 import { useState } from 'react';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -26,8 +27,10 @@ export const READ_INVITATIONS_ACTION = 'identity.read_invitations';
 function InvitationList({ status }: { status: string }) {
   // Announced here: after a revoke the re-read list may no longer hold the card (pending filter).
   const [outcome, setOutcome] = useState<string | null>(null);
+  const { mayRead } = usePermissions();
   const pages = useApiPages({
     path: '/invitations',
+    enabled: mayRead(READ_INVITATIONS_ACTION),
     request: {
       query: {
         limit: INVITATIONS_PAGE_SIZE,
@@ -87,7 +90,7 @@ export function InvitationsScreen() {
           <SelectField
             label="Status"
             placeholder="Any status"
-            options={INVITATION_STATUSES.map((s) => ({ value: s, label: s }))}
+            options={INVITATION_STATUSES.map((s) => ({ value: s, label: codeLabel(s) }))}
             value={status}
             onChange={setStatus}
           />

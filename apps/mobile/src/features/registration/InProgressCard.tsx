@@ -23,6 +23,7 @@ import { Button } from '../../ui/Button';
 import { ListRow } from '../../ui/ListRow';
 import { StateView } from '../../ui/StateView';
 import { spacing } from '../../ui/theme';
+import { deskCode, waitingReservation } from './desk-words';
 import {
   basketInProgress,
   checkoutsNeedingAttention,
@@ -53,6 +54,12 @@ function ReadError({ error, onRetry }: { error: ApiError | null; onRetry: () => 
 
 function lineCount(basket: Basket): string {
   return `${basket.lines.length} registration${basket.lines.length === 1 ? '' : 's'}`;
+}
+
+/** "1 registration", or "Code K7M-4QP. 1 registration" once it is reserved for the desk. */
+function cartDetail(basket: Basket): string {
+  const reserved = waitingReservation(basket);
+  return reserved ? `Code ${deskCode(reserved.code)}. ${lineCount(basket)}` : lineCount(basket);
 }
 
 export function InProgressCard() {
@@ -127,11 +134,15 @@ export function InProgressCard() {
         {active.map((basket) => (
           <ListRow
             key={basket.id}
-            title="Your cart"
-            detail={lineCount(basket)}
+            title={waitingReservation(basket) ? 'Pay at the front desk' : 'Your cart'}
+            detail={cartDetail(basket)}
             status={basketStatus(basket, now, zone)}
             onPress={() => router.push(registrationRoutes.basket(basket.id))}
-            accessibilityHint="Continues this registration"
+            accessibilityHint={
+              waitingReservation(basket)
+                ? 'Shows your code and how long the place is kept'
+                : 'Continues this registration'
+            }
             testID={`resume-basket-${basket.id}`}
           />
         ))}

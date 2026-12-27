@@ -55,6 +55,21 @@ describe('SCR-C-25 MyContributionsScreen', () => {
   afterEach(settleApps);
   beforeEach(() => mockRouter.push.mockClear());
 
+  it('SPK-PAY-004: a share of a team fee that is already settled reads "Nothing to pay", not "Requested"', async () => {
+    renderList({
+      'GET /me/contribution-requests': pageOf([
+        contributionRequest({
+          obligation: { ...contributionRequest().obligation, status: 'settled' },
+        }),
+      ]),
+    });
+    expect(
+      await screen.findByRole('button', {
+        name: 'Fall 2026 team fee, Your share: $75.00, Nothing to pay',
+      }),
+    ).toBeOnTheScreen();
+  });
+
   it('SPK-PAY-004: lists the contributions asked of you and of the people you pay for, each with its own status', async () => {
     const app = renderList();
     expect(
@@ -100,8 +115,9 @@ describe('SCR-C-25 MyContributionsScreen', () => {
         name: 'Fall 2026 team fee, Your share: $75.00, Payment outcome being confirmed. Do not pay again.',
       }),
     ).toBeOnTheScreen();
+    // Whose share it is comes from a read of its own.
     expect(
-      screen.getByRole('button', {
+      await screen.findByRole('button', {
         name: "Fall 2026 team fee, Sam's share: $50.00, Paid on Oct 23, 2026",
       }),
     ).toBeOnTheScreen();

@@ -1,0 +1,14 @@
+diff --git a/index.js b/index.js
+index d45e67d91d38c91d05e68e8b338e4bc2de591dcc..efad6e64198d01f4353134a5788606220af261c0 100644
+--- a/index.js
++++ b/index.js
+@@ -1,6 +1,8 @@
+ 'use strict';
+ const strictUriEncode = require('strict-uri-encode');
+-const decodeComponent = require('decode-uri-component');
++// decode-uri-component >= 0.5.1 (GHSA-qr28-fpjm-wq7f) is an ES module: take its default export.
++const decodeModule = require('decode-uri-component');
++const decodeComponent = decodeModule.default || decodeModule;
+ const splitOnFirst = require('split-on-first');
+ const filterObject = require('filter-obj');
+ 

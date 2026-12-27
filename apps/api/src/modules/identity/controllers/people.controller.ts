@@ -1,6 +1,7 @@
 import { Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import {
   AddContactPointBody,
+  CreateOwnPersonBody,
   CreatePersonBody,
   IssueClaimBody,
   MakePrimaryContactPointBody,
@@ -10,6 +11,7 @@ import {
   UpdatePersonBody,
   z,
   type Claim,
+  type CodeEmail,
   type ContactPoint,
   type ContactPointRemoved,
   type MakePrimaryContactPointResponse,
@@ -21,14 +23,17 @@ import {
   type PersonSearchResult,
   type Principal,
   type UpdatePersonResponse,
+  errors,
 } from '@sportspark/contracts';
 import {
   CurrentPrincipal,
+  CurrentVerifiedIdentity,
   Idempotent,
   RecordAuthority,
   ZodBody,
   ZodParams,
   ZodQuery,
+  type VerifiedIdentity,
 } from '../../../kernel';
 import { CorrelationId } from '../identity.shared';
 import { AuthorityReadsService } from '../services/authority-reads.service';
@@ -64,6 +69,7 @@ export class PeopleController {
               givenName: p.givenName,
               familyName: p.familyName,
               dateOfBirth: p.dateOfBirth,
+              colour: p.colour,
               status: p.status,
               mergedIntoPersonId: p.mergedIntoPersonId,
               revision: p.revision,
@@ -82,11 +88,26 @@ export class PeopleController {
         personId: principal.personId,
         staffRoles: principal.staffRoles,
         facilityIds: principal.facilityIds,
+        ...(principal.withheldStaffRoles ? { secondStepRequired: true } : {}),
       },
       person,
       staffMemberships,
       authorities,
     };
+  }
+
+  /** POST /v1/me/person: the signed-in account's own adult record (SPK-IAM-001, SCR-C-01). */
+  @Post('me/person')
+  @Idempotent()
+  @RecordAuthority('person', 'organization')
+  createOwnPerson(
+    @CurrentPrincipal() principal: Principal,
+    @CurrentVerifiedIdentity() identity: VerifiedIdentity | null,
+    @ZodBody(CreateOwnPersonBody) body: z.infer<typeof CreateOwnPersonBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<PersonDetail> {
+    if (!identity) throw errors.authenticationRequired();
+    return this.people.createOwnPerson(principal, identity, body, correlationId);
   }
 
   @Post('people')
@@ -203,7 +224,7 @@ export class PeopleController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
     @ZodBody(IssueClaimBody) body: z.infer<typeof IssueClaimBody>,
     @CorrelationId() correlationId: string | null,
-  ): Promise<Claim & { token: string }> {
+  ): Promise<Claim & CodeEmail & { token: string }> {
     return this.claims.issue(principal, params.id, body, correlationId);
   }
 }

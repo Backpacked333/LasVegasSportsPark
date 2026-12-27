@@ -126,6 +126,25 @@ export function PersonReferenceField({
   hint?: string;
 }) {
   const valid = PERSON_REFERENCE.test(value.trim());
+  // Walkthrough wording: once a person is chosen the field shows who it is, never the reference
+  // itself; "Change" clears it to type or search again. The reference stays on the element.
+  if (valid) {
+    return (
+      <div role="group" aria-label={label} data-person-id={value.trim()}>
+        <p aria-live="polite">
+          {person}: <PersonName id={value.trim()} />{' '}
+          <Button
+            variant="secondary"
+            aria-label={`Change ${person.toLowerCase()}`}
+            onClick={() => onChange('')}
+          >
+            Change
+          </Button>
+        </p>
+        {error ? <span className="rf-error">{error}</span> : null}
+      </div>
+    );
+  }
   return (
     <div>
       <TextField
@@ -136,13 +155,7 @@ export function PersonReferenceField({
         onChange={onChange}
         error={error}
       />
-      {valid ? (
-        <p className="caption" aria-live="polite">
-          {person}: <PersonName id={value.trim()} />
-        </p>
-      ) : (
-        <PersonSearch label={person} onChoose={onChange} />
-      )}
+      <PersonSearch label={person} onChoose={onChange} />
     </div>
   );
 }

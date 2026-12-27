@@ -4,8 +4,8 @@
  * so a person who knows what they want can type it instead of walking the menus.
  *
  * A destination belongs to one of the fourteen areas (or to the coach and referee workspace) and
- * is offered only when `GET /v1/me/permissions` lists that area for the viewer (K-05): the same
- * rule as the sidebar. Listing a destination never grants anything: the screen it opens still
+ * is offered only when `GET /v1/me/permissions` lists that area for the viewer (K-05) and allows
+ * the read the screen opens with (`screen-reads.ts`): the same rule as the sidebar. Listing a destination never grants anything: the screen it opens still
  * renders what the API answers (ACCESS_DENIED as "not available", a capability that is turned off
  * as turned off).
  */
@@ -42,6 +42,8 @@ const AREA_SCREENS: Readonly<
   arrival: [
     ['/arrival/attendance', 'Session attendance', 'check in roll call present'],
     ['/arrival/release', 'Supervised release', 'pick up child guardian'],
+    ['/arrival/injuries', 'Injuries', 'hurt accident phone the family'],
+    ['/arrival/print', "Print today's lists", 'paper roster sheet wifi outage'],
     ['/arrival/offline', 'Offline queue', 'sync pending scans'],
   ],
   facilities: [
@@ -54,6 +56,14 @@ const AREA_SCREENS: Readonly<
     ['/leagues/disputes', 'Disputes', 'protest result'],
     ['/leagues/discipline', 'Discipline', 'cards suspension'],
   ],
+  programs: [
+    [
+      '/programs/policies',
+      'Policies and waivers',
+      'eligibility age cancellation refund terms liability waiver form approve',
+    ],
+    ['/programs/entitlements', 'What a registration gives', 'entitlement seat place team entry'],
+  ],
   teams: [['/teams/youth-groups', 'Youth group placement', 'placement board groups']],
   staff: [
     ['/staff/availability', 'Availability and qualifications', 'referee coach certification'],
@@ -63,9 +73,11 @@ const AREA_SCREENS: Readonly<
     ['/people/invitations', 'Invitations', 'invite guardian family'],
     ['/people/access-reviews', 'Access reviews', 'disputed access custody'],
     ['/people/duplicates', 'Duplicate review', 'merge person'],
+    ['/people/privacy-requests', 'Privacy requests', 'delete account erase data copy export'],
   ],
   registrations: [
     ['/registrations/queue', 'Approvals', 'approve registration pending'],
+    ['/registrations/waiting-to-pay', 'Waiting to pay', 'desk reserved code take payment cash'],
     ['/registrations/assisted', 'Assisted registration', 'register someone enroll'],
     ['/registrations/waitlists', 'Waitlists', 'waiting list offer'],
     ['/registrations/enrollments', 'Cancellations and transfers', 'cancel transfer enrollment'],
@@ -91,6 +103,7 @@ const AREA_SCREENS: Readonly<
     ['/admin/integrations', 'Integrations and settings', 'configuration providers'],
     ['/admin/capabilities', 'Capability switches', 'feature turn on off'],
     ['/admin/provider-events', 'Provider events', 'webhooks'],
+    ['/admin/decisions', 'Open decisions', 'policy settle owner questions'],
     ['/admin/migration', 'Migration imports', 'import batch reconciliation'],
     ['/admin/cases', 'Support cases', 'help ticket'],
     ['/admin/access-hardware', 'Access hardware', 'gates readers doors'],

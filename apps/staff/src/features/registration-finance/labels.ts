@@ -12,6 +12,7 @@
  */
 import type { Schema } from '@sportspark/api-client';
 import type { StatusTone } from '../../ui/StatusBadge';
+import { formatMoney } from './format';
 
 export interface Badge {
   tone: StatusTone;
@@ -173,13 +174,66 @@ export const CHECKOUT_STATUS: Labels<Schema<'CheckoutStatus'>> = {
 
 export const PAYMENT_STATUS: Labels<Schema<'PaymentAttemptStatus'>> = {
   created: { tone: 'pending', label: 'Attempt created' },
-  action_required: { tone: 'pending', label: 'Attempt action required' },
+  action_required: { tone: 'pending', label: 'Attempt waiting for the payer' },
   processing: { tone: 'pending', label: 'Attempt processing' },
   succeeded: { tone: 'success', label: 'Attempt succeeded' },
   failed: { tone: 'danger', label: 'Attempt failed' },
   canceled: { tone: 'neutral', label: 'Attempt canceled' },
   unknown: { tone: 'warning', label: 'Attempt unknown: reconcile before any retry' },
 };
+
+/** What an attempt that waits for its payer waits for (`waitingFor`, SPK-PAY-007). */
+export function waitingWords(waitingFor: 'card_page' | 'bank' | null | undefined): string {
+  if (waitingFor === 'card_page') return 'The payer has a card page open to enter their card.';
+  if (waitingFor === 'bank') return "The payer's bank asks them to confirm this payment.";
+  return 'The payer has a step left at the payment provider.';
+}
+
+/** SPK-PAY-008/010/011: where a questioned card payment stands. */
+export const DISPUTE_STATUS: Labels<Schema<'PaymentDisputeStatus'>> = {
+  inquiry: { tone: 'warning', label: 'The bank asks a question' },
+  needs_response: { tone: 'danger', label: 'Needs an answer' },
+  under_review: { tone: 'pending', label: 'The bank is deciding' },
+  appealed: { tone: 'warning', label: 'Being looked at again' },
+  won: { tone: 'success', label: 'Won: the money came back' },
+  lost: { tone: 'danger', label: 'Lost' },
+  closed: { tone: 'neutral', label: 'Closed without a decision' },
+};
+
+/** What to do next about a dispute; null when there is nothing left to do. */
+export function disputeNextStep(status: Schema<'PaymentDisputeStatus'>): string | null {
+  switch (status) {
+    case 'inquiry':
+      return 'Answer the question at the payment provider before the bank takes the money back.';
+    case 'needs_response':
+      return 'The bank took the money back for now. Send the evidence at the payment provider.';
+    case 'under_review':
+      return 'The evidence was sent. The bank answers in its own time.';
+    case 'appealed':
+      return 'Check at the payment provider whether it needs anything more.';
+    case 'lost':
+      return 'The customer kept the money. Decide whether they still owe it.';
+    default:
+      return null;
+  }
+}
+
+/** The card networks' usual reasons, in words; any other is written out. */
+const DISPUTE_REASONS: Readonly<Record<string, string>> = {
+  credit_not_processed: 'says a refund never came',
+  duplicate: 'says they were charged twice',
+  fraudulent: 'says they did not make this payment',
+  general: 'gave no reason',
+  product_not_received: 'says they did not get what they paid for',
+  product_unacceptable: 'says it was not as described',
+  subscription_canceled: 'says they had canceled',
+  unrecognized: 'does not recognize the payment',
+};
+
+export function disputeReason(reason: string): string {
+  const known = DISPUTE_REASONS[reason];
+  return known ? `the customer ${known}` : `reason: ${reason.replace(/_/gu, ' ')}`;
+}
 
 /** PaymentAttemptMachine: an outcome that is not terminal may still need reconciliation. */
 export function paymentUnresolved(status: Schema<'PaymentAttemptStatus'>): boolean {
@@ -336,12 +390,14 @@ export const LEDGER_ACCOUNT: Record<Schema<'LedgerAccount'>, string> = {
   pos_revenue: 'Point-of-sale revenue',
   taxes_payable: 'Taxes payable',
   fees_payable: 'Fees payable',
+  disputed_funds: 'Held for card disputes',
+  dispute_losses: 'Lost card disputes',
 };
 
 export const TENDER_KIND: Record<Schema<'CashTenderKind'>, string> = {
   cash: 'Cash',
   check: 'Check',
-  external_terminal: 'External terminal',
+  external_terminal: 'Card on our own terminal',
 };
 
 /** Order payment state (SPK-PAY-002); `awaiting_payment` never reads as paid. */
@@ -350,6 +406,18 @@ export const ORDER_PAYMENT_STATUS: Labels<Schema<'Order'>['paymentStatus']> = {
   paid: { tone: 'success', label: 'Payment paid' },
   canceled: { tone: 'neutral', label: 'Payment canceled' },
 };
+
+/** The order's payment badge; what a desk payment taken back made owed again is never "paid". */
+export function orderPaymentLabel(
+  order: Pick<Schema<'Order'>, 'paymentStatus' | 'owedAgainMinor' | 'currency'>,
+): Badge {
+  return order.paymentStatus === 'paid' && order.owedAgainMinor
+    ? {
+        tone: 'warning',
+        label: `Payment taken back, ${formatMoney(order.owedAgainMinor, order.currency)} owed`,
+      }
+    : ORDER_PAYMENT_STATUS[order.paymentStatus];
+}
 
 /** Order fulfillment state (§4.11): `recovery_required` is money received, fulfillment incomplete. */
 export const ORDER_FULFILLMENT_STATUS: Labels<Schema<'Order'>['fulfillmentStatus']> = {
@@ -377,6 +445,14 @@ export const PACKAGE_STATUS: Labels<Schema<'PackageEntitlementStatus'>> = {
   revoked: { tone: 'neutral', label: 'Package revoked' },
 };
 
+/** Makeup state (SPK-YOUTH-004). */
+export const MAKEUP_STATUS: Labels<Schema<'MakeupEntitlementStatus'>> = {
+  active: { tone: 'success', label: 'Ready to use' },
+  exhausted: { tone: 'neutral', label: 'Used' },
+  expired: { tone: 'neutral', label: 'Expired' },
+  revoked: { tone: 'neutral', label: 'Taken back' },
+};
+
 /** Membership suspension state (ENR-12, SPK-COND-001). */
 export const SUSPENSION_STATUS: Labels<Schema<'MembershipSuspension'>['status']> = {
   active: { tone: 'warning', label: 'Suspension active' },
@@ -392,3 +468,26 @@ export const OPERATION_STATUS: Labels<Schema<'Operation'>['status']> = {
   recovery_required: { tone: 'danger', label: 'Operation recovery_required' },
   compensated: { tone: 'neutral', label: 'Operation compensated' },
 };
+
+/**
+ * What a payment or refund was for, in words (walkthrough wording: never "pos sale"). Lower case,
+ * to sit inside a sentence ("front desk sale payment"); `purposeLabel` starts with a capital.
+ */
+const PURPOSE_WORDS: Readonly<Record<string, string>> = {
+  checkout: 'online checkout',
+  obligation: 'balance',
+  contribution: 'team contribution',
+  installment: 'installment',
+  pos_sale: 'front desk sale',
+  customer_refund: 'customer refund',
+  compensation: 'compensation',
+};
+
+export function purposeWords(purpose: string): string {
+  return PURPOSE_WORDS[purpose] ?? purpose.replace(/[._]+/gu, ' ');
+}
+
+export function purposeLabel(purpose: string): string {
+  const words = purposeWords(purpose);
+  return `${words[0]!.toUpperCase()}${words.slice(1)}`;
+}

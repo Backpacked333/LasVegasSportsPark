@@ -1,106 +1,244 @@
 name: Deploy
 
-# Builds the API image, migrates the target database, and records the evidence a release ledger
-# row needs (spec §6.8 item 11: build and environment). The deploy step itself is a placeholder
-# until the hosting decision (DEC-021) names the container host; see docs/deploy/production.md.
+# Puts one commit on a server (spec §4.1, §5.8, §6.8 item 11; docs/deploy/production.md section 2):
+# checks that the commit may go there, builds its three images, and runs deploy/release.sh on the
+# server over SSH, which backs the database up, applies the migrations, starts the new release,
+# waits until it is healthy and puts the previous one back when it is not. The server needs only
+# Docker and its own environment file; no database password is stored here.
 #
-# GitHub environments `staging` and `production` hold the secret DATABASE_URL (a direct or
-# session-pooler connection string) and, for production, required reviewers.
+# The GitHub environments `staging` and `production` each hold:
+#   secrets    DEPLOY_HOST, DEPLOY_USER, DEPLOY_KEY (private key), DEPLOY_HOST_KEY (known_hosts line)
+#   variables  DEPLOY_PORT (22) and DEPLOY_PATH (/opt/sportspark), only when they differ
+# and `production` has required reviewers. The staff site's public settings are repository
+# variables with the environment's name in front: PRODUCTION_VITE_AUTH_ISSUER and
+# PRODUCTION_VITE_AUTH_CLIENT_ID (STAGING_... for staging), ..._VITE_ORGANIZATION_SLUG (without it
+# nobody's first sign-in is registered), and when the identity provider needs them
+# ..._VITE_AUTH_AUDIENCE, ..._VITE_AUTH_SCOPE and ..._VITE_AUTH_BEARER. For the customer app's links:
+# ..._VITE_LINK_HOST and ..._SPORTSPARK_IOS_BUNDLE_ID, _APPLE_TEAM_ID, _ANDROID_PACKAGE,
+# _ANDROID_CERT_FINGERPRINTS, _IOS_STORE_URL, _ANDROID_STORE_URL, _SUPPORT_PHONE, _SUPPORT_EMAIL and
+# _PRIVACY_URL (docs/deploy/production.md section 3a), and, when the API is set to other values,
+# ..._IDENTITY_PRIVACY_REQUEST_DAYS, ..._IDENTITY_PAYMENT_RECORDS_KEPT_YEARS and
+# ..._IDENTITY_FORMS_KEPT_UNTIL_AGE. STAGING_PASSCODE_SIGN_IN=true builds a staging site that signs
+# in with the staging passcode, for as long as no identity provider is chosen.
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Target environment
+        description: Where to
         type: choice
         options: [staging, production]
         required: true
+      action:
+        description: Release this commit, or put the previous release back
+        type: choice
+        options: [release, roll back]
+        default: release
+        required: true
+      confirm:
+        description: For production, type the word production
+        type: string
+        required: false
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: deploy-${{ inputs.environment }}
   cancel-in-progress: false
 
+env:
+  REGISTRY: ghcr.io
+
 jobs:
-  image:
-    name: Build and push the image
+  guard:
+    name: May this commit go to ${{ inputs.environment }}
     runs-on: ubuntu-latest
-    outputs:
-      image: ${{ steps.meta.outputs.image }}
-      digest: ${{ steps.push.outputs.digest }}
+    permissions:
+      contents: read
+      checks: read
+    steps:
+      - name: Production needs the word, the main branch, and green checks on this commit
+        if: inputs.environment == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRM: ${{ inputs.confirm }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          if [ "$CONFIRM" != production ]; then
+            echo "::error::Type the word production in the confirm field to change production."
+            exit 1
+          fi
+          # Going back must work when main is broken: it installs what already ran there.
+          if [ "$ACTION" = 'roll back' ]; then exit 0; fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Production takes releases from main only; this run is on $GITHUB_REF."
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | [.name, .status, (.conclusion // "-")] | @tsv' > checks.tsv
+          missing=0
+          while IFS= read -r name; do
+            if ! awk -F '\t' -v name="$name" '$1 == name && $3 == "success" {ok = 1} END {exit !ok}' checks.tsv; then
+              echo "::error::The check \"$name\" has not passed on $GITHUB_SHA."
+              missing=1
+            fi
+          done <<'CHECKS'
+          Lint, typecheck, test (PGlite)
+          Test against PostgreSQL (true concurrency)
+          Container image (builds, refuses fakes in production, migrates, serves, drains)
+          Server stack (release, roll back, back up, restore, over TLS)
+          Staff dashboard in a browser (smoke; not §6.3 acceptance)
+          Dependency advisories (production dependencies)
+          Secret scanning
+          CHECKS
+          exit "$missing"
+
+  images:
+    name: Build the ${{ matrix.name }} image
+    needs: guard
+    if: inputs.action == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { name: api, target: runtime }
+          - { name: web, target: web }
+          - { name: operations, target: operations }
     steps:
       - uses: actions/checkout@v4
-      - id: meta
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/sportspark-api" >> "$GITHUB_OUTPUT"
+      - id: name
+        run: echo "image=$REGISTRY/${GITHUB_REPOSITORY_OWNER,,}/sportspark-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: push
         uses: docker/build-push-action@v6
         with:
           context: .
+          target: ${{ matrix.target }}
           push: true
+          # SOURCE_COMMIT becomes the `version` GET /v1/health and GET /v1/ready report (spec §5.8).
+          # The staff site refuses to build without an address to sign in at. VITE_SIGN_IN_PAGE=own
+          # with VITE_AUTH_PUBLIC_KEY and VITE_AUTH_APP_CLIENT_IDS: this site shows the sign-in page
+          # itself (docs/deploy/production.md section 3d).
           build-args: |
             SOURCE_COMMIT=${{ github.sha }}
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ github.sha }}
-            ${{ steps.meta.outputs.image }}:${{ inputs.environment }}
-
-  migrate:
-    name: Migrate ${{ inputs.environment }}
-    needs: image
-    runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
-    env:
-      IMAGE: ${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}
-    steps:
-      - uses: docker/login-action@v3
+            VITE_AUTH_ISSUER=${{ vars[format('{0}_VITE_AUTH_ISSUER', inputs.environment)] }}
+            VITE_AUTH_CLIENT_ID=${{ vars[format('{0}_VITE_AUTH_CLIENT_ID', inputs.environment)] }}
+            VITE_AUTH_AUDIENCE=${{ vars[format('{0}_VITE_AUTH_AUDIENCE', inputs.environment)] }}
+            VITE_AUTH_SCOPE=${{ vars[format('{0}_VITE_AUTH_SCOPE', inputs.environment)] }}
+            VITE_AUTH_BEARER=${{ vars[format('{0}_VITE_AUTH_BEARER', inputs.environment)] }}
+            VITE_SIGN_IN_PAGE=${{ vars[format('{0}_VITE_SIGN_IN_PAGE', inputs.environment)] }}
+            VITE_AUTH_PUBLIC_KEY=${{ vars[format('{0}_VITE_AUTH_PUBLIC_KEY', inputs.environment)] }}
+            VITE_AUTH_APP_CLIENT_IDS=${{ vars[format('{0}_VITE_AUTH_APP_CLIENT_IDS', inputs.environment)] }}
+            VITE_PARK_NAME=${{ vars[format('{0}_VITE_PARK_NAME', inputs.environment)] }}
+            VITE_STAGING=${{ inputs.environment == 'staging' && vars.STAGING_PASSCODE_SIGN_IN || '' }}
+            VITE_ORGANIZATION_SLUG=${{ vars[format('{0}_VITE_ORGANIZATION_SLUG', inputs.environment)] }}
+            VITE_LINK_HOST=${{ vars[format('{0}_VITE_LINK_HOST', inputs.environment)] }}
+            SPORTSPARK_IOS_BUNDLE_ID=${{ vars[format('{0}_SPORTSPARK_IOS_BUNDLE_ID', inputs.environment)] }}
+            SPORTSPARK_APPLE_TEAM_ID=${{ vars[format('{0}_SPORTSPARK_APPLE_TEAM_ID', inputs.environment)] }}
+            SPORTSPARK_ANDROID_PACKAGE=${{ vars[format('{0}_SPORTSPARK_ANDROID_PACKAGE', inputs.environment)] }}
+            SPORTSPARK_ANDROID_CERT_FINGERPRINTS=${{ vars[format('{0}_SPORTSPARK_ANDROID_CERT_FINGERPRINTS', inputs.environment)] }}
+            SPORTSPARK_IOS_STORE_URL=${{ vars[format('{0}_SPORTSPARK_IOS_STORE_URL', inputs.environment)] }}
+            SPORTSPARK_ANDROID_STORE_URL=${{ vars[format('{0}_SPORTSPARK_ANDROID_STORE_URL', inputs.environment)] }}
+            SPORTSPARK_SUPPORT_PHONE=${{ vars[format('{0}_SPORTSPARK_SUPPORT_PHONE', inputs.environment)] }}
+            SPORTSPARK_SUPPORT_EMAIL=${{ vars[format('{0}_SPORTSPARK_SUPPORT_EMAIL', inputs.environment)] }}
+            SPORTSPARK_PRIVACY_URL=${{ vars[format('{0}_SPORTSPARK_PRIVACY_URL', inputs.environment)] }}
+            IDENTITY_PRIVACY_REQUEST_DAYS=${{ vars[format('{0}_IDENTITY_PRIVACY_REQUEST_DAYS', inputs.environment)] }}
+            IDENTITY_PAYMENT_RECORDS_KEPT_YEARS=${{ vars[format('{0}_IDENTITY_PAYMENT_RECORDS_KEPT_YEARS', inputs.environment)] }}
+            IDENTITY_FORMS_KEPT_UNTIL_AGE=${{ vars[format('{0}_IDENTITY_FORMS_KEPT_UNTIL_AGE', inputs.environment)] }}
+          # The staff site is built for one environment, so its tag says which.
+          tags: ${{ steps.name.outputs.image }}:${{ github.sha }}-${{ inputs.environment }}
+      - name: Keep the exact digest
+        run: |
+          mkdir -p release
+          name=$(printf '%s' '${{ matrix.name }}' | tr '[:lower:]' '[:upper:]')
+          echo "${name}_IMAGE=${{ steps.name.outputs.image }}@${{ steps.push.outputs.digest }}" > "release/${{ matrix.name }}.env"
+      - uses: actions/upload-artifact@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Pending migrations (dry run)
-        run: docker run --rm -e DATABASE_URL="${{ secrets.DATABASE_URL }}" "$IMAGE" node /app/packages/db/dist/cli/migrate.js --dry-run
-      - name: Apply (holds the migration lock)
-        run: docker run --rm -e DATABASE_URL="${{ secrets.DATABASE_URL }}" "$IMAGE" node /app/packages/db/dist/cli/migrate.js
-      - name: Schema matches this build
-        run: docker run --rm -e DATABASE_URL="${{ secrets.DATABASE_URL }}" "$IMAGE" node /app/packages/db/dist/cli/migrate.js --status
+          name: release-${{ matrix.name }}
+          path: release
+          retention-days: 30
 
   deploy:
-    name: Deploy ${{ inputs.environment }} (pending DEC-021)
-    needs: [image, migrate]
+    name: ${{ inputs.action }} on ${{ inputs.environment }}
+    needs: [guard, images]
+    if: always() && needs.guard.result == 'success' && (needs.images.result == 'success' || inputs.action == 'roll back')
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/sportspark' }}
     steps:
-      - name: Roll out the image to the container host
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: inputs.action == 'release'
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - name: Connect to the server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+        run: ./deploy/connect.sh '${{ inputs.environment }}'
+      # Going back uses what is on the server: the files of the branch this run was started from
+      # may be older, newer or never reviewed.
+      - name: Copy the deployment files
+        if: inputs.action == 'release'
         run: |
-          echo "Hosting is pending DEC-021: no container host is selected, so nothing is rolled out."
-          echo "Roll out ${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }} as two services:"
-          echo "  api    (default command; readiness GET /v1/ready, liveness GET /v1/health)"
-          echo "  worker (command: node dist/worker.js)"
-          echo "See docs/deploy/production.md for the environment each needs."
-
-  evidence:
-    name: Record release evidence
-    needs: [image, migrate, deploy]
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
+          tar -C deploy -cz docker-compose.production.yml release.sh stack.sh .env.production.example |
+            ssh server "mkdir -p '$DEPLOY_PATH/releases' && tar -C '$DEPLOY_PATH' -xz"
+      - name: Let the server pull the images
+        if: inputs.action == 'release'
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | ssh server "docker login '$REGISTRY' --username '${{ github.actor }}' --password-stdin"
+      - name: Release
+        run: |
+          set -o pipefail
+          if [ '${{ inputs.action }}' = release ]; then
+            file="releases/$GITHUB_SHA.env"
+            { echo "RELEASE_VERSION=$GITHUB_SHA"; cat release/*.env; } | tee /dev/stderr | ssh server "cat > '$DEPLOY_PATH/$file'"
+            ssh server "'$DEPLOY_PATH/release.sh' --dry-run '$DEPLOY_PATH/$file'" 2>&1 | tee plan.txt
+            { echo '### Migrations this release applies'; echo '```'; grep -E 'would apply|dry run' plan.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            ssh server "'$DEPLOY_PATH/release.sh' '$DEPLOY_PATH/$file'" 2>&1 | tee release.txt
+          else
+            ssh server "'$DEPLOY_PATH/release.sh' --previous" 2>&1 | tee release.txt
+          fi
+      - name: Forget the image registry on the server
+        if: always() && inputs.action == 'release'
+        run: ssh server "docker logout '$REGISTRY'" || true
+      - name: Record release evidence
+        if: always()
+        run: |
           {
-            echo "### Release evidence (spec §6.8 item 11)"
-            echo ""
-            echo "| Field | Value |"
-            echo "| --- | --- |"
-            echo "| Commit | \`${{ github.sha }}\` |"
-            echo "| Image | \`${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}\` |"
-            echo "| Environment | ${{ inputs.environment }} |"
-            echo "| Migrations | applied; schema current (job migrate) |"
-            echo "| Run | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} |"
-            echo ""
-            echo "Add a row to docs/package-a/release-evidence-ledger.md with these values."
+            echo '### Release evidence (spec §6.8 item 11)'
+            echo
+            echo '| Field | Value |'
+            echo '| --- | --- |'
+            echo "| Commit | \`$GITHUB_SHA\` |"
+            for file in release/*.env; do
+              [ -f "$file" ] && sed -E 's/^([A-Z]+)_IMAGE=(.*)$/| \1 image | `\2` |/' "$file"
+            done
+            echo '| Environment | ${{ inputs.environment }} |'
+            echo '| Action | ${{ inputs.action }}: ${{ job.status }} |'
+            echo '| Run | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} |'
+            echo
+            echo '```'
+            tail -n 40 release.txt 2>/dev/null || echo 'the release did not start'
+            echo '```'
+            echo
+            echo 'Add a row to docs/package-a/release-evidence-ledger.md with these values.'
           } >> "$GITHUB_STEP_SUMMARY"

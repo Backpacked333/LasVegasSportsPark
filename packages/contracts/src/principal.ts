@@ -53,6 +53,12 @@ export const PrincipalSchema = z.object({
    * role then shares `facilityIds`.
    */
   staffScopes: z.array(StaffScopeSchema).optional(),
+  /**
+   * Staff roles this person holds that this sign-in does not carry, because it lacks the second
+   * step they need (§4.14, DEC-091). They grant nothing: they only tell a refusal that signing in
+   * with the second step would help. Absent when nothing is withheld.
+   */
+  withheldStaffRoles: z.array(StaffRole).optional(),
   /** Session identifier used for audit correlation and revocation. */
   sessionId: z.string().nullable(),
   /** Human-readable actor label stored in audit snapshots (never contains child information). */

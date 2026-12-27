@@ -46,6 +46,7 @@ verified unless marked proposed or pending.
 | `applications`         | Intent (the eight SPK-REG-001 intents), participant, submitter snapshot, payer, ApplicationMachine status, `eligibility_result` (policy version, reference date, reasons, alternatives), `override` (actor, reason, original reasons), `requires_approval`                   |
 | `baskets`              | Owner (adult), payer, creator snapshot, `assisted_by_person_id` (staff actor), `fulfillment_mode` `all_or_nothing/partial` (+ explicit acceptance), status, hold expiry, currency, finance `order_ref`, last operation                                                       |
 | `basket_lines`         | Participant, offering, session, team entry, intent, quantity, application, trial link, entitlement, equivalence key, eligibility, price snapshot (catalog `PricingPort`), policy references, approval flag, enrollment and outcome                                           |
+| `desk_reservations`    | 0534: a held basket to be paid at the front desk: facility, six-character code, `pay_by`, who reserved it, `waiting/paid/released/expired` with who ended it                                                                                                                 |
 | `enrollments`          | EnrollmentMachine status with its facts, equivalence key, payer, registrant snapshot and staff actor, source application, basket line, placement, trial, `order_ref`, price snapshot, policies, cancellation policy/consequence, transfer links both ways                    |
 | `placement_requests`   | SPK-PLACE-001 information (availability, preferred competition/division, declared level, positions, requested teammates), PlacementMachine status, proposal/assignment facts and reasons, roster membership reference, operation                                             |
 | `session_bookings`     | Kind `pickup/trial/makeup/session`, SessionBookingMachine status, pool and primary hold, makeup entitlement, session instants (copied), booker snapshot, staff actor, payer, price, policies, eligibility, expiry, who canceled it (`cancel_cause`, 0519)                    |
@@ -81,6 +82,16 @@ including references into identity, catalog and competition tables; editable rec
   refuses an inactive/expired/foreign redemption and a reversal that does not correct a redemption
   of the same entitlement and booking, and moves the counter; `check (redeemed_count <=
 redemption_limit)` is the final guarantee.
+- **SPK-YOUTH-004, one makeup per missed session:** issuing a makeup for a session the person already
+  holds a makeup for is refused (409 `DUPLICATE_ENTITLEMENT`, `details.code = makeup_already_given`), so
+  "a makeup for everyone" can be pressed again after a partial failure. An advisory lock on person and
+  session decides two concurrent issues; a revoked makeup may be given again. The unique index
+  `makeup_entitlements_one_per_session_idx` (0535) refuses a second one from any writer. Makeups
+  that already repeated another when 0535 ran are kept, marked `duplicate_of_makeup_id` and still
+  redeemable; staff may revoke them, and while one stands no other is accepted for that session,
+  also when the first was revoked. To list them:
+  `select id, participant_person_id, duplicate_of_makeup_id from makeup_entitlements where duplicate_of_makeup_id is not null and status = 'active'`.
+  **Verified**, `__tests__/youth.spec.ts`, `__tests__/enrollment-schema.spec.ts`.
 - **SPK-YOUTH-004 / R3-TRACE-B-02:** `makeup_entitlements_origin_referenced` (0520) refuses a
   `session_canceled` or `absence` makeup without its originating session and a `policy_event` one
   without a non-blank reference (`manual` may name neither); the issue command answers 400 for the
@@ -102,6 +113,8 @@ redemption_limit)` is the final guarantee.
 | POST     | `/applications/{id}/accept`, `/decline`, `/withdraw`                                                      | review: program administration (`enrollment.review_application`); withdraw: participant authority or staff                                                                                                             |
 | POST/GET | `/baskets`, `/baskets/{id}`, `/baskets/{id}/lines`, `/lines/{lineId}/remove`                              | the household adult (self) or desk staff (`enrollment.manage_basket`)                                                                                                                                                  |
 | POST     | `/baskets/{id}/hold`, `/release`, `/complete`                                                             | same, re-checked per line; `release` refuses 409 `CHECKOUT_IN_PROGRESS` in a checkout; `complete` if nothing owed                                                                                                      |
+| GET/POST | `/baskets/{id}/desk-reservation`, `/baskets/{id}/reserve-for-desk`                                        | whoever may read / manage the basket: whether, where and until when it can be paid at the front desk; reserving it                                                                                                     |
+| GET      | `/desk-reservations`                                                                                      | front desk, program administration and finance operators at their facilities (`enrollment.read_desk_reservations`): families waiting to pay, by name or code                                                           |
 | GET      | `/enrollments`, `/enrollments/{id}`, `/enrollments/{id}/cancellation-preview`                             | `view` holders (payer and registrant redacted for other adults, SPK-AT-004), staff readers                                                                                                                             |
 | POST     | `/enrollments/{id}/cancel`, `/transfer` (`commit=false` preview), `/complete`                             | participant authority or desk staff; a transfer target requiring approval and complete: program administration                                                                                                         |
 | POST/GET | `/waitlist-entries`, `/waitlist-entries/{id}`, `/withdraw`, `/remove`                                     | participant authority (`enrollment.join_waitlist`); listing an offering's queue: `enrollment.read_waitlist` staff (front desk included) at the offering's facility; `remove` (reason required): program administration |
@@ -173,12 +186,21 @@ participantPersonId, entitlementDefinitionId, at)` says whether the participant,
 expiresAt`): expires an active hold once due, gives the place back, emits
   `enrollment.capacity_released`, then expires the basket (only while `held`; a checkout keeps its
   pending enrollments for finance), the waitlist offer or the pending session booking.
+- `enrollment.remind_desk_payment` on `enrollment.desk_reminder_due` (enqueued with `availableAt` the
+  reminder time): while the place reserved for the front desk still waits for its payment, emits
+  `enrollment.desk_payment_due_soon` for communications; a place that was paid or given up is left
+  alone (SPK-REG-006, SPK-COMMS-002).
 - `enrollment.offer_waitlist` on `enrollment.capacity_released`: offers free places by priority,
   each offer holding every pool its participant needs until it expires. A queue whose capability
   switch is off is held as it is; an entry no offer could ever be accepted for (a rental or party
   intent, a makeup intent, or a session seat that owes money) is `removed` with reason
   `booking_required`, `makeup_redemption_required` or `session_payment_unavailable` and is never
   offered (CAPABILITIES-04, SPK-YOUTH-004, GAPS-TRIAGE-01).
+- `enrollment.count_session_seats` on `enrollment.enrollment_confirmed` and
+  `enrollment.enrollment_transferred` (SPK-REG-008, SPK-YOUTH-004): everybody registered is seated
+  in the sessions of the offering that were booked before, so a session with more people than
+  seats is raised for program staff (`enrollment.capacity_below_commitments`). Nothing for an
+  offering none of whose sessions was booked. **Verified**, `__tests__/session-seats.spec.ts`.
 - `enrollment.retire_redundant_waitlist_entries` on `enrollment.enrollment_confirmed`,
   `enrollment.enrollment_transferred` (the new enrollment), and `enrollment.session_booked` /
   `enrollment.session_booking_changed` when confirmed: the participant's live entries for what
@@ -210,7 +232,8 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   in depth for that read-then-commit window; it applies once the session has pools, which every
   booked session has). **Verified**, `__tests__/session-canceled.spec.ts` (PGlite and
   `TEST_DATABASE_URL`).
-  The canceled bookings carry the catalog's customer-safe reason (`SESSION_CANCELED_EVENT_REASON`),
+  The canceled bookings carry the catalog's customer-safe reason (`sessionCanceledWords`: the words
+  of the `familyReason` staff chose, or `SESSION_CANCELED_EVENT_REASON`),
   never the staff-only reason of the catalog cancel, because a booking's `cancelReason` is shown to
   the family (§4.14; `__tests__/session-canceled.spec.ts`, first test).
 - `enrollment.follow_session_retimed` on `catalog.session_retimed` (R2-JOURNEYS-03, SPK-AT-009,
@@ -224,7 +247,10 @@ expiresAt`): expires an active hold once due, gives the place back, emits
 - `SessionParticipants` (SESSION_AUDIENCE_IMPL) leaves the participants of a canceled session out of
   the audience of a scheduling event another linked session still holds (R2-JOURNEYS-02
   `kept_shared`; catalog `session-scheduling-follow.spec.ts` "kept_shared"); while no linked session
-  is scheduled any more they are still the event's audience, so its cancellation reaches them.
+  is scheduled any more they are still the event's audience, so its cancellation reaches them. A
+  session canceled while its event goes on (`kept_shared`, `kept_owned_elsewhere`) lets go of the
+  event, so its families, told once when it was canceled, hear nothing when the event moves or is
+  canceled later (`__tests__/session-cancel-notice.spec.ts`).
 - `enrollment.notify_session_booking_canceled` on `enrollment.session_booking_changed` (stage-6
   rework of R2-JOURNEYS-01; SPK-AT-009, SPK-COMMS-002): a booking canceled with
   `cancel_cause = 'session_canceled'` composes one `cancellation` notice ("Session canceled", the
@@ -232,11 +258,26 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   given back, or reviewed by staff) for the participant and the holders of `receive_messages`. A
   session canceled in the catalog whose event is kept (no event, or `kept_shared` /
   `kept_owned_elsewhere`) emits no scheduling change, so this is how its booked families hear of
-  it; when the catalog cancel also cancels the event (R2-JOURNEYS-02), or on the closure path communications' "Canceled:" notice reaches them as well, because
-  `SessionParticipants.participantsOfSchedulingEvent` keeps the bookings canceled with the session
-  whichever follow-up commits first (ASYNC-01 for session bookings), never one the family canceled
-  itself. One notice per change event (`notifications_source_event_idx`). **Verified**,
+  it; when the event is canceled too (R2-JOURNEYS-02, or a closure), communications' "Canceled:"
+  notice leaves the session's bookings out (`participantsOfSchedulingEvent`, `canceled`), so a
+  booked family is told once, by the notice that says what happens to its credit. For any other
+  change of the event the audience keeps the bookings canceled with the session whichever follow-up
+  commits first (ASYNC-01 for session bookings), never one the family canceled itself. One notice per change event (`notifications_source_event_idx`). **Verified**,
   `session-canceled.spec.ts` "stage-6 R2-JOURNEYS-01 …" and the waiter test.
+- `enrollment.settle_applications_signed` on `catalog.acknowledgment_recorded` (SPK-REG-002,
+  SPK-REG-011): the signed person's `submitted` applications are evaluated again; one that now
+  passes becomes `accepted`, or `awaiting_review` where a human approval is configured, as a
+  complete one does at once (`ApplicationsService.settleWhenEligible`, which a hold runs too). It
+  leaves the staff's list of decisions and tells the family nothing. An application for one session
+  is settled by its hold only. **Verified**, `__tests__/registration-waivers.spec.ts`.
+- `enrollment.notify_session_retimed` on `catalog.session_retimed`, only when the session held no
+  space (no scheduling event, so communications hears of no change): one notice with the old and the
+  new local time to everyone the offering's live registrations put in that session and to its live
+  bookings. A cancellation is told by `enrollment.follow_session_canceled`. **Verified**,
+  `catalog/__tests__/session-commands.spec.ts`.
+- `enrollment.notify_makeup_issued` on `enrollment.makeup_issued` (SPK-YOUTH-004): one
+  `registration_outcome` notice, "You have a makeup session", with what it can be used for and until
+  when; never the staff reason. **Verified**, `__tests__/youth.spec.ts`.
 - `enrollment.notify_waitlist_retired` on `enrollment.waitlist_left`: for an entry offer generation
   removed with one of the three reasons above, or one removed because its session was canceled
   (`session_canceled`), composes a `registration_outcome` notice saying why the family no longer
@@ -254,6 +295,22 @@ expiresAt`): expires an active hold once due, gives the place back, emits
   team's fixtures instead. One notice per event (`notifications_source_event_idx`). **Verified**,
   `follow-ups.spec.ts` "R2-JOURNEYS-04 …" (both tests). Notices for a checkout that ends in
   `recovery_required` or is compensated are finance's (finance owns those events).
+- `enrollment.notify_enrollment_canceled` on `enrollment.enrollment_canceled` (SPK-COMMS-002
+  "Cancellation", SPK-REG-010): a registration, membership or session package canceled by the desk
+  or by the family composes one `cancellation` notice for the participant and the holders of
+  `receive_messages`: what ended and, from the recorded consequence, what happens to the money
+  (without the amount, because the reader may not be the payer; never the staff reason). Silent for
+  a pending place that ended by itself and for a rental or party, whose reserved times are
+  announced as canceled by the schedule. **Verified**, `enrollment-ended-notices.spec.ts`.
+- `enrollment.notify_enrollment_transferred` on `enrollment.enrollment_transferred`
+  (SPK-COMMS-002, SPK-REG-010): one `registration_outcome` notice, from which activity to which,
+  with the next session of the new one. **Verified**, `enrollment-ended-notices.spec.ts`.
+- A canceled catalog session (SPK-AT-009, SPK-COMMS-002, SPK-YOUTH-007): when no scheduling event
+  announces it, `enrollment.follow_session_canceled` tells the families registered for it once
+  (`EnrollmentNotices.sessionCanceled`); the session stays on the family calendar with status
+  `canceled` until the end of its day, counts as no overlap, and
+  `GET /offerings/:id/sessions/:sessionId/cancel-preview` tells staff how many people hear of it
+  before they cancel. **Verified**, `session-cancel-notice.spec.ts`.
 - `enrollment.sync_capacity` on `catalog.offering_updated`: commercial pools follow catalog limits;
   staffing pools keep their staff count (SPK-YOUTH-002); a limit below commitments raises an
   operational exception. The event only says the limits changed: the offering's pools are locked
@@ -281,6 +338,8 @@ expiresAt`): expires an active hold once due, gives the place back, emits
 - `enrollment.notify_recommendation_shared` on `enrollment.recommendation_shared`.
 - `enrollment.notify_registration_outcome` on `enrollment.application_decided`.
 - `enrollment.notify_waitlist_offer` on `enrollment.waitlist_offer_made`.
+- `enrollment.notify_waitlist_offer_extended` on `enrollment.waitlist_offer_extended` (PA-19,
+  SPK-REG-013): the "More time to decide" notice, kind `waitlist_offer`, one per extension.
 - `enrollment.revoke_package` on `enrollment.enrollment_canceled`.
 - `enrollment.start_membership` on `enrollment.enrollment_confirmed`.
 
@@ -294,14 +353,16 @@ All are idempotent under replay.
 ## Events (`enrollment.events.ts`)
 
 `enrollment.application_submitted`, `eligibility_overridden`, `application_decided`,
-`application_withdrawn`, `basket_held`, `basket_released`, `basket_fulfilled`, `hold_expiry_due`,
+`application_withdrawn`, `basket_held`, `basket_released`, `basket_fulfilled`, `desk_reserved`,
+`desk_reservation_ended`, `hold_expiry_due`,
 `hold_expired`, `hold_committed`, `hold_released`, `capacity_released`, `capacity_pool_changed`,
 `enrollment_created`, `enrollment_confirmed`, `enrollment_canceled`, `enrollment_completed`,
 `enrollment_transferred`, `waitlist_joined`, `waitlist_left`, `waitlist_offer_made`,
 `waitlist_offer_resolved`, `placement_requested`, `placement_proposed`, `placement_assigned`,
 `placement_released`, `session_booked`, `session_booking_changed`, `makeup_issued`,
 `makeup_redeemed`, `makeup_expiry_due`, `makeup_changed`, `trial_recorded`, `trial_changed`.
-Payloads carry identifiers only (§4.14).
+Payloads carry identifiers only (§4.14); `desk_reserved` also carries the short desk code, which
+finds a reservation for staff and gives no access to anything.
 
 ## Behaviour notes — verified
 
@@ -346,7 +407,12 @@ Payloads carry identifiers only (§4.14).
   `APPLICATION_INTENT_MISMATCH`). **Verified**, `__tests__/registration-integrity.spec.ts`.
 - **Baskets (SPK-REG-004):** all-or-nothing by default; `partial` needs explicit acceptance and
   isolates each line in a savepoint. Each line keeps its own participant, entitlement, eligibility,
-  price snapshot, policy references and outcome. The price snapshot is refreshed from the rule
+  price snapshot, policy references and outcome. Reading an open basket evaluates each line's
+  eligibility again (the stored result stays as the record of the add), so a form or waiver the
+  parent signs on their phone shows at the desk at the next read. A held line keeps the result of
+  its hold, and only what was still to be signed then is read again: a waiver that only warns may be
+  signed after the place is held and before the desk takes the payment. **Verified**,
+  `__tests__/registration-waivers.spec.ts`. The price snapshot is refreshed from the rule
   effective at the hold (an open basket never expires), and `complete` (no checkout) is allowed
   only when every held line owes nothing at the hold and at the rule effective now, counting the
   approved non-inclusive fees and taxes (`PAYMENT_REQUIRED` otherwise; SPK-PAY-001/002).
@@ -373,7 +439,9 @@ Payloads carry identifiers only (§4.14).
   other household's application blocks while it is under review or has a pending or confirmed
   enrollment; an accepted one whose line was released, removed or abandoned does not (the one
   entitlement is guaranteed by `enrollments_equivalent_active_idx`: the first hold wins). A
-  household reuses its own accepted application (its approval or override). Trial participations
+  household reuses its own accepted application (its approval or override), also when the held
+  place it was for ran out or was released before payment: only an enrollment that was confirmed
+  uses the approval up, and the approval notice then says to register again. Trial participations
   hide a customer registrant the same way (`registeredBy` redacted, `assistedByPersonId` null) on
   `GET /me/trial-participations`, `GET /trial-participations/{id}` and the command responses.
   **Verified**, `__tests__/registration-integrity.spec.ts`, `__tests__/customer-lists.spec.ts`.
@@ -501,6 +569,11 @@ PostgreSQL) unless marked **proposed** or **pending**.
   capability and applicability decisions, and no participant eligibility is evaluated for it
   (CAPABILITIES-07; **Verified**, `registration-commands.spec.ts` "CAPABILITIES-07 / DEC-016: …";
   the staff Assisted registration screen and the mobile intent chooser follow it).
+  An offering that counts `team_entries` and no seats sells teams: `individual_league` and `youth`
+  are not offered for it and their lines are refused with `intent_offering_mismatch`
+  (`offeringTakesIntent`; **Verified**, same spec "SPK-REG-001 / SPK-PLACE-001"). Neither app adds a
+  `create_team_entry` line, because it creates no team: the customer app opens the new team's form
+  (SCR-C-27) and the staff screen points to the season's "Add a team".
 - The finance checkout operation is recorded as `last_operation_id` on the basket and its pending
   enrollments (SPK-UX-001).
 
@@ -519,6 +592,16 @@ PostgreSQL) unless marked **proposed** or **pending**.
   (IF-22; one per event, replays compose nothing): `waitlist_offer` (expiry in the facility's local
   time), `placement` (team name), `registration_outcome` (an application decided, or a waitlist
   entry retired because it could never be accepted).
+
+### Family calendar space id (handoff M 1h, SPK-YOUTH-007) — verified
+
+Each `FamilyCalendarItem` carries `place` (the session's own place label, else the offering's) and
+`spaceResourceId`: the scheduling resource of that place when it names exactly one space, from the
+same source as the label (the session's own place first), else null. A place in words only, or one
+spanning several spaces, names no single space. The parent app matches the facility's recorded
+gates and walk times by this id and falls back to the label. The id is read from catalog's
+offering lookup and session list (no scheduling query). `__tests__/youth.spec.ts` "a calendar item
+carries the id of its space when its place names exactly one".
 
 ### Family calendar booking kind (ENR-15)
 
@@ -788,10 +871,54 @@ implementation. Typed Package G scopes are written in the shape CAT-02 validates
 
 `enrollment.policy.ts` (`DEFAULT_ENROLLMENT_POLICY`): hold 10 minutes (DEC-027); waitlist offer 48
 hours (engineering placeholder, DEC-006); an expired offer requeues at the end (DEC-006);
-waitlist-first while anyone waits (DEC-006); approval intents `join_team`, `create_team_entry`
+waitlist-first while anyone waits (DEC-006); an offer may be extended by 12 or 24 hours, at most
+twice and 48 hours in all (`waitlistOfferExtension`, proposed, DEC-121); approval intents `join_team`, `create_team_entry`
 (DEC-028); approval does not reserve capacity (DEC-029); household fulfillment all-or-nothing
 (DEC-026); placement is staff-reviewed by league administration (DEC-031). Family calendar windows
 are at most 120 days.
+
+Reserving a place without paying is an open owner question; the defaults are configurable
+(`deskReservation`, `maxUnpaidPlacesPerAccount`; see "Reserve in the app, pay at the front desk").
+
+## Reserve in the app, pay at the front desk (SPK-REG-006, SPK-PAY-012) — verified
+
+A family that cannot or does not want to pay in the app keeps the places its basket already holds
+until a clear deadline (`POST /baskets/{id}/reserve-for-desk`) and gets a six-character code
+(letters and digits that are not misread for one another). `services/desk-reservations.service.ts`
+moves the expiry of the basket's holds to the deadline, so the ordinary hold expiry
+(`enrollment.expire_hold`) releases the places; no second timer exists. The reservation ends with
+its basket: `paid` when the basket is fulfilled, `released` when a person gives it up, `expired` at
+the deadline. Capacity, eligibility and price are not touched: the desk takes the payment through
+finance's usual quote and checkout.
+
+- **Deadline** (`services/desk-reservation-deadline.ts`): the facility's closing time on its next
+  open day, but never later than 24 hours before the first session the place is for. When that
+  leaves less than an hour, closing time today or one hour, whichever is later, and never past the
+  start of the first session. Closing time is scheduling's facility-wide operating hours
+  (`operating_hours` without a resource), otherwise 21:00 facility time (SPK-SCHED-008). A basket
+  with several places gets the soonest deadline; an existing longer hold (an accepted waitlist
+  offer) is not shortened.
+- **Limits:** an account holds at most 8 places it has not paid for, and reserves at most 4 of them
+  for the desk; the refusal is `RESOURCE_CONFLICT` with detail code `UNPAID_PLACES_LIMIT`, the limit
+  and the unpaid baskets. A hold that ran out no longer counts, even before the worker releases it.
+  An account lock makes concurrent holds count each other. Places staff hold or reserve are not
+  limited.
+- **Refused:** a basket that is not held, that owes nothing, that waits for an approval, that is a
+  rental or party booking, or that is already reserved.
+- **Told to the family** by communications (`services/desk-reservation-notices.ts` there): the code
+  and deadline when the place is reserved, one reminder before the deadline
+  (`enrollment.desk_payment_due_soon`, written by the timer `enrollment.desk_reminder_due` only
+  while the place still waits to be paid), and that it was released when the deadline passed or
+  staff released it.
+- **Settings** (environment, all optional): `ENROLLMENT_DESK_RESERVATIONS` (`on`/`off`),
+  `ENROLLMENT_DESK_CLOSING_TIME` (`21:00`), `ENROLLMENT_DESK_RELEASE_HOURS_BEFORE_SESSION` (`24`),
+  `ENROLLMENT_DESK_MINIMUM_MINUTES` (`60`), `ENROLLMENT_DESK_MAX_PLACES` (`4`),
+  `ENROLLMENT_DESK_REMINDER_HOURS_BEFORE` (`24`; `0` sends none) and
+  `ENROLLMENT_DESK_SHORT_REMINDER_HOURS_BEFORE` (`3`, when the deadline is within a day),
+  `ENROLLMENT_MAX_UNPAID_PLACES` (`8`). The values are engineering defaults, **pending** the owner.
+- **Verified** `__tests__/desk-reservations.spec.ts`,
+  `services/desk-reservation-deadline.spec.ts` and finance's
+  `__tests__/desk-reservation-payment.spec.ts`.
 
 ## Known gaps
 
@@ -830,8 +957,8 @@ bookingTermsPolicyVersionId`). **Pending** finance (FIN) and DEC-073.
   `cancel_cause = 'session_canceled'`) and a closure impact contributor (customers, and the orders
   they paid through; live bookings only). After the cancellation, the session's bookings and
   waiters follow it (`enrollment.follow_session_canceled`, R2-JOURNEYS-01; each booked family gets
-  enrollment's own `cancellation` notice), and the family calendar leaves out a booking whose
-  session is no longer scheduled even before that follow-up has run. The audience is shared with
+  enrollment's own `cancellation` notice), and the family calendar shows a booking whose session is
+  no longer scheduled as canceled even before that follow-up has run. The audience is shared with
   communications' activity reminders, which only remind of published scheduling events: a session
   canceled directly in the catalog leaves its scheduling event (if it has one) as scheduling
   published it, so its reminder still reaches the session's participants (enrolled, and booked
@@ -952,6 +1079,14 @@ no waiver data: it asks the catalog policy port (`PolicyPort.waiverFindings`) an
   call; findings carry the count only and the severity of the rule (`warning` or `blocking`).
   **Verified** `__tests__/registration-waivers.spec.ts`,
   `services/competition-forms-check.spec.ts`.
+- **Who needs a waiver now** (`services/current-participation.ts`, catalog's
+  CURRENT_PARTICIPATION_IMPL): the offerings of a person's pending and confirmed registrations,
+  open applications and trials without a date; and of their booked sessions and rentals that are
+  not over, their places reserved to be paid at the desk, and each team they play for (the season's
+  registration offering, until the season ends). Records merged into one person count together
+  (SPK-IAM-007). Catalog answers `needed` from them, and the app asks a family only for what is
+  needed. **Verified**
+  `__tests__/registration-waivers.spec.ts`, `__tests__/booking-rosters.spec.ts`.
 - With the capability off the port returns nothing, so neither caller evaluates or shows anything
   and the form behaviour is unchanged (**Verified**, same files).
 
@@ -1132,7 +1267,9 @@ amendments leave open are **Pending decision**.
   in `__tests__/uniform-orders-visibility.spec.ts`).
 - `SESSION_ROSTER_PORT` (`services/session-roster.ts`, for the entry module):
   `expectedAtSession(organizationId, offeringId, sessionId)` names the participants of confirmed
-  registrations whose selection includes the session, each with the add-ons bought for that day.
+  registrations whose selection includes the session, each with the add-ons bought for that day;
+  `bookedAtSession(organizationId, sessionId)` names the people with a confirmed booking of the one
+  session (the desk's printed list needs both).
   `SessionParticipants` (session notices, closure previews) applies the same selection.
 - The database refuses: a tier of another offering on a line or an enrollment; a day selection
   without a tier, empty, with a day listed twice, or with a session of another offering; a tier or
@@ -1214,7 +1351,18 @@ not a participant's registration and is not checked. Free-agent placement create
 required a uniform…"; the transfer test).
 
 **Session seats count everyone who attends** (migration 0525). Where the price rule lets customers
-choose days, a session's seats are shared by everyone who attends that day. Before a seat of a
+choose days, and where the offering has no `session_seats` and its sessions so use its places, a
+session's seats are shared by everyone who attends that day: a full class has no seat for a makeup,
+a trial or a pickup booking (`youth.spec.ts`: "nor on a class that is full"). An offering with
+`session_seats` keeps those beside the places it sells. A session that uses the offering's places
+follows them: its pool starts as they stand and changes with the catalog limit, the staff count
+and a place given by staff, except where staff set that day's pool themselves
+(`CapacityService.followPlaces`, `session-seats.spec.ts`). Nobody books a session they are already
+registered for (`ALREADY_REGISTERED_FOR_SESSION`), so a makeup or a package credit is never spent
+on it; a child who booked a day and registers afterwards takes one seat that day. A registration
+for the whole class is not refused because of a makeup already booked: once it is confirmed
+everybody is counted and `enrollment.capacity_below_commitments` tells program staff of a session
+over its seats (`enrollment.count_session_seats`). Before a seat of a
 session pool is reserved (a basket hold, a waitlist entry and its offer, a transfer, a pickup,
 trial or makeup booking), every live enrollment of the offering that attends the session and has
 no place in its pool is committed to it, under the locks of the offering's pools
@@ -1250,3 +1398,60 @@ at, whatever finance decides about the transfer itself (**Pending decision** DEC
 the staff and customer transfer screens do not choose a tier or days (the API answer says to
 register in a basket where they cannot), no staff screen converts a trial, and the staff waitlist
 screen does not show what an entry waits for.
+
+## Waitlist offer rules (SPK-REG-013, proposed amendment PA-19): proposed, behind `waitlist_offer_rules`
+
+**Proposed.** Not part of the master specification until accepted
+(`docs/package-a/proposed-specification-amendments.md` PA-19 part 1, DEC-121). Built ahead of the
+decision and off until a system administrator turns the capability `waitlist_offer_rules` on. What
+the code does is **Verified** by `__tests__/waitlist-offer-rules.spec.ts` (PGlite and
+`TEST_DATABASE_URL`). `services/waitlist-offer-rules.service.ts`; migration
+`0532_enrollment_waitlist_offer_rules.sql`.
+
+- **Extend an offer** (`POST /v1/waitlist-offers/{id}/extend`, `enrollment.extend_waitlist_offer`:
+  program, league and general managers, system administrators). `hours` must be a step of the
+  policy (12 or 24), at most `maxExtensions` times (2) and `maxTotalHours` in all (48) per offer;
+  the row keeps `extension_count` and `extended_minutes` and the bound is checked against them.
+  The offer keeps its place: every hold it owns moves to the new expiry in the same unit of work
+  (`CapacityService.reassignHold`, which sets the new expiry timer; the earlier timer finds the
+  hold not yet due). Refused: switch off (ACCESS_DENIED `CAPABILITY_DISABLED`), a step the policy
+  does not allow (VALIDATION_FAILED `EXTENSION_STEP_NOT_ALLOWED`), a limit reached
+  (RESOURCE_CONFLICT `OFFER_EXTENSION_LIMIT`), an offer no longer open (INVALID_TRANSITION), an
+  offer already past its expiry (CAPACITY_UNAVAILABLE; it is not revived). Audited
+  (`enrollment.extend_waitlist_offer`); `enrollment.waitlist_offer_extended` composes the family's
+  "More time to decide" notice. The family itself cannot extend its own offer.
+- **Offer the next family by itself** (`GET`/`POST /v1/waitlist-settings`, table
+  `waitlist_settings`, one row per organization). Read by staff readers
+  (`enrollment.read_waitlist_settings`); changed, with a reason, only by a general manager or
+  system administrator (`enrollment.change_waitlist_settings`). **It is on unless they turn it
+  off**: SPK-REG-008's offer generation has always offered a freed place by itself, so "no row"
+  and "switch off" both mean exactly that. Off pauses `enrollment.offer_waitlist`: a freed place
+  (expired, declined or withdrawn offer, cancellation, refund that cancels the enrollment) waits,
+  still closed to anyone who did not queue (`waitlistFirst`), until staff offer it with the
+  existing command (`POST /v1/waitlist-entries/{id}/offer`, same order and checks). Turning it on
+  again, or switching the capability off while paused, enqueues `enrollment.capacity_released`
+  for every pool with a free place and someone waiting, so the same handler offers them.
+- **Never two live offers for one place** is the database's job and unchanged: one hold per offer
+  (`waitlist_offers_hold_idx`), one open offer per entry (`waitlist_offers_open_idx`) and
+  `capacity_pools_within_capacity` (`committed + held <= capacity`). The spec file proves each
+  rejection with direct statements and that a replayed `capacity_released` makes no second offer.
+
+**Pending decision** (DEC-121, with DEC-006): whether offers may be extended at all, the steps,
+count and total, who may extend, and whether an organization may pause automatic offers. Not
+built: a per-offering setting; a reminder to staff about places waiting while paused (the staff
+waitlist screen lists them).
+
+## A booking made from a slot hold (SPK-SCHED-011, proposed amendment PA-18)
+
+`POST /v1/bookings` accepts `slotHoldId`: the scheduling module's hold on the space and time the
+staff member is booking. `BookingsService.create` calls `SlotHoldsService.consume` in the same unit
+of work, before the booking's own reservation is placed, so the hold's physical units are freed
+for the booking and nobody else can take the slot in between; a failure later in the command rolls
+the consumption back with it. Only the holder may consume a hold, only for the space it is on
+(`HOLD_SPACE_MISMATCH`) and only for a booking whose first occurrence lies inside the held time
+(`HOLD_RANGE_MISMATCH`; a weekly series takes its later occurrences like any booking without a
+hold). An offering whose booking terms say `request` refuses `slotHoldId` (VALIDATION_FAILED
+`HOLD_NOT_FOR_REQUEST`): a request reserves nothing until it is approved (DEC-029), so consuming
+the hold would leave the slot open to anybody; the hold stands and the request is sent after the
+hold is released. In every refusal the hold is unchanged. Scheduling owns the hold's rules (its
+README, "Slot holds"). **Verified**: `__tests__/bookings.spec.ts` ("PA-18 …", three tests).

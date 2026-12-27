@@ -2,7 +2,11 @@ import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post } from '@
 import {
   AccessControlWebhookBody,
   AttendanceQuery,
+  AuthorizedCollectorsQuery,
   CollectorCheckBody,
+  ParticipantCareFlagsQuery,
+  ParticipantContactsQuery,
+  ParticipantCareNotesQuery,
   CorrectAttendanceObservationBody,
   errors,
   ListOfflineSyncBatchesQuery,
@@ -10,19 +14,26 @@ import {
   OfflineSyncBody,
   RecordAttendanceObservationBody,
   RecordReleaseBody,
+  SessionDaySheetQuery,
   TakeOccupancySnapshotBody,
   z,
   type ActivityAttendance,
+  type AuthorizedCollectors,
   type CollectorCheck,
   type Occupancy,
   type OccupancySnapshot,
   type OfflineSyncBatch,
   type OfflineSyncBatchSummary,
+  type ParticipantCareFlags,
+  type ParticipantContactFlags,
+  type ParticipantContacts,
+  type ParticipantCareNotes,
   type Page,
   type Principal,
   type RecordedObservation,
   type RecordedRelease,
   type ReleaseRecord,
+  type SessionDaySheet,
 } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
 import {
@@ -31,6 +42,7 @@ import {
   DATABASE,
   Idempotent,
   Inbox,
+  MODULE_SETTINGS,
   NoRecordAuthority,
   Public,
   ZodBody,
@@ -43,9 +55,13 @@ import { withPassReferenceHashed } from '../entry.shared';
 import {
   FAKE_ACCESS_CONTROL_PROVIDER,
   FAKE_ACCESS_CONTROL_SIGNATURE_HEADER,
+  FAKE_ACCESS_CONTROL_WEBHOOK_SECRET,
   FakeAccessControlProvider,
 } from '../providers/fake-access-control.provider';
+import type { EntrySettingsValue } from '../entry.settings';
 import { AttendanceService } from '../services/attendance.service';
+import { ParticipantCareService } from '../services/participant-care.service';
+import { ParticipantContactsService } from '../services/participant-contacts.service';
 import { OccupancyService } from '../services/occupancy.service';
 import { OfflineSyncService } from '../services/offline-sync.service';
 import { ReleasesService } from '../services/releases.service';
@@ -56,7 +72,59 @@ const IdParams = z.object({ id: z.uuid() });
 /** Attendance observations (§4.8 POST /v1/attendance-observations, SPK-ENTRY-005). */
 @Controller()
 export class AttendanceController {
-  constructor(private readonly attendance: AttendanceService) {}
+  constructor(
+    private readonly attendance: AttendanceService,
+    private readonly care: ParticipantCareService,
+    private readonly contacts: ParticipantContactsService,
+  ) {}
+
+  /** S 2d: which participants have care notes, by kind (no text, nothing audited). */
+  @Get('attendance/care-flags')
+  careFlags(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(ParticipantCareFlagsQuery) query: ParticipantCareFlagsQuery,
+  ): Promise<ParticipantCareFlags> {
+    return this.care.flags(principal, query);
+  }
+
+  /** S 2d: one participant's care notes for the assigned coach (every read audited, §4.14). */
+  @Get('attendance/care-notes')
+  careNotes(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(ParticipantCareNotesQuery) query: ParticipantCareNotesQuery,
+    @CorrelationId() correlationId: string,
+  ): Promise<ParticipantCareNotes> {
+    return this.care.notes(principal, query, correlationId);
+  }
+
+  /** §4.14: who to phone about one participant, on the activity's day (every read audited). */
+  @Get('attendance/contacts')
+  participantContacts(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(ParticipantContactsQuery) query: ParticipantContactsQuery,
+    @CorrelationId() correlationId: string,
+  ): Promise<ParticipantContacts> {
+    return this.contacts.read(principal, query, correlationId);
+  }
+
+  /** Which participants have an emergency contact, yes or no (no names, nothing audited). */
+  @Get('attendance/contact-flags')
+  contactFlags(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(ParticipantCareFlagsQuery) query: ParticipantCareFlagsQuery,
+  ): Promise<ParticipantContactFlags> {
+    return this.contacts.flags(principal, query);
+  }
+
+  /** §4.15: one session's list for paper, on its day (desk staff; every read audited). */
+  @Get('attendance/day-sheet')
+  daySheet(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(SessionDaySheetQuery) query: SessionDaySheetQuery,
+    @CorrelationId() correlationId: string,
+  ): Promise<SessionDaySheet> {
+    return this.contacts.daySheet(principal, query, correlationId);
+  }
 
   @Post('attendance-observations')
   @Idempotent()
@@ -116,6 +184,15 @@ export class ReleasesController {
     @ZodBody(CollectorCheckBody) body: CollectorCheckBody,
   ): Promise<CollectorCheck> {
     return this.releases.collectorCheck(principal, body);
+  }
+
+  /** S 3g (SPK-ENTRY-007): who may collect a participant of the activity now (names only). */
+  @Get('authorized-collectors')
+  authorizedCollectors(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(AuthorizedCollectorsQuery) query: AuthorizedCollectorsQuery,
+  ): Promise<AuthorizedCollectors> {
+    return this.releases.authorizedCollectors(principal, query);
   }
 
   @Get(':id')
@@ -204,6 +281,7 @@ export class AccessControlWebhooksController {
     private readonly inbox: Inbox,
     @Inject(DATABASE) private readonly db: Db,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(MODULE_SETTINGS('entry')) private readonly settings: EntrySettingsValue,
   ) {}
 
   @Public()
@@ -217,7 +295,10 @@ export class AccessControlWebhooksController {
     if (provider !== FAKE_ACCESS_CONTROL_PROVIDER || this.config.NODE_ENV === 'production') {
       throw errors.notFound('access control provider', provider);
     }
-    if (!FakeAccessControlProvider.verify(raw, signature)) {
+    // A host reachable from the internet signs with ENTRY_FAKE_WEBHOOK_SECRET (§4.14); the
+    // published constant is only the developer default.
+    const secret = this.settings.FAKE_WEBHOOK_SECRET ?? FAKE_ACCESS_CONTROL_WEBHOOK_SECRET;
+    if (!FakeAccessControlProvider.verify(raw, signature, secret)) {
       throw errors.authenticationRequired('The webhook signature is invalid.');
     }
     // An access event, a device heartbeat or a command receipt (ENT-05, IF-38).

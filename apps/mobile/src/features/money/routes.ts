@@ -17,6 +17,8 @@ export const moneyRoutes = {
   payment: (paymentId: string) => `/payments/attempt/${paymentId}` as const,
   /** SCR-C-34: one order with its balances and installments (`GET /v1/orders/{id}`). */
   order: (orderId: string) => `/payments/order/${orderId}` as const,
+  /** Saved cards (SPK-PAY-017 Proposed, PA-16): `GET /v1/me/payment-methods`. */
+  savedCards: () => '/payments/methods' as const,
   credits: () => '/credits' as const,
   makeup: (makeupId: string) => `/credits/makeup/${makeupId}` as const,
   youthFeedback: () => '/youth-feedback' as const,

@@ -1,8 +1,9 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { ConflictDetail, EventKind, PartyCommitment } from '@sportspark/contracts';
 import { tstzrange, type ResourceStatus } from '@sportspark/db';
 import { sql } from 'kysely';
-import type { Trx } from '../../../kernel';
+import type { Clock, Trx } from '../../../kernel';
+import { CLOCK } from '../../../kernel/tokens';
 import type { SchedulingPolicy } from '../scheduling.policy';
 import { localMinuteSpan, minutesOf } from '../time/local-time';
 import { PartyCommitmentSources } from './party-commitment-sources';
@@ -77,7 +78,10 @@ interface ResourceRow {
  */
 @Injectable()
 export class ConflictDetector {
-  constructor(@Optional() private readonly sources?: PartyCommitmentSources) {}
+  constructor(
+    @Inject(CLOCK) private readonly clock: Clock,
+    @Optional() private readonly sources?: PartyCommitmentSources,
+  ) {}
 
   async detect(
     trx: Trx,
@@ -229,20 +233,35 @@ export class ConflictDetector {
       const units = unitsOf(p);
       if (units.length > 0) {
         // physical overlap on shared conflict units, buffers included (SPK-SCHED-002/003)
+        // SPK-SCHED-011 (PA-18): a unit row belongs to an event's reservation or to a slot hold. A
+        // hold whose time has passed no longer holds anything (its rows are released by the next
+        // writer or the expiry job), so it is not a conflict.
+        const now = this.clock.now();
         const overlapping = await trx
           .selectFrom('reservation_units')
-          .select(['event_id', 'conflict_unit_id'])
+          .select(['event_id', 'slot_hold_id', 'conflict_unit_id'])
           .where('organization_id', '=', organizationId)
           .where('status', '=', 'active')
           .where('conflict_unit_id', 'in', units)
           .where(sql<boolean>`occupied && ${tstzrange(occupied.start, occupied.end)}`)
-          .$if(ignoreIds.length > 0, (qb) => qb.where('event_id', 'not in', ignoreIds))
+          .where((eb) =>
+            eb.or([eb('hold_expires_at', 'is', null), eb('hold_expires_at', '>', now)]),
+          )
+          .$if(ignoreIds.length > 0, (qb) =>
+            qb.where((eb) =>
+              eb.or([eb('event_id', 'is', null), eb('event_id', 'not in', ignoreIds)]),
+            ),
+          )
           .execute();
         const byUnit = new Map<string, Set<string>>();
+        const holdsByUnit = new Map<string, Set<string>>();
         for (const row of overlapping) {
-          const set = byUnit.get(row.conflict_unit_id) ?? new Set<string>();
-          set.add(row.event_id);
-          byUnit.set(row.conflict_unit_id, set);
+          const target = row.event_id ? byUnit : holdsByUnit;
+          const id = row.event_id ?? row.slot_hold_id;
+          if (!id) continue;
+          const set = target.get(row.conflict_unit_id) ?? new Set<string>();
+          set.add(id);
+          target.set(row.conflict_unit_id, set);
         }
         for (const [conflictUnitId, eventIds] of byUnit) {
           push('error', {
@@ -251,6 +270,15 @@ export class ConflictDetector {
               'The space is already reserved for an overlapping interval (buffers included).',
             conflictUnitId,
             conflictingEventIds: [...eventIds].sort(),
+          });
+        }
+        for (const [conflictUnitId, holdIds] of holdsByUnit) {
+          push('error', {
+            code: 'slot_hold',
+            message: 'The space is held by a member of staff for a booking in progress.',
+            conflictUnitId,
+            conflictingEventIds: [],
+            slotHoldIds: [...holdIds].sort(),
           });
         }
 

@@ -8,6 +8,7 @@ import {
   type AudienceCount,
   type Notification,
   type NotificationDeliveries,
+  type NotSeenList,
   type Page,
   type Principal,
   type RecipientPreview,
@@ -20,6 +21,7 @@ import {
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
+import { NotSeenService } from '../services/not-seen.service';
 import { NotificationsService } from '../services/notifications.service';
 import { CorrelationId } from './correlation.decorator';
 
@@ -47,7 +49,10 @@ export class AudienceCountsController {
 /** Staff composition flow (SPK-COMMS-006): compose → preview recipients → confirm send → watch delivery. */
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly notSeen: NotSeenService,
+  ) {}
 
   @Post()
   @Idempotent()
@@ -106,5 +111,14 @@ export class NotificationsController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
   ): Promise<NotificationDeliveries> {
     return this.notifications.deliveries(principal, params.id);
+  }
+
+  /** SPK-UX-006: whom the notice has not reached yet, so that staff can call them. */
+  @Get(':id/not-seen')
+  notSeenBy(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+  ): Promise<NotSeenList> {
+    return this.notSeen.list(principal, params.id);
   }
 }

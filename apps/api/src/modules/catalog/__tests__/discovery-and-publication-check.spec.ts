@@ -324,6 +324,17 @@ describe('catalog discovery and publication check (CAT-01)', () => {
     const scoped = await list(eastManager);
     expect(scoped.body.items.map((o: { id: string }) => o.id)).toEqual([eastDraft.offeringId]);
 
+    // SPK-PAY-002: the people who enter prices see the draft that waits for one
+    const finance = await list(
+      await authHeaderForPerson(
+        t,
+        (await createStaffMemberFixture(t, { roles: ['finance_operator'] })).personId,
+      ),
+    );
+    expect(finance.body.items.map((o: { id: string }) => o.id).sort()).toEqual(
+      staff.body.items.map((o: { id: string }) => o.id).sort(),
+    );
+
     // front desk reads the catalog but does not manage offerings: public view
     for (const reader of [frontDesk, customer, null]) {
       const res = await list(reader);

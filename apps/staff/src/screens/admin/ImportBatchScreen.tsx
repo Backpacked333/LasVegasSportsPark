@@ -20,6 +20,7 @@
  * Partial completion is expected per row: every row's outcome and reasons are listed.
  * Staged payloads are never shown (personal and child data, §4.14).
  */
+import { codeLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
@@ -33,20 +34,17 @@ import {
   detailCodeOf,
 } from '../../features/insight-admin/feedback';
 import { SelectField, TextField } from '../../features/insight-admin/fields';
-import {
-  formatInstant,
-  formatMinor,
-  formatScalar,
-  shortId,
-} from '../../features/insight-admin/format';
+import { formatInstant, formatMinor, formatScalar } from '../../features/insight-admin/format';
 import {
   APPROVAL_BADGES,
+  badgeOptions,
   BATCH_BADGES,
   ENTITY_TYPE_LABELS,
-  EXCEPTION_STATUS_BADGES,
   ENTITY_TYPES,
+  EXCEPTION_STATUS_BADGES,
   RECONCILIATION_BADGES,
   ROW_OUTCOME_BADGES,
+  sourceSystemLabel,
   type RowOutcome,
 } from '../../features/insight-admin/labels';
 import {
@@ -65,11 +63,11 @@ import { Button } from '../../ui/Button';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { actorWords, fieldLabel } from '../../ui/codes';
 type ImportBatch = Schema<'ImportBatch'>;
 type ApiErrorLike = { details?: unknown } | null;
 
 const ROWS_KEY = ['api', '/import-batches/{id}/rows'] as const;
-const OUTCOMES = Object.keys(ROW_OUTCOME_BADGES) as RowOutcome[];
 
 function useRefreshBatch() {
   const queryClient = useQueryClient();
@@ -85,7 +83,7 @@ function useRefreshBatch() {
 function mismatchText(error: ApiErrorLike, code: string | null): string | null {
   const details = (error?.details ?? {}) as Record<string, unknown>;
   if (code === 'CHECKSUM_MISMATCH') {
-    return `Checksum mismatch: the staged rows do not match the declared checksum (declared ${formatScalar(details.declared)}, computed ${formatScalar(details.computed)}). Stage the snapshot again from the extraction.`;
+    return 'Contents differ: the staged rows do not match the fingerprint the extraction gave. Stage the snapshot again from the extraction.';
   }
   if (code === 'ROW_COUNT_MISMATCH') {
     return `Row count mismatch: ${formatScalar(details.staged)} rows staged, ${formatScalar(details.declared)} declared. Append the missing chunks or stage again.`;
@@ -258,7 +256,7 @@ function ApplyAction({ batch, onDone }: { batch: ImportBatch; onDone: OnDone }) 
       </Button>
       <p className="caption">
         Creates or matches each record through the module that owns it. Repeatable: a record already
-        imported is matched; no payment is taken and no notice is sent (§5.4).
+        imported is matched; no payment is taken and no notice is sent.
       </p>
       <CommandError error={apply.error} onRetry={send} onReload={() => void refresh()} />
     </div>
@@ -367,7 +365,7 @@ function GeneratedReport({ reportId }: { reportId: string }) {
     <>
       <p>
         <Link to={`/admin/migration/reconciliation/${reportId}`}>
-          Open reconciliation report {shortId(reportId)}
+          Open the reconciliation report
         </Link>
       </p>
       <InsightQueryBoundary
@@ -405,7 +403,7 @@ function ReportList({ batch, latestId }: { batch: ImportBatch; latestId: string 
               <li key={report.id}>
                 <div className="row-text">
                   <Link to={`/admin/migration/reconciliation/${report.id}`}>
-                    Reconciliation report {shortId(report.id)}
+                    Reconciliation report of {formatInstant(report.generatedAt)}
                   </Link>
                   <span>
                     <StatusBadge tone={status.tone} label={status.label} />{' '}
@@ -418,12 +416,11 @@ function ReportList({ batch, latestId }: { batch: ImportBatch; latestId: string 
                     ) : null}
                   </span>
                   <span className="caption">
-                    Generated {formatInstant(report.generatedAt)} by {report.generatedBy.actorLabel}{' '}
-                    · {report.discrepancyCount} discrepanc
+                    Generated {formatInstant(report.generatedAt)} by{' '}
+                    {actorWords(report.generatedBy.actorLabel)} · {report.discrepancyCount}{' '}
+                    discrepanc
                     {report.discrepancyCount === 1 ? 'y' : 'ies'}
-                    {report.supersededByReportId
-                      ? ` · superseded by ${shortId(report.supersededByReportId)}`
-                      : ''}
+                    {report.supersededByReportId ? ' · superseded by a later report' : ''}
                   </span>
                 </div>
               </li>
@@ -567,29 +564,29 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
   return (
     <section className="ia-section" aria-labelledby="batch-summary-title">
       <h3 id="batch-summary-title">
-        {batch.sourceSystem} snapshot {formatInstant(batch.snapshotTakenAt)}{' '}
+        {sourceSystemLabel(batch.sourceSystem)} snapshot {formatInstant(batch.snapshotTakenAt)}{' '}
         <StatusBadge tone={badge.tone} label={badge.label} />
       </h3>
       <dl className="ia-dl">
-        <dt>Batch</dt>
-        <dd title={batch.id}>
-          {shortId(batch.id)} · revision {batch.revision}
-        </dd>
         <dt>Source system</dt>
-        <dd>{batch.sourceSystem}</dd>
+        <dd data-source-system={batch.sourceSystem}>{sourceSystemLabel(batch.sourceSystem)}</dd>
         <dt>Snapshot taken</dt>
         <dd>{formatInstant(batch.snapshotTakenAt)}</dd>
         <dt>Received</dt>
         <dd>
-          {formatInstant(batch.receivedAt)} by {batch.submittedBy.actorLabel}
+          {formatInstant(batch.receivedAt)} by {actorWords(batch.submittedBy.actorLabel)}
         </dd>
         <dt>Transformation version</dt>
         <dd>{batch.transformationVersion}</dd>
-        <dt>Declared checksum</dt>
-        <dd className="ia-mono">{batch.declaredChecksum ?? 'none declared'}</dd>
-        <dt>Computed checksum</dt>
-        <dd className="ia-mono">
-          {sealed ? batch.checksum : 'computed when the batch is validated'}
+        {/* Fingerprints are how the contents are verified, not words: they stay on the element. */}
+        <dt>File fingerprint</dt>
+        <dd
+          data-testid="batch-fingerprint"
+          data-declared-checksum={batch.declaredChecksum ?? undefined}
+          data-checksum={batch.checksum ?? undefined}
+        >
+          {sealed ? 'Contents sealed' : 'Sealed when the batch is validated'}
+          {batch.declaredChecksum ? '' : '; the extraction gave no fingerprint to compare'}
           {sealed && batch.declaredChecksum ? (
             <>
               {' '}
@@ -597,8 +594,8 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
                 tone={batch.declaredChecksum === batch.checksum ? 'success' : 'danger'}
                 label={
                   batch.declaredChecksum === batch.checksum
-                    ? 'matches the declared checksum'
-                    : 'differs from the declared checksum'
+                    ? 'matches the extraction'
+                    : 'differs from the extraction'
                 }
               />
             </>
@@ -620,13 +617,15 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
         {summary.length > 0 ? (
           <>
             <dt>Validation summary</dt>
-            <dd>{summary.map(([k, v]) => `${k}: ${formatScalar(v)}`).join(' · ')}</dd>
+            <dd>{validationWords(batch.validationSummary)}</dd>
           </>
         ) : null}
         {extraction.length > 0 ? (
           <>
-            <dt>Extraction provenance</dt>
-            <dd>{extraction.map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</dd>
+            <dt>How it was extracted</dt>
+            <dd>
+              {extraction.map(([k, v]) => `${fieldLabel(k)}: ${formatScalar(v)}`).join(' · ')}
+            </dd>
           </>
         ) : null}
         <dt>Timeline</dt>
@@ -634,7 +633,6 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
           validated {formatInstant(batch.validatedAt)} · reviewed {formatInstant(batch.reviewedAt)}{' '}
           · apply started {formatInstant(batch.applyStartedAt)} · applied{' '}
           {formatInstant(batch.appliedAt)}
-          {batch.appliedOperationId ? ` (operation ${shortId(batch.appliedOperationId)})` : ''}
         </dd>
         {batch.sameChecksumBatchIds.length > 0 ? (
           <>
@@ -644,7 +642,11 @@ function BatchSummary({ batch }: { batch: ImportBatch }) {
               {batch.sameChecksumBatchIds.map((id, index) => (
                 <span key={id}>
                   {index > 0 ? ', ' : ''}
-                  <Link to={`/admin/migration/batches/${id}`}>batch {shortId(id)}</Link>
+                  <Link to={`/admin/migration/batches/${id}`}>
+                    {batch.sameChecksumBatchIds.length === 1
+                      ? 'an earlier batch'
+                      : `earlier batch ${index + 1}`}
+                  </Link>
                 </span>
               ))}
               : records already imported are matched, nothing is charged or sent again.
@@ -776,7 +778,7 @@ function BatchRows({ batchId }: { batchId: string }) {
             setCursors([null]);
           }}
           placeholder="All outcomes"
-          options={OUTCOMES.map((o) => ({ value: o, label: o }))}
+          options={badgeOptions(ROW_OUTCOME_BADGES)}
         />
       </div>
       {cursors.map((cursor, index) => (
@@ -808,7 +810,7 @@ function BatchExceptions({ batchId }: { batchId: string }) {
           setCursors([null]);
         }}
         placeholder="All statuses"
-        options={Object.keys(EXCEPTION_STATUS_BADGES).map((s) => ({ value: s, label: s }))}
+        options={badgeOptions(EXCEPTION_STATUS_BADGES)}
       />
       {cursors.map((cursor, index) => (
         <ExceptionsPage
@@ -824,6 +826,42 @@ function BatchExceptions({ batchId }: { batchId: string }) {
       ))}
     </section>
   );
+}
+
+/**
+ * The validation summary in sentences (walkthrough issue 7: it printed the API's JSON): the
+ * checksum, the row count and the control totals; any other entry by its words, never as JSON.
+ */
+export function validationWords(summary: Record<string, unknown>): string {
+  const obj = (v: unknown): Record<string, unknown> =>
+    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(summary)) {
+    const v = obj(value);
+    if (key === 'checksum') {
+      parts.push(
+        v['matches'] === false
+          ? 'Contents differ from the extraction'
+          : 'Contents match the extraction',
+      );
+    } else if (key === 'rowCount') {
+      parts.push(
+        `${formatScalar(v['staged'])} rows staged of ${formatScalar(v['declared'])} declared`,
+      );
+    } else if (key === 'controlTotals') {
+      const discrepancies = Array.isArray(v['discrepancies']) ? v['discrepancies'].length : 0;
+      parts.push(
+        v['balanced'] === false
+          ? `Control totals: ${discrepancies} ${discrepancies === 1 ? 'difference' : 'differences'}`
+          : `Control totals balance (${formatScalar(v['checked'])} checked)`,
+      );
+    } else if (value === null || typeof value !== 'object') {
+      parts.push(
+        `${codeLabel(key.replace(/([a-z])([A-Z])/gu, '$1_$2').toLowerCase())}: ${formatScalar(value)}`,
+      );
+    }
+  }
+  return parts.join(' · ');
 }
 
 export function ImportBatchScreen() {

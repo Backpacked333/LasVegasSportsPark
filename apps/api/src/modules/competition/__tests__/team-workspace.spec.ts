@@ -54,6 +54,7 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
   const assignments: AssignmentCheckPort = {
     isAcceptedOfficial: async (_organizationId, fixture, personId) =>
       accepted.has(`${fixture}:${personId}`),
+    sessionCoverage: async () => null,
   };
 
   async function teamOf(name: string): Promise<Team> {
@@ -103,6 +104,8 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
     t = await competitionTestApp({
       providers: [{ provide: ASSIGNMENT_CHECK_IMPL, useValue: assignments }],
     });
+    // PA-14 (DEC-064): the tentative answer is a per-organization switch; these tests use it.
+    await t.enableCapability('tentative_rsvp');
     leagueManager = await staffMember(t, ['league_manager']);
     frontDesk = await staffMember(t, ['front_desk']);
     official = await staffMember(t, ['official']);
@@ -235,6 +238,39 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
       code: 'VALIDATION_FAILED',
       details: { code: 'TOO_MANY_FIXTURES', limit: 100 },
     });
+  });
+
+  it('SPK-FIX-002 / SPK-READY-001: generated games that were replaced before they had a time neither fill the season readiness nor count toward its limit', async () => {
+    const replaced = await createSeasonFixture(t, { status: 'active' });
+    const home = await createTeamEntryFixture(t, {
+      seasonId: replaced.seasonId,
+      captainPersonId: lions.captain.personId,
+    });
+    for (let i = 0; i < 101; i += 1) {
+      await createFixtureFixture(t, {
+        seasonId: replaced.seasonId,
+        homeEntryId: home.teamEntryId,
+        status: 'canceled',
+      });
+    }
+    const live = await createFixtureFixture(t, {
+      seasonId: replaced.seasonId,
+      homeEntryId: home.teamEntryId,
+    });
+    // A game that had its time and was called off is still a game of the season.
+    const calledOff = await createFixtureFixture(t, {
+      seasonId: replaced.seasonId,
+      homeEntryId: home.teamEntryId,
+      status: 'canceled',
+      scheduledStart: at('2027-01-20', '18:00'),
+      scheduledEnd: at('2027-01-20', '19:00'),
+    });
+    const res = await get(`/seasons/${replaced.seasonId}/readiness`, leagueManager);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.items.map((i: { fixtureId: string }) => i.fixtureId)).toEqual([
+      calledOff,
+      live,
+    ]);
   });
 
   // CMP-02 ---------------------------------------------------------------------------------------
@@ -459,6 +495,73 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
     expect((await get(`/fixtures/${fixtureId}/match-sheet`, guardian)).status).toBe(404);
   });
 
+  it("§4.14, SPK-CAP-002: another family and the opposing captain read a child as given name and initial; the child's guardian, the team's captain, the official and league staff read the full name", async () => {
+    const eagles = await teamOf('Eagles');
+    const family = async (givenName: string, familyName: string) => {
+      const childId = await createPersonFixture(t, {
+        kind: 'child',
+        dateOfBirth: '2014-05-02',
+        givenName,
+        familyName,
+      });
+      await addRosterMemberFixture(t, { teamEntryId: eagles.teamEntryId, personId: childId });
+      const parent = await adultCustomer(t);
+      await createRelationshipFixture(t, {
+        actorPersonId: parent.personId,
+        subjectPersonId: childId,
+        permissions: ['view'],
+      });
+      return { childId, parent };
+    };
+    const ben = await family('Ben', 'Sample-Hawk');
+    await family('Ana Maria', 'De la Vega');
+    const againstTigers = await scheduleFixture('2027-02-20', eagles, tigers);
+    accepted.add(`${againstTigers}:${official.personId}`);
+
+    const children = (members: { personKind: string; displayName: string }[]) =>
+      members
+        .filter((m) => m.personKind === 'child')
+        .map((m) => m.displayName)
+        .sort();
+    const roster = `/team-entries/${eagles.teamEntryId}/roster`;
+    const asParent = await get(roster, ben.parent);
+    expect(asParent.status).toBe(200);
+    expect(children(asParent.body.members)).toEqual(['Ana Maria D.', 'Ben Sample-Hawk']);
+    // An adult on the team keeps their name, and the workspace follows the same rule.
+    const workspace = await get(`/team-entries/${eagles.teamEntryId}`, ben.parent);
+    expect(children(workspace.body.roster)).toEqual(['Ana Maria D.', 'Ben Sample-Hawk']);
+    const named = (members: { personId: string; displayName: string }[], personId: string) =>
+      members.find((m) => m.personId === personId)?.displayName;
+    const full = await get(roster, eagles.captain);
+    expect(named(asParent.body.members, eagles.captain.personId)).toBe(
+      named(full.body.members, eagles.captain.personId),
+    );
+    expect(children((await get(roster, eagles.player)).body.members)).toEqual([
+      'Ana Maria D.',
+      'Ben S.',
+    ]);
+    for (const actor of [eagles.captain, leagueManager]) {
+      expect(children((await get(roster, actor)).body.members)).toEqual([
+        'Ana Maria De la Vega',
+        'Ben Sample-Hawk',
+      ]);
+    }
+
+    const sheetNames = async (actor: Actor) => {
+      const sheet = await get(`/fixtures/${againstTigers}/match-sheet`, actor);
+      expect(sheet.status).toBe(200);
+      return (sheet.body.sides[0].players as { displayName: string }[]).map((p) => p.displayName);
+    };
+    const opposing = await sheetNames(tigers.captain);
+    expect(opposing).toEqual(expect.arrayContaining(['Ana Maria D.', 'Ben S.']));
+    expect(opposing.join()).not.toMatch(/Sample-Hawk|Vega/);
+    for (const actor of [eagles.captain, official, leagueManager]) {
+      expect(await sheetNames(actor)).toEqual(
+        expect.arrayContaining(['Ana Maria De la Vega', 'Ben Sample-Hawk']),
+      );
+    }
+  });
+
   it('§4.14: the match sheet never carries dates of birth, contacts, eligibility or guardian data', async () => {
     const sheet = await get(`/fixtures/${fixtureId}/match-sheet`, leagueManager);
     expect(sheet.status).toBe(200);
@@ -486,6 +589,8 @@ describe('team workspace (CMP-01, CMP-02, CMP-04, CMP-06, CMP-14; SPK-CAP-001/00
             'attendance',
             'displayName',
             'jerseyNumber',
+            // SPK-AT-013: whether the player may play, never why.
+            'mayPlay',
             'personId',
             'playingStatus',
             'roles',

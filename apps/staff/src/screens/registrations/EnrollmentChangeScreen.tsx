@@ -19,9 +19,11 @@
  * - Package G: a membership enrollment offers suspensions (ENR-12, `memberships`), a package
  *   purchase lists its session package with redemption reversal (ENR-11, `session_packages`);
  *   neither is turned off by the API, so both show the switch as a notice (DEC-016).
+ * - The child's makeups are listed with "Give a makeup" and "Take back" (SPK-YOUTH-004).
  * - Times are in the offering facility's zone the enrollment names (SPK-SCHED-008).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -43,6 +45,7 @@ import {
   ENROLLMENT_STATUS,
   REGISTRATION_INTENT,
 } from '../../features/registration-finance/labels';
+import { MakeupsPanel } from '../../features/registration-finance/Makeups';
 import { MembershipSuspensionPanel } from '../../features/registration-finance/MembershipSuspensions';
 import { PackageEntitlementList } from '../../features/registration-finance/PackageEntitlements';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
@@ -138,9 +141,14 @@ function CancelSection({ enrollment }: { enrollment: Enrollment }) {
                     'Capacity released',
                     data.capacity.released.length === 0
                       ? 'None'
-                      : data.capacity.released
-                          .map((r) => `${r.quantity} ${CAPACITY_UNIT[r.unit]}`)
-                          .join(', '),
+                      : // One place can sit under two limits (seats and the staffing ratio): name it once.
+                        [
+                          ...new Set(
+                            data.capacity.released.map(
+                              (r) => `${r.quantity} ${CAPACITY_UNIT[r.unit]}`,
+                            ),
+                          ),
+                        ].join(', '),
                   ],
                   ['Approval required', data.requiredApproval ? 'Yes' : 'No'],
                   ['Permitted by the cancellation policy', data.permitted ? 'Yes' : 'No'],
@@ -188,7 +196,7 @@ function CancelSection({ enrollment }: { enrollment: Enrollment }) {
                   ) : null}
                   {consequence && mustAccept && acceptance.outdated ? <AcceptanceOutdated /> : null}
                   {!consequence ? (
-                    <p>The API did not state the financial consequence: preview again first.</p>
+                    <p>The system did not state the financial consequence: preview again first.</p>
                   ) : null}
                   <div className="rf-actions">
                     <Button
@@ -405,10 +413,7 @@ function EnrollmentView({ enrollment }: { enrollment: Enrollment }) {
         label="Enrollment"
         items={[
           ['Intent', REGISTRATION_INTENT[enrollment.intent]],
-          [
-            'Registered by',
-            `${enrollment.registeredBy.actorLabel} (${enrollment.registeredBy.kind})`,
-          ],
+          ['Registered by', <ActorName key="by" actor={enrollment.registeredBy} />],
           ['Payer', <PersonName key="payer" id={enrollment.payerPersonId} fallback="Payer" />],
           [
             'Price basis',
@@ -462,6 +467,7 @@ function EnrollmentView({ enrollment }: { enrollment: Enrollment }) {
           zone={zone}
         />
       ) : null}
+      {zone ? <MakeupsPanel enrollment={enrollment} zone={zone} /> : null}
       {cancelable ? <CancelSection enrollment={enrollment} /> : null}
       {enrollment.status === 'confirmed' ? <TransferSection enrollment={enrollment} /> : null}
       {!cancelable ? (

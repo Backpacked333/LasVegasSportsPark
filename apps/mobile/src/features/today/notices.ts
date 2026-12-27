@@ -42,9 +42,20 @@ export function noticeSection(item: InboxItem, now: Date): NoticeSection | null 
       const change = scheduleChangeOf(item);
       const end = change?.after?.scheduledEnd ?? change?.before?.scheduledEnd ?? null;
       if (end && new Date(end).getTime() <= now.getTime()) return null;
+      // One without a date of its own (several games in one message, a registration that ended)
+      // would stay for good: it gives way once it has been opened.
+      if (!end && item.readAt) return null;
       return 'urgent';
     }
-    case 'payment_attention':
+    // A child was hurt: first on Home until the parent opened it (SPK-DISC-001).
+    case 'injury_report':
+      return item.readAt ? null : 'urgent';
+    case 'payment_attention': {
+      // Money that came back, and a share nobody has to pay any more, ask for nothing; they are
+      // read in the inbox.
+      const refund = refundOf(item);
+      return refund === 'made' || refund === 'credited' || asksForNothing(item) ? null : 'actions';
+    }
     case 'registration_outcome':
       return 'actions';
     case 'availability_request': {
@@ -66,6 +77,34 @@ export function noticeSection(item: InboxItem, now: Date): NoticeSection | null 
     default:
       return null;
   }
+}
+
+export type RefundOutcome = 'made' | 'credited' | 'failed';
+
+/**
+ * What a `payment_attention` notice says about money going back to the payer (finance writes it in
+ * the notice's details), or null for one that asks for a payment.
+ */
+export function refundOf(item: Partial<Pick<InboxItem, 'detailsAfter'>>): RefundOutcome | null {
+  const refund = isRecord(item.detailsAfter) ? item.detailsAfter.refund : null;
+  return refund === 'made' || refund === 'credited' || refund === 'failed' ? refund : null;
+}
+
+/** The cart of a place reserved for paying at the front desk, which a notice about it names. */
+export function reservedBasketOf(
+  item: Partial<Pick<InboxItem, 'subject' | 'detailsAfter'>>,
+): string | null {
+  if (item.subject?.type !== 'desk_reservation' || !isRecord(item.detailsAfter)) return null;
+  const id = item.detailsAfter.basketId;
+  return typeof id === 'string' ? id : null;
+}
+
+/**
+ * Finance says in the details that nothing is to be paid (a share no longer needed, §4.14, or the
+ * receipt of a payment made at the front desk).
+ */
+export function asksForNothing(item: Partial<Pick<InboxItem, 'detailsAfter'>>): boolean {
+  return isRecord(item.detailsAfter) && item.detailsAfter.nothingToPay === true;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,7 +135,8 @@ export function parseEventDetails(value: unknown): EventDetailsView | null {
 }
 
 export interface ScheduleChange {
-  kind: 'changed' | 'canceled' | 'published';
+  /** `postponed`: a game that lost its time and field and waits for a new date (SPK-FIX-002). */
+  kind: 'changed' | 'canceled' | 'postponed' | 'published';
   before: EventDetailsView | null;
   after: EventDetailsView | null;
 }
@@ -109,11 +149,21 @@ export function scheduleChangeOf(item: InboxItem): ScheduleChange | null {
   if (!before && !after) return null;
   const kind =
     item.kind === 'cancellation'
-      ? 'canceled'
+      ? isRecord(item.detailsAfter) && item.detailsAfter.waitsForDate === true
+        ? 'postponed'
+        : 'canceled'
       : item.kind === 'schedule_published'
         ? 'published'
         : 'changed';
   return { kind, before, after };
+}
+
+/** The game a notice says is postponed without a new date (SPK-FIX-002), or null for others. */
+export function postponedFixtureOf(item: Pick<InboxItem, 'detailsAfter'>): string | null {
+  const details = isRecord(item.detailsAfter) ? item.detailsAfter : null;
+  return details?.waitsForDate === true && typeof details.fixtureId === 'string'
+    ? details.fixtureId
+    : null;
 }
 
 /**

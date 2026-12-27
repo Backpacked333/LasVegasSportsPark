@@ -1,6 +1,6 @@
 /**
- * SCR-C-20 fixture detail, the game page, with its hero artwork, key facts as tags and the
- * SCR-C-04 RSVP (SPK-UX-004, SPK-CAP-002, SPK-CAP-003, SPK-READY-002, SPK-RESULT-001,
+ * SCR-C-20 fixture detail, the game page: Game day on top (handoff M 1i, see GameDay.test.tsx),
+ * then the details with key facts as tags and the SCR-C-04 RSVP (SPK-UX-004, SPK-CAP-002, SPK-CAP-003, SPK-READY-002, SPK-RESULT-001,
  * SPK-COMMS-005, SPK-SCHED-008, SPK-UX-008, SPK-UX-009, §4.9, §4.10, §4.15; PA-11, ADR-008).
  */
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
@@ -18,6 +18,7 @@ import {
   FIXTURE,
   fixtureDetail,
   HOME_ENTRY,
+  myTeamEntry,
   inboxPage,
   ok,
   readiness,
@@ -68,6 +69,7 @@ function routes(overrides: Record<string, FakeHandler> = {}): Record<string, Fak
       req.params.id === HOME_ENTRY
         ? fakeResponse(200, teamWorkspace('Lions', SELF_CAPTAIN))
         : fakeResponse(404, apiErrorBody('NOT_FOUND')),
+    'GET /me/team-entries': ok([myTeamEntry()]),
     'GET /me': ok(me()),
     'GET /me/inbox': inboxPage([MOVED]),
     ...overrides,
@@ -101,9 +103,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       'Changed. Was: Sun, Oct 25, 9:00 AM to 10:30 AM PDT at Pitch 1. Now: Sun, Oct 25, 10:00 AM to 11:30 AM PDT at Pitch 2',
     );
     expect(screen.getByText(/Adult 7v7 \(version 2\), Fall 2026, Division 2\./)).toBeOnTheScreen();
-    expect(
-      screen.getByText(/Lions: 5 available, 1 unavailable, 0 tentative, 4 no response/),
-    ).toBeOnTheScreen();
+    expect(screen.getByText(/Lions: Going 5, Maybe 0, Not going 1, No answer 4/)).toBeOnTheScreen();
     expect(
       screen.getByLabelText(
         'Arrival guidance for this activity. Check in at the front desk when you arrive.',
@@ -113,12 +113,14 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     expect(screen.getByText('Decision: POL-046')).toBeOnTheScreen();
   });
 
-  it('ADR-008: the game page opens with its artwork, the key facts as tags and the status', async () => {
+  it('handoff M 1i: the game page opens with Game day; the details below keep the key facts as tags and the status', async () => {
     renderFixture();
+    // Game day's band is the page's picture: the details card draws none of its own.
+    expect(await screen.findByTestId('game-day')).toBeOnTheScreen();
     const card = await screen.findByTestId('fixture-card');
-    // The picture is decorative: hidden from screen readers.
-    const art = within(card).getByTestId('fixture-card-art', { includeHiddenElements: true });
-    expect(art).toHaveProp('importantForAccessibility', 'no-hide-descendants');
+    expect(
+      within(card).queryByTestId('fixture-card-art', { includeHiddenElements: true }),
+    ).toBeNull();
     // The facts are drawn as tags and read once, as one element.
     const facts = await within(card).findByLabelText(
       'For: Lions. Against: Tigers. When: Sun, Oct 25, 10:00 AM to 11:30 AM PDT. Where: Main Park, Pitch 2',
@@ -143,6 +145,15 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     expect(
       screen.getByText(/Lions: 6 of 10 rostered players eligible, 1 not yet known; at least 7/),
     ).toBeOnTheScreen();
+  });
+
+  it("tour issue 14 (§4.10): Game day reads only the viewer's own team entry, never the opponent's", async () => {
+    const app = renderFixture();
+    expect(
+      await screen.findByText(/Adult 7v7 \(version 2\), Fall 2026, Division 2\./),
+    ).toBeOnTheScreen();
+    const entryReads = app.fake.requests.filter((r) => r.route === '/team-entries/{id}');
+    expect(entryReads.map((r) => r.path)).toEqual([`/team-entries/${HOME_ENTRY}`]);
   });
 
   it("SPK-CAP-002: a player who is not captain sees no readiness detail, and only their own side's availability", async () => {
@@ -216,7 +227,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
           ? fakeResponse(404, apiErrorBody('NOT_FOUND', { nextAction: 'verify_reference' }))
           : fakeResponse(200, fixtureDetail()),
     });
-    expect(await screen.findByRole('radio', { name: 'Available' })).toBeOnTheScreen();
+    expect(await screen.findByRole('radio', { name: 'Going' })).toBeOnTheScreen();
     gone = true;
     await act(async () => {
       await app.queryClient.invalidateQueries({ queryKey: ['api', '/fixtures/{id}'] });
@@ -226,7 +237,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
         'This game is not available. Check the link, or contact the front desk if you expected to see it.',
       ),
     ).toBeOnTheScreen();
-    expect(screen.queryByRole('radio', { name: 'Available' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Going' })).toBeNull();
     expect(screen.queryByTestId('fixture-card')).toBeNull();
   });
 
@@ -235,7 +246,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     // The group is a container (not one accessibility element), so the radios stay focusable.
     const group = await screen.findByLabelText('Your availability for this game');
     expect(group).toHaveProp('accessibilityRole', 'radiogroup');
-    expect(within(group).getByRole('radio', { name: 'Available' })).toBeOnTheScreen();
+    expect(within(group).getByRole('radio', { name: 'Going' })).toBeOnTheScreen();
   });
 
   it('SPK-RESULT-001: an official result, and a provisional one that does not count yet', async () => {
@@ -252,6 +263,29 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     expect(screen.getByText(/do not count in the standings until official/)).toBeOnTheScreen();
     // Only an official result is disputed.
     expect(screen.queryByRole('button', { name: 'Dispute this result' })).toBeNull();
+  });
+
+  it('SPK-RESULT-005: a game that is played again says which result counts, and is not disputed any more', async () => {
+    const replay = (status: string, scheduledStart: string | null) => ({
+      'GET /fixtures/{id}/results': ok([result()]),
+      'GET /fixtures/{id}': ok(
+        fixtureDetail({
+          replayedBy: { id: '0192f1a0-0000-7000-8000-0000000000fa', status, scheduledStart },
+        }),
+      ),
+    });
+    renderFixture(replay('unscheduled', null));
+    expect(
+      await screen.findByText(
+        'This game is played again, the date is not set yet. This result counts until then.',
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Dispute this result' })).toBeNull();
+    screen.unmount();
+    renderFixture(replay('played', '2026-11-10T03:00:00.000Z'));
+    expect(
+      await screen.findByText(/^This game was played again on .+\. Only the later game counts\.$/),
+    ).toBeOnTheScreen();
   });
 
   it('SPK-CAP-003: records an RSVP with an idempotency key; a different answer is a new intent', async () => {
@@ -283,26 +317,24 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
         });
       },
     });
-    expect(await screen.findByLabelText('No response')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('No answer')).toBeOnTheScreen();
     // Tentative is not offered while DEC-064 is pending.
     expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual([
-      'Available',
-      'Unavailable',
+      'Going',
+      'Not going',
     ]);
     expect(
-      screen.getByText('"Tentative" isn\'t offered yet. Answer Available or Unavailable for now.'),
+      screen.getByText('"Maybe" isn\'t offered yet. Answer Going or Not going for now.'),
     ).toBeOnTheScreen();
 
-    fireEvent.press(screen.getByRole('radio', { name: 'Available' }));
-    expect(await screen.findByTestId('rsvp-recorded')).toHaveTextContent(
-      'Answer recorded: Available.',
-    );
-    expect(screen.getByRole('radio', { name: 'Available' })).toHaveProp(
+    fireEvent.press(screen.getByRole('radio', { name: 'Going' }));
+    expect(await screen.findByTestId('rsvp-recorded')).toHaveTextContent('Answer recorded: Going.');
+    expect(screen.getByRole('radio', { name: 'Going' })).toHaveProp(
       'accessibilityState',
       expect.objectContaining({ checked: true }),
     );
-    fireEvent.press(screen.getByRole('radio', { name: 'Unavailable' }));
-    expect(await screen.findByText('Answer recorded: Unavailable.')).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('radio', { name: 'Not going' }));
+    expect(await screen.findByText('Answer recorded: Not going.')).toBeOnTheScreen();
 
     const posts = app.fake.requests.filter((r) => r.route === '/fixtures/{id}/availability');
     // CMP-04 (§4.9): the first answer names no revision; changing it sends the one it returned.
@@ -327,13 +359,13 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
           : fakeResponse(200, { state: 'available' });
       },
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     expect(
       await screen.findByLabelText('No answer yet: this may already have been recorded'),
     ).toBeOnTheScreen();
     expect(screen.queryByLabelText('Something went wrong')).toBeNull();
     fireEvent.press(await screen.findByRole('button', { name: 'Check again' }));
-    expect(await screen.findByText('Answer recorded: Available.')).toBeOnTheScreen();
+    expect(await screen.findByText('Answer recorded: Going.')).toBeOnTheScreen();
     const keys = app.fake.requests
       .filter((r) => r.route === '/fixtures/{id}/availability')
       .map((r) => r.headers['idempotency-key']);
@@ -360,13 +392,13 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       },
       { dropAnswer: true },
     );
-    fireEvent.press(await screen.findByRole('radio', { name: 'Unavailable' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Not going' }));
     expect(
       await screen.findByLabelText('No answer yet: this may already have been recorded'),
     ).toBeOnTheScreen();
     expect(screen.queryByLabelText('Something went wrong')).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: 'Check again' }));
-    expect(await screen.findByText('Answer recorded: Unavailable.')).toBeOnTheScreen();
+    expect(await screen.findByText('Answer recorded: Not going.')).toBeOnTheScreen();
     const answers = app.fake.requests.filter((r) => r.route === '/fixtures/{id}/availability');
     expect(answers.map((r) => r.headers['idempotency-key'])).toEqual([
       answers[0]?.headers['idempotency-key'],
@@ -386,7 +418,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
         'The person is not on a roster of this fixture.',
       ),
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     expect(
       await screen.findByText('The person is not on a roster of this fixture.'),
     ).toBeOnTheScreen();
@@ -397,7 +429,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     renderFixture({
       'POST /fixtures/{id}/availability': fail(403, 'PARTICIPANT_AUTHORITY_REQUIRED'),
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     expect(await screen.findByLabelText('Responding is not available')).toBeOnTheScreen();
     expect(
       screen.getByText(
@@ -416,7 +448,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       },
       'POST /fixtures/{id}/availability': fail(409, 'INVALID_TRANSITION'),
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     const reload = await screen.findByRole('button', { name: 'Reload' });
     await openSupportDetails(screen);
     const before = reads;
@@ -429,6 +461,48 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     expect(screen.queryByText(/Error code: INVALID_TRANSITION/)).toBeNull();
   });
 
+  it('SPK-CAP-003: an answer from before the game moved reads as no answer with the reason, until the person answers again', async () => {
+    const app = renderFixture({
+      'GET /fixtures/{id}': ok(
+        fixtureDetail({
+          myResponse: 'no_response',
+          responses: [
+            {
+              personId: SELF,
+              state: 'no_response',
+              revision: 4,
+              respondedAt: '2026-10-20T12:00:00.000Z',
+              outdated: true,
+            },
+          ],
+        }),
+      ),
+      'POST /fixtures/{id}/availability': ok({
+        id: '0192f1a0-0000-7000-8000-00000000a777',
+        fixtureId: FIXTURE,
+        teamEntryId: HOME_ENTRY,
+        personId: SELF,
+        state: 'available',
+        respondedAt: '2026-10-24T12:00:00.000Z',
+        note: null,
+        revision: 5,
+      }),
+    });
+    expect(await screen.findByTestId('rsvp-outdated')).toHaveTextContent(
+      'You answered before the time changed. Please answer again.',
+    );
+    expect(screen.getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'No answer');
+    fireEvent.press(screen.getByRole('radio', { name: 'Going' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Going'),
+    );
+    expect(screen.queryByTestId('rsvp-outdated')).toBeNull();
+    expect(app.fake.requests.find((r) => r.method === 'POST')?.body).toEqual({
+      state: 'available',
+      expectedRevision: 4,
+    });
+  });
+
   it('a played fixture takes no answers; offline, answering is disabled and nothing is queued', async () => {
     renderFixture({
       'GET /fixtures/{id}': ok(fixtureDetail({ status: 'played', myResponse: 'available' })),
@@ -437,13 +511,13 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       await screen.findByText('This game no longer takes availability answers.'),
     ).toBeOnTheScreen();
     expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Available');
+    expect(screen.getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Going');
 
     screen.unmount();
     const app = renderFixture();
-    expect(await screen.findByRole('radio', { name: 'Available' })).toBeOnTheScreen();
+    expect(await screen.findByRole('radio', { name: 'Going' })).toBeOnTheScreen();
     act(() => app.sources.setReachable(false));
-    expect(screen.getByRole('radio', { name: 'Available' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Going' })).toBeDisabled();
     expect(screen.getByText(/Answering needs a connection\. Nothing is saved/)).toBeOnTheScreen();
     expect(app.fake.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
   });
@@ -532,8 +606,8 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       ),
       'POST /fixtures/{id}/availability': fail(409, 'STALE_REVISION'),
     });
-    expect(await screen.findByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Available');
-    fireEvent.press(screen.getByRole('radio', { name: 'Unavailable' }));
+    expect(await screen.findByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Going');
+    fireEvent.press(screen.getByRole('radio', { name: 'Not going' }));
     expect(await screen.findByRole('button', { name: 'Reload' })).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeOnTheScreen();
@@ -541,6 +615,27 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
       state: 'unavailable',
       expectedRevision: 4,
     });
+  });
+
+  it('SPK-AT-013: a suspended player reads next to the answer that it does not count', async () => {
+    renderFixture({
+      'GET /fixtures/{id}': ok(
+        fixtureDetail({
+          responses: [
+            {
+              personId: SELF,
+              state: 'available',
+              revision: 1,
+              respondedAt: '2026-10-23T12:00:00.000Z',
+              suspended: true,
+            },
+          ],
+        }),
+      ),
+    });
+    expect(await screen.findByTestId('rsvp-suspended')).toHaveTextContent(
+      'You are suspended and may not play this game, so your answer does not count.',
+    );
   });
 
   it('CMP-04: an answer after kickoff is refused as "Availability closed at kickoff" with "Reload"', async () => {
@@ -555,7 +650,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
           }),
         ),
     });
-    fireEvent.press(await screen.findByRole('radio', { name: 'Available' }));
+    fireEvent.press(await screen.findByRole('radio', { name: 'Going' }));
     expect(await screen.findByLabelText('Availability closed at kickoff')).toBeOnTheScreen();
     expect(screen.getByText('Availability for this fixture closed at kickoff.')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeOnTheScreen();
@@ -583,7 +678,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     );
     expect(screen.queryByRole('radio')).toBeNull();
     const answers = await screen.findByTestId('fixture-family-answers');
-    expect(await within(answers).findByLabelText('Sam: Available')).toBeOnTheScreen();
+    expect(await within(answers).findByLabelText('Sam: Going')).toBeOnTheScreen();
     expect(
       within(answers).getByText(
         'These are the answers recorded so far. Tell your team manager whether your child can come.',
@@ -622,10 +717,7 @@ describe('SCR-C-20 FixtureDetailScreen', () => {
     await act(async () => answerMe());
     // Known now: the answer is the viewer's own, shown in the RSVP control, and no family list.
     await waitForAbsent(() => screen.queryByTestId('fixture-family-answers'), 'Family answers');
-    expect(within(card).getByTestId('rsvp-current')).toHaveProp(
-      'accessibilityLabel',
-      'Unavailable',
-    );
+    expect(within(card).getByTestId('rsvp-current')).toHaveProp('accessibilityLabel', 'Not going');
 
     screen.unmount();
     renderFixture({

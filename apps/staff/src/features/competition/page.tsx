@@ -65,10 +65,10 @@ export interface SeasonProgress {
 
 /**
  * Where today falls between a season's first and last day, from the season's own dates. `today`
- * is the viewer's calendar date (`YYYY-MM-DD`).
+ * is the viewer's calendar date (`YYYY-MM-DD`). A season completed before its last day is finished.
  */
 export function seasonProgress(
-  season: { startsOn: string; endsOn: string },
+  season: { startsOn: string; endsOn: string; status?: string },
   today: string,
 ): SeasonProgress | null {
   const start = dayOf(season.startsOn);
@@ -76,11 +76,13 @@ export function seasonProgress(
   const now = dayOf(today);
   if (start === null || end === null || now === null || end < start) return null;
   const weeks = Math.max(1, Math.ceil((end - start + 1) / 7));
+  if (now > end || season.status === 'completed' || season.status === 'archived') {
+    return { pct: 100, label: 'Finished' };
+  }
   if (now < start) {
     const days = start - now;
     return { pct: 0, label: days === 1 ? 'Starts tomorrow' : `Starts in ${days} days` };
   }
-  if (now > end) return { pct: 100, label: 'Finished' };
   const week = Math.min(weeks, Math.floor((now - start) / 7) + 1);
   return {
     pct: Math.round(((now - start + 1) / (end - start + 1)) * 100),

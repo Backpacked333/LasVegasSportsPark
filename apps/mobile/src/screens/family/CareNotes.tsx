@@ -52,7 +52,7 @@ const ROLE_WORDS: Record<string, string> = {
   general_manager: 'general managers',
   league_manager: 'league managers',
   coach: 'coaches',
-  official: 'officials',
+  official: 'officials of the activity',
   support_operator: 'support',
   system_administrator: 'system administrators',
 };

@@ -7,6 +7,7 @@
  * the customer opened it, due time in the facility's zone and overdue. Cases outside the viewer's
  * scope are never listed by the API; ACCESS_DENIED is shown as not available.
  */
+import { codeLabel, queueLabel } from '../../ui/codes';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -23,6 +24,7 @@ import {
   CASE_PRIORITY_TONE,
   CASE_STATUSES,
   CASE_STATUS_TONE,
+  CASE_STATUS_WORDS,
   type CaseCategory,
   type CaseOrigin,
   type CaseStatus,
@@ -31,6 +33,8 @@ import {
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/Page';
 export const CASES_PAGE_SIZE = 25;
+
+const sentence = (words: string): string => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 
 interface Filters {
   status: string;
@@ -89,7 +93,7 @@ function CasesPage({
                       {c.title}
                     </Link>
                     <span className="caption">
-                      {c.category} · owner {c.owner.queue ?? 'no queue'}
+                      {c.category} · owner {c.owner.queue ? queueLabel(c.owner.queue) : 'no queue'}
                       {c.owner.personId ? ' (assigned)' : ' (unassigned)'}
                       {c.facilityId ? ` · ${facilities.name(c.facilityId)}` : ''}
                       {c.dueAt
@@ -98,7 +102,10 @@ function CasesPage({
                     </span>
                   </div>
                   <span className="actions-row">
-                    <StatusBadge tone={CASE_STATUS_TONE[c.status]} label={`Status: ${c.status}`} />
+                    <StatusBadge
+                      tone={CASE_STATUS_TONE[c.status]}
+                      label={`Status: ${CASE_STATUS_WORDS[c.status]}`}
+                    />
                     <StatusBadge
                       tone={CASE_PRIORITY_TONE[c.priority]}
                       label={`Priority: ${c.priority}`}
@@ -153,14 +160,14 @@ export function SupportCasesScreen() {
         <SelectField
           label="Status"
           placeholder="Any status"
-          options={CASE_STATUSES.map((s) => ({ value: s, label: s }))}
+          options={CASE_STATUSES.map((s) => ({ value: s, label: sentence(CASE_STATUS_WORDS[s]) }))}
           value={filters.status}
           onChange={(status) => update({ status })}
         />
         <SelectField
           label="Category"
           placeholder="Any category"
-          options={CASE_CATEGORIES.map((c) => ({ value: c, label: c }))}
+          options={CASE_CATEGORIES.map((c) => ({ value: c, label: codeLabel(c) }))}
           value={filters.category}
           onChange={(category) => update({ category })}
         />

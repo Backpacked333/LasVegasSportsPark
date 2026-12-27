@@ -15,6 +15,7 @@ import {
   composeAndDispatch,
   deliverQueued,
   fakeProviders,
+  PROMOTIONAL_EMAIL_ENV,
   recordReceipt,
   type FakeProviders,
 } from '../testing/communications-fixtures';
@@ -44,6 +45,7 @@ describe('unknown delivery outcomes have an owner and a resolution action (§4.1
       imports: [CommunicationsModule],
       principalResolver: 'module',
       clockStart: '2026-10-23T12:00:00Z',
+      env: PROMOTIONAL_EMAIL_ENV,
     });
     org = t.organizationId;
     system = systemPrincipal(org, 'test');
@@ -211,6 +213,13 @@ describe('unknown delivery outcomes have an owner and a resolution action (§4.1
     const notUnknown = await reconcile(email.id, { outcome: 'failed', evidence: 'x' });
     expect(notUnknown.status).toBe(409);
 
+    // promotional email goes only to a person who asked for it (SPK-COMMS-007)
+    await t.http
+      .patch('/v1/me/communication-preferences')
+      .set(await authHeaderForPerson(t, people.adult.personId))
+      .set('Idempotency-Key', newId())
+      .send({ preferences: [{ channel: 'email', category: 'promotional', enabled: true }] })
+      .expect(200);
     const promotional = await unknownEmail({
       kind: 'staff_broadcast',
       category: 'promotional',

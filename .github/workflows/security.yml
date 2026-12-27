@@ -42,7 +42,7 @@ jobs:
           fetch-depth: 0
       - name: No environment or key files are tracked
         run: |
-          tracked=$(git ls-files | grep -E '(^|/)\.env(\..+)?$|\.pem$|\.p12$|\.key$|id_rsa' | grep -v '\.env\.example$' || true)
+          tracked=$(git ls-files | grep -E '(^|/)\.env(\..+)?$|\.pem$|\.p12$|\.key$|id_rsa' | grep -vE '\.env(\.[a-z]+)?\.example$' || true)
           if [ -n "$tracked" ]; then echo "Tracked secret-bearing files:"; echo "$tracked"; exit 1; fi
       - uses: gitleaks/gitleaks-action@v2
         env:

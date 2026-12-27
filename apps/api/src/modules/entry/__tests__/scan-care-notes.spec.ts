@@ -86,4 +86,59 @@ describe('arrival scan care notes (SPK-ENTRY-004, §4.14)', () => {
     const result = await scan(elsewhere);
     expect(result.status).toBe(403);
   });
+
+  describe('care notes the family left off the check-in flags (SPK-IAM-009, proposed amendment PA-21)', () => {
+    let quietNoteId: string;
+    const readAudits = async () =>
+      (
+        await t.db
+          .selectFrom('audit_records')
+          .select(['target_id', 'details'])
+          .where('action', '=', 'identity.read_care_notes')
+          .execute()
+      ).map((a) => ({ target: a.target_id, notes: (a.details as { notes: string[] }).notes }));
+
+    it('SPK-IAM-009: with the rule on, the scan shows only the notes that flag, and audits only those as read', async () => {
+      await t.enableCapability('care_note_flags');
+      const quiet = await post(t, `/v1/people/${fam.childA}/care-notes`, desk, {
+        kind: 'care_instruction',
+        body: 'Asthma when it is very hot',
+        flagAtCheckIn: false,
+      });
+      expect(quiet.status, JSON.stringify(quiet.body)).toBe(201);
+      quietNoteId = quiet.body.id as string;
+      // a child whose only note does not flag shows no pill, and no read is recorded for them
+      const only = await post(t, `/v1/people/${fam.childB}/care-notes`, desk, {
+        kind: 'care_instruction',
+        body: 'Shy with new coaches',
+        flagAtCheckIn: false,
+      });
+      expect(only.status).toBe(201);
+
+      const before = (await readAudits()).length;
+      const result = await scan(desk);
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+      const people = result.body.people as ScannedPerson[];
+      expect(people.find((p) => p.personId === fam.childA)?.careNotes).toEqual([
+        expect.objectContaining({ kind: 'allergy', flagAtCheckIn: true }),
+      ]);
+      expect(people.find((p) => p.personId === fam.childB)?.careNotes).toEqual([]);
+      expect(JSON.stringify(result.body)).not.toContain('Asthma');
+      expect(JSON.stringify(result.body)).not.toContain('Shy');
+      const added = (await readAudits()).slice(before);
+      expect(added.map((a) => a.target)).toEqual([fam.childA]);
+      expect(added[0]?.notes).not.toContain(quietNoteId);
+    });
+
+    it('SPK-IAM-009: the note left off the scan is still read, audited, on the person record', async () => {
+      const full = await t.http.get(`/v1/people/${fam.childA}/care-notes`).set(desk.header);
+      expect(full.status).toBe(200);
+      expect(
+        (full.body.notes as Array<{ id: string; flagAtCheckIn: boolean }>).find(
+          (n) => n.id === quietNoteId,
+        ),
+      ).toMatchObject({ flagAtCheckIn: false });
+      expect((await readAudits()).at(-1)?.notes).toContain(quietNoteId);
+    });
+  });
 });

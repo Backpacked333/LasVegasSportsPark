@@ -282,8 +282,15 @@ export interface FixturesTable {
   scheduling_event_id: string | null;
   scheduled_start: NullableTimestamp;
   scheduled_end: NullableTimestamp;
+  /**
+   * Migration 0468: the first time the fixture was ever given, kept by a trigger; null exactly
+   * while no time was ever set (a generated game nobody was told about).
+   */
+  first_scheduled_start: ColumnType<Date | null, undefined, undefined>;
   status: Generated<FixtureStatus>;
   notes: string | null;
+  /** Migration 0491: the game this one replays, of the same season and teams; never changed. */
+  replay_of_fixture_id: ColumnType<string | null, string | null | undefined, never>;
   /** CMP-04 (migration 0455): the venue copied from the scheduling event; null until it changes. */
   venue_facility_id: Generated<string | null>;
   venue: ColumnType<FixtureVenueJson | null, string | null | undefined, string | null>;
@@ -308,6 +315,10 @@ export interface AvailabilityResponsesTable {
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
+  /** The game's start when the answer was given (migration 0476); null when not known. */
+  answered_for_start: NullableTimestamp;
+  /** The answer was given while the game had no date (migration 0476). */
+  answered_without_date: Generated<boolean>;
 }
 
 export type CompetitionJson = JsonObject;

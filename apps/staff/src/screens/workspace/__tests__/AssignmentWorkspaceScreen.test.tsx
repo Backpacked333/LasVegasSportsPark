@@ -8,7 +8,7 @@
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OFFLINE_QUEUE_STORAGE_KEY } from '../../../features/operations/offline/queue';
 import {
   ASSIGNMENT_1,
@@ -22,6 +22,7 @@ import {
 } from '../../../features/operations/testing';
 import { FACILITY_A, TEST_NOW, TEST_SESSION, createTestApp } from '../../../testing/test-app';
 import { workspaceHistoryFrom } from '../MyAssignment';
+import { getErrorCode } from '../../../testing/error-code';
 
 const OFFERED = workspaceItem(assignmentRecord({ status: 'offered', revision: 5 }), [
   'accept',
@@ -144,7 +145,7 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
     expect(
       await screen.findByText('You already accepted an assignment that overlaps this one.'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Error code: RESOURCE_CONFLICT/)).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const accept = app.fake.requests.find((r) => r.route === '/assignments/{id}/accept');
     expect(accept?.body).toEqual({ expectedRevision: 5 });
   });
@@ -311,6 +312,7 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
                     playingStatus: 'guest',
                     roles: ['captain', 'member'],
                     attendance: null,
+                    mayPlay: true,
                   },
                 ],
                 presentCount: 0,
@@ -338,7 +340,134 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
       { id: FIXTURE_1 },
     );
     // WRK-01 / SPK-SCHED-008: the activity's time in its facility's zone.
-    expect(screen.getByText(/11:00 (GMT-7|PDT)/)).toBeInTheDocument();
+    expect(screen.getByText(/11:00 AM (GMT-7|PDT)/)).toBeInTheDocument();
+  });
+
+  it('§4.15 / SPK-UX-007: the match sheet prints with a line to sign for each team, and on paper only', async () => {
+    const user = userEvent.setup();
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    const accepted = workspaceItem(assignmentRecord({ status: 'accepted', revision: 6 }), [
+      'withdraw',
+    ]);
+    const player = (personId: string, displayName: string, jerseyNumber: number, extra = {}) => ({
+      personId,
+      displayName,
+      jerseyNumber,
+      playingStatus: 'member',
+      roles: ['member'],
+      attendance: null,
+      mayPlay: true,
+      ...extra,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/assignments': myAssignments([accepted]),
+        'GET /fixtures/{id}/match-sheet': {
+          status: 200,
+          body: {
+            fixtureId: FIXTURE_1,
+            scheduledStart: '2026-10-24T18:00:00.000Z',
+            status: 'scheduled',
+            venue: null,
+            view: 'full',
+            sides: [
+              {
+                entryId: '0192f1a0-0000-7000-8000-0000000004a1',
+                teamName: 'Red',
+                players: [
+                  player('0192f1a0-0000-7000-8000-0000000007a1', 'Jo Park', 7, {
+                    roles: ['captain', 'member'],
+                    attendance: 'present',
+                  }),
+                ],
+                presentCount: 1,
+              },
+              {
+                entryId: '0192f1a0-0000-7000-8000-0000000004a2',
+                teamName: 'Blue',
+                players: [
+                  player('0192f1a0-0000-7000-8000-0000000007a2', 'Lee Moss', 9, {
+                    mayPlay: false,
+                  }),
+                ],
+                presentCount: 0,
+              },
+            ],
+            canRecordAttendance: false,
+          },
+        },
+      }),
+    });
+    render(app.at(PATH));
+    await user.click(await screen.findByRole('button', { name: 'Print the match sheet' }));
+    expect(print).toHaveBeenCalledTimes(1);
+    // While it prints, the page leaves everything but the sheet out.
+    expect(document.documentElement.dataset['print']).toBe('paper');
+    const paper = document.querySelector('.paper-only section');
+    expect(paper).toHaveAccessibleName('Match sheet for paper: Red v Blue');
+    expect(paper).toHaveTextContent('Jo Park (captain)');
+    expect(paper).toHaveTextContent('Signed for Red:');
+    expect(paper).toHaveTextContent('Signed for Blue:');
+    expect(paper).toHaveTextContent('Referee:');
+    // SPK-AT-013: the sheet says who may not play, never why.
+    expect(paper).toHaveTextContent('Lee Moss (may not play today)');
+    expect(paper).toHaveTextContent(/Oct 24.*11:00 AM/);
+    // Afterwards nothing of it is left on the screen.
+    act(() => void window.dispatchEvent(new Event('afterprint')));
+    expect(document.documentElement.dataset['print']).toBeUndefined();
+    expect(document.querySelector('.paper-only')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('SPK-AT-013: the referee sees who may not play today, and is told where to ask why', async () => {
+    const accepted = workspaceItem(assignmentRecord({ status: 'accepted', revision: 6 }), [
+      'withdraw',
+    ]);
+    const player = (jerseyNumber: number, displayName: string, mayPlay: boolean) => ({
+      personId: `0192f1a0-0000-7000-8000-0000000007b${jerseyNumber}`,
+      displayName,
+      jerseyNumber,
+      playingStatus: 'active',
+      roles: [],
+      attendance: null,
+      mayPlay,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/assignments': myAssignments([accepted]),
+        'GET /fixtures/{id}/match-sheet': {
+          status: 200,
+          body: {
+            fixtureId: FIXTURE_1,
+            scheduledStart: '2026-10-24T18:00:00.000Z',
+            status: 'scheduled',
+            venue: null,
+            view: 'full',
+            sides: [
+              {
+                entryId: '0192f1a0-0000-7000-8000-0000000004a1',
+                teamName: 'Red',
+                players: [player(7, 'Jo Park', false), player(8, 'Sam Diaz', true)],
+                presentCount: 0,
+              },
+            ],
+            canRecordAttendance: false,
+          },
+        },
+      }),
+    });
+    render(app.at(PATH));
+    const players = await screen.findByRole('list', { name: 'Players: Red' });
+    const barred = within(players).getByRole('listitem', {
+      name: '#7 Jo Park (May not play today)',
+    });
+    expect(barred).toHaveTextContent('May not play today');
+    expect(within(players).getByRole('listitem', { name: '#8 Sam Diaz' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/The league office can tell you why a player may not play today/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/suspen/i)).toBeNull();
   });
 
   it('SPK-UX-007: the accepted official checks players in on the match sheet; pressing again clears', async () => {
@@ -364,6 +493,7 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
               playingStatus: 'active',
               roles: [],
               attendance,
+              mayPlay: true,
             },
           ],
           presentCount: attendance ? 1 : 0,
@@ -408,6 +538,53 @@ describe('SCR-W-02 / SCR-W-03 AssignmentWorkspaceScreen', () => {
       personId: '0192f1a0-0000-7000-8000-0000000007a1',
       state: 'present',
     });
+  });
+
+  it('SPK-UX-008: without a connection no player can be marked, and the list says so', async () => {
+    const accepted = workspaceItem(assignmentRecord({ status: 'accepted' }), []);
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/assignments': myAssignments([accepted]),
+        'GET /fixtures/{id}/match-sheet': {
+          status: 200,
+          body: {
+            fixtureId: FIXTURE_1,
+            title: 'Red v Blue',
+            scheduledStart: '2026-10-24T18:00:00.000Z',
+            status: 'scheduled',
+            venue: null,
+            view: 'full',
+            sides: [
+              {
+                entryId: '0192f1a0-0000-7000-8000-0000000004a1',
+                teamName: 'Red',
+                players: [
+                  {
+                    personId: '0192f1a0-0000-7000-8000-0000000007a1',
+                    displayName: 'Jo Park',
+                    jerseyNumber: 7,
+                    playingStatus: 'active',
+                    roles: [],
+                    attendance: null,
+                    mayPlay: true,
+                  },
+                ],
+                presentCount: 0,
+              },
+            ],
+            canRecordAttendance: true,
+          },
+        },
+      }),
+    });
+    render(app.at(PATH));
+    const group = await screen.findByRole('group', { name: 'Check-in: #7 Jo Park' });
+    expect(within(group).getByRole('button', { name: 'Here' })).toBeEnabled();
+    act(() => app.connectivity.set(false));
+    expect(within(group).getByRole('button', { name: 'Here' })).toBeDisabled();
+    expect(screen.getByText(/Marking players needs a connection/)).toBeInTheDocument();
+    act(() => app.connectivity.set(true));
+    expect(within(group).getByRole('button', { name: 'Here' })).toBeEnabled();
   });
 
   it('reads no player list before the official has accepted, and shows a refused one as not available', async () => {
@@ -510,5 +687,76 @@ describe('SCR-W-03 readiness: unknown or stale evidence is never shown as ready 
     expect(screen.getByRole('note')).toHaveTextContent(/older than the stale threshold/);
     await user.click(screen.getByRole('button', { name: 'Re-evaluate' }));
     await waitFor(() => expect(calls).toBe(2));
+  });
+});
+
+describe('SCR-W-03 activity detail in words (tour issues 3-1, 3-4)', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const SNAPSHOT = {
+    title: 'U12 Red v Blue',
+    kind: 'fixture',
+    timezone: 'America/Los_Angeles',
+    facilityId: FACILITY_A,
+    status: 'scheduled',
+  };
+
+  it('SPK-COMMS-005, SPK-UX-010: a schedule change reads old and new times and places, never raw fields, ids or UTC; a readiness check is named in words', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /fixtures/{id}/readiness': {
+          ...READINESS,
+          body: {
+            ...READINESS.body,
+            checks: [{ name: 'workforce.required_officials', status: 'warning', issueCount: 1 }],
+          },
+        },
+        'GET /me/inbox': {
+          status: 200,
+          body: {
+            items: [
+              {
+                attemptId: '0192f1a0-0000-7000-8000-0000000004c1',
+                notificationId: '0192f1a0-0000-7000-8000-0000000004c2',
+                kind: 'schedule_changed',
+                category: 'operational',
+                title: 'Kickoff moved',
+                body: 'New time.',
+                facilityId: FACILITY_A,
+                subject: { type: 'fixture', id: FIXTURE_1 },
+                detailsBefore: {
+                  ...SNAPSHOT,
+                  scheduledStart: '2026-10-25T00:00:00.000Z',
+                  scheduledEnd: '2026-10-25T01:30:00.000Z',
+                  resources: [{ id: '0192f1a0-0000-7000-8000-0000000007a1', name: 'Field 2' }],
+                },
+                detailsAfter: {
+                  ...SNAPSHOT,
+                  scheduledStart: '2026-10-25T01:00:00.000Z',
+                  scheduledEnd: '2026-10-25T02:30:00.000Z',
+                  resources: [{ id: '0192f1a0-0000-7000-8000-0000000007a2', name: 'Field 1' }],
+                },
+                status: 'delivered',
+                deliveredAt: null,
+                readAt: null,
+                acknowledgedAt: null,
+                supersededByNotificationId: null,
+                createdAt: '2026-10-24T09:00:00.000Z',
+              },
+            ],
+            nextCursor: null,
+          },
+        },
+      }),
+    });
+    render(app.at(`/workspace/assignments/${OFFERED.assignment.id}`));
+    const changes = await screen.findByRole('list', { name: 'Changes to this activity' });
+    expect(changes).toHaveTextContent(
+      'Kickoff moved: was Sat, Oct 24, 5:00 PM PDT to 6:30 PM at Field 2, now Sat, Oct 24, 6:00 PM PDT to 7:30 PM at Field 1',
+    );
+    expect(changes).not.toHaveTextContent(/0192f1a0|T00:00|Scheduled start|\{/);
+    const checks = await screen.findByRole('list', { name: 'Readiness checks' });
+    expect(checks).toHaveTextContent('Required officials: Warning');
+    expect(checks).not.toHaveTextContent(/workforce/i);
   });
 });

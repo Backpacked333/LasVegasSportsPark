@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { newId } from '@sportspark/contracts';
 import { OperationalExceptions } from '../../../kernel';
-import type { TestApp } from '../../../testing';
+import { setCapability, type TestApp } from '../../../testing';
 import { createCapturedPaymentFixture } from '../../finance';
 import { createPersonFixture } from '../../identity';
 import {
@@ -196,6 +197,49 @@ describe('operational exceptions (SPK-UX-006)', () => {
     });
     expect(await snapshot()).toEqual(before);
   });
+
+  it.each([
+    // A child is still here: the item opens the release (SPK-ENTRY-007).
+    ['entry.child_still_on_site', 'visit', 'entry.record_release', () => '/v1/releases'],
+    // A family to phone after an injury: the item opens the injury (SPK-DISC-001).
+    [
+      'competition.incident_family_contact',
+      'incident',
+      'competition.read_injury_notices',
+      (id: string) => `/v1/injury-notices/${id}`,
+    ],
+    // A dispute about a child: the item opens the review, where it is decided (SPK-IAM-005).
+    [
+      'identity.access_review_opened',
+      'access_review',
+      'identity.read_access_review',
+      (id: string) => `/v1/access-reviews/${id}`,
+    ],
+  ] as const)(
+    'SPK-UX-006: %s names the action that deals with it, for a role that may do it',
+    async (category, affectedType, action, href) => {
+      await setCapability(t.db, t.organizationId, 'supervised_pickup', true);
+      const affectedId = newId();
+      const id = await raise({
+        category,
+        facilityId: t.facilityId,
+        affectedType,
+        affectedId,
+        ownerQueue: 'general_manager',
+      });
+      const listed = await get(t, '/v1/exceptions?status=open', manager);
+      expect(listed.status, JSON.stringify(listed.body)).toBe(200);
+      const item = (
+        listed.body.items as Array<{
+          id: string;
+          nextActions: Array<{ action: string; href: string }>;
+        }>
+      ).find((i) => i.id === id);
+      expect(item?.nextActions).toContainEqual(
+        expect.objectContaining({ action, href: href(affectedId) }),
+      );
+    },
+  );
 
   it('authorization: managing needs the kernel exceptions.manage or ownership of the queue (K-10); queues outside the viewer scope are refused; other organizations are not found', async () => {
     const id = await raise();

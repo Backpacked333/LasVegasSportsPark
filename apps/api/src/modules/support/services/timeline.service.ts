@@ -36,6 +36,7 @@ import {
   type PersonDirectoryPort,
 } from '../../identity';
 import { EventsService } from '../../scheduling';
+import { ContactLogService } from './contact-log.service';
 import { SupportActions } from '../support.actions';
 import { SUPPORT_POLICY, type SupportPolicy } from '../support.policy';
 import { iso, isPermissionError, organizationOf, type CaseRow } from '../support.shared';
@@ -159,6 +160,7 @@ export class TimelineService {
     @Inject(SUPPORT_POLICY) private readonly policy: SupportPolicy,
     @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
     private readonly people: PeopleService,
+    private readonly contacts: ContactLogService,
     private readonly relationships: RelationshipAuthority,
     private readonly authorization: AuthorizationService,
     private readonly applications: ApplicationsService,
@@ -236,6 +238,10 @@ export class TimelineService {
       ['scheduling.changes', this.scheduleSource(ctx)],
       ['support.cases', this.casesSource(ctx)],
     ];
+    // PA-19 (SPK-SUPPORT-004): the staff contact log, for viewers who may read it.
+    if (await this.contacts.mayRead(principal, organizationId)) {
+      definitions.push(['support.contact_log', this.contactLogSource(ctx)]);
+    }
     const sources = definitions.map(
       ([name, fetch]) =>
         new TimelineSource(name, cursor?.s[name], fetch, batch, (source, error) =>
@@ -1000,6 +1006,75 @@ export class TimelineService {
           ),
         });
       }
+      const last = items[items.length - 1];
+      return rows.length < limit || !last
+        ? { items, next: null, exhausted: true }
+        : { items, next: last.position, exhausted: false };
+    };
+  }
+
+  /**
+   * PA-19 (SPK-SUPPORT-004): contacts staff logged with the people in scope ("Called · no
+   * answer"). A retracted contact stays, marked as such; nothing a family said is kept.
+   */
+  private contactLogSource(ctx: SourceContext): SourceFetch {
+    return async (from, limit): Promise<SourceBatch> => {
+      const rows = await this.contacts.about(
+        ctx.organizationId,
+        ctx.scope.expanded,
+        from && 'a' in from ? { at: from.a, id: from.i } : null,
+        limit,
+      );
+      const items: SourceItem[] = rows.map((row) => {
+        const at = iso(row.contacted_at);
+        const id = `contact_log_entry:${row.id}`;
+        const channel = row.channel ?? 'phone';
+        const verb =
+          channel === 'phone'
+            ? 'Called'
+            : channel === 'text'
+              ? 'Texted'
+              : channel === 'email'
+                ? 'Emailed'
+                : 'Spoke in person';
+        const outcome =
+          row.outcome === 'reached'
+            ? 'reached'
+            : row.outcome === 'no_answer'
+              ? 'no answer'
+              : row.outcome === 'left_message'
+                ? 'left a message'
+                : null;
+        const about = this.contacts.subjectLabel(row.subject_type);
+        return {
+          at,
+          id,
+          position: atPosition(at, row.id),
+          entry: ctx.visible(
+            entry({
+              id,
+              category: 'support',
+              occurredAt: at,
+              kind: `contact.${channel}`,
+              title: `${verb}${about ? ` about ${about}` : ''}${outcome ? ` · ${outcome}` : ''}`,
+              personId: ctx.scope.of(row.person_id),
+              record: { type: 'contact_log_entry', id: row.id },
+              status: row.retracted_at ? 'retracted' : (row.outcome ?? null),
+              facilityId: row.facility_id,
+              details: {
+                channel,
+                outcome: row.outcome,
+                subject:
+                  row.subject_type && row.subject_id
+                    ? { type: row.subject_type, id: row.subject_id }
+                    : null,
+                recordedByPersonId: row.recorded_by_person_id,
+                retractedAt: row.retracted_at ? iso(row.retracted_at) : null,
+              },
+            }),
+          ),
+        };
+      });
       const last = items[items.length - 1];
       return rows.length < limit || !last
         ? { items, next: null, exhausted: true }

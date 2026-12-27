@@ -46,6 +46,7 @@ import {
   type Booking,
 } from '../../features/package-g/booking-model';
 import { registrationRoutes } from '../../features/registration/routes';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import { useConnectivity } from '../../providers/AppProviders';
 import { LiveRegion, sentences } from '../../ui/announce';
 import { Button } from '../../ui/Button';
@@ -122,10 +123,7 @@ export function CancelBooking({ booking, onReload }: { booking: Booking; onReloa
     staleTime: 0,
   });
   const cancel = useApiCommand('post', '/bookings/{id}/cancel', {
-    invalidate: [
-      ['api', '/bookings/{id}'],
-      ['api', '/me/bookings'],
-    ],
+    invalidate: [['api', '/bookings/{id}'], ['api', '/me/bookings'], PERSON_WAIVERS_KEY],
   });
 
   if (done) return <Canceled booking={done.booking} accepted={done.accepted} />;

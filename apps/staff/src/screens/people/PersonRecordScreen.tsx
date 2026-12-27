@@ -14,22 +14,40 @@
  *   for confirmation; the API refuses removing the only verified contact of a person with an
  *   account (VALIDATION_FAILED `LAST_VERIFIED_CONTACT`), shown with that reason; STALE_REVISION
  *   offers "Reload". A child's contacts are kept, not shown, so none is offered.
+ * - The timeline, the money entries taken from it and the activities are asked for only when the
+ *   viewer's role may read them (`support.read_timeline`, `enrollment.read_participant_activity`):
+ *   league and finance staff get the record without a refused request.
+ * - Corrections (PersonEditing): "Edit details", "Add phone or email" and "Confirmed with the
+ *   customer", each for the roles holding its action.
  * - Account and claims (`GET /v1/people/{id}/authority`, `identity.read_authority`): whether an
  *   active login account represents the person, and each claim with its effective status, expiry
  *   and masked recipient, so a staff-entered person shows as claimable or claimed (SPK-IAM-002).
+ *   "Give a claim code" makes one, shown once; an open code can be withdrawn (ClaimCode).
+ *   Staff who may recover login accounts re-link one to a new sign-in there (`RelinkSignIn.tsx`,
+ *   SPK-AT-025).
  * - Times are facility-local where the entry names a facility (`GET /v1/facilities`).
  * - Audit history of the person (`GET /v1/audit-records`) for roles that may read the audit log.
  * - Waivers (`WaiversCard`, SPK-REG-011 proposed): only while liability waivers are turned on.
+ * - A request to delete the account or copy the data, asked at the desk (`RecordPrivacyRequest`,
+ *   §4.14): for an adult with an active record.
  */
 import { presentationForError, type Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { EmailClaimAgain, GiveClaimCode, WithdrawClaim } from '../../features/people/ClaimCode';
+import { emailWords } from '../../features/people/CodeEmail';
+import { CREATE_PERSON_ACTION } from '../../features/people/new-person';
 import { PeopleNav } from '../../features/people/PeopleNav';
+import { feeLabel, useOwedFees } from '../package-g/point-of-sale/desk-owed';
 import { displayName, formatMoney, KEPT_NOT_SHOWN } from '../../features/people/people';
+import {
+  useGuardianPermissions,
+  useSupervisedPickup,
+} from '../../features/operations/supervised-pickup';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
@@ -37,7 +55,7 @@ import { Facts } from '../../ui/FormFields';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { RecordRef, isUuid } from '../../ui/RecordRef';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { formatDateTime } from '../../ui/time';
 import { Icon } from '../../ui/Icon';
 import { Avatar } from '../../features/grow/Grow';
@@ -45,8 +63,12 @@ import type { GrantPermission } from '../../features/people/people';
 import './people.css';
 import { AuditHistory } from '../today/AuditHistory';
 import { CareNotesCard } from './CareNotesCard';
+import { EmergencyContactsCard } from './EmergencyContactsCard';
+import { AddContact, ConfirmContact, EditDetails } from './PersonEditing';
+import { RecordPrivacyRequest } from './RecordPrivacyRequest';
 import { WaiversCard } from './WaiversCard';
 import { ActivitiesCard } from './ActivitiesCard';
+import { RelinkSignIn } from './RelinkSignIn';
 import { useFacilityDirectory } from '../today/useFacilityDirectory';
 
 type PersonDetail = Schema<'PersonDetail'>;
@@ -58,6 +80,8 @@ export const PERSON_KEY = ['api', '/people/{id}'] as const;
 export const AUTHORITY_KEY = ['api', '/people/{id}/authority'] as const;
 export const CONTACT_POINT_ACTION = 'identity.add_contact_point';
 export const READ_AUTHORITY_ACTION = 'identity.read_authority';
+
+const RELATE_ACTION = 'identity.create_relationship';
 
 export const TIMELINE_PAGE_SIZE = 50;
 
@@ -183,6 +207,9 @@ function PersonFacts({ person }: { person: PersonDetail }) {
   const permissions = usePermissions();
   const child = person.kind === 'child';
   const [contactOutcome, setContactOutcome] = useState<string | null>(null);
+  const [detailsOutcome, setDetailsOutcome] = useState<string | null>(null);
+  // Opened from a screen that needs a detail corrected (a registration waiting for a date of birth).
+  const location = useLocation();
   const canChangeContacts =
     online && person.status !== 'merged' && permissions.isPermitted(CONTACT_POINT_ACTION) === true;
   return (
@@ -213,6 +240,12 @@ function PersonFacts({ person }: { person: PersonDetail }) {
               ]
         }
       />
+      <CommandSuccess message={detailsOutcome} />
+      <EditDetails
+        person={person}
+        startOpen={(location.state as { edit?: unknown } | null)?.edit === 'details'}
+        onSaved={setDetailsOutcome}
+      />
       <section aria-labelledby="contacts-title">
         <h4 id="contacts-title">Contact points</h4>
         <CommandSuccess message={contactOutcome} />
@@ -232,7 +265,10 @@ function PersonFacts({ person }: { person: PersonDetail }) {
                     {c.kind}: {c.value}
                   </span>
                   {canChangeContacts ? (
-                    <ContactPointActions person={person} contact={c} onDone={setContactOutcome} />
+                    <>
+                      <ConfirmContact person={person} contact={c} onSaved={setContactOutcome} />
+                      <ContactPointActions person={person} contact={c} onDone={setContactOutcome} />
+                    </>
                   ) : null}
                 </div>
                 <span className="actions-row">
@@ -246,6 +282,7 @@ function PersonFacts({ person }: { person: PersonDetail }) {
             ))}
           </ul>
         )}
+        {child ? null : <AddContact person={person} onSaved={setContactOutcome} />}
       </section>
     </>
   );
@@ -258,7 +295,32 @@ const CLAIM_TONE = {
   expired: 'neutral',
 } as const;
 
-function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
+const permissionWords = (
+  list: readonly GrantPermission[],
+  spoken: ReturnType<typeof useGuardianPermissions>,
+) =>
+  spoken
+    .filter((p) => list.includes(p.value))
+    .map((p) => p.label.charAt(0).toLowerCase() + p.label.slice(1))
+    .join(', ');
+
+/** The address a self claim's code can also go to: this person's own, confirmed, primary first. */
+function confirmedEmailOf(person: PersonDetail): string | null {
+  const own = person.contactPoints.filter((c) => c.kind === 'email' && c.verifiedAt);
+  return (own.find((c) => c.isPrimary) ?? own[0])?.value ?? null;
+}
+
+function AccountAndClaims({
+  authority,
+  person,
+}: {
+  authority: PersonAuthority;
+  person: PersonDetail;
+}) {
+  const spoken = useGuardianPermissions();
+  // An adult whose account is linked has nothing left to claim; a child has no account of its own.
+  const claimable =
+    person.status === 'active' && (person.kind === 'child' || !authority.accountLinked);
   return (
     <>
       <p>
@@ -268,8 +330,24 @@ function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
         />{' '}
         {authority.accountLinked
           ? 'An active login account represents this person.'
-          : 'No login account represents this person; a staff-entered record can be claimed.'}
+          : person.kind === 'child'
+            ? 'A child has no account of their own: a parent or guardian sees them in theirs.'
+            : 'No login account represents this person. Give them a claim code to link theirs.'}
       </p>
+      {claimable ? (
+        <GiveClaimCode
+          person={{
+            id: person.id,
+            name: displayName(person),
+            kind: person.kind,
+            confirmedEmail: confirmedEmailOf(person),
+          }}
+        />
+      ) : null}
+      {authority.account ? (
+        // Keyed by the account, not its revision: the confirmation stays after the record is read again.
+        <RelinkSignIn key={authority.account.id} account={authority.account} />
+      ) : null}
       {authority.claims.length === 0 ? (
         <p className="caption">No claim has been issued for this person.</p>
       ) : (
@@ -280,8 +358,23 @@ function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
                 <span className="row-title">Claim: {c.kind}</span>
                 <span className="caption">
                   issued {formatDateTime(c.createdAt)} · open until {formatDateTime(c.expiresAt)}
-                  {c.recipientHint ? ` · sent to ${c.recipientHint}` : ''}
+                  {c.issuedBy ? ` · by ${c.issuedBy.displayName}` : ''}
+                  {c.recipientHint ? ` · works for ${c.recipientHint}` : ''}
                 </span>
+                {c.requestedPermissions.length > 0 ? (
+                  <span className="caption">
+                    Gives: {permissionWords(c.requestedPermissions, spoken)}
+                  </span>
+                ) : null}
+                {c.effectiveStatus === 'pending' ? (
+                  <>
+                    <span className="caption">
+                      Email: {emailWords(c.emailDelivery, c.emailedTo)}
+                    </span>
+                    <EmailClaimAgain claim={c} />
+                    <WithdrawClaim claim={c} />
+                  </>
+                ) : null}
               </div>
               <StatusBadge
                 tone={CLAIM_TONE[c.effectiveStatus]}
@@ -295,13 +388,14 @@ function AccountAndClaims({ authority }: { authority: PersonAuthority }) {
   );
 }
 
-function AccountSection({ personId }: { personId: string }) {
+function AccountSection({ person }: { person: PersonDetail }) {
+  const personId = person.id;
   const permissions = usePermissions();
   const permitted = permissions.isPermitted(READ_AUTHORITY_ACTION);
   const authority = useApiQuery({
     path: '/people/{id}/authority',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_AUTHORITY_ACTION),
   });
   return (
     <section className="card" aria-labelledby="account-title">
@@ -314,7 +408,7 @@ function AccountSection({ personId }: { personId: string }) {
           label="the account and claims"
           empty={{ title: '', description: '' }}
         >
-          {(data) => <AccountAndClaims authority={data} />}
+          {(data) => <AccountAndClaims authority={data} person={person} />}
         </QueryBoundary>
       )}
     </section>
@@ -333,12 +427,14 @@ function TimelinePage({
   isLast: boolean;
 }) {
   const facilities = useFacilityDirectory();
+  const permissions = usePermissions();
   const page = useApiQuery({
     path: '/customers/{personId}/timeline',
     request: {
       path: { personId },
       query: { limit: TIMELINE_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
     },
+    enabled: permissions.mayRead(READ_TIMELINE_ACTION),
   });
   return (
     <QueryBoundary
@@ -401,7 +497,7 @@ function TimelineScope({ timeline }: { timeline: CustomerTimeline }) {
               <li key={d.id}>
                 <Link to={`/people/${d.id}`}>{d.displayName}</Link>
                 <span className="caption">
-                  {d.kind} · status {d.status}
+                  {d.kind} · status {plainWords(d.status)}
                 </span>
               </li>
             ))}
@@ -429,7 +525,9 @@ function TimelineScope({ timeline }: { timeline: CustomerTimeline }) {
 }
 
 function CustomerTimelineSection({ personId }: { personId: string }) {
+  const permissions = usePermissions();
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  if (permissions.isPermitted(READ_TIMELINE_ACTION) === false) return null;
   return (
     <section className="card person-timeline" aria-labelledby="timeline-title">
       <h3 id="timeline-title">Customer timeline</h3>
@@ -454,6 +552,17 @@ const PERMISSION_WORDS: Record<GrantPermission, string> = {
   complete_forms: 'forms',
   collect: 'pickup',
 };
+
+const KIND_WORDS: Record<string, string> = {
+  guardian: 'guardian',
+  delegate: 'delegate',
+  caregiver: 'caregiver',
+  self_managed: 'self-managed',
+};
+
+function kindWords(kinds: ReadonlySet<string>): string {
+  return [...kinds].map((k) => KIND_WORDS[k] ?? k.replaceAll('_', ' ')).join(', ');
+}
 
 interface AuthorityPerson {
   personId: string;
@@ -494,6 +603,7 @@ function groupGrants(
 }
 
 function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' | 'by' }) {
+  const checked = useSupervisedPickup();
   const pickup = person.permissions.has('collect');
   return (
     <li>
@@ -503,14 +613,22 @@ function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' |
           {person.name}
         </Link>
         <span className="caption">
-          {[...person.kinds].join(', ')}
-          {mode === 'by' ? ' of this person' : ''} ·{' '}
-          {[...person.permissions].map((p) => PERMISSION_WORDS[p]).join(', ')}
+          {/* The relationship kind is the actor's role toward the subject: on a row of someone
+              this person acts for, this person holds it (tour issue 9: never "guardian of this
+              person" on the guardian's own record). */}
+          {mode === 'by'
+            ? `this person is their ${kindWords(person.kinds)}`
+            : kindWords(person.kinds)}{' '}
+          ·{' '}
+          {[...person.permissions]
+            .filter((p) => checked || p !== 'collect')
+            .map((p) => PERMISSION_WORDS[p])
+            .join(', ')}
         </span>
       </div>
       <span className="actions-row">
         {person.underReview ? <StatusBadge tone="warning" label="Under review" /> : null}
-        {mode === 'for' ? (
+        {!checked ? null : mode === 'for' ? (
           <StatusBadge
             tone={pickup ? 'success' : 'neutral'}
             label={pickup ? 'Can pick up' : 'No pickup authority'}
@@ -525,28 +643,31 @@ function AuthorityRow({ person, mode }: { person: AuthorityPerson; mode: 'for' |
 
 /**
  * Household and pickup authority (SPK-IAM-003, SPK-IAM-005): who holds an effective grant for this
- * person, and whether it includes pickup (`collect`); whom this person acts for; the households
+ * person, and, while staff check who collects a child (`supervised_pickup`, DEC-075), whether it
+ * includes pickup (`collect`); whom this person acts for; the households
  * (grouping only, never authority). From `GET /v1/people/{id}/authority`.
  */
 function HouseholdCard({ personId }: { personId: string }) {
   const permissions = usePermissions();
   const permitted = permissions.isPermitted(READ_AUTHORITY_ACTION);
+  const pickup = useSupervisedPickup();
+  const subject = pickup ? 'Household and pickup authority' : 'Household and guardians';
   const authority = useApiQuery({
     path: '/people/{id}/authority',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_AUTHORITY_ACTION),
   });
   let body;
   if (permitted === false) {
-    body = <p className="caption">Household and pickup authority are not available to you.</p>;
+    body = <p className="caption">{subject} are not available to you.</p>;
   } else if (!authority.data) {
     body = (
       <p className="caption">
         {authority.error
           ? presentationForError(authority.error) === 'unavailable'
-            ? 'Household and pickup authority are not available to you.'
+            ? `${subject} are not available to you.`
             : `Authority could not load (${authority.error.code}).`
-          : 'Loading household and pickup authority…'}
+          : `Loading ${subject.toLowerCase()}…`}
       </p>
     );
   } else {
@@ -556,9 +677,13 @@ function HouseholdCard({ personId }: { personId: string }) {
     body = (
       <>
         {holders.length === 0 && actsFor.length === 0 ? (
-          <p className="caption">No effective guardian, delegate or pickup grant is recorded.</p>
+          <p className="caption">
+            {pickup
+              ? 'No effective guardian, delegate or pickup grant is recorded.'
+              : 'No effective guardian or delegate is recorded.'}
+          </p>
         ) : (
-          <ul className="list" aria-label="Household and pickup authority">
+          <ul className="list" aria-label={subject}>
             {holders.map((h) => (
               <AuthorityRow key={`for-${h.personId}`} person={h} mode="for" />
             ))}
@@ -582,7 +707,7 @@ function HouseholdCard({ personId }: { personId: string }) {
   return (
     <section className="card card-flush person-card" aria-labelledby="household-title">
       <div className="card-head">
-        <h4 id="household-title">Household and pickup</h4>
+        <h4 id="household-title">{pickup ? 'Household and pickup' : 'Household and guardians'}</h4>
         <Link to={`/people/${personId}/relationships`}>Manage</Link>
       </div>
       {body}
@@ -592,7 +717,9 @@ function HouseholdCard({ personId }: { personId: string }) {
 
 const MONEY_CATEGORIES = new Set(['payment', 'refund', 'credit', 'obligation', 'order']);
 
+const READ_TIMELINE_ACTION = 'support.read_timeline';
 const READ_PERSON_MONEY = 'finance.read_person_money';
+const READ_OBLIGATION = 'finance.read_obligation';
 
 const amounts = (list: readonly { amountMinor: number; currency: string }[], none: string) =>
   list.length === 0 ? none : list.map((a) => formatMoney(a.amountMinor, a.currency)).join(' + ');
@@ -601,15 +728,16 @@ const amounts = (list: readonly { amountMinor: number; currency: string }[], non
  * The person's money summary (`GET /v1/people/{id}/money-summary`, finance.read_person_money,
  * protected household money, §4.10): open balance, credits and receipts this year, per currency as
  * the API states them. A role that may not read it, or a person it does not show, says so; nothing
- * is summed or shown as zero that the API did not state.
+ * is summed or shown as zero that the API did not state. A child pays nothing, so instead of
+ * "Nothing yet" beside a paid order it says whose record has the payments.
  */
-function MoneySummary({ personId }: { personId: string }) {
+function MoneySummary({ personId, child }: { personId: string; child: boolean }) {
   const permissions = usePermissions();
   const permitted = permissions.isPermitted(READ_PERSON_MONEY);
   const summary = useApiQuery({
     path: '/people/{id}/money-summary',
     request: { path: { id: personId } },
-    enabled: permitted !== false,
+    enabled: permissions.mayRead(READ_PERSON_MONEY),
   });
   if (permitted === false) {
     return <p className="caption">The account balance is not available to you.</p>;
@@ -646,7 +774,11 @@ function MoneySummary({ personId }: { personId: string }) {
       </div>
       <div>
         <dt>Paid this year</dt>
-        <dd>{amounts(m.paidThisYear, 'Nothing yet')}</dd>
+        <dd>
+          {child && m.paidThisYear.length === 0
+            ? 'See the adult who pays'
+            : amounts(m.paidThisYear, 'Nothing yet')}
+        </dd>
         {m.refundedThisYear.length > 0 ? (
           <dd className="caption">{amounts(m.refundedThisYear, '')} refunded</dd>
         ) : null}
@@ -656,14 +788,46 @@ function MoneySummary({ personId }: { personId: string }) {
 }
 
 /**
- * Money: the account summary (MoneySummary) and the latest money entries of the person's scoped
- * timeline (the same read the timeline below makes).
+ * What this person may pay for now (SPK-PAY-004, SPK-PAY-012): their own fees, the fee of a team
+ * they pay for or captain, and a share asked of them. Each opens the fee, where the desk takes the
+ * money. Nothing is said when the read is not theirs or fails: the balance above stands alone.
  */
-function MoneyCard({ personId }: { personId: string }) {
+function OpenFees({ person }: { person: Schema<'Person'> }) {
+  const permissions = usePermissions();
+  const { fees } = useOwedFees(permissions.mayRead(READ_OBLIGATION) ? [person] : null);
+  if (fees.length === 0) return null;
+  return (
+    <ul className="money-list" aria-label="To pay">
+      {fees.map((fee) => (
+        <li key={fee.key}>
+          <span className="money-row">
+            <Link to={`/finance/obligations/${fee.obligation.id}`}>{feeLabel(fee)}</Link>
+            <span className="money-amount">
+              {formatMoney(fee.amountMinor, fee.obligation.totals.currency)}
+            </span>
+          </span>
+          <span className="caption">
+            {fee.share ? 'Share asked by the team' : 'Still to pay'}
+            {fee.onItsWay ? ' · a payment is on its way' : ''}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Money: the account summary (MoneySummary) and the latest money entries of the person's scoped
+ * timeline (the same read the timeline below makes; without it the summary stands alone).
+ */
+function MoneyCard({ person }: { person: Schema<'Person'> }) {
+  const personId = person.id;
   const facilities = useFacilityDirectory();
+  const permissions = usePermissions();
   const page = useApiQuery({
     path: '/customers/{personId}/timeline',
     request: { path: { personId }, query: { limit: TIMELINE_PAGE_SIZE } },
+    enabled: permissions.mayRead(READ_TIMELINE_ACTION),
   });
   const money = (page.data?.entries ?? []).filter((e) => MONEY_CATEGORIES.has(e.category));
   return (
@@ -672,8 +836,9 @@ function MoneyCard({ personId }: { personId: string }) {
         <h4 id="money-title">Money</h4>
         <Link to="/finance">Finance</Link>
       </div>
-      <MoneySummary personId={personId} />
-      {!page.data ? (
+      <MoneySummary personId={personId} child={person.kind === 'child'} />
+      <OpenFees person={person} />
+      {permissions.isPermitted(READ_TIMELINE_ACTION) === false ? null : !page.data ? (
         <p className="caption">
           {page.error ? 'Money entries are shown with the timeline.' : 'Loading money entries…'}
         </p>
@@ -691,7 +856,7 @@ function MoneyCard({ personId }: { personId: string }) {
               </span>
               <span className="caption">
                 {formatDateTime(e.occurredAt, facilities.timezone(e.facilityId))}
-                {e.status ? ` · ${e.status}` : ''}
+                {e.status ? ` · ${plainWords(e.status)}` : ''}
               </span>
             </li>
           ))}
@@ -702,6 +867,10 @@ function MoneyCard({ personId }: { personId: string }) {
 }
 
 function PersonRecord({ personId }: { personId: string }) {
+  const permissions = usePermissions();
+  const mayAddChildren =
+    permissions.isPermitted(CREATE_PERSON_ACTION) === true &&
+    permissions.isPermitted(RELATE_ACTION) === true;
   const person = useApiQuery({ path: '/people/{id}', request: { path: { id: personId } } });
   return (
     <QueryBoundary
@@ -742,6 +911,16 @@ function PersonRecord({ personId }: { personId: string }) {
                   Household, relationships and grants
                 </Link>
               </li>
+              {mayAddChildren && data.kind === 'adult' && data.status === 'active' ? (
+                <li>
+                  <Link
+                    to="/people/new"
+                    state={{ adult: { id: data.id, name: displayName(data) } }}
+                  >
+                    Add a child
+                  </Link>
+                </li>
+              ) : null}
               <li>
                 <Link to={`/people/access-reviews/new?subject=${personId}`}>
                   Open an access review
@@ -758,13 +937,19 @@ function PersonRecord({ personId }: { personId: string }) {
           <div className="person-grid">
             <HouseholdCard personId={personId} />
             <ActivitiesCard personId={personId} />
-            <MoneyCard personId={personId} />
+            <MoneyCard person={data} />
             <section className="card" aria-label="Details and contacts">
               <PersonFacts person={data} />
             </section>
             <CareNotesCard personId={personId} merged={data.status === 'merged'} />
+            {data.kind === 'child' ? (
+              <EmergencyContactsCard personId={personId} merged={data.status === 'merged'} />
+            ) : null}
             <WaiversCard personId={personId} merged={data.status === 'merged'} />
-            <AccountSection personId={personId} />
+            <AccountSection person={data} />
+            {data.kind === 'adult' && data.status === 'active' ? (
+              <RecordPrivacyRequest personId={personId} name={displayName(data)} />
+            ) : null}
           </div>
           <CustomerTimelineSection personId={personId} />
           <AuditHistory targetType="person" targetId={personId} />

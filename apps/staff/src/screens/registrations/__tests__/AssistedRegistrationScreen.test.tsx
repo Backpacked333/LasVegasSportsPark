@@ -7,10 +7,13 @@
  * its operation, checkout and the order's payment attempts (FIN-04, ENR-06).
  */
 import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { chooseFacility } from '../../../features/registration-finance/__tests__/choose-facility';
+import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectDecisions, expectNothingUndecided } from '../../../testing/decisions';
 import {
   ADULT_ID,
   BASKET_ID,
@@ -25,6 +28,7 @@ import {
   apiError,
   basket,
   checkout,
+  credit,
   eligibility,
   hold,
   operation,
@@ -32,6 +36,7 @@ import {
   nameRoutes,
   offering,
   ok,
+  order,
   program,
   quote,
 } from '../../../features/registration-finance/__tests__/fixtures';
@@ -55,7 +60,9 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     render(app.at('/registrations/assisted'));
     await user.type(await screen.findByLabelText(/^Household adult/), ADULT_ID);
     expect(await screen.findByText('Sam Rivera')).toBeInTheDocument();
-    expect(screen.getByText(/pending DEC-026/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Everything in the basket is registered together\./),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start basket' }));
     expect(await screen.findByRole('list', { name: 'Basket lines' })).toBeInTheDocument();
     const post = app.fake.requests.find((r) => r.method === 'POST' && r.route === '/baskets');
@@ -79,9 +86,94 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       within(line).getByText(/Staff never sign a guardian acknowledgment/),
     ).toBeInTheDocument();
     const facts = screen.getByLabelText('Basket');
-    expect(within(facts).getByText('Front desk 1 (staff)')).toBeInTheDocument();
+    expect(await within(facts).findByText('Front desk 1')).toBeInTheDocument(); // Walkthrough issues 4 and 7 (adapted): words, no code, id or raw state.
     // Household adult and payer (the adult, as no other payer is named).
     expect(await within(facts).findAllByText('Sam Rivera')).toHaveLength(2);
+  });
+
+  describe('SPK-REG-009: a waiver the parent signs in the app while the desk has the basket open', () => {
+    const waiting = {
+      ...basket(),
+      lines: basket().lines.map((line) => ({
+        ...line,
+        eligibility: {
+          ...eligibility(false),
+          reasons: [
+            {
+              code: 'waiver_missing',
+              severity: 'blocking' as const,
+              message: '"Liability waiver" has not been accepted for the participant.',
+              source: { type: 'waiver' as const, id: null },
+              requiredAction: 'accept_waiver',
+            },
+          ],
+        },
+      })),
+    };
+    /** The API evaluates an open basket when it is read: refused until the parent signs. */
+    function deskWithParentSigning() {
+      let signed = false;
+      const app = createTestApp({
+        routes: routes({
+          'GET /baskets/{id}': () => fakeResponse(200, signed ? basket() : waiting),
+        }),
+      });
+      return { app, sign: () => (signed = true) };
+    }
+    const MISSING = /has not been accepted for the participant/;
+
+    it('shows it when the desk comes back to the page', async () => {
+      const { app, sign } = deskWithParentSigning();
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      expect(await screen.findByText(MISSING)).toBeInTheDocument();
+      sign();
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(screen.queryByText(MISSING)).toBeNull());
+      expect(screen.getByText('Eligible')).toBeInTheDocument();
+      focusManager.setFocused(undefined);
+    });
+
+    it('SPK-REG-011: a family without the app accepts the waiver at the desk: the page leads to the record where that is done', async () => {
+      const { app } = deskWithParentSigning();
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      const hint = (
+        await screen.findByText(/No app\? Let them accept the waiver on your screen/)
+      ).closest('.caption') as HTMLElement;
+      expect(within(hint).getByRole('link')).toHaveAttribute('href', `/people/${PERSON_ID}`);
+    });
+
+    it('shows it on "Check again", which is offered only while something is missing', async () => {
+      const user = userEvent.setup();
+      const { app, sign } = deskWithParentSigning();
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      const again = await screen.findByRole('button', { name: 'Check again' });
+      await user.click(again);
+      expect(await screen.findByText(MISSING)).toBeInTheDocument();
+      sign();
+      await user.click(screen.getByRole('button', { name: 'Check again' }));
+      await waitFor(() => expect(screen.queryByText(MISSING)).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+    });
+
+    it('SPK-REG-006: offers it while held places wait to be paid at the desk, too', async () => {
+      const user = userEvent.setup();
+      let signed = false;
+      const app = createTestApp({
+        routes: routes({
+          'GET /baskets/{id}': () =>
+            fakeResponse(200, signed ? HELD : { ...HELD, lines: waiting.lines }),
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      expect(await screen.findByText(MISSING)).toBeInTheDocument();
+      signed = true;
+      await user.click(screen.getByRole('button', { name: 'Check again' }));
+      await waitFor(() => expect(screen.queryByText(MISSING)).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Check again' })).toBeNull();
+    });
   });
 
   it('adds a line through the same command customers use, then holds the places', async () => {
@@ -121,7 +213,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     );
   });
 
-  it('SPK-PAY-002: prices the held basket, records cash with evidence and links the enrollment', async () => {
+  it('SPK-PAY-002: prices the held basket, records a terminal payment with its slip number and links the enrollment', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
@@ -132,14 +224,14 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     });
     render(app.at(`/registrations/assisted/${BASKET_ID}`));
     expect(await screen.findByRole('list', { name: 'Capacity holds' })).toBeInTheDocument();
-    expect(screen.getByText(/server-owned; any countdown is informational/)).toBeInTheDocument();
+    expect(screen.getByText(/the places are released then/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Price the basket' }));
     const quoteGroup = await screen.findByRole('group', { name: 'Quote' });
-    expect(within(quoteGroup).getByText(/valid until/)).toBeInTheDocument();
+    expect(within(quoteGroup).getByText(/Prices held until/)).toBeInTheDocument();
     const totals = within(quoteGroup).getByLabelText('Quote totals');
     const dueNow = within(totals).getByText('Due now').closest('div') as HTMLElement;
     expect(within(dueNow).getByText('$125.00')).toBeInTheDocument();
-    expect(within(quoteGroup).getByText(/Engineering defaults applied/)).toBeInTheDocument();
+    expectNothingUndecided();
     expect(app.fake.requests.find((r) => r.route === '/registration-quotes')?.body).toEqual({
       basketId: BASKET_ID,
       discountCodes: [],
@@ -148,17 +240,24 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     });
 
     const pay = screen.getByRole('form', { name: 'Take payment' });
-    await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'provider');
-    expect(within(pay).getByText(/depends on DEC-019/)).toBeInTheDocument();
+    // The kind is never assumed, and a card through a payment provider is not offered.
+    const method = within(pay).getByLabelText(/^Payment method/);
     expect(
-      within(pay).getByRole('button', { name: 'Record payment and check out' }),
-    ).toBeDisabled();
-    await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'cash');
-    expect(within(pay).getByText(/depends on DEC-009/)).toBeInTheDocument();
-    await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
-    await user.type(within(pay).getByLabelText(/^Evidence reference/), 'SLIP-0042');
+      within(method)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Choose how it was paid', 'Cash', 'Check', 'Card on our own terminal']);
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
-    expect(await screen.findByRole('link', { name: /Enrollment 0192f1a0/ })).toHaveAttribute(
+    expect(within(pay).getByText('Choose how the money was taken.')).toBeInTheDocument();
+    await user.selectOptions(method, 'external_terminal');
+    await chooseFacility(user, within(pay));
+    // A terminal payment is found again by its slip number, so it is required.
+    await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
+    expect(within(pay).getByText('Enter the number on the terminal slip.')).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.route === '/registration-checkouts')).toBe(false);
+    await user.type(within(pay).getByLabelText(/^Terminal slip number/), 'SLIP-0042');
+    await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
+    expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toHaveAttribute(
       'href',
       `/registrations/enrollments/${ENROLLMENT_ID}`,
     );
@@ -167,11 +266,48 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       authorizeFutureInstallments: false,
       payment: {
         method: 'cash',
-        tenderKind: 'cash',
+        tenderKind: 'external_terminal',
         facilityId: FACILITY_A,
         evidence: { reference: 'SLIP-0042' },
       },
     });
+  });
+
+  it('SPK-PAY-002, SPK-UX-010: the quote says whose terms apply in words, never with the codes the record keeps', async () => {
+    const user = userEvent.setup();
+    const policies = {
+      overpaymentPolicyVersionId: null,
+      installmentPolicyVersionId: null as string | null,
+      refundPolicyVersionId: null,
+      defaults: [
+        'installment: engineering default (POL-016, DEC-008)',
+        'overpayment: hold as credit pending approval (POL-015, DEC-008)',
+        'refund/compensation: refund (POL-009, DEC-009)',
+      ],
+    };
+    const app = createTestApp({
+      routes: routes({
+        'GET /baskets/{id}': ok(HELD),
+        'POST /registration-quotes': () => fakeResponse(201, quote({ policies })),
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Price the basket' }));
+    const group = await screen.findByRole('group', { name: 'Quote' });
+    expect(group).toHaveTextContent(
+      'Refunds: standard terms. Overpayments: standard terms. Paying in parts: standard terms.',
+    );
+    expect(document.body).not.toHaveTextContent(/engineering|(?:POL|DEC)[- ]\d/u);
+    // An approved version that leaves a term open says so.
+    policies.installmentPolicyVersionId = BASKET_ID;
+    policies.defaults = ['installment.noticeDaysBefore: engineering default 3 (POL-016, DEC-008)'];
+    await user.click(screen.getByRole('button', { name: /price/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: 'Quote' })).toHaveTextContent(
+        'Paying in parts: the approved terms, and standard terms for what they leave open.',
+      ),
+    );
+    expect(document.body).not.toHaveTextContent(/engineering|(?:POL|DEC)[- ]\d/u);
   });
 
   it('SPK-PAY-013, SPK-PAY-015: the quote shows the per-class price, the count and the product, and which price applied and why', async () => {
@@ -283,8 +419,8 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     await user.click(await screen.findByRole('button', { name: 'Price the basket' }));
     const pay = await screen.findByRole('form', { name: 'Take payment' });
     await user.selectOptions(within(pay).getByLabelText(/^Payment method/), 'cash');
-    await user.selectOptions(await within(pay).findByLabelText(/^Facility/), FACILITY_A);
-    await user.type(within(pay).getByLabelText(/^Evidence reference/), 'SLIP-0042');
+    await chooseFacility(user, within(pay));
+    await user.type(within(pay).getByLabelText(/^Receipt number/), 'SLIP-0042');
     await user.click(within(pay).getByRole('button', { name: 'Record payment and check out' }));
     expect(await screen.findByText('Quote expired')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Get a new price' }));
@@ -306,6 +442,274 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     // SPK-PAY-007: no second payment is invited until the attempt is reconciled.
     expect(screen.queryByRole('button', { name: 'Record payment and check out' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Price/ })).toBeNull();
+  });
+
+  it('SPK-PAY-009: uses the family’s registration credit when pricing, and offers no other credit', async () => {
+    const user = userEvent.setup();
+    const usable = credit({ status: 'active', remainingMinor: 4000 });
+    const app = createTestApp({
+      routes: routes({
+        'GET /baskets/{id}': ok(HELD),
+        'GET /credits': ok({
+          items: [
+            usable,
+            credit({
+              id: '0192f1a0-0000-7000-8000-0000000007c1',
+              status: 'active',
+              remainingMinor: 9900,
+              permittedUses: ['obligation'],
+            }),
+            credit({ id: '0192f1a0-0000-7000-8000-0000000007c2', status: 'pending_approval' }),
+            credit({
+              id: '0192f1a0-0000-7000-8000-0000000007c3',
+              status: 'active',
+              expiresAt: '2026-10-01T00:00:00.000Z',
+            }),
+          ],
+          nextCursor: null,
+        }),
+        'POST /registration-quotes': (request) => {
+          const used = (request.body as { creditIds: string[] }).creditIds.length > 0;
+          return fakeResponse(
+            201,
+            used ? quote({ creditsAppliedMinor: 4000, dueNowMinor: 8500 }) : quote(),
+          );
+        },
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    const box = await screen.findByRole('checkbox', {
+      name: /Use the family's credit \(\$40\.00\)/,
+    });
+    expect(box).toBeChecked();
+    expect(app.fake.requests.find((r) => r.route === '/credits')?.query).toMatchObject({
+      ownerPersonId: ADULT_ID,
+    });
+    await user.click(screen.getByRole('button', { name: 'Price the basket' }));
+    const totals = await screen.findByLabelText('Quote totals');
+    expect(within(totals).getByText('$85.00')).toBeInTheDocument();
+    const bodies = () =>
+      app.fake.requests.filter((r) => r.route === '/registration-quotes').map((r) => r.body);
+    expect(bodies()).toEqual([
+      {
+        basketId: BASKET_ID,
+        discountCodes: [],
+        creditIds: [usable.id],
+        paymentPlan: { kind: 'full' },
+      },
+    ]);
+    // Keeping the credit for later works the price out again without it.
+    await user.click(box);
+    await waitFor(() => expect(bodies()).toHaveLength(2));
+    expect(bodies()[1]).toMatchObject({ creditIds: [] });
+  });
+
+  it('SPK-PAY-009: a credit that covers everything completes the registration without a payment', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /baskets/{id}': ok(HELD),
+        'GET /credits': ok({
+          items: [credit({ status: 'active', remainingMinor: 20000 })],
+          nextCursor: null,
+        }),
+        'POST /registration-quotes': ok(quote({ creditsAppliedMinor: 12500, dueNowMinor: 0 }), 201),
+        'POST /registration-checkouts': ok(checkout({ paymentKind: 'none', receipt: null }), 201),
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    await screen.findByRole('checkbox', { name: /Use the family's credit/ });
+    await user.click(screen.getByRole('button', { name: 'Price the basket' }));
+    const pay = await screen.findByRole('form', { name: 'Take payment' });
+    expect(within(pay).getByText(/The credit covers it: nothing is left to pay/)).toBeVisible();
+    expect(within(pay).queryByLabelText(/^Payment method/)).toBeNull();
+    await user.click(within(pay).getByRole('button', { name: 'Complete registration' }));
+    expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toBeInTheDocument();
+    expect(app.fake.requests.find((r) => r.route === '/registration-checkouts')?.body).toEqual({
+      quoteId: QUOTE_ID,
+      authorizeFutureInstallments: false,
+    });
+  });
+
+  describe('SPK-PAY-012: a card payment that failed is finished at the desk', () => {
+    const waiting = checkout({
+      status: 'awaiting_payment',
+      paymentKind: 'provider',
+      payment: paymentAttempt({ status: 'failed' }),
+      receipt: null,
+      enrollmentIds: [],
+      completedAt: null,
+      nextAction: 'retry_payment',
+    });
+    const desk = () => mePermissions({ actions: ['finance.record_tender'] });
+
+    it('says that cash for a checkout started by card was not recorded, and takes it on that checkout', async () => {
+      const user = userEvent.setup();
+      let paid = false;
+      const app = createTestApp({
+        routes: routes({
+          'GET /me/permissions': desk(),
+          'GET /baskets/{id}': ok(HELD),
+          'POST /registration-quotes': ok(quote(), 201),
+          'POST /registration-checkouts': apiError(409, 'RESOURCE_CONFLICT', {
+            message: 'This registration was already started with another way of paying.',
+            details: {
+              code: 'CHECKOUT_EXISTS',
+              checkoutId: waiting.id,
+              status: 'awaiting_payment',
+              paymentKind: 'provider',
+            },
+          }),
+          'GET /registration-checkouts/{id}': () =>
+            fakeResponse(200, paid ? checkout({ paymentKind: 'cash' }) : waiting),
+          'GET /orders/{id}': ok(order()),
+          'POST /registration-checkouts/{id}/payments': () => {
+            paid = true;
+            return fakeResponse(200, checkout({ paymentKind: 'cash' }));
+          },
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      await user.click(await screen.findByRole('button', { name: 'Price the basket' }));
+      const first = await screen.findByRole('form', { name: 'Take payment' });
+      await user.selectOptions(within(first).getByLabelText(/^Payment method/), 'cash');
+      await chooseFacility(user, within(first));
+      await user.click(within(first).getByRole('button', { name: 'Record payment and check out' }));
+
+      expect(await screen.findByText(/This payment was not recorded/)).toBeInTheDocument();
+      const finish = await screen.findByRole('form', { name: 'Take payment at the desk' });
+      expect(screen.queryByRole('form', { name: 'Take payment' })).toBeNull();
+      await user.selectOptions(within(finish).getByLabelText(/^Payment method/), 'check');
+      await chooseFacility(user, within(finish));
+      await user.type(within(finish).getByLabelText(/^Check number/), '1042');
+      await user.click(within(finish).getByRole('button', { name: 'Take payment at the desk' }));
+      expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toBeInTheDocument();
+      const sent = app.fake.requests.find(
+        (r) => r.route === '/registration-checkouts/{id}/payments' && r.method === 'POST',
+      );
+      expect(sent?.params).toEqual({ id: waiting.id });
+      expect(sent?.body).toEqual({
+        tender: {
+          tenderKind: 'check',
+          facilityId: FACILITY_A,
+          evidence: { reference: '1042' },
+        },
+      });
+      expect(app.fake.requests.filter((r) => r.route === '/registration-checkouts')).toHaveLength(
+        1,
+      );
+    });
+
+    it('offers the desk payment for a basket whose card was declined, found through its order', async () => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /me/permissions': desk(),
+          'GET /baskets/{id}': ok({
+            ...HELD,
+            status: 'checking_out',
+            orderRef: ORDER_ID,
+            lastOperationId: OPERATION_ID,
+          }),
+          'GET /operations/{id}': ok(operation({ status: 'running' })),
+          'GET /payments': ok({ items: [paymentAttempt({ status: 'failed' })], nextCursor: null }),
+          'GET /registration-checkouts/{id}': ok(waiting),
+          'GET /orders/{id}': ok(order()),
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      expect(
+        await screen.findByRole('form', { name: 'Take payment at the desk' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('The card payment did not go through')).toBeInTheDocument();
+      expect(screen.queryByTestId('checkout-in-progress')).toBeNull();
+      // The operation runs while the checkout waits for money: nothing warns against taking it.
+      await waitFor(() =>
+        expect(app.fake.requests.some((r) => r.route === '/operations/{id}')).toBe(true),
+      );
+      expect(await screen.findByText('Operation running')).toBeInTheDocument();
+      expect(screen.queryByText(/do not take payment again/i)).toBeNull();
+    });
+
+    it('SPK-AT-006: takes no money once the held place ran out, and says what to do instead', async () => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /me/permissions': desk(),
+          'GET /baskets/{id}': ok({
+            ...HELD,
+            status: 'checking_out',
+            holdExpiresAt: '2026-10-24T11:59:00.000Z',
+            orderRef: ORDER_ID,
+            lastOperationId: OPERATION_ID,
+          }),
+          'GET /operations/{id}': ok(operation({ status: 'running' })),
+          'GET /payments': ok({ items: [paymentAttempt({ status: 'failed' })], nextCursor: null }),
+          'GET /registration-checkouts/{id}': ok(waiting),
+          'GET /orders/{id}': ok(order()),
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      const state = await screen.findByRole('region', {
+        name: 'Card payment that did not go through',
+      });
+      expect(state).toHaveTextContent(/Do not take money for it here/);
+      expect(within(state).getByRole('link', { name: 'close it now' })).toHaveAttribute(
+        'href',
+        `/finance/checkouts/${waiting.id}`,
+      );
+      expect(screen.queryByRole('form', { name: 'Take payment at the desk' })).toBeNull();
+    });
+
+    it('offers no payment while the card payment can still go through', async () => {
+      const app = createTestApp({
+        routes: routes({
+          'GET /me/permissions': desk(),
+          'GET /baskets/{id}': ok({
+            ...HELD,
+            status: 'checking_out',
+            orderRef: ORDER_ID,
+            lastOperationId: OPERATION_ID,
+          }),
+          'GET /operations/{id}': ok(operation({ status: 'running' })),
+          'GET /payments': ok({
+            items: [paymentAttempt({ status: 'processing' })],
+            nextCursor: null,
+          }),
+          'GET /registration-checkouts/{id}': ok(
+            checkout({ ...waiting, payment: paymentAttempt({ status: 'processing' }) }),
+          ),
+        }),
+      });
+      render(app.at(`/registrations/assisted/${BASKET_ID}`));
+      expect(await screen.findByTestId('checkout-in-progress')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(app.fake.requests.some((r) => r.route === '/registration-checkouts/{id}')).toBe(
+          true,
+        ),
+      );
+      expect(screen.queryByRole('form', { name: 'Take payment at the desk' })).toBeNull();
+    });
+  });
+
+  it('SPK-REG-007: explains that held places run out before an approval, and still lets staff hold them', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /baskets/{id}': ok(basket({ approvalPending: true })),
+        'POST /baskets/{id}/hold': ok({ ...HELD, approvalPending: true }),
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    expect(
+      await screen.findByText(/Held places are released after a few minutes/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'approval' })).toHaveAttribute(
+      'href',
+      '/registrations/queue',
+    );
+    await user.click(screen.getByRole('button', { name: 'Hold the places' }));
+    await waitFor(() =>
+      expect(app.fake.requests.some((r) => r.route === '/baskets/{id}/hold')).toBe(true),
+    );
   });
 
   it('SPK-PAY-007: a basket already checking out (after a reload) follows its checkout and never invites a second payment', async () => {
@@ -333,7 +737,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     const state = await screen.findByTestId('checkout-in-progress');
     expect(state).toHaveTextContent('Checkout in progress: do not take payment again');
     const refs = await screen.findByLabelText('Checkout references');
-    expect(within(refs).getByRole('link', { name: 'Order 0192f1a0' })).toHaveAttribute(
+    expect(within(refs).getByRole('link', { name: 'Open the order' })).toHaveAttribute(
       'href',
       `/finance/orders/${ORDER_ID}`,
     );
@@ -381,7 +785,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     });
     render(app.at(`/registrations/assisted/${BASKET_ID}`));
     expect(await screen.findByText('Operation succeeded')).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: /Enrollment 0192f1a0/ })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Open the enrollment' })).toHaveAttribute(
       'href',
       `/registrations/enrollments/${ENROLLMENT_ID}`,
     );
@@ -436,6 +840,33 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     ).toEqual({ participantPersonIds: PERSON_ID });
   });
 
+  it('SPK-COMP-001: a new team is never a line here; the screen says where a team is entered', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'GET /offerings/{id}/registration-options': ok({
+          offeringId: OFFERING_ID,
+          availableIntents: ['join_team', 'create_team_entry'],
+          unavailableIntents: [],
+          seasonId: null,
+          participants: [],
+        }),
+      }),
+    });
+    render(app.at(`/registrations/assisted/${BASKET_ID}`));
+    const f = within(await screen.findByRole('form', { name: 'Add a participant and offering' }));
+    await waitFor(() =>
+      expect(f.getByRole('option', { name: 'Spring academy' })).toBeInTheDocument(),
+    );
+    await user.selectOptions(f.getByLabelText('Offering: program'), PROGRAM_ID);
+    await waitFor(() =>
+      expect(f.getByRole('option', { name: /Spring academy U10/ })).toBeInTheDocument(),
+    );
+    await user.selectOptions(f.getByLabelText('Offering: offering'), OFFERING_ID);
+    expect(await f.findByText(/A new team is not added here/)).toBeInTheDocument();
+    expect(f.queryByRole('option', { name: 'Create a team entry' })).not.toBeInTheDocument();
+  });
+
   it('CAPABILITIES-07 / DEC-016: an intent whose switch is off is not offered; the turned-off reason is shown and a stale choice is refused before sending', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -480,8 +911,10 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
       await f.findByText(/This offering takes no intent that can be added now/),
     ).toBeInTheDocument();
     expect(f.getByTestId('intents-turned-off')).toHaveTextContent(
-      'Turned off, not offered: Membership (when applicable): Memberships turned off (DEC-016, DEC-072).',
+      'Turned off, not offered: Membership (when applicable): Memberships turned off.',
     );
+    // The decisions behind the switch stay on the element for support, never in the words.
+    expectDecisions(f.getByTestId('intents-turned-off'), 'DEC-016', 'DEC-072');
     const intents = within(f.getByLabelText(/^Registration intent/))
       .getAllByRole('option')
       .map((o) => o.textContent);
@@ -527,7 +960,7 @@ describe('SCR-S-25 AssistedRegistrationScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Sam Rivera as the household adult' }),
     );
-    expect(screen.getByLabelText(/^Household adult/)).toHaveValue(ADULT_ID);
+    expect(screen.getByLabelText(/^Household adult/)).toHaveAttribute('data-person-id', ADULT_ID);
     expect(app.fake.requests.find((r) => r.route === '/people')?.query).toEqual({
       query: 'Riv',
       limit: '10',

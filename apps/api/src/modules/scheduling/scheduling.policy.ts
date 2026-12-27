@@ -24,6 +24,26 @@ export interface SchedulingPolicy {
    * may replace the list through `facilities.settings.scheduling.sports`.
    */
   sports: readonly string[];
+  /**
+   * Slot holds (SPK-SCHED-011, proposed amendment PA-18; every value is open under DEC-120). A
+   * facility may override any of them through `facilities.settings.scheduling.slotHold`.
+   */
+  slotHold: SlotHoldPolicy;
+}
+
+export interface SlotHoldPolicy {
+  /** How long a new hold lasts. */
+  minutes: number;
+  /** The new length, counted from the moment of "Keep holding". */
+  extensionMinutes: number;
+  /** How many times one hold may be kept. */
+  maxExtensions: number;
+  /** Seconds before expiry from which a client warns. */
+  warnSeconds: number;
+  /** The longest range one hold may cover. */
+  maxRangeMinutes: number;
+  /** Live holds one staff member may have at once (a hold blocks bookings, so it is bounded). */
+  maxLivePerPerson: number;
 }
 
 export const SCHEDULING_POLICY = Symbol('SCHEDULING_POLICY');
@@ -43,6 +63,15 @@ export const DEFAULT_SCHEDULING_POLICY: SchedulingPolicy = {
   availabilityStepMinutes: 15,
   maxSeriesOccurrences: 366,
   sports: DEFAULT_SPORTS,
+  // Proposed (DEC-120): the design's 15 minutes, kept once, a warning at 2:00.
+  slotHold: {
+    minutes: 15,
+    extensionMinutes: 15,
+    maxExtensions: 1,
+    warnSeconds: 120,
+    maxRangeMinutes: 8 * 60,
+    maxLivePerPerson: 3,
+  },
 };
 
 /** Merges a facility's `settings.scheduling` overrides onto the policy. */
@@ -65,8 +94,23 @@ export function policyForFacility(
     sports.every((v) => typeof v === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(v))
       ? (sports as string[])
       : base.sports;
+  const hold = (scheduling['slotHold'] ?? {}) as Partial<Record<keyof SlotHoldPolicy, unknown>>;
+  const holdValue = (key: keyof SlotHoldPolicy, min: number, max: number): number => {
+    const value = hold[key];
+    return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+      ? value
+      : base.slotHold[key];
+  };
   return {
     ...base,
+    slotHold: {
+      minutes: holdValue('minutes', 1, 24 * 60),
+      extensionMinutes: holdValue('extensionMinutes', 1, 24 * 60),
+      maxExtensions: holdValue('maxExtensions', 0, 20),
+      warnSeconds: holdValue('warnSeconds', 0, 60 * 60),
+      maxRangeMinutes: holdValue('maxRangeMinutes', 15, 7 * 24 * 60),
+      maxLivePerPerson: holdValue('maxLivePerPerson', 1, 50),
+    },
     sports: sportList,
     requiredRestMinutes: {
       team: minutes('team'),

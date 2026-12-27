@@ -4,6 +4,7 @@ import {
   decodeCursor,
   encodeCursor,
   errors,
+  familyReasonWords,
   newId,
   z,
   type AvailabilitySummary,
@@ -16,11 +17,13 @@ import {
   type FixtureResponse,
   type FixtureSchedule,
   type FixtureVenue,
+  type LinkedFixture,
   type ListSeasonFixturesQuery,
   type Page,
   type Principal,
   type RecordAvailabilityInput,
   type RosterPlayingStatus,
+  type RuleSetContent,
   type SeasonFixture,
   type UpdateFixtureInput,
 } from '@sportspark/contracts';
@@ -34,11 +37,13 @@ import {
 } from '@sportspark/db';
 import { sql, type Selectable } from 'kysely';
 import {
+  CapabilityService,
   AuditWriter,
   AuthorizationService,
   CLOCK,
   DATABASE,
   FacilityDirectory,
+  OperationalExceptions,
   OperationsService,
   Outbox,
   UnitOfWork,
@@ -57,9 +62,11 @@ import {
 } from '../../scheduling';
 import { CompetitionActions } from '../competition.actions';
 import { CompetitionEvents } from '../competition.events';
+import { REPLAY_TO_SCHEDULE } from '../competition-matches.policy';
 import {
   effectiveRoles,
   fixtureFacilityId,
+  loadRuleSetRow,
   loadSeasonRow,
   rosterRowsEffectiveAt,
   statusAt,
@@ -68,17 +75,23 @@ import {
 } from '../competition.queries';
 import {
   criteriaOf,
-  emptySummary,
+  ANSWERED_FOR,
+  isOutdatedAnswer,
+  summarizeAnswers,
   fixtureTitle,
+  isoOrNull,
   organizationOf,
   staffAuthority,
   toAvailabilityResponse,
   toFixture,
   toFixtureSummary,
+  ruleSetContentOf,
 } from '../competition.shared';
 import { FixtureMachine, type FixtureEvent } from '../competition.state-machines';
 import type { FixtureOutcome, FixturePort, FixtureSummary } from '../ports';
+import { BracketsService } from './brackets.service';
 import { readTarget } from './competitions.service';
+import { EligibilityService } from './eligibility.service';
 import { FixtureObligationsService } from './fixture-obligations.service';
 
 type FixtureRow = Selectable<FixturesTable>;
@@ -86,6 +99,9 @@ type EventChangedPayload = z.infer<typeof EventChanged.payload>;
 type ChangeKind = z.infer<typeof CompetitionEvents.fixtureChanged.payload>['change'];
 
 const Cursor = z.object({ start: z.string().nullable(), id: z.string() });
+
+/** What teams read when staff chose to say nothing about why a game is off. */
+const GAME_CANNOT_GO_AHEAD = 'The game cannot go ahead.';
 
 interface Plan {
   fixture: FixtureRow;
@@ -95,6 +111,8 @@ interface Plan {
   change: ChangeKind;
   schedule?: FixtureSchedule;
   reason: string | null;
+  /** §4.14: what teams and families read instead of `reason`, when staff chose it. */
+  told?: string | null;
 }
 
 /**
@@ -120,6 +138,10 @@ export class FixturesService implements FixturePort {
     private readonly people: PeopleService,
     private readonly facilities: FacilityDirectory,
     private readonly obligations: FixtureObligationsService,
+    private readonly capabilities: CapabilityService,
+    private readonly eligibility: EligibilityService,
+    private readonly exceptions: OperationalExceptions,
+    private readonly brackets: BracketsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -169,6 +191,9 @@ export class FixturesService implements FixturePort {
             }
           }
         }
+        const replayed = input.replayOfFixtureId
+          ? await this.gameToReplay(trx, organizationId, input, input.replayOfFixtureId)
+          : null;
         await trx
           .insertInto('fixtures')
           .values({
@@ -183,6 +208,7 @@ export class FixturesService implements FixturePort {
             scheduled_start: null,
             scheduled_end: null,
             notes: input.notes ?? null,
+            replay_of_fixture_id: replayed?.id ?? null,
             created_by: json(snapshotActor(principal)),
           })
           .execute();
@@ -209,6 +235,7 @@ export class FixturesService implements FixturePort {
             seasonId: input.seasonId,
             homeEntryId: input.homeEntryId,
             awayEntryId: input.awayEntryId ?? null,
+            ...(replayed ? { replayOfFixtureId: replayed.id } : {}),
           },
         });
         await this.outbox.enqueue(trx, CompetitionEvents.fixtureCreated, {
@@ -221,11 +248,22 @@ export class FixturesService implements FixturePort {
             divisionId: input.divisionId ?? null,
             homeEntryId: input.homeEntryId,
             awayEntryId: input.awayEntryId ?? null,
+            ...(replayed ? { replayOfFixtureId: replayed.id } : {}),
             operationId,
           },
           correlationId,
           operationId,
         });
+        if (replayed) {
+          await this.brackets.replayGame(trx, principal, {
+            organizationId,
+            fixtureId: replayed.id,
+            replayFixtureId: id,
+            correlationId,
+            operationId,
+          });
+          await this.replayAdded(trx, principal, organizationId, replayed.id, id);
+        }
         const fixture = await trx
           .selectFrom('fixtures')
           .selectAll()
@@ -269,6 +307,85 @@ export class FixturesService implements FixturePort {
     return outcome.result;
   }
 
+  /**
+   * SPK-RESULT-005: the game a new one replays, locked so that two people cannot add two replays.
+   * It was played or forfeited, belongs to the same season and division, and has the same two
+   * teams (either may be at home now). An abandoned game is not finished: it is replayed by giving
+   * it a new date, and its own next result counts.
+   */
+  private async gameToReplay(
+    trx: Trx,
+    organizationId: string,
+    input: CreateFixtureInput,
+    fixtureId: string,
+  ): Promise<FixtureRow> {
+    const game = await this.loadFixture(trx, organizationId, fixtureId, { forUpdate: true });
+    if (!game || game.season_id !== input.seasonId) throw errors.notFound('fixture', fixtureId);
+    const sides = (home: string, away: string | null | undefined) =>
+      [home, away ?? ''].sort().join('|');
+    if (
+      game.away_entry_id === null ||
+      sides(game.home_entry_id, game.away_entry_id) !==
+        sides(input.homeEntryId, input.awayEntryId) ||
+      game.division_id !== (input.divisionId ?? null)
+    ) {
+      throw errors.validation('A replay is between the same two teams, in the same division.', {
+        code: 'REPLAY_OF_ANOTHER_GAME',
+        fixtureId,
+      });
+    }
+    if (game.status !== 'played' && game.status !== 'forfeit') {
+      throw errors.validation(
+        game.status === 'abandoned'
+          ? 'An abandoned game is replayed by giving it a new date.'
+          : 'Only a game that was played or forfeited can be replayed.',
+        { code: 'NOTHING_TO_REPLAY', fixtureId, status: game.status },
+      );
+    }
+    const replay = await trx
+      .selectFrom('fixtures')
+      .select('id')
+      .where('organization_id', '=', organizationId)
+      .where('replay_of_fixture_id', '=', fixtureId)
+      .where('status', '<>', 'canceled')
+      .executeTakeFirst();
+    if (replay) {
+      throw errors.resourceConflict('This game already has a replay.', {
+        code: 'REPLAY_EXISTS',
+        fixtureId,
+        replayFixtureId: replay.id,
+      });
+    }
+    return game;
+  }
+
+  /** SPK-UX-006: the replay a dispute ordered is there, so the league manager's task is done. */
+  private async replayAdded(
+    trx: Trx,
+    principal: Principal,
+    organizationId: string,
+    fixtureId: string,
+    replayFixtureId: string,
+  ): Promise<void> {
+    const open = await this.exceptions.list(
+      organizationId,
+      {
+        statuses: ['open', 'acknowledged'],
+        category: REPLAY_TO_SCHEDULE.category,
+        affectedType: 'fixture',
+        affectedId: fixtureId,
+      },
+      trx,
+    );
+    for (const task of open.items) {
+      await this.exceptions.transition(trx, principal, task.id, 'resolved', {
+        reason:
+          replayFixtureId === fixtureId ? 'The game has a new date.' : 'The replay was added.',
+        resolution: { fixtureId: replayFixtureId },
+      });
+    }
+  }
+
   async update(
     principal: Principal,
     id: string,
@@ -288,6 +405,9 @@ export class FixturesService implements FixturePort {
         });
         assertExpectedRevision(input.expectedRevision, fixture.revision);
         const reason = input.reason ?? null;
+        const told = input.familyReason
+          ? (familyReasonWords(input.familyReason) ?? GAME_CANNOT_GO_AHEAD)
+          : null;
         const operationId = await this.operations.create(trx, {
           organizationId,
           kind: `competition.${input.action}_fixture`,
@@ -380,6 +500,7 @@ export class FixturesService implements FixturePort {
               nextStatus: next,
               change: 'postponed',
               reason,
+              told,
             };
           }
           case 'unschedule': {
@@ -402,6 +523,7 @@ export class FixturesService implements FixturePort {
               nextStatus: next,
               change: 'canceled',
               reason,
+              told,
             };
           }
         }
@@ -470,7 +592,7 @@ export class FixturesService implements FixturePort {
         canceledFacilityId = current.facilityId;
         if (current.status !== 'canceled') {
           await this.scheduling.cancelEvent(principal, fixture.scheduling_event_id, {
-            reason: plan.reason ?? `fixture ${plan.change}`,
+            reason: plan.told ?? plan.reason ?? `fixture ${plan.change}`,
             correlationId,
           });
         }
@@ -536,16 +658,19 @@ export class FixturesService implements FixturePort {
             : plan.step === 'cancel_event'
               ? null
               : before.scheduling_event_id,
+          // A canceled game keeps the time it would have been played, so the family can still
+          // see which game was called off (family walkthrough issue 40); a postponed one has no
+          // time until it is scheduled again.
           scheduled_start:
             event && scheduledNow
               ? event.scheduledStart
-              : plan.step === 'cancel_event'
+              : plan.step === 'cancel_event' && nextStatus !== 'canceled'
                 ? null
                 : before.scheduled_start,
           scheduled_end:
             event && scheduledNow
               ? event.scheduledEnd
-              : plan.step === 'cancel_event'
+              : plan.step === 'cancel_event' && nextStatus !== 'canceled'
                 ? null
                 : before.scheduled_end,
           revision: before.revision + 1,
@@ -588,6 +713,19 @@ export class FixturesService implements FixturePort {
           eventId: event?.id ?? before.scheduling_event_id,
           lost: isUnplaced(updated.status) && !isUnplaced(before.status),
         });
+      }
+      if (updated.status === 'canceled' && updated.replay_of_fixture_id) {
+        await this.brackets.replayCanceled(trx, principal, {
+          organizationId,
+          fixtureId: updated.replay_of_fixture_id,
+          replayFixtureId: updated.id,
+          correlationId,
+          operationId,
+        });
+      }
+      // SPK-RESULT-005: an abandoned game that has a new date is the replay that was ordered.
+      if (before.status === 'abandoned' && updated.status === 'scheduled') {
+        await this.replayAdded(trx, principal, organizationId, updated.id, updated.id);
       }
       return { fixture: toFixture(updated), operationId, operationStatus: 'succeeded' };
     });
@@ -638,16 +776,24 @@ export class FixturesService implements FixturePort {
         responded_at: respondedAt,
         responded_by: json(snapshotActor(principal)),
         note: input.note ?? null,
+        // The time the answer is about: it stops counting when the game moves (SPK-CAP-003).
+        answered_for_start: input.state === 'no_response' ? null : fixture.scheduled_start,
+        answered_without_date: input.state !== 'no_response' && fixture.scheduled_start === null,
       };
       // CMP-04 (§4.9): the answer is changed only from the revision the caller saw.
       const existing = await trx
         .selectFrom('availability_responses')
-        .select(['id', 'revision'])
+        .select(['id', 'revision', 'state'])
         .where('organization_id', '=', organizationId)
         .where('fixture_id', '=', fixtureId)
         .where('person_id', '=', personId)
         .forUpdate()
         .executeTakeFirst();
+      // PA-14 (SPK-CAP-003 "Tentative, if enabled", DEC-064): a new tentative answer needs the
+      // organization's switch; an answer that already reads tentative may be saved again.
+      if (input.state === 'tentative' && existing?.state !== 'tentative') {
+        await this.capabilities.require(organizationId, 'tentative_rsvp', trx);
+      }
       let row;
       if (existing) {
         assertExpectedRevision(input.expectedRevision, existing.revision);
@@ -700,7 +846,13 @@ export class FixturesService implements FixturePort {
         payload: { fixtureId, teamEntryId, personId, state: input.state },
         correlationId,
       });
-      return toAvailabilityResponse(row);
+      // SPK-AT-013: the answer is theirs to give; whoever gives it learns that it does not count.
+      const suspended =
+        fixture.scheduled_start !== null &&
+        (
+          await this.eligibility.suspendedFrom(organizationId, teamEntryId, at, [personId], trx)
+        ).has(personId);
+      return { ...toAvailabilityResponse(row), ...(suspended ? { warning: 'suspended' } : {}) };
     });
   }
 
@@ -714,7 +866,23 @@ export class FixturesService implements FixturePort {
     const now = this.clock.now();
     const at = fixture.scheduled_start ? new Date(fixture.scheduled_start) : now;
     await this.authorizeRead(principal, fixture, at);
-    return this.detail(executorFor(this.db), principal, fixture);
+    const db = executorFor(this.db);
+    const detail = await this.detail(db, principal, fixture);
+    const forfeit = (await this.rulesOf(db, fixture))?.forfeit;
+    if (!forfeit) return detail;
+    const { scoreFor, scoreAgainst } = forfeit;
+    return { ...detail, forfeitScore: { scoreFor, scoreAgainst } };
+  }
+
+  /** The content of the season's rule-set version (SPK-COMP-002). */
+  private async rulesOf(
+    db: Reader,
+    fixture: Pick<FixtureRow, 'organization_id' | 'season_id'>,
+  ): Promise<RuleSetContent | null> {
+    const season = await loadSeasonRow(db, fixture.organization_id, fixture.season_id);
+    if (!season) return null;
+    const ruleSet = await loadRuleSetRow(db, fixture.organization_id, season.rule_set_id);
+    return ruleSet ? ruleSetContentOf(ruleSet) : null;
   }
 
   /** CMP-01: the season's fixtures with both teams' names (one join per page). */
@@ -742,6 +910,17 @@ export class FixturesService implements FixturePort {
       .limit(query.limit + 1);
     if (query.divisionId) q = q.where('division_id', '=', query.divisionId);
     if (query.status) q = q.where('status', '=', query.status);
+    else if (query.needsDate) {
+      q = q
+        .where('status', 'in', ['unscheduled', 'postponed'])
+        .where('away_entry_id', 'is not', null);
+    } else {
+      // SPK-FIX-002: a generated game that was replaced before it ever had a time is no game of
+      // the season; it is listed only when canceled games are asked for.
+      q = q.where((eb) =>
+        eb.or([eb('status', '<>', 'canceled'), eb('first_scheduled_start', 'is not', null)]),
+      );
+    }
     if (query.teamEntryId) {
       const teamEntryId = query.teamEntryId;
       q = q.where((eb) =>
@@ -764,8 +943,23 @@ export class FixturesService implements FixturePort {
       organizationId,
       page.flatMap((r) => [r.home_entry_id, r.away_entry_id]),
     );
+    const replays = page.length
+      ? await executorFor(this.db)
+          .selectFrom('fixtures')
+          .select(['id', 'replay_of_fixture_id'])
+          .where('organization_id', '=', organizationId)
+          .where(
+            'replay_of_fixture_id',
+            'in',
+            page.map((row) => row.id),
+          )
+          .where('status', '<>', 'canceled')
+          .execute()
+      : [];
+    const replayedBy = new Map(replays.map((row) => [row.replay_of_fixture_id, row.id]));
     const items = page.map((row): SeasonFixture => ({
       ...toFixture(row),
+      ...(replayedBy.has(row.id) ? { replayedByFixtureId: replayedBy.get(row.id) } : {}),
       homeTeamName: names.get(row.home_entry_id) ?? 'Unknown team',
       awayTeamName: row.away_entry_id ? (names.get(row.away_entry_id) ?? 'Unknown team') : null,
     }));
@@ -1056,6 +1250,50 @@ export class FixturesService implements FixturePort {
     return (await q.execute()).map(toFixtureSummary);
   }
 
+  async officialsRequired(
+    organizationId: string,
+    fixtureId: string,
+    trx?: Trx,
+  ): Promise<number | null> {
+    const db = trx ?? executorFor(this.db);
+    const made = await db
+      .selectFrom('solver_runs as r')
+      .innerJoin('fixture_specifications as s', (j) =>
+        j
+          .onRef('s.organization_id', '=', 'r.organization_id')
+          .onRef('s.id', '=', 'r.specification_id'),
+      )
+      .select('s.officials_per_game')
+      .where('r.organization_id', '=', organizationId)
+      .where('r.dry_run', '=', false)
+      .where(sql<boolean>`${fixtureId}::uuid = any(r.fixture_ids)`)
+      .orderBy('r.created_at', 'desc')
+      .executeTakeFirst();
+    if (made) return made.officials_per_game;
+    const plan = await db
+      .selectFrom('fixtures as f')
+      .innerJoin('fixture_specifications as s', (j) =>
+        j
+          .onRef('s.organization_id', '=', 'f.organization_id')
+          .onRef('s.season_id', '=', 'f.season_id'),
+      )
+      .innerJoin('solver_runs as r', (j) =>
+        j
+          .onRef('r.organization_id', '=', 's.organization_id')
+          .onRef('r.specification_id', '=', 's.id'),
+      )
+      .select('s.officials_per_game')
+      .where('f.organization_id', '=', organizationId)
+      .where('f.id', '=', fixtureId)
+      .where('r.dry_run', '=', false)
+      .where(sql<boolean>`cardinality(r.fixture_ids) > 0`)
+      .orderBy(sql`(s.division_id is not distinct from f.division_id) desc`)
+      .orderBy('r.created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    return plan?.officials_per_game ?? null;
+  }
+
   async recordOutcome(
     trx: Trx,
     principal: Principal,
@@ -1101,6 +1339,50 @@ export class FixturesService implements FixturePort {
       });
     }
     return toFixtureSummary(updated);
+  }
+
+  /**
+   * SPK-FIX-002, SPK-FIX-005: cancels generated games nobody was told about, inside the caller's
+   * transaction (a new generation run that replaces them; the caller has authorized it). A fixture
+   * that ever had a time, or whose state changed meanwhile, refuses the whole command.
+   */
+  async cancelNeverScheduled(
+    trx: Trx,
+    principal: Principal,
+    fixtureIds: readonly string[],
+    reason: string,
+    correlationId: string | null,
+    operationId: string | null,
+  ): Promise<void> {
+    const organizationId = organizationOf(principal);
+    for (const id of [...fixtureIds].sort()) {
+      const fixture = await this.loadFixture(trx, organizationId, id, { forUpdate: true });
+      if (!fixture) throw errors.notFound('fixture', id);
+      if (fixture.first_scheduled_start !== null || fixture.scheduling_event_id !== null) {
+        throw errors.invalidTransition('Fixture', fixture.status, 'replace');
+      }
+      const updated = await trx
+        .updateTable('fixtures')
+        .set({
+          status: FixtureMachine.next(fixture.status, 'cancel'),
+          revision: fixture.revision + 1,
+        })
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .where('revision', '=', fixture.revision)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      await this.recordChange(
+        trx,
+        principal,
+        fixture,
+        updated,
+        'canceled',
+        reason,
+        correlationId,
+        operationId,
+      );
+    }
   }
 
   // -------------------------------------------------------------------------------------------
@@ -1308,6 +1590,7 @@ export class FixturesService implements FixturePort {
     const personId = principal.personId;
     const at = fixture.scheduled_start ? new Date(fixture.scheduled_start) : this.clock.now();
     const rostered = new Map<string, RosterPlayingStatus>();
+    const suspended = new Set<string>();
     const side = async (entryId: string) => {
       const entry = await db
         .selectFrom('team_entries')
@@ -1327,13 +1610,22 @@ export class FixturesService implements FixturePort {
         const status = statusAt(row);
         if (status && !rostered.has(row.person_id)) rostered.set(row.person_id, status);
       }
+      const out = fixture.scheduled_start
+        ? await this.eligibility.suspendedFrom(
+            organizationId,
+            entryId,
+            at,
+            roster.map((row) => row.person_id),
+          )
+        : new Set<string>();
+      for (const id of out) suspended.add(id);
       const { summary, mine } = await this.summaryOf(
         db,
-        organizationId,
-        fixture.id,
+        fixture,
         entryId,
         roster.length,
         personId,
+        out,
       );
       return {
         side: { entryId, teamId: entry.team_id, teamName: entry.name, availability: summary },
@@ -1344,13 +1636,61 @@ export class FixturesService implements FixturePort {
     const away = fixture.away_entry_id ? await side(fixture.away_entry_id) : null;
     return {
       ...toFixture(fixture),
+      ...(await this.replayLinks(db, fixture)),
       home: home.side,
       away: away?.side ?? null,
       myResponse: home.mine ?? away?.mine ?? null,
       venue: await this.venueOf(db, fixture),
       rosterStatus: personId ? (rostered.get(personId) ?? null) : null,
-      responses: await this.responsesFor(db, principal, fixture, rostered),
+      responses: (await this.responsesFor(db, principal, fixture, rostered)).map((response) =>
+        suspended.has(response.personId) ? { ...response, suspended: true } : response,
+      ),
+      playersNeeded: await this.playersNeeded(db, fixture),
     };
+  }
+
+  /** SPK-RESULT-005: the game this one replays and the one that replays it, when there are any. */
+  private async replayLinks(
+    db: Reader,
+    fixture: FixtureRow,
+  ): Promise<Pick<FixtureDetail, 'replayOf' | 'replayedBy'>> {
+    const rows = await db
+      .selectFrom('fixtures')
+      .select(['id', 'status', 'scheduled_start', 'replay_of_fixture_id'])
+      .where('organization_id', '=', fixture.organization_id)
+      .where((eb) =>
+        eb.or([
+          ...(fixture.replay_of_fixture_id ? [eb('id', '=', fixture.replay_of_fixture_id)] : []),
+          eb.and([eb('replay_of_fixture_id', '=', fixture.id), eb('status', '<>', 'canceled')]),
+        ]),
+      )
+      .execute();
+    const link = (row: (typeof rows)[number]): LinkedFixture => ({
+      id: row.id,
+      status: row.status,
+      scheduledStart: isoOrNull(row.scheduled_start),
+    });
+    const first = rows.find((row) => row.id === fixture.replay_of_fixture_id);
+    const replay = rows.find((row) => row.replay_of_fixture_id === fixture.id);
+    return {
+      ...(first ? { replayOf: link(first) } : {}),
+      ...(replay ? { replayedBy: link(replay) } : {}),
+    };
+  }
+
+  /**
+   * SPK-CAP-006 (PA-15, Proposed): the players a side needs at kickoff for the game to start: the
+   * season's rule-set version says so (`forfeit.minimumPlayersToStart`, SPK-COMP-002; the league
+   * manager edits it as a new rule-set version). Null while `enough_to_play` is off, so every
+   * reader stays as before the amendment.
+   */
+  async playersNeeded(
+    db: Reader,
+    fixture: Pick<FixtureRow, 'organization_id' | 'season_id'>,
+  ): Promise<number | null> {
+    const { organization_id } = fixture;
+    if (!(await this.capabilities.isEnabled(organization_id, 'enough_to_play', db))) return null;
+    return (await this.rulesOf(db, fixture))?.forfeit.minimumPlayersToStart ?? null;
   }
 
   /** CMP-04: the copied venue with the facility's current name (FacilityDirectory, IF-03). */
@@ -1390,7 +1730,7 @@ export class FixturesService implements FixturePort {
     if (subjects.length === 0) return [];
     const rows = await db
       .selectFrom('availability_responses')
-      .select(['person_id', 'state', 'revision', 'responded_at'])
+      .select(['person_id', 'state', 'revision', 'responded_at', ...ANSWERED_FOR])
       .where('organization_id', '=', fixture.organization_id)
       .where('fixture_id', '=', fixture.id)
       .where('person_id', 'in', subjects)
@@ -1398,45 +1738,37 @@ export class FixturesService implements FixturePort {
     const byPerson = new Map(rows.map((r) => [r.person_id, r]));
     return subjects.map((personId) => {
       const row = byPerson.get(personId);
-      return row
-        ? {
-            personId,
-            state: row.state,
-            revision: row.revision,
-            respondedAt: row.responded_at ? new Date(row.responded_at).toISOString() : null,
-          }
-        : { personId, state: 'no_response' as const, revision: null, respondedAt: null };
+      if (row) {
+        const outdated = isOutdatedAnswer(row, fixture.scheduled_start);
+        return {
+          personId,
+          state: outdated ? ('no_response' as const) : row.state,
+          revision: row.revision,
+          respondedAt: row.responded_at ? new Date(row.responded_at).toISOString() : null,
+          ...(outdated ? { outdated } : {}),
+        };
+      }
+      return { personId, state: 'no_response' as const, revision: null, respondedAt: null };
     });
   }
 
   private async summaryOf(
     db: Reader,
-    organizationId: string,
-    fixtureId: string,
+    fixture: Pick<FixtureRow, 'id' | 'organization_id' | 'scheduled_start'>,
     teamEntryId: string,
     rosterSize: number,
     personId: string | null,
+    /** Players a suspension keeps out of the game: counted as not available, whatever they said. */
+    suspended: ReadonlySet<string>,
   ): Promise<{ summary: AvailabilitySummary; mine: FixtureDetail['myResponse'] }> {
-    const responses = await db
+    const answers = await db
       .selectFrom('availability_responses')
-      .select(['person_id', 'state'])
-      .where('organization_id', '=', organizationId)
-      .where('fixture_id', '=', fixtureId)
+      .select(['person_id', 'state', ...ANSWERED_FOR])
+      .where('organization_id', '=', fixture.organization_id)
+      .where('fixture_id', '=', fixture.id)
       .where('team_entry_id', '=', teamEntryId)
       .execute();
-    const summary = emptySummary();
-    let mine: FixtureDetail['myResponse'] = null;
-    for (const r of responses) {
-      if (r.state === 'available') summary.available += 1;
-      else if (r.state === 'unavailable') summary.unavailable += 1;
-      else if (r.state === 'tentative') summary.tentative += 1;
-      if (personId && r.person_id === personId) mine = r.state;
-    }
-    summary.noResponse = Math.max(
-      0,
-      rosterSize - (summary.available + summary.unavailable + summary.tentative),
-    );
-    return { summary, mine };
+    return summarizeAnswers(answers, fixture.scheduled_start, rosterSize, personId, suspended);
   }
 }
 

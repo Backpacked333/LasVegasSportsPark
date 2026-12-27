@@ -15,6 +15,7 @@ import {
   deliver,
   drain,
   financeTestApp,
+  ledgerTotals,
   offering,
   post,
   processInbox,
@@ -23,6 +24,7 @@ import {
   staff,
   worker,
   type Actor,
+  savedCard,
 } from './support';
 
 /**
@@ -303,6 +305,65 @@ describe('durable finalization (SPK-AT-023, §4.11 step 8, §4.12)', () => {
     expect(again).toHaveLength(2);
   });
 
+  it('SPK-PAY-012, §4.11 step 10 (SPK-AT-006): a registration paid at the desk that cannot be fulfilled is handed back the way it was paid', async () => {
+    flaky.kind = 'domain';
+    flaky.failures = 1;
+    const desk = await staff(t, ['front_desk']);
+    const setup = await offering(t, { basePriceMinor: 6_000 });
+    const { basketId } = await basketFor(t, parent, [setup]);
+    const quote = await quoteFor(t, desk, basketId);
+    const checkout = await post(t, '/v1/registration-checkouts', desk.header, {
+      quoteId: quote.id,
+      payment: {
+        method: 'cash',
+        tenderKind: 'cash',
+        facilityId: t.facilityId,
+        evidence: { reference: 'Drawer 1' },
+      },
+    });
+    expect(checkout.body.status, JSON.stringify(checkout.body)).toBe('recovery_required');
+    await drain(t);
+    const cash = await t.db
+      .selectFrom('cash_tenders')
+      .select('id')
+      .where('checkout_id', '=', checkout.body.id as string)
+      .executeTakeFirstOrThrow();
+    // While it is not finished its money goes back through the checkout only.
+    const around = await post(t, `/v1/cash-tenders/${cash.id}/refunds`, finance.header, {
+      amountMinor: 6_000,
+      evidence: { reference: 'Drawer 1' },
+      reason: 'No place',
+    });
+    expect(around.status).toBe(409);
+    expect(around.body.details.code).toBe('CHECKOUT_NOT_COMPLETED');
+    const compensated = await post(
+      t,
+      `/v1/registration-checkouts/${checkout.body.id}/compensate`,
+      finance.header,
+      { method: 'refund', reason: 'No place; money handed back' },
+    );
+    expect(compensated.status, JSON.stringify(compensated.body)).toBe(201);
+    expect(compensated.body).toMatchObject({
+      status: 'compensated',
+      recovery: { plan: 'refund', refundAttemptId: null, creditId: null },
+    });
+    const back = await t.http.get(`/v1/cash-tenders/${cash.id}`).set(finance.header);
+    expect(back.body).toMatchObject({
+      refundableMinor: 0,
+      canVoid: false,
+      reversals: [{ kind: 'refund', amountMinor: 6_000 }],
+    });
+    const enrollment = await t.db
+      .selectFrom('enrollments')
+      .select('status')
+      .where('id', '=', checkout.body.enrollmentIds[0] as string)
+      .executeTakeFirstOrThrow();
+    expect(enrollment.status).toBe('canceled');
+    const totals = await ledgerTotals(t);
+    expect(totals.debits).toBe(totals.credits);
+    await drain(t);
+  });
+
   it('SPK-PAY-009 / §4.11 step 10: staff credit compensation gives back the credit applied at checkout beside a credit for the card part', async () => {
     const setup = await offering(t, { basePriceMinor: 10_000 });
     const creditId = await createCreditFixture(t, {
@@ -461,6 +522,65 @@ describe('durable finalization (SPK-AT-023, §4.11 step 8, §4.12)', () => {
       );
   });
 
+  it('SPK-PAY-008, SPK-PAY-011: no credit is given for money the customer’s bank holds or has given back, by the service or by the database', async () => {
+    const compensate = (id: string) =>
+      post(t, `/v1/registration-checkouts/${id}/compensate`, finance.header, {
+        method: 'credit',
+        reason: 'Family accepted a credit',
+      });
+    const told = async (reference: string) => {
+      expect((await deliver(t, provider(t).disputeWebhook(reference))).status).toBe(202);
+      await processInbox(t);
+    };
+    flaky.kind = 'domain';
+    flaky.failures = 1;
+    const checkout = await paidCheckout(7_000);
+    const attemptId = (checkout['payment'] as { id: string }).id;
+    const refundable = async () =>
+      (await t.http.get(`/v1/payments/${attemptId}`).set(finance.header)).body.refundableMinor;
+    const takeAsCredit = (amountMinor: number) =>
+      refusedBy(
+        t.db
+          .updateTable('payment_refundables')
+          .set({ compensated_minor: amountMinor })
+          .where('payment_attempt_id', '=', attemptId)
+          .execute(),
+      );
+    expect(await refundable()).toBe(7_000);
+    const reference = provider(t).openDispute(attemptId, { at: t.clock.now() });
+    await told(reference);
+    const refused = await compensate(checkout.id);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.details.code).toBe('PAYMENT_DISPUTED');
+    // Staff are not shown an amount that could not be given back.
+    expect(await refundable()).toBe(0);
+    expect(await takeAsCredit(1)).toBe('23514:payment_refundables_payment_disputed');
+
+    // Lost: the family has its money from the bank, so nothing more is given back.
+    provider(t).moveDispute(reference, 'lost');
+    await told(reference);
+    expect(await refundable()).toBe(0);
+    expect(await takeAsCredit(1)).toBe('23514:payment_refundables_lost_dispute');
+    const asRefund = await post(
+      t,
+      `/v1/registration-checkouts/${checkout.id}/compensate`,
+      finance.header,
+      { method: 'refund', reason: 'Place could not be confirmed' },
+    );
+    expect(asRefund.status).toBe(409);
+    expect(asRefund.body.details).toMatchObject({
+      code: 'REFUND_EXCEEDS_REFUNDABLE',
+      disputeLostMinor: 7_000,
+    });
+    const done = await compensate(checkout.id);
+    expect(done.status, JSON.stringify(done.body)).toBe(201);
+    expect(done.body).toMatchObject({
+      status: 'compensated',
+      recovery: { plan: 'credit', creditId: null },
+    });
+    await drain(t);
+  });
+
   it('SPK-PAY-009 / §4.11 step 10: compensating a checkout paid entirely with a credit gives the credit back', async () => {
     const setup = await offering(t, { basePriceMinor: 5_000 });
     const creditId = await createCreditFixture(t, {
@@ -519,7 +639,7 @@ describe('a purchase keeps its policy basis (SPK-PAY-002; POL-009, POL-016 with 
   async function planFor(quoteId: string) {
     const res = await post(t, '/v1/registration-checkouts', parent.header, {
       quoteId,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, parent),
       authorizeFutureInstallments: true,
     });
     expect(res.body.status).toBe('completed');

@@ -10,7 +10,10 @@ export interface VerifiedIdentity {
   sessionId: string | null;
   issuedAt: Date;
   expiresAt: Date;
-  /** Additional verified claims (never trusted for authorization on their own). */
+  /**
+   * Additional verified claims (never trusted for authorization on their own: they can only take
+   * authority away, as a token without the second sign-in step does, `second-step.ts`).
+   */
   claims: Record<string, unknown>;
 }
 

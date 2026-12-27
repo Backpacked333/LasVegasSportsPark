@@ -41,7 +41,7 @@ import { ReportingActions } from '../reporting.actions';
 import { ExportMachine } from '../reporting.machines';
 import { REPORTING_POLICY, type ReportingPolicy } from '../reporting.policy';
 import { REPORTING_SETTING_NAMES } from '../reporting.settings';
-import { actorOf, iso, isoOrNull, organizationOf } from '../reporting.shared';
+import { actorOf, iso, isoOrNull, localDateOfInstant, organizationOf } from '../reporting.shared';
 import { ReportRunsService } from './report-runs.service';
 import { ReportsService } from './reports.service';
 
@@ -375,7 +375,9 @@ export class ExportsService {
           content,
           contentType:
             row.format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8',
-          filename: `${row.report_key}-${row.report_run_id}.${row.format}`,
+          // Named by report and as-of day (facility-local when the report has a facility zone,
+          // SPK-SCHED-008), never by the run id: the file name is read by people (SPK-UX-010).
+          filename: `${row.report_key}-${localDateOfInstant(result.scope.timezone ?? 'UTC', new Date(result.asOf))}.${row.format}`,
           asOf: result.asOf,
           reportRunId: row.report_run_id,
         },

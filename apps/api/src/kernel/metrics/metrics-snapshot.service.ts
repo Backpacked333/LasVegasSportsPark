@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { MetricsSnapshot } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
 import { sql } from 'kysely';
+import { lostDatabaseConnections } from '../database/database.provider';
 import { seconds } from '../health/health.controller';
 import { DATABASE } from '../tokens';
 
@@ -20,7 +21,7 @@ export class MetricsSnapshotService {
 
   async snapshot(organizationId: string | null): Promise<MetricsSnapshot> {
     const orgFilter = organizationId ? sql`and organization_id = ${organizationId}` : sql``;
-    const [outbox, inbox, jobs, attempts, exceptions, clock] = await Promise.all([
+    const [outbox, inbox, jobs, attempts, exceptions, critical, clock] = await Promise.all([
       sql<{ due: string; dead: string; waiting: string; oldest: string | null }>`
         select
           count(*) filter (where status = 'pending' and available_at <= now()) as due,
@@ -58,6 +59,10 @@ export class MetricsSnapshotService {
         group by category, severity, owner_queue
         order by category, severity, owner_queue
       `.execute(this.db),
+      sql<{ count: string }>`
+        select count(*) as count from operational_exceptions
+        where status = 'open' and severity = 'critical' ${orgFilter}
+      `.execute(this.db),
       sql<{ now: Date | string }>`select now() as now`.execute(this.db),
     ]);
     const queue = (
@@ -86,6 +91,8 @@ export class MetricsSnapshotService {
         ownerQueue: e.owner_queue,
         count: Number(e.count),
       })),
+      criticalExceptionsUnacknowledged: Number(critical.rows[0]?.count ?? 0),
+      databaseConnectionsLost: lostDatabaseConnections(this.db),
     };
   }
 }
@@ -167,5 +174,19 @@ export function toPrometheusText(snapshot: MetricsSnapshot): string {
       `sportspark_open_operational_exceptions{category="${label(e.category)}",severity="${label(e.severity)}",owner_queue="${label(e.ownerQueue)}"} ${e.count}`,
     );
   }
+  metric(
+    'sportspark_critical_exceptions_unacknowledged',
+    'Critical operational exceptions nobody has acknowledged',
+    'gauge',
+  );
+  lines.push(
+    `sportspark_critical_exceptions_unacknowledged ${snapshot.criticalExceptionsUnacknowledged}`,
+  );
+  metric(
+    'sportspark_database_connections_lost_total',
+    'Database connections this process lost since it started',
+    'counter',
+  );
+  lines.push(`sportspark_database_connections_lost_total ${snapshot.databaseConnectionsLost}`);
   return `${lines.join('\n')}\n`;
 }

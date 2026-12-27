@@ -13,7 +13,7 @@ import { useApiPages } from '../../api/useApiPages';
 import { InsightQueryBoundary } from '../../features/insight-admin/feedback';
 import { SelectField, TextField } from '../../features/insight-admin/fields';
 import { formatInstant, localDateTimeToInstant } from '../../features/insight-admin/format';
-import { PROVIDER_EVENT_BADGES } from '../../features/insight-admin/labels';
+import { badgeOptions, PROVIDER_EVENT_BADGES } from '../../features/insight-admin/labels';
 import { AdminNav } from '../../features/insight-admin/nav';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
@@ -21,6 +21,7 @@ import { StatusBadge } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 
 import { PageHeader } from '../../ui/Page';
+import { codeLabel, providerLabel } from '../../ui/codes';
 type ProviderEvent = Schema<'ProviderEvent'>;
 type ProviderEventStatus = Schema<'ProviderEventStatus'>;
 
@@ -38,7 +39,7 @@ function EventRow({ event }: { event: ProviderEvent }) {
     <li aria-labelledby={`provider-event-${event.id}`}>
       <div className="row-text">
         <span className="row-title" id={`provider-event-${event.id}`}>
-          {event.provider} · {event.eventType}
+          {providerLabel(event.provider)} · {codeLabel(event.eventType.replace(/\./gu, ' '))}
         </span>
         <span>
           <StatusBadge tone={badge.tone} label={badge.label} />{' '}
@@ -131,8 +132,8 @@ export function ProviderEventsScreen() {
       <AdminNav />
       <p className="caption">
         Events received from payment, messaging and other providers, as the inbox recorded them.
-        Their payloads are never shown here (§4.14). No provider is selected yet, so these come from
-        the test adapters (§5.2).
+        Their contents are never shown here. Integrations and settings shows which providers are
+        connected.
       </p>
       <form className="ia-form" onSubmit={submit} aria-label="Filter provider events" noValidate>
         <div className="ia-filters">
@@ -142,7 +143,7 @@ export function ProviderEventsScreen() {
             value={status}
             onChange={setStatus}
             placeholder="All statuses"
-            options={Object.keys(PROVIDER_EVENT_BADGES).map((s) => ({ value: s, label: s }))}
+            options={badgeOptions(PROVIDER_EVENT_BADGES)}
           />
           <TextField label="Event type" value={eventType} onChange={setEventType} />
           <TextField

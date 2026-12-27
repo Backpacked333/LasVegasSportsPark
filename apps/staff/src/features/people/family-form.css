@@ -1,0 +1,48 @@
+/* Adding a person or a family (SCR-S-20). */
+.family-form {
+  max-width: 760px;
+}
+.family-part {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.family-part > h3 {
+  margin: 0;
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 560px) {
+  .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.family-known {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+.possible-matches {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.possible-matches > h4,
+.possible-matches > p {
+  margin: 0;
+}
+.possible-matches > .list {
+  width: 100%;
+}

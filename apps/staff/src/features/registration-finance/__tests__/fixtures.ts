@@ -37,6 +37,7 @@ export const PACKAGE_ID = '0192f1a0-0000-7000-8000-000000001401';
 export const REDEMPTION_ID = '0192f1a0-0000-7000-8000-000000001402';
 export const SUSPENSION_ID = '0192f1a0-0000-7000-8000-000000001403';
 export const PROVIDER_EVENT_ID = '0192f1a0-0000-7000-8000-000000001404';
+export const CASH_TENDER_ID = '0192f1a0-0000-7000-8000-000000001405';
 export const OPERATION_ID = '0192f1a0-0000-7000-8000-000000000709';
 
 type Model<N extends keyof Schemas> = NonNullable<Schema<N>>;
@@ -458,6 +459,7 @@ export function paymentAttempt(
     provider: 'fake',
     providerReference: 'fake_ref_1',
     actionRequired: null,
+    waitingFor: null,
     failureReason: null,
     evidenceSource: 'sync_response',
     payerPersonId: ADULT_ID,
@@ -636,7 +638,13 @@ export function cancellationPreview(permitted = true): Model<'CancellationPrevie
     status: 'confirmed',
     existing: summary(OFFERING_ID, 'Spring academy U10'),
     affectedDates: { startsOn: '2026-11-02', endsOn: '2026-12-14' },
-    capacity: { released: [{ poolId: POOL_ID, unit: 'seats', quantity: 1 }] },
+    // One place under two limits: the seats sold and the staffing ratio (SPK-REG-008).
+    capacity: {
+      released: [
+        { poolId: POOL_ID, unit: 'seats', quantity: 1 },
+        { poolId: POLICY_FORM_ID, unit: 'seats', quantity: 1 },
+      ],
+    },
     cancellationPolicyVersionId: POLICY_CANCELLATION_ID,
     financialConsequence: {
       kind: 'credit',
@@ -893,15 +901,22 @@ export function reconciliationReport(
     refunds: { succeededMinor: 2500, reservedMinor: 0, unknownCount: 1 },
     credits: { issuedMinor: 1000, redeemedMinor: 0, pendingApprovalMinor: 1000 },
     processorFeesMinor: 750,
-    disputes: { count: 0, note: 'Disputes are not reported by the fake provider.' },
+    disputes: {
+      count: 0,
+      openCount: 0,
+      withheldMinor: 0,
+      lostMinor: 0,
+      feesMinor: 0,
+      nextReplyBy: null,
+    },
     settlements: [
       {
         id: '0192f1a0-0000-7000-8000-000000001301',
         kind: 'cash_drawer',
         provider: null,
         facilityId: FACILITY_A,
-        periodStart: '2026-10-23T00:00:00.000Z',
-        periodEnd: '2026-10-24T00:00:00.000Z',
+        periodStart: '2026-10-23T07:00:00.000Z',
+        periodEnd: '2026-10-24T07:00:00.000Z',
         currency: 'USD',
         expectedMinor: 12500,
         reportedMinor: 12000,
@@ -910,14 +925,83 @@ export function reconciliationReport(
         breakdown: {},
         externalReference: null,
         performedAt: NOW,
+        kinds: [
+          {
+            tenderKind: 'cash',
+            tenderCount: 2,
+            expectedMinor: 5000,
+            takenBackMinor: 1000,
+            countedMinor: 4500,
+            differenceMinor: -500,
+          },
+          {
+            tenderKind: 'check',
+            tenderCount: 0,
+            expectedMinor: 0,
+            takenBackMinor: 0,
+            countedMinor: 0,
+            differenceMinor: 0,
+          },
+          {
+            tenderKind: 'external_terminal',
+            tenderCount: 1,
+            expectedMinor: 7500,
+            takenBackMinor: 0,
+            countedMinor: 7500,
+            differenceMinor: 0,
+          },
+        ],
+        supersedesId: null,
+        acceptedReason: null,
+        supersededById: null,
       },
     ],
-    cash: { recordedMinor: 12500, unreconciledMinor: 0 },
+    cash: {
+      recordedMinor: 13500,
+      takenBackMinor: 1000,
+      unreconciledMinor: 12500,
+      kinds: [
+        { tenderKind: 'cash', recordedMinor: 6000, takenBackMinor: 1000, unreconciledMinor: 5000 },
+        { tenderKind: 'check', recordedMinor: 0, takenBackMinor: 0, unreconciledMinor: 0 },
+        {
+          tenderKind: 'external_terminal',
+          recordedMinor: 7500,
+          takenBackMinor: 0,
+          unreconciledMinor: 7500,
+        },
+      ],
+    },
     exceptions: { unknownPayments: 1, recoveryRequiredCheckouts: 0 },
     ledger: [
       { accountCode: 'cash_processor', debitMinor: 25000, creditMinor: 0, balanceMinor: 25000 },
       { accountCode: 'deferred_revenue', debitMinor: 0, creditMinor: 37500, balanceMinor: -37500 },
     ],
+    ...overrides,
+  };
+}
+
+/** A payment taken at the desk (SPK-PAY-012), as `GET /v1/cash-tenders` lists it. */
+export function cashTender(overrides: Partial<Model<'CashTender'>> = {}): Model<'CashTender'> {
+  return {
+    id: CASH_TENDER_ID,
+    facilityId: FACILITY_A,
+    tenderKind: 'cash',
+    payerPersonId: ADULT_ID,
+    amountMinor: 7500,
+    currency: 'USD',
+    obligationId: OBLIGATION_ID,
+    checkoutId: null,
+    evidence: { reference: 'Cash at the front desk' },
+    recordedByPersonId: MANAGER_ID,
+    recordedAt: '2026-10-24T18:00:00.000Z',
+    status: 'recorded',
+    reconciliationId: null,
+    receipt: null,
+    overpaymentCreditId: null,
+    reversals: [],
+    refundableMinor: 7500,
+    heldCreditMinor: 0,
+    canVoid: true,
     ...overrides,
   };
 }

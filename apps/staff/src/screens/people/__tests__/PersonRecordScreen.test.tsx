@@ -10,6 +10,7 @@ import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   CHILD_ID,
@@ -22,6 +23,7 @@ import {
   searchPage,
   timeline,
 } from './fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const LOOKUP = mePermissions({ actions: ['identity.lookup_person'] });
 
@@ -123,7 +125,9 @@ describe('SCR-S-20 PeopleScreen', () => {
   });
 
   it('shows search as not available to roles without lookup, and ACCESS_DENIED likewise', async () => {
-    const app = createTestApp();
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ actions: [] }) },
+    });
     render(app.at('/people'));
     expect(
       await screen.findByText(/Person search is not available to your role/),
@@ -158,9 +162,7 @@ describe('SCR-S-20 PeopleScreen', () => {
     const form = await screen.findByRole('search', { name: 'Search people' });
     await user.type(within(form).getByLabelText(/Name, email address or phone number/), 'Alex');
     await user.click(within(form).getByRole('button', { name: 'Search' }));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-s'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });
@@ -169,7 +171,10 @@ describe('SCR-S-20 PersonRecordScreen', () => {
   it('SPK-IAM-005: shows who may pick the person up, with each permission written, and the households', async () => {
     const app = createTestApp({
       routes: {
-        'GET /me/permissions': mePermissions({ actions: ['identity.read_authority'] }),
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_authority'],
+          enabled: ['supervised_pickup'],
+        }),
         'GET /people/{id}': { status: 200, body: person() },
         'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
         'GET /people/{id}/authority': {
@@ -192,6 +197,59 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     expect(within(row!).getByText('guardian · pickup, pay')).toBeInTheDocument();
     expect(within(row!).getByText('Can pick up')).toBeInTheDocument();
     expect(screen.getByText(/Rivera household \(3 members\)/)).toBeInTheDocument();
+  });
+
+  it('DEC-075: while nobody checks who collects a child, the household shows guardians and no pickup wording', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['identity.read_authority'] }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/authority': {
+          status: 200,
+          body: authority({ grants: [grantView('collect'), grantView('pay', OTHER_ID)] }),
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const household = await screen.findByRole('list', { name: 'Household and guardians' });
+    expect(household).toHaveTextContent('guardian · pay');
+    expect(household).not.toHaveTextContent('collect');
+    expect(document.body).not.toHaveTextContent(/pick ?s? ?up/i);
+  });
+
+  it('tour issue 9 (SPK-IAM-003): on a guardian\'s own record the child they act for reads "this person is their guardian", never the other way round', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_authority'],
+          enabled: ['supervised_pickup'],
+        }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/authority': {
+          status: 200,
+          body: authority({
+            // The record is the guardian's (PERSON_ID is the actor); Leo is the child.
+            grants: [
+              grantView('collect', GRANT_ID, {
+                actorPersonId: PERSON_ID,
+                actorDisplayName: 'Dana Ortiz',
+                subjectPersonId: OTHER_ID,
+                subjectDisplayName: 'Leo Ortiz',
+              }),
+            ],
+          }),
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const household = await screen.findByRole('list', { name: 'Household and pickup authority' });
+    const [row] = within(household).getAllByRole('listitem');
+    expect(within(row!).getByRole('link', { name: 'Leo Ortiz' })).toBeInTheDocument();
+    expect(within(row!).getByText('this person is their guardian · pickup')).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('guardian of this person');
+    expect(within(row!).getByText('Picks up')).toBeInTheDocument();
   });
 
   it('SPK-SUPPORT-001: lists the person’s activities from their enrollments, and says when they are not available', async () => {
@@ -336,6 +394,35 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     );
   });
 
+  it('SPK-PAY-002: a child\'s money card sends staff to the adult who pays, not to "Nothing yet"', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['finance.read_person_money'] }),
+        'GET /people/{id}': { status: 200, body: person(PERSON_ID, { kind: 'child' }) },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/money-summary': {
+          status: 200,
+          body: {
+            personId: PERSON_ID,
+            accountBalance: [],
+            openObligations: 0,
+            pastDueObligations: 0,
+            creditsAvailable: [],
+            creditsPendingApproval: [],
+            paidThisYear: [],
+            refundedThisYear: [],
+            paidSince: '2026-01-01T08:00:00.000Z',
+            yearTimeZone: 'America/Los_Angeles',
+            asOf: '2026-10-24T12:00:00.000Z',
+          },
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const summary = await screen.findByLabelText('Account summary');
+    expect(summary).toHaveTextContent('Paid this yearSee the adult who pays');
+  });
+
   it('SPK-PAY-004/009/011: the money card states the account balance, credits and paid this year from the protected summary', async () => {
     const app = createTestApp({
       routes: {
@@ -366,6 +453,40 @@ describe('SCR-S-20 PersonRecordScreen', () => {
     expect(summary).toHaveTextContent('1 of 2 open past due');
     expect(summary).toHaveTextContent('Credits$15.00');
     expect(summary).toHaveTextContent('Paid this year$480.00');
+  });
+
+  it('SPK-PAY-004, SPK-PAY-012: the money card opens each fee the person may pay, a team’s too', async () => {
+    const fee = {
+      id: '0192f1a0-0000-7000-8000-0000000000f1',
+      debtor: {
+        kind: 'team_entry',
+        personId: null,
+        teamEntryId: '0192f1a0-0000-7000-8000-0000000000f2',
+      },
+      mode: 'single_team_payer',
+      description: 'Desert Foxes: Winter 2027 team fee',
+      dueAt: '2026-11-05T20:00:00.000Z',
+      status: 'open',
+      totals: { remainingMinor: 60000, currency: 'USD' },
+      contributions: null,
+      liveAttempt: null,
+    };
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['finance.read_obligation'] }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /obligations': { status: 200, body: { items: [fee], nextCursor: null } },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const list = await screen.findByRole('list', { name: 'To pay' });
+    expect(list).toHaveTextContent('$600.00');
+    expect(within(list).getByRole('link', { name: fee.description })).toHaveAttribute(
+      'href',
+      `/finance/obligations/${fee.id}`,
+    );
+    const asked = app.fake.requests.find((r) => r.route === '/obligations');
+    expect(asked?.query).toMatchObject({ payablePersonId: PERSON_ID, status: 'open' });
   });
 
   it('the money card says the account balance is not available to a role without the read, and on a protected NOT_FOUND', async () => {
@@ -494,9 +615,7 @@ describe('SCR-S-20 PersonRecordScreen', () => {
       },
     });
     render(app.at(`/people/${PERSON_ID}`));
-    expect(
-      await screen.findByText('Error code: INTERNAL_ERROR. Reference: corr-tl'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'INTERNAL_ERROR')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
@@ -609,7 +728,7 @@ describe('SCR-S-20 contact points', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Make primary: email second@example.test' }),
     );
-    expect(await screen.findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     const reads = app.fake.requests.filter((r) => r.route === '/people/{id}').length;
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() =>
@@ -671,11 +790,140 @@ describe('SCR-S-20 account and claims', () => {
     render(app.at(`/people/${PERSON_ID}`));
     const section = await screen.findByRole('region', { name: 'Account and claims' });
     expect(await within(section).findByText('Account: none')).toBeInTheDocument();
-    expect(within(section).getByText(/a staff-entered record can be claimed/)).toBeInTheDocument();
+    expect(within(section).getByText(/Give them a claim code to link theirs/)).toBeInTheDocument();
     const claims = within(section).getByRole('list', { name: 'Claims' });
     // The API's effective status (past expiry) is shown, not the stored one.
     expect(within(claims).getByText('Claim status: expired')).toBeInTheDocument();
-    expect(within(claims).getByText(/sent to a\*\*\*@example\.test/)).toBeInTheDocument();
+    expect(within(claims).getByText(/works for a\*\*\*@example\.test/)).toBeInTheDocument();
+  });
+
+  it('SPK-AT-025: staff who may recover an account re-link it to a new sign-in, with a reason and a confirmation', async () => {
+    const user = userEvent.setup();
+    const ACCOUNT = '0192f1a0-0000-7000-8000-0000000acc01';
+    const linked = (revision: number) =>
+      authority({
+        accountLinked: true,
+        account: { id: ACCOUNT, issuer: 'https://login.example.test/', revision },
+      });
+    const app: ReturnType<typeof createTestApp> = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_authority', 'identity.manage_account'],
+        }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        // As the API answers: a re-linked account carries the next revision when it is read again.
+        'GET /people/{id}/authority': () =>
+          fakeResponse(200, linked(app.fake.requests.some((r) => r.method === 'POST') ? 4 : 3)),
+        'POST /accounts/{id}/relink': {
+          status: 200,
+          body: {
+            id: ACCOUNT,
+            issuer: 'https://login.example.test/',
+            subject: 'user-new',
+            personId: PERSON_ID,
+            status: 'active',
+            lastLoginAt: null,
+            revision: 4,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Relink sign-in' }));
+    const form = screen.getByRole('form', { name: 'Relink sign-in' });
+    expect(
+      within(form).getByText(/No family access, role or record is added or changed/),
+    ).toBeInTheDocument();
+    await user.type(within(form).getByLabelText(/^User ID of the new sign-in/), 'user-new');
+    await user.type(within(form).getByLabelText(/^Reason/), 'Lost phone, passport seen');
+    await user.click(within(form).getByRole('button', { name: 'Relink the account' }));
+    expect(within(form).getByText('Confirm that you checked who is asking.')).toBeInTheDocument();
+    expect(app.fake.requests.some((r) => r.method === 'POST')).toBe(false);
+    await user.click(within(form).getByLabelText(/^I checked that this is the person/));
+    await user.click(within(form).getByRole('button', { name: 'Relink the account' }));
+    expect(await screen.findByText('The account opens with the new sign-in')).toBeInTheDocument();
+    const sent = app.fake.requests.find((r) => r.method === 'POST');
+    expect(sent?.params).toEqual({ id: ACCOUNT });
+    expect(sent?.body).toEqual({
+      issuer: 'https://login.example.test/',
+      subject: 'user-new',
+      reason: 'Lost phone, passport seen',
+      expectedRevision: 3,
+    });
+  });
+
+  it('SPK-AT-025 / §4.9: "Try again" after a re-link whose answer never arrived sends the same re-link', async () => {
+    const user = userEvent.setup();
+    const ACCOUNT = '0192f1a0-0000-7000-8000-0000000acc01';
+    let calls = 0;
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_authority', 'identity.manage_account'],
+        }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        // The re-link took effect: the account read again carries the next revision.
+        'GET /people/{id}/authority': () =>
+          fakeResponse(
+            200,
+            authority({
+              accountLinked: true,
+              account: {
+                id: ACCOUNT,
+                issuer: 'https://login.example.test/',
+                revision: calls === 0 ? 3 : 4,
+              },
+            }),
+          ),
+        'POST /accounts/{id}/relink': () => {
+          calls += 1;
+          if (calls === 1) throw new TypeError('connection dropped');
+          return fakeResponse(200, {
+            id: ACCOUNT,
+            issuer: 'https://login.example.test/',
+            subject: 'user-new',
+            personId: PERSON_ID,
+            status: 'active',
+            lastLoginAt: null,
+            revision: 4,
+            createdAt: '2026-01-01T00:00:00.000Z',
+          });
+        },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    await user.click(await screen.findByRole('button', { name: 'Relink sign-in' }));
+    const form = screen.getByRole('form', { name: 'Relink sign-in' });
+    await user.type(within(form).getByLabelText(/^User ID of the new sign-in/), 'user-new');
+    await user.type(within(form).getByLabelText(/^Reason/), 'Lost phone, passport seen');
+    await user.click(within(form).getByLabelText(/^I checked that this is the person/));
+    const reads = () => app.fake.requests.filter((r) => r.route === '/people/{id}/authority');
+    const before = reads().length;
+    await user.click(within(form).getByRole('button', { name: 'Relink the account' }));
+    const retry = await within(form).findByRole('button', { name: 'Try again' });
+    await waitFor(() => expect(reads().length).toBeGreaterThan(before));
+    await user.click(retry);
+    expect(await screen.findByText('The account opens with the new sign-in')).toBeInTheDocument();
+    const [first, again] = app.fake.requests.filter((r) => r.method === 'POST');
+    expect(again?.body).toEqual(first?.body);
+    expect(again?.headers['idempotency-key']).toBe(first?.headers['idempotency-key']);
+  });
+
+  it('SPK-AT-025: without the authority to recover accounts the API names no account and nothing is offered', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['identity.read_authority'] }),
+        'GET /people/{id}': { status: 200, body: person() },
+        'GET /customers/{personId}/timeline': { status: 200, body: timeline() },
+        'GET /people/{id}/authority': { status: 200, body: authority({ accountLinked: true }) },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    expect(await screen.findByText('Account: linked')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Relink sign-in' })).toBeNull();
   });
 
   it('says the account is not available to roles without the read, without asking', async () => {
@@ -689,6 +937,54 @@ describe('SCR-S-20 account and claims', () => {
     expect(
       await screen.findByText('The account and claims of a person are not available to you.'),
     ).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/people/{id}/authority')).toBe(false);
+    expect(askedFor(app.fake)).not.toContain('/people/{id}/authority');
+  });
+});
+
+describe('SCR-S-20 for a role without the customer timeline (SPK-UX-005, §4.14)', () => {
+  const person20 = { status: 200, body: person() };
+
+  it('league staff: the enrollments are read, the timeline and the attendance are not asked for', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          actions: ['identity.read_person', 'enrollment.read_enrollment'],
+        }),
+        'GET /people/{id}': person20,
+        'GET /enrollments': { status: 200, body: { items: [], nextCursor: null } },
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const card = await screen.findByRole('region', { name: 'Activities' });
+    expect(
+      await within(card).findByText(
+        'No registration of their own. A place on a team is on the team’s roster.',
+      ),
+    ).toBeInTheDocument();
+    const routes = app.fake.requests.map((r) => r.route);
+    expect(routes).toContain('/enrollments');
+    expect(routes).not.toContain('/customers/{personId}/timeline');
+    expect(routes).not.toContain('/participants/{personId}/activities');
+    expect(screen.queryByRole('region', { name: 'Customer timeline' })).toBeNull();
+  });
+
+  it('finance staff: the money summary stands alone, and nothing the role may not read is sent', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({ actions: ['finance.read_person_money'] }),
+        'GET /people/{id}': person20,
+      },
+    });
+    render(app.at(`/people/${PERSON_ID}`));
+    const card = await screen.findByRole('region', { name: 'Activities' });
+    expect(
+      await within(card).findByText('Activities are not available to you.'),
+    ).toBeInTheDocument();
+    const money = screen.getByRole('region', { name: 'Money' });
+    expect(within(money).queryByText(/timeline|Loading money entries/)).toBeNull();
+    const routes = app.fake.requests.map((r) => r.route);
+    expect(routes).not.toContain('/customers/{personId}/timeline');
+    expect(routes).not.toContain('/participants/{personId}/activities');
+    expect(routes).not.toContain('/enrollments');
   });
 });

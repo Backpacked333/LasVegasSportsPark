@@ -17,7 +17,8 @@ import {
   page,
   task,
 } from '../../../features/schedule-facilities/test-fixtures';
-import { FACILITY_A, createTestApp, staffMe } from '../../../testing/test-app';
+import { askedFor } from '../../../testing/asked';
+import { FACILITY_A, createTestApp, mePermissions, staffMe } from '../../../testing/test-app';
 
 const GOAL = asset({ id: 'as-1', name: 'North goal', resourceId: HALF_A, revision: 3 });
 const OVERDUE = task({
@@ -75,6 +76,27 @@ describe('SCR-S-41 MaintenanceScreen', () => {
       facilityId: FACILITY_A,
       limit: '50',
     });
+  });
+
+  it('SPK-UX-005: a role that may only report a problem gets the report form alone, and no refused read', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes(),
+        'GET /me/permissions': mePermissions({ actions: ['facilities.report_issue'] }),
+      },
+    });
+    render(app.at('/facilities/maintenance'));
+    expect(await screen.findByRole('form', { name: /Report/ })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Maintenance tasks' })).toBeNull();
+    const asked = askedFor(app.fake);
+    for (const route of [
+      '/maintenance-tasks',
+      '/assets',
+      '/preventive-schedules',
+      '/maintenance-restrictions',
+    ]) {
+      expect(asked).not.toContain(route);
+    }
   });
 
   it('names an owner the staff directory does not list through GET /v1/person-names, and loads more tasks with the API cursor', async () => {

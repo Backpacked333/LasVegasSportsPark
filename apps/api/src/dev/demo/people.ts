@@ -10,6 +10,7 @@ import {
   RelationshipsService,
   StaffMembershipsService,
 } from '../../modules/identity';
+import { birthDateFor } from './birth-dates';
 import { principalOf, requirePrincipal, service, type DemoContext } from './context';
 
 /**
@@ -130,7 +131,7 @@ export interface DemoStaff {
   secondOfficial: DemoAdult;
 }
 
-async function ensureStaff(
+export async function ensureStaff(
   ctx: DemoContext,
   spec: AdultSpec,
   roles: readonly StaffRole[],
@@ -223,12 +224,6 @@ const FAMILIES: ReadonlyArray<{
   { key: 'kestrel', adult: ['Mei', 'Kestrel'], phone: '+17025550111', children: [['Jun', 7]] },
 ];
 
-/** A date of birth that makes the child `age` years old today, on a fixed day of the year. */
-function birthDate(today: string, age: number): string {
-  const year = Number(today.slice(0, 4)) - age - 1;
-  return `${year}-12-01`;
-}
-
 async function ensureChildren(
   ctx: DemoContext,
   adult: DemoAdult,
@@ -258,7 +253,7 @@ async function ensureChildren(
         kind: 'child',
         givenName,
         familyName,
-        dateOfBirth: birthDate(today, age),
+        dateOfBirth: birthDateFor(today, age),
         contactPoints: [],
       },
       null,
@@ -316,9 +311,10 @@ export async function seedFamilies(
       accountId: parent.accountId as string,
       principal: parent,
     },
-    children: [{ personId: devChildPersonId, givenName: 'Dev' }],
+    // Dana and Maya Ortiz once `nameParentHousehold` renames them later in the seed.
+    children: [{ personId: devChildPersonId, givenName: 'Maya' }],
   };
-  await ensureHousehold(seededFamily, 'Dev household');
+  await ensureHousehold(seededFamily, 'Ortiz household');
   families.push(seededFamily);
   return families;
 }

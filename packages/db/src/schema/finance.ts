@@ -152,7 +152,8 @@ export type InstallmentPlanHoldReason = 'registrations_canceled';
 export interface InstallmentPlansTable {
   id: string;
   organization_id: string;
-  order_id: string;
+  /** Null for a plan chosen at pay time (0698, SPK-PAY-018): it names `source_obligation_id`. */
+  order_id: string | null;
   payer_person_id: string;
   currency: string;
   total_minor: MinorUnits;
@@ -169,6 +170,10 @@ export interface InstallmentPlansTable {
   /** 0613 (MONEY-04): recorded once, with its reason; a held plan is never collected or noticed. */
   held_at: Generated<Date | null>;
   hold_reason: Generated<InstallmentPlanHoldReason | null>;
+  /** 0698 (SPK-PAY-017): the payer's saved method the plan is authorized to charge. */
+  payment_method_id: Generated<string | null>;
+  /** 0698 (SPK-PAY-018): the fee a plan chosen at pay time replaced. */
+  source_obligation_id: Generated<string | null>;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
@@ -313,7 +318,13 @@ export interface PaymentAttemptsTable {
   currency: string;
   provider: string;
   payment_method_ref: string;
+  /** 0698 (SPK-PAY-017): the payer's saved method this attempt charges; null for a one-time token. */
+  payment_method_id: Generated<string | null>;
   provider_reference: string | null;
+  /** 0618: the payment behind a hosted page; refunds and disputes name it. Written once. */
+  charge_reference: Generated<string | null>;
+  /** 0618: when a hosted page must stop taking money; the worker has it closed then. */
+  action_closes_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   status: Generated<PaymentAttemptStatusValue>;
   action_required_payload: Json<Record<string, unknown>> | null;
   failure_reason: string | null;
@@ -341,6 +352,8 @@ export interface CashTendersTable {
   amount_minor: MinorUnits;
   currency: string;
   obligation_id: string | null;
+  /** The share of a team fee the payment names, whoever handed the money over (0692). */
+  contribution_request_id: Generated<string | null>;
   checkout_id: string | null;
   evidence: Json<Record<string, unknown>>;
   recorded_by: Json<Record<string, unknown>>;
@@ -365,7 +378,10 @@ export type LedgerAccountCode =
   // FIN-06 (migration 0607): point-of-sale revenue, approved taxes and fees (DEC-057).
   | 'pos_revenue'
   | 'taxes_payable'
-  | 'fees_payable';
+  | 'fees_payable'
+  /** 0619: money a bank holds during a dispute, and what lost disputes cost. */
+  | 'disputed_funds'
+  | 'dispute_losses';
 export interface JournalsTable {
   id: string;
   organization_id: string;
@@ -534,6 +550,35 @@ export interface PaymentAllocationsTable {
 }
 
 export type SettlementKind = 'processor_settlement' | 'cash_drawer';
+export type CashTenderReversalKind = 'void' | 'returned_check' | 'refund';
+/** 0688 (SPK-PAY-012, SPK-PAY-010): a tender taken back, wholly or in part; append-only. */
+export interface CashTenderReversalsTable {
+  id: string;
+  organization_id: string;
+  cash_tender_id: string;
+  kind: CashTenderReversalKind;
+  amount_minor: MinorUnits;
+  obligation_id: string | null;
+  reopened_minor: MinorUnits;
+  credit_minor: MinorUnits;
+  currency: string;
+  facility_id: string;
+  drawer_effect: 'with_tender' | 'own_day' | 'none';
+  evidence: Json<Record<string, unknown>>;
+  reason: string;
+  reversed_by: Json<Record<string, unknown>>;
+  reversed_by_person_id: string;
+  reversed_at: Timestamp;
+  journal_id: string;
+  created_at: GeneratedTimestamp;
+}
+/** 0689 (SPK-PAY-011): the settled count that holds money handed back on its own day. */
+export interface DrawerCountReversalsTable {
+  cash_tender_reversal_id: string;
+  organization_id: string;
+  reconciliation_id: string;
+  created_at: GeneratedTimestamp;
+}
 export interface SettlementReconciliationsTable {
   id: string;
   organization_id: string;
@@ -553,6 +598,9 @@ export interface SettlementReconciliationsTable {
   performed_by: Json<Record<string, unknown>>;
   performed_by_person_id: string | null;
   performed_at: Timestamp;
+  /** 0689: the wrong count this recount replaces; the reason a difference was accepted. */
+  supersedes_id: Generated<string | null>;
+  accepted_reason: Generated<string | null>;
   created_at: GeneratedTimestamp;
 }
 
@@ -572,6 +620,95 @@ export interface PaymentRemindersTable {
   created_at: GeneratedTimestamp;
 }
 
+/** 0693: desk payments taken back or handed back, for the money reports (read-only view). */
+export interface FinanceDeskReversalsView {
+  reversal_id: string;
+  organization_id: string;
+  facility_id: string;
+  kind: CashTenderReversalsTable['kind'];
+  amount_minor: MinorUnits;
+  currency: string;
+  reversed_at: Timestamp;
+}
+
+/** 0693: desk counts that a recount replaced (read-only view). */
+export interface FinanceRecountedCountsView {
+  settlement_id: string;
+  organization_id: string;
+  recounted_by_id: string;
+}
+
+/** 0618: a processor fee that became known after the capture (append-only, one per payment). */
+export interface PaymentProcessorFeesTable {
+  id: string;
+  organization_id: string;
+  payment_attempt_id: string;
+  amount_minor: MinorUnits;
+  currency: string;
+  evidence_source: Exclude<EvidenceSource, 'sync_response'>;
+  recorded_at: Timestamp;
+  created_at: GeneratedTimestamp;
+}
+
+/** 0618: the processor's customer record a person's cards are kept under (append-only). */
+export interface PaymentProviderCustomersTable {
+  id: string;
+  organization_id: string;
+  person_id: string;
+  provider: string;
+  customer_ref: string;
+  created_at: GeneratedTimestamp;
+}
+
+/** 0618: the hosted page a person saves a card on (append-only; its address is never kept). */
+export interface PaymentMethodSetupPagesTable {
+  payment_method_id: string;
+  organization_id: string;
+  person_id: string;
+  provider: string;
+  provider_reference: string;
+  opened_at: Timestamp;
+  make_default: Generated<boolean>;
+  created_at: GeneratedTimestamp;
+}
+
+export type PaymentDisputeStatusValue =
+  'inquiry' | 'needs_response' | 'under_review' | 'appealed' | 'won' | 'lost' | 'closed';
+
+/** 0619: a customer's bank questions a card payment. */
+export interface PaymentDisputesTable {
+  id: string;
+  organization_id: string;
+  payment_attempt_id: string;
+  provider: string;
+  provider_reference: string;
+  status: PaymentDisputeStatusValue;
+  amount_minor: MinorUnits;
+  currency: string;
+  reason: string;
+  reply_by: NullableTimestamp;
+  opened_at: Timestamp;
+  resolved_at: NullableTimestamp;
+  revision: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+/** 0619: money a dispute moved, and what it cost once lost (append-only). */
+export interface PaymentDisputeMovementsTable {
+  id: string;
+  organization_id: string;
+  dispute_id: string;
+  kind: 'provider' | 'loss';
+  provider: string;
+  provider_reference: string | null;
+  amount_minor: MinorUnits;
+  fee_minor: GeneratedMinor;
+  currency: string;
+  recorded_at: Timestamp;
+  created_at: GeneratedTimestamp;
+}
+
 export interface FinanceTables {
   quotes: QuotesTable;
   quote_lines: QuoteLinesTable;
@@ -583,6 +720,11 @@ export interface FinanceTables {
   contribution_requests: ContributionRequestsTable;
   checkouts: CheckoutsTable;
   payment_attempts: PaymentAttemptsTable;
+  payment_processor_fees: PaymentProcessorFeesTable;
+  payment_provider_customers: PaymentProviderCustomersTable;
+  payment_method_setup_pages: PaymentMethodSetupPagesTable;
+  payment_disputes: PaymentDisputesTable;
+  payment_dispute_movements: PaymentDisputeMovementsTable;
   cash_tenders: CashTendersTable;
   journals: JournalsTable;
   journal_entries: JournalEntriesTable;
@@ -594,4 +736,8 @@ export interface FinanceTables {
   credit_redemptions: CreditRedemptionsTable;
   payment_allocations: PaymentAllocationsTable;
   settlement_reconciliations: SettlementReconciliationsTable;
+  cash_tender_reversals: CashTenderReversalsTable;
+  drawer_count_reversals: DrawerCountReversalsTable;
+  finance_desk_reversals_v: FinanceDeskReversalsView;
+  finance_recounted_counts_v: FinanceRecountedCountsView;
 }

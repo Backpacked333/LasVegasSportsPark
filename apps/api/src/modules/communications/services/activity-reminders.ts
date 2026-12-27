@@ -17,15 +17,30 @@ import {
 import { SESSION_AUDIENCE_PORT, type SessionAudiencePort } from '../ports';
 import { noticeTitle, uniqueStrings } from '../communications.shared';
 import { NotificationsService } from './notifications.service';
-import { when, where } from './schedule-notices';
+import { when, where } from './schedule-text';
 
 /**
  * Communications settings (K-15, IF-43). `ACTIVITY_REMINDER_LEAD_MINUTES`
  * (`COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES`) is the communication policy's reminder lead
  * time: a policy value with no default (DEC-012 pending). Unset, no activity reminder is composed.
+ * `FAKE_WEBHOOK_SECRET` (`COMMUNICATIONS_FAKE_WEBHOOK_SECRET`, §4.14, §5.2) is the HMAC secret the
+ * fake messaging providers sign and verify delivery receipts with on a development or staging
+ * host; unset, the published test constant (`FAKE_MESSAGING_WEBHOOK_SECRET`) is used, which anyone
+ * who has read the source can sign with, so a host reachable from the internet sets its own (at
+ * least 32 characters). Ignored in production, which never runs a fake.
+ * `POSTAL_ADDRESS` (`COMMUNICATIONS_POSTAL_ADDRESS`, SPK-COMMS-007) is the sender's postal address
+ * printed under promotional email. Unset, no promotional email is sent.
  */
 export const CommunicationsSettings = defineModuleSettings('communications', {
-  ACTIVITY_REMINDER_LEAD_MINUTES: policySetting(z.coerce.number().int().min(1).max(20160)),
+  ACTIVITY_REMINDER_LEAD_MINUTES: policySetting(
+    z.coerce.number().int().min(1).max(20160),
+    'No reminder of a coming game or session is sent.',
+  ),
+  POSTAL_ADDRESS: policySetting(
+    z.string().trim().min(10).max(300),
+    'No promotional email is sent.',
+  ),
+  FAKE_WEBHOOK_SECRET: z.string().min(32).max(200).optional(),
 });
 export type CommunicationsSettingsValue = ModuleSettingsOf<typeof CommunicationsSettings>;
 

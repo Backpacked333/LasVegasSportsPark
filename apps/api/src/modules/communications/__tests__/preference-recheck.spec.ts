@@ -14,6 +14,7 @@ import {
   deliverQueued,
   fakeProviders,
   type FakeProviders,
+  PROMOTIONAL_EMAIL_ENV,
 } from '../testing/communications-fixtures';
 import { withDeclaredPortDoubles } from './support';
 
@@ -39,6 +40,7 @@ describe('channel preferences are re-checked before every send (SPK-COMMS-007)',
       configure: withDeclaredPortDoubles,
       imports: [CommunicationsModule],
       principalResolver: 'module',
+      env: PROMOTIONAL_EMAIL_ENV,
       clockStart: '2026-10-23T12:00:00Z',
     });
     org = t.organizationId;
@@ -80,6 +82,7 @@ describe('channel preferences are re-checked before every send (SPK-COMMS-007)',
       .send({ reason: 'mailbox fixed' });
 
   it('SPK-COMMS-007: a retry is refused on a channel the person switched off since the original send', async () => {
+    await setEmail('promotional', true); // promotional email is off until the person asks for it
     fakes.email.scriptNext('failed');
     const n = await composeAndDispatch(t.app, system, {
       kind: 'staff_broadcast',

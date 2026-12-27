@@ -142,6 +142,21 @@ describe('SCR-S-10 FixturesScreen (SPK-READY-001, SPK-READY-004)', () => {
     expect(screen.queryByRole('button', { name: /mark.*ready/i })).toBeNull();
   });
 
+  it('SPK-READY-001: a game that was played or called off has nothing to prepare, never a blocked state', async () => {
+    const app = createTestApp({
+      routes: {
+        ...listRoutes,
+        'GET /seasons/{id}/fixtures': ok(
+          page([fixture({ status: 'played' }), fixture({ id: ID.fixture2, status: 'canceled' })]),
+        ),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}/fixtures`));
+    expect(await screen.findByText('Over: nothing to prepare')).toBeInTheDocument();
+    expect(screen.getByText('Called off: nothing to prepare')).toBeInTheDocument();
+    expect(screen.queryByText('Blocked')).not.toBeInTheDocument();
+  });
+
   it('never shows ready while any evidence is unknown, and re-evaluates on request', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
@@ -364,6 +379,30 @@ describe('SCR-S-10 FixturesScreen (SPK-READY-001, SPK-READY-004)', () => {
     );
   });
 
+  it('SPK-UX-006, SPK-COMP-004: the task about a team that left opens only its games, by name, with a way back to all', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...listRoutes,
+        'GET /seasons/{id}/fixtures': ok(page([fixture()])),
+        'GET /seasons/{id}/readiness': ok(seasonReadiness([])),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}/fixtures?team=${ID.entryBlue}`));
+    expect(await screen.findByText('Only the games of Blue.')).toBeInTheDocument();
+    const asked = () =>
+      app.fake.requests
+        .filter((r) => r.route === '/seasons/{id}/fixtures')
+        .map((r) => [r.query.teamEntryId ?? null, r.query.needsDate ?? null]);
+    expect(asked()).toEqual([[ID.entryBlue, null]]);
+    // Another filter keeps to the team; "Show all games" ends it.
+    await user.selectOptions(screen.getByLabelText('Fixture state'), 'Needs a date');
+    await waitFor(() => expect(asked()).toContainEqual([ID.entryBlue, 'true']));
+    await user.click(screen.getByRole('button', { name: 'Show all games' }));
+    await waitFor(() => expect(asked()).toContainEqual([null, 'true']));
+    expect(screen.queryByText(/Only the games of/)).toBeNull();
+  });
+
   it('shows the empty state when the season has no fixtures', async () => {
     const app = createTestApp({
       routes: {
@@ -419,6 +458,46 @@ describe('SCR-S-10 FixtureScreen (SPK-READY-003, SPK-CAP-003)', () => {
     // RSVP is shown as RSVP, never as attendance or eligibility.
     expect(screen.getByText(/RSVP is neither attendance nor eligibility/)).toBeInTheDocument();
     expect(screen.getAllByText(/RSVP: 6 available/)).toHaveLength(2);
+  });
+
+  it('SPK-CAP-003: says how many players answered before the game’s time changed, among those without an answer', async () => {
+    const detail = fixtureDetail();
+    const app = createTestApp({
+      routes: {
+        'GET /fixtures/{id}': ok({
+          ...detail,
+          home: {
+            ...detail.home,
+            availability: {
+              available: 0,
+              unavailable: 0,
+              tentative: 0,
+              noResponse: 9,
+              outdated: 7,
+            },
+          },
+        }),
+        'GET /fixtures/{id}/readiness': ok(readiness()),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    expect(
+      await screen.findByText(/9 no response \(7 answered before the time changed\)/),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/answered before the time changed/)).toHaveLength(1);
+  });
+
+  it('SPK-UX-010 (tour issue 4-4): a readiness check is named in words, never by its machine code', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /fixtures/{id}': ok(fixtureDetail()),
+        'GET /fixtures/{id}/readiness': ok(readiness()),
+      },
+    });
+    render(app.at(`/leagues/fixtures/${ID.fixture}`));
+    expect(await screen.findByText(/^Required officials:/)).toBeInTheDocument();
+    expect(screen.getByText(/^Published:/)).toBeInTheDocument();
+    expect(screen.queryByText(/Workforce required officials/)).toBeNull();
   });
 
   it('re-evaluates on request and shows ready as unknown once offline', async () => {

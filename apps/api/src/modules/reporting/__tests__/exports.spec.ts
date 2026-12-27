@@ -159,6 +159,11 @@ describe('exports (SPK-REPORT-007, §4.14 expiring exports)', () => {
     expect(file.headers['content-type']).toMatch(/text\/csv/);
     expect(file.headers['cache-control']).toBe('no-store');
     expect(file.headers['x-report-run-id']).toBe(utilizationRunId);
+    // The file is named for the report and its facility-local as-of date, never a record id.
+    expect(file.headers['content-disposition']).toMatch(
+      /^attachment; filename="utilization-\d{4}-\d{2}-\d{2}\.csv"$/,
+    );
+    expect(file.headers['content-disposition']).not.toContain(utilizationRunId);
     expect(file.text).toContain('# report: utilization (Field utilization)');
     expect(file.text).toContain('# as of: ');
     expect(file.text).toMatch(/# metric MET-065 v1: name=Reserved unit-hours \| question=/);

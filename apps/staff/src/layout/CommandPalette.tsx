@@ -23,6 +23,7 @@ import {
   scoreDestination,
   type Destination,
 } from '../navigation/destinations';
+import { landingOf, mayOpen } from '../navigation/screen-reads';
 import { useApp } from '../providers/AppProviders';
 import type { PreferenceStore } from '../providers/preferences';
 import { useTheme } from '../theme/ThemeProvider';
@@ -100,6 +101,9 @@ export function CommandPalette({
 
   const groups = useMemo<PaletteGroup[]>(() => {
     const go = (path: string) => () => navigate(path);
+    // An area opens where the sidebar opens it: on the first of its screens the viewer may read.
+    const pathOf = (d: Destination) =>
+      d.top && d.area ? (landingOf(permissions, d.area) ?? d.path) : d.path;
     const screenItem = (d: Destination): PaletteItem => ({
       id: `screen:${d.path}`,
       title: d.title,
@@ -107,11 +111,13 @@ export function CommandPalette({
       icon: d.icon,
       keywords: d.keywords,
       kind: 'screen',
-      run: go(d.path),
+      run: go(pathOf(d)),
     });
-    const offered = DESTINATIONS.filter(
-      (d) => d.area === null || permissions.isAreaVisible(d.area) === true,
-    );
+    const offered = DESTINATIONS.filter((d) => {
+      if (d.area === null) return true;
+      if (landingOf(permissions, d.area) === null) return false;
+      return d.top || mayOpen(permissions, d.path) === true;
+    });
     const actions: PaletteItem[] = [
       {
         id: 'action:legends',
@@ -141,10 +147,11 @@ export function CommandPalette({
                 ]
               : []),
             ...facilities.options
-              .filter((id) => id !== facilityId)
-              .map((id): PaletteItem => ({
+              .map((id, index) => ({ id, position: index + 1 }))
+              .filter(({ id }) => id !== facilityId)
+              .map(({ id, position }): PaletteItem => ({
                 id: `action:facility:${id}`,
-                title: `Work in ${facilityLabel(id, facilities.names)}`,
+                title: `Work in ${facilityLabel(id, facilities.names, position)}`,
                 context: 'Facility',
                 icon: 'location_on',
                 keywords: 'switch facility',

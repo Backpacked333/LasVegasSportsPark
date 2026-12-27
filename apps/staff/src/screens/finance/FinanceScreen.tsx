@@ -24,29 +24,36 @@ import type { Schema } from '@sportspark/api-client';
 import { formatAge } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useHomeTimeZone } from '../../api/facility-directory';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages, type ApiPagesResult } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
-import { dateToInstant, formatMoney, humanize } from '../../features/registration-finance/format';
+import { useFacilities } from '../../features/registration-finance/facilities';
+import {
+  formatMoney,
+  humanize,
+  localDay,
+  localDayToInstant,
+} from '../../features/registration-finance/format';
 import {
   EXCEPTION_SEVERITY,
   EXCEPTION_STATUS,
   REFUND_STATUS,
+  purposeWords,
 } from '../../features/registration-finance/labels';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { useNow } from '../../providers/AppProviders';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Kpi, KpiRow, PageHeader } from '../../ui/Page';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { PACKAGE_G_LIST } from '../package-g/registry';
 import { Debtor } from './ObligationsScreen';
 import { affectedLink, EXCEPTION_GROUPS } from './PaymentExceptionsScreen';
 import './finance.css';
 import { GlassCard } from '../../ui/glass/GlassCard';
+import { providerLabel } from '../../ui/codes';
 
 const CONDITIONAL = PACKAGE_G_LIST.filter((screen) => screen.area === 'finance');
 
@@ -230,7 +237,7 @@ function UnknownOutcomesCard({
     <section className="card card-flush fin-card" aria-labelledby="fin-unknown-title">
       <div className="card-head">
         <h3 id="fin-unknown-title">Unknown provider outcomes</h3>
-        <span className="caption">A timeout is not proof of failure (SPK-PAY-007)</span>
+        <span className="caption">A timeout is not proof of failure</span>
       </div>
       <div className="fin-body">
         <QueryBoundary
@@ -249,8 +256,8 @@ function UnknownOutcomesCard({
                 <li key={a.id} className="fin-row" data-edge="warning">
                   <div className="fin-row-main">
                     <span className="row-title">
-                      Payment · {humanize(a.purpose)}
-                      {a.provider ? ` · ${a.provider}` : ''}
+                      Payment · {purposeWords(a.purpose)}
+                      {a.provider ? ` · ${providerLabel(a.provider)}` : ''}
                     </span>
                     <span className="caption">
                       Unknown {a.unknownSince ? formatAge(new Date(a.unknownSince), now) : ''} · do
@@ -270,7 +277,7 @@ function UnknownOutcomesCard({
               {(refunds.data ?? []).slice(0, 6).map((r) => (
                 <li key={r.id} className="fin-row" data-edge="warning">
                   <div className="fin-row-main">
-                    <span className="row-title">Refund · {humanize(r.purpose)}</span>
+                    <span className="row-title">Refund · {purposeWords(r.purpose)}</span>
                     <span className="caption">
                       <StatusBadge {...REFUND_STATUS.unknown} />
                     </span>
@@ -437,8 +444,8 @@ function PastDueCard({
           }}
         </QueryBoundary>
         <p className="caption fin-remind-note">
-          A reminder is an essential payment notice; which channels carry it is pending the
-          operator&apos;s channel approval (DEC-062).
+          A reminder is a payment notice in the app. One person gets at most one a day for the same
+          amount.
         </p>
       </div>
     </section>
@@ -480,7 +487,7 @@ function RefundsCard({ refunds }: { refunds: ApiPagesResult<Schema<'Refund'>> })
                 <li key={r.id} className="fin-row">
                   <div className="fin-row-main">
                     <span className="row-title">
-                      {formatMoney(r.amountMinor, r.currency)} · {humanize(r.purpose)}
+                      {formatMoney(r.amountMinor, r.currency)} · {purposeWords(r.purpose)}
                     </span>
                     <span className="caption">{r.reason}</span>
                   </div>
@@ -503,19 +510,26 @@ function RefundsCard({ refunds }: { refunds: ApiPagesResult<Schema<'Refund'>> })
 
 /** This month's reconciliation, in the currency the loaded money records carry. */
 function ReconciliationCard({ currency, now }: { currency: string | null; now: Date }) {
-  const today = now.toISOString().slice(0, 10);
-  const from = dateToInstant(`${today.slice(0, 8)}01`);
-  const to = dateToInstant(today, true);
+  // The same days as the Reconciliation screen: the facility's (SPK-SCHED-008).
+  const home = useHomeTimeZone();
+  const zone = home ?? 'UTC';
+  const { ready } = useFacilities();
+  const today = localDay(now, zone);
+  const from = localDayToInstant(`${today.slice(0, 8)}01`, zone);
+  const to = localDayToInstant(today, zone, true);
   const report = useApiQuery({
     path: '/finance/reconciliation-report',
     request: { query: { from: from ?? '', to: to ?? '', currency: currency ?? '' } },
-    enabled: currency !== null && from !== null && to !== null,
+    enabled: ready && currency !== null && from !== null && to !== null,
   });
   return (
     <GlassCard tone="night" className="fin-recon" aria-labelledby="fin-recon-title">
       <div className="fin-recon-head">
         <h3 id="fin-recon-title">Reconciliation</h3>
-        <span className="caption">Month to date (UTC){currency ? ` · ${currency}` : ''}</span>
+        <span className="caption">
+          Month to date{home ? '' : ' (UTC)'}
+          {currency ? ` · ${currency}` : ''}
+        </span>
       </div>
       {currency === null ? (
         <p className="caption">
@@ -610,12 +624,27 @@ export function FinanceScreen() {
   const unknownCount = (unknownPayments.data?.length ?? 0) + (unknownRefunds.data?.length ?? 0);
   const open = obligations.data ?? [];
   const late = pastDue(open, now);
-  const currency =
+  const waiting =
     open[0]?.totals.currency ??
     unknownPayments.data?.[0]?.currency ??
     requestedRefunds.data?.[0]?.currency ??
-    unknownRefunds.data?.[0]?.currency ??
-    null;
+    unknownRefunds.data?.[0]?.currency;
+  // Nothing waits when every balance is paid: the last payment then says the currency, at the desk
+  // or by card, so a park that has taken money is never told that none is recorded.
+  const settled = obligations.data !== undefined && waiting === undefined;
+  const mayReadTenders = usePermissions().isPermitted('finance.read_tenders') === true;
+  const lastTender = useApiQuery({
+    path: '/cash-tenders',
+    request: { query: { limit: 1 } },
+    enabled: settled && mayReadTenders,
+  });
+  const lastPayment = useApiQuery({
+    path: '/payments',
+    request: { query: { limit: 1 } },
+    enabled: settled,
+  });
+  const currency =
+    waiting ?? lastTender.data?.items[0]?.currency ?? lastPayment.data?.items[0]?.currency ?? null;
   const dash = (loaded: unknown) => loaded === undefined;
 
   return (
@@ -700,7 +729,6 @@ export function FinanceScreen() {
                   {screen.title}
                 </Link>
                 <span className="caption">{screen.purpose}</span>
-                <span className="label-caps screen-id">{screen.id}</span>
               </div>
             </li>
           ))}
@@ -719,20 +747,12 @@ export function FinanceScreen() {
                   {screen.title}
                 </Link>
                 <span className="caption">{screen.purpose}</span>
-                <span className="label-caps">
-                  <span className="screen-id">{screen.id}, </span>Used only when turned on (DEC-016)
-                </span>
+                <span className="label-caps">Used only when turned on</span>
               </div>
             </li>
           ))}
         </ul>
       </section>
-      <StateView
-        variant="pending-decision"
-        subject={PENDING.accounting.subject}
-        decisions={PENDING.accounting.ids}
-        owner={PENDING.accounting.owner}
-      />
     </section>
   );
 }

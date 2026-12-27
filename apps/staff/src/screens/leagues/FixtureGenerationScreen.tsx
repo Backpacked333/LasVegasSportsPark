@@ -25,7 +25,7 @@ import { useApp } from '../../providers/AppProviders';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
 import { useFacilityOptions } from '../../features/competition/facilities';
-import { keys, PendingNote, useRefetch } from '../../features/competition/feedback';
+import { keys, useRefetch } from '../../features/competition/feedback';
 import {
   CheckboxField,
   NumberField,
@@ -37,11 +37,12 @@ import {
 import { formatDateOnly } from '../../features/competition/format';
 import { FAIRNESS_PREFERENCE, WEEKDAYS } from '../../features/competition/labels';
 import { LeaguesNav } from '../../features/competition/nav';
-import { PENDING } from '../../features/competition/pending';
+import { useRequiredTeamRest } from '../../features/competition/teamRest';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 type Division = Schema<'Division'>;
 type PreferenceKind = Schema<'FairnessPreferenceKind'>;
@@ -147,6 +148,12 @@ function isInUse(error: ApiError | null): boolean {
   );
 }
 
+/** The open draft the refusal names. */
+function draftOf(error: ApiError | null): string | null {
+  const id = (error?.details as { scheduleDraftId?: unknown } | undefined)?.scheduleDraftId;
+  return typeof id === 'string' ? id : null;
+}
+
 function parseStartTimes(value: StartTimeDraft[]): { weekday: number; time: string }[] | null {
   const out: { weekday: number; time: string }[] = [];
   for (const slot of value) {
@@ -200,6 +207,7 @@ export function SpecificationForm({
     request: { query: { facilityId } },
     enabled: !!facilityId,
   });
+  const requiredRest = useRequiredTeamRest(facilityId);
   const [gamesPerTeam, setGamesPerTeam] = useState(existing ? String(existing.gamesPerTeam) : '');
   const [frequency, setFrequency] = useState(existing ? String(existing.opponentFrequency) : '');
   const [startsOn, setStartsOn] = useState(existing?.startsOn ?? season.startsOn);
@@ -268,8 +276,8 @@ export function SpecificationForm({
     if (maxPerDay.trim() && (dailyCap === null || dailyCap < 1 || dailyCap > 20))
       next.maxGamesPerTeamPerDay = 'Enter 1 to 20 games, or leave empty for no daily cap.';
     const officialsCount = officials.trim() ? parseWholeNumber(officials) : null;
-    if (officials.trim() && (officialsCount === null || officialsCount < 1 || officialsCount > 10))
-      next.officialsPerGame = 'Enter 1 to 10 officials, or leave empty.';
+    if (officials.trim() && (officialsCount === null || officialsCount < 0 || officialsCount > 10))
+      next.officialsPerGame = 'Enter 0 to 10 referees, or leave empty.';
     const prefs: NonNullable<CreateSpecification['fairnessPreferences']> = [];
     preferences.forEach((p, index) => {
       const key = `fairnessPreferences.${index}`;
@@ -441,6 +449,11 @@ export function SpecificationForm({
             required
             value={minimumRest}
             onChange={setMinimumRest}
+            hint={
+              requiredRest
+                ? `The schedule accepts no less than ${requiredRest} minutes between a team's games. A smaller number is planned as ${requiredRest}.`
+                : undefined
+            }
             error={err('minimumRestMinutes')}
           />
           <NumberField
@@ -553,12 +566,12 @@ export function SpecificationForm({
       </div>
 
       <fieldset>
-        <legend>Officials demand (reported, not a constraint)</legend>
+        <legend>Referees</legend>
         <NumberField
-          label="Officials each game needs"
+          label="Referees each game needs"
           value={officials}
           onChange={setOfficials}
-          hint="Each run then reports, per facility-local day, the official assignments its games need. Officials are assigned in Workforce. Leave empty if not stated."
+          hint="Once the games are published, each one asks for this many referees and is not ready until they accept; a game you add by hand asks for the same. Enter 0 if the games need none. Leave empty if you do not track referees."
           error={err('officialsPerGame')}
         />
       </fieldset>
@@ -568,7 +581,6 @@ export function SpecificationForm({
           <StatusBadge tone="info" label="Fairness preferences" /> Each one is either a hard
           constraint or a weighted preference
         </h4>
-        <PendingNote decision={PENDING.fairness} />
         {preferences.map((pref, index) => (
           <fieldset key={index}>
             <legend>Preference {index + 1}</legend>
@@ -669,10 +681,15 @@ export function SpecificationForm({
         <section className="state" aria-live="polite" data-testid="specification-in-use">
           <StatusBadge tone="warning" label="Specification in use" />
           <p>
-            A schedule draft generated from this specification is still open. Publish or discard
-            that draft in Schedule first, or save these values as a new specification.
+            A schedule draft generated from this specification is still open. Publish or discard{' '}
+            {draftOf(command.error) ? (
+              <Link to={`/schedule/drafts/${draftOf(command.error)}`}>that draft</Link>
+            ) : (
+              'that draft in Schedule'
+            )}{' '}
+            first, or save these values as a new specification.
           </p>
-          <p className="caption">Error code: INVALID_TRANSITION (SPECIFICATION_IN_USE)</p>
+          <ErrorReference error={{ code: 'INVALID_TRANSITION' }} detail="SPECIFICATION_IN_USE" />
         </section>
       ) : (
         <CommandError
@@ -749,7 +766,7 @@ export function FixtureGenerationScreen() {
       <LeaguesNav />
       <p className="caption">
         A generated proposal is a draft: it is published through the normal schedule publication
-        with current conflict checks (SPK-FIX-005).
+        with current conflict checks.
       </p>
       <QueryBoundary
         query={division}

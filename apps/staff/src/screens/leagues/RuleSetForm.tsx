@@ -1,8 +1,8 @@
 /**
  * SCR-S-08 rule-set form (SPK-COMP-002, SPK-UX-008 validation failure, SPK-UX-009): every listed
  * rule, with the sections that do not apply to the chosen format disabled ("irrelevant fields
- * remain disabled"); tiebreakers are ordered with the keyboard-operable `ReorderableList`. Nothing
- * is preset (DEC-002): a next version starts from the version it supersedes.
+ * remain disabled"); tiebreakers are ordered with the keyboard-operable `ReorderableList`. An answer
+ * that differs from what the form started from (`changedFrom`) says what it was.
  */
 import { useState } from 'react';
 import { CheckboxField, SelectField, TextField } from '../../features/competition/fields';
@@ -16,6 +16,7 @@ import {
   TIEBREAKERS,
   leafDisabled,
   type Leaf,
+  type RuleChange,
   type RuleDraft,
   type SportFormat,
   type StaffRoleName,
@@ -27,12 +28,14 @@ function LeafField({
   value,
   disabled,
   error,
+  note,
   onChange,
 }: {
   leaf: Leaf;
   value: string;
   disabled: boolean;
   error?: string;
+  note?: string;
   onChange: (value: string) => void;
 }) {
   if (leaf.kind === 'bool' || leaf.kind === 'enum') {
@@ -47,7 +50,8 @@ function LeafField({
       <SelectField
         label={leaf.label}
         hint={leaf.hint}
-        required={!disabled}
+        note={note}
+        required={!disabled && !(leaf.kind === 'enum' && leaf.optional)}
         disabled={disabled}
         value={value}
         onChange={onChange}
@@ -60,6 +64,7 @@ function LeafField({
     <TextField
       label={leaf.label}
       hint={leaf.hint}
+      note={note}
       required={!disabled && !(leaf.kind === 'int' && leaf.nullable)}
       disabled={disabled}
       value={value}
@@ -75,11 +80,13 @@ function RoleChoices({
   selected,
   onChange,
   error,
+  note,
 }: {
   legend: string;
   selected: readonly StaffRoleName[];
   onChange: (roles: StaffRoleName[]) => void;
   error?: string;
+  note?: string;
 }) {
   return (
     <fieldset>
@@ -100,6 +107,7 @@ function RoleChoices({
           />
         ))}
       </div>
+      {note ? <span className="caption field-note">{note}</span> : null}
       {error ? (
         <span className="error-text" role="alert">
           {error}
@@ -113,10 +121,12 @@ function Tiebreakers({
   value,
   onChange,
   error,
+  note,
 }: {
   value: Tiebreaker[];
   onChange: (value: Tiebreaker[]) => void;
   error?: string;
+  note?: string;
 }) {
   const [adding, setAdding] = useState('');
   const remaining = TIEBREAKERS.filter((t) => !value.includes(t.value));
@@ -171,6 +181,7 @@ function Tiebreakers({
           Add tiebreaker
         </Button>
       </div>
+      {note ? <span className="caption field-note">{note}</span> : null}
       {error ? (
         <span className="error-text" role="alert">
           {error}
@@ -185,12 +196,22 @@ export function RuleSetFields({
   draft,
   onChange,
   errors,
+  changes,
+  startedFrom,
 }: {
   format: SportFormat | '';
   draft: RuleDraft;
   onChange: (draft: RuleDraft) => void;
   errors: Record<string, string>;
+  /** The answers that differ from what the form started from. */
+  changes: ReadonlyMap<string, RuleChange>;
+  /** What the form started from, before a colon: "Starting value", "In version 2". */
+  startedFrom: string;
 }) {
+  const noteOf = (path: string) => {
+    const change = changes.get(path);
+    return change ? `Changed. ${startedFrom}: ${change.from}` : undefined;
+  };
   const setValue = (path: string, value: string) =>
     onChange({ ...draft, values: { ...draft.values, [path]: value } });
   const values =
@@ -210,6 +231,7 @@ export function RuleSetFields({
                 value={values[leaf.path] ?? ''}
                 disabled={!format || leafDisabled(leaf, format, values)}
                 error={errors[leaf.path]}
+                note={noteOf(leaf.path)}
                 onChange={(v) => setValue(leaf.path, v)}
               />
             ))}
@@ -220,18 +242,21 @@ export function RuleSetFields({
         value={draft.tiebreakers}
         onChange={(tiebreakers) => onChange({ ...draft, tiebreakers })}
         error={errors.tiebreakers}
+        note={noteOf('tiebreakers')}
       />
       <RoleChoices
         legend="Roles that submit results"
         selected={draft.submitRoles}
         onChange={(submitRoles) => onChange({ ...draft, submitRoles })}
         error={errors['resultApproval.submitRoles']}
+        note={noteOf('resultApproval.submitRoles')}
       />
       <RoleChoices
         legend="Roles that publish results (with the league manager)"
         selected={draft.approveRoles}
         onChange={(approveRoles) => onChange({ ...draft, approveRoles })}
         error={errors['resultApproval.approveRoles']}
+        note={noteOf('resultApproval.approveRoles')}
       />
       {FORMAT_SECTIONS.map((section) => {
         const applies = section.format === format;
@@ -257,6 +282,7 @@ export function RuleSetFields({
                   value={applies ? (values[leaf.path] ?? '') : ''}
                   disabled={!applies}
                   error={errors[leaf.path]}
+                  note={noteOf(leaf.path)}
                   onChange={(v) => setValue(leaf.path, v)}
                 />
               ))}

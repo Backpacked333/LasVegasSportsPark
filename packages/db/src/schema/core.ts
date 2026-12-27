@@ -276,6 +276,64 @@ export interface RateLimitBucketsTable {
   count: number;
 }
 
+/**
+ * Every restore of this database from a backup (migration 0026, §5.8, SPK-AT-028; recovery
+ * runbook §5.3), written by `db:restore` once the restore matched its manifest. Platform-wide
+ * like `schema_migrations` (no organization); append-only (forbid_mutation).
+ */
+export interface DatabaseRestoresTable {
+  id: string;
+  backup_id: string;
+  backup_taken_at: Timestamp;
+  migrations_digest: string;
+  restored_at: Timestamp;
+  restored_by: string;
+  app_version: string | null;
+  schema_current: boolean;
+  verification: GeneratedJson<Record<string, unknown>>;
+  created_at: GeneratedTimestamp;
+}
+
+/**
+ * Every scheduled backup that reached its destinations (migration 0027, §5.8, §5.11). Platform-wide
+ * (no organization); append-only (forbid_mutation).
+ */
+export interface DatabaseBackupsTable {
+  id: string;
+  backup_id: string;
+  taken_at: Timestamp;
+  file_name: string;
+  size_bytes: number;
+  sha256: string;
+  encrypted: boolean;
+  destinations: string[];
+  migrations_digest: string;
+  app_version: string | null;
+  created_at: GeneratedTimestamp;
+}
+
+/** Every test restore of a backup into a throwaway database (migration 0027); append-only. */
+export interface DatabaseBackupChecksTable {
+  id: string;
+  backup_id: string;
+  checked_at: Timestamp;
+  passed: boolean;
+  detail: GeneratedJson<Record<string, unknown>>;
+  created_at: GeneratedTimestamp;
+}
+
+/** What stood in the way of a backup (migration 0045). */
+export type BackupFailureKind =
+  'disk_full' | 'folder' | 'storage_refused' | 'storage_away' | 'database' | 'settings' | 'other';
+
+/** Every attempt to back up the database that failed (migration 0045); append-only. */
+export interface DatabaseBackupFailuresTable {
+  id: string;
+  kind: BackupFailureKind;
+  app_version: string | null;
+  created_at: GeneratedTimestamp;
+}
+
 export interface CoreTables {
   organizations: OrganizationsTable;
   facilities: FacilitiesTable;
@@ -289,6 +347,10 @@ export interface CoreTables {
   operational_exceptions: OperationalExceptionsTable;
   periodic_job_leases: PeriodicJobLeasesTable;
   rate_limit_buckets: RateLimitBucketsTable;
+  database_restores: DatabaseRestoresTable;
+  database_backups: DatabaseBackupsTable;
+  database_backup_checks: DatabaseBackupChecksTable;
+  database_backup_failures: DatabaseBackupFailuresTable;
   organization_capabilities: OrganizationCapabilitiesTable;
   organization_capability_changes: OrganizationCapabilityChangesTable;
   schema_migrations: SchemaMigrationsTable;

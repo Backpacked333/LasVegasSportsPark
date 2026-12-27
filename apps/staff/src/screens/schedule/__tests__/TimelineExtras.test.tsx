@@ -18,6 +18,7 @@ import {
   scopedPermissions,
 } from '../../../features/schedule-facilities/test-fixtures';
 import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 const FIXTURE_ID = '0192f1a0-0000-7000-8000-00000000f1f1';
 const TEAM_A = '0192f1a0-0000-7000-8000-00000000aaa1';
@@ -135,7 +136,7 @@ describe('schedule timeline extras', () => {
     render(app.at('/schedule/calendar'));
     const { block, rail } = await selectHoops();
     expect(block).toHaveAttribute('data-kind', 'basketball');
-    expect(within(rail).getByText(/Game · Basketball/)).toBeInTheDocument();
+    expect(within(rail).getByText(/^League · .*Basketball$/)).toBeInTheDocument();
   });
 
   it('SPK-SCHED-009: the rail shows teams with roster sizes, staff by name, attendee counts and readiness by check', async () => {
@@ -162,7 +163,8 @@ describe('schedule timeline extras', () => {
     });
     render(app.at('/schedule/calendar'));
     const { user, rail } = await selectHoops();
-    await user.click(within(rail).getByRole('button', { name: 'Move now' }));
+    // The rail's Move opens the move form: the keyboard path of a drag (SPK-UX-009).
+    await user.click(within(rail).getByRole('button', { name: 'Move' }));
     const form = within(rail).getByRole('form', { name: 'Move this event' });
     const startTime = within(form).getAllByLabelText(/time/i)[0] as HTMLInputElement;
     await user.clear(startTime);
@@ -202,6 +204,7 @@ describe('schedule timeline extras', () => {
     });
     render(app.at('/schedule/calendar'));
     const { user, rail } = await selectHoops();
+    await user.click(within(rail).getByRole('button', { name: 'Move' }));
     await user.click(within(rail).getByRole('button', { name: 'Cancel event' }));
     const form = within(rail).getByRole('form', { name: 'Cancel this event' });
     await user.click(within(form).getByRole('button', { name: 'Cancel and notify' }));
@@ -209,7 +212,7 @@ describe('schedule timeline extras', () => {
     expect(app.fake.requests.some((r) => r.route === '/events/{id}/cancel')).toBe(false);
     await user.type(within(form).getByLabelText('Reason people are told'), 'Lightning');
     await user.click(within(form).getByRole('button', { name: 'Cancel and notify' }));
-    expect(await within(form).findByText(/STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(form, 'STALE_REVISION')).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/events/{id}/cancel')?.body).toMatchObject({
       reason: 'Lightning',
       expectedRevision: HOOPS.revision,
@@ -225,9 +228,12 @@ describe('schedule timeline extras', () => {
       }),
     });
     render(app.at('/schedule/calendar'));
-    const { rail } = await selectHoops();
+    const { user, rail } = await selectHoops();
+    await user.click(within(rail).getByRole('button', { name: 'Move' }));
     expect(within(rail).queryByRole('button', { name: 'Move now' })).toBeNull();
-    expect(within(rail).getByRole('link', { name: 'Change in a draft' })).toBeInTheDocument();
+    expect(within(rail).getByRole('status')).toHaveTextContent(
+      'Moving a booking needs a scheduler or a manager who publishes the schedule.',
+    );
   });
 
   it('SPK-COMMS-003: "Message attendees" opens the composer with the teams and participants as the audience', async () => {
@@ -235,15 +241,24 @@ describe('schedule timeline extras', () => {
     render(app.at('/schedule/calendar'));
     const { user, rail } = await selectHoops();
     await user.click(await within(rail).findByRole('button', { name: 'Message attendees' }));
-    await waitFor(() => expect(rail).toHaveTextContent(TEAM_A));
-    expect(rail).toHaveTextContent(PLAYER);
+    // The audience reads as names; the record ids stay on the elements (walkthrough wording).
+    const teams = await within(rail).findByRole('list', { name: 'Teams chosen' });
+    expect(within(teams).getByText('Dunk Tank').closest('li')).toHaveAttribute(
+      'data-team-entry-id',
+      TEAM_A,
+    );
+    expect(within(teams).getByText('Brick City')).toBeInTheDocument();
+    const participants = within(rail).getByRole('list', { name: 'Participants chosen' });
+    expect(within(participants).getByRole('listitem')).toHaveAttribute('data-person-id', PLAYER);
+    expect(rail).not.toHaveTextContent(TEAM_A);
+    expect(rail).not.toHaveTextContent(PLAYER);
   });
 
-  it('SPK-SCHED-008: the page header counts the facility-local day', async () => {
+  it('S 1b: the page header counts the bookings of the facility-local day', async () => {
     const app = createTestApp({ routes: routes() });
     render(app.at('/schedule/calendar'));
-    expect(await screen.findByTestId('day-summary')).toHaveTextContent(
-      'Today: 41 activities · 1 active restriction',
+    await waitFor(() =>
+      expect(screen.getByTestId('schedule-eyebrow')).toHaveTextContent(/· 1 booking ·/),
     );
   });
 });

@@ -28,6 +28,7 @@ import {
 import {
   isUniqueViolation,
   json,
+  type CaseCategory,
   type CaseEventKind,
   type CaseOpenedVia,
   type CasePriority,
@@ -421,6 +422,7 @@ export class CasesService implements SupportCasesPort {
       });
       const row = await this.load(trx, organizationId, id);
       if (!row) throw errors.internal('opened case vanished');
+      await this.raiseWaitingForAnswer(trx, row, 'request');
       return toCustomerCase(row);
     });
   }
@@ -464,10 +466,11 @@ export class CasesService implements SupportCasesPort {
 
   /**
    * POST /me/cases/{id}/replies (SUP-06: SPK-SUPPORT-002, SCR-C-38): the customer who opened the
-   * request answers it while it is not resolved. A request waiting on the customer returns to the
-   * team's queue (`resume` to `open`, the same transition staff use); otherwise the status stays.
-   * The reply is a case history row for staff; the customer reads back only their own replies.
-   * Anyone else's request, or one opened by staff, is not found (§4.10).
+   * request answers it until it is closed. A request waiting on the customer returns to the team's
+   * queue (`resume`), and one staff resolved opens again (`reopen`): the same transitions staff
+   * use; otherwise the status stays. The reply is a case history row for staff, who see on Today
+   * that it waits for an answer; the customer reads back only their own replies. Anyone else's
+   * request, or one opened by staff, is not found (§4.10).
    */
   async replyToMyCase(
     principal: Principal,
@@ -480,31 +483,31 @@ export class CasesService implements SupportCasesPort {
     return this.uow.run(async ({ trx }) => {
       const row = await this.loadForUpdate(trx, organizationId, id);
       if (!row || !isOwnRequest(row, openers)) throw errors.protectedNotFound('case');
-      if (row.status === 'resolved' || row.status === 'closed') {
-        // A resolved request is reopened by staff (or a new request is opened), never by a reply.
+      if (row.status === 'closed') {
+        // Closed is final (CaseMachine): the customer opens a new request.
         throw new DomainError(
           'INVALID_TRANSITION',
-          'This request is resolved. Open a new request if you still need help.',
-          { details: { code: 'CASE_RESOLVED', status: row.status } },
+          'This request is closed. Open a new request if you still need help.',
+          { details: { code: 'CASE_CLOSED', status: row.status } },
         );
       }
-      const resumed = row.status === 'waiting_customer';
-      if (resumed) {
-        const to = CaseMachine.next(row.status, 'resume');
-        await this.updateRow(trx, row, { status: to });
+      const back = BACK_TO_TEAM[row.status];
+      if (back) {
+        const to = CaseMachine.next(row.status, back);
+        await this.updateRow(trx, row, { status: to, ...(back === 'reopen' ? NO_RESOLUTION : {}) });
       }
-      const current = resumed ? await this.reload(trx, row) : row;
+      const current = back ? await this.reload(trx, row) : row;
       const eventId = await this.appendEvent(trx, current, {
         kind: 'customer_reply',
         body: input.body,
         actor: principal,
       });
-      if (resumed) {
+      if (back) {
         await this.appendEvent(trx, current, {
           kind: 'status',
           fromStatus: row.status,
           toStatus: current.status,
-          details: { event: 'resume', via: 'customer_reply', caseEventId: eventId },
+          details: { event: back, via: 'customer_reply', caseEventId: eventId },
           actor: principal,
         });
       }
@@ -514,23 +517,24 @@ export class CasesService implements SupportCasesPort {
         action: SupportActions.requestSupport.id,
         targetType: 'support_case',
         targetId: id,
-        ...(resumed ? { beforeRevision: row.revision, afterRevision: row.revision + 1 } : {}),
+        ...(back ? { beforeRevision: row.revision, afterRevision: row.revision + 1 } : {}),
         reason: input.reason ?? null,
         correlationId,
         details: {
           change: 'customer_reply',
           caseEventId: eventId,
-          ...(resumed ? { from: row.status, to: current.status } : {}),
+          ...(back ? { from: row.status, to: current.status } : {}),
         },
       });
       await this.outbox.enqueue(trx, CaseCustomerReplied, {
         organizationId,
         aggregateType: 'support_case',
         aggregateId: id,
-        payload: { caseId: id, caseEventId: eventId, resumed },
+        payload: { caseId: id, caseEventId: eventId, resumed: back !== undefined },
         correlationId,
       });
-      if (resumed) {
+      await this.raiseWaitingForAnswer(trx, current, 'reply');
+      if (back) {
         await this.outbox.enqueue(trx, CaseStatusChanged, {
           organizationId,
           aggregateType: 'support_case',
@@ -996,14 +1000,7 @@ export class CasesService implements SupportCasesPort {
               resolved_by: json(snapshotActor(principal)),
             }
           : {}),
-        ...(input.event === 'reopen'
-          ? {
-              resolution_kind: null,
-              resolution_summary: null,
-              resolved_at: null,
-              resolved_by: null,
-            }
-          : {}),
+        ...(input.event === 'reopen' ? NO_RESOLUTION : {}),
         ...(to === 'closed' ? { closed_at: now } : {}),
       });
       const updated = await this.reload(trx, row);
@@ -1051,6 +1048,7 @@ export class CasesService implements SupportCasesPort {
         },
         correlationId,
       });
+      if (ANSWERED.has(to)) await this.resolveWaitingForAnswer(trx, updated, correlationId);
       return this.detail(trx, organizationId, id);
     });
   }
@@ -1294,6 +1292,66 @@ export class CasesService implements SupportCasesPort {
     };
   }
 
+  /**
+   * SPK-UX-006, SPK-SUPPORT-002: a customer wrote and nobody has answered yet, so Today says it.
+   * One open item per case; it names the case and its category, never what the customer wrote
+   * (§4.14).
+   */
+  private async raiseWaitingForAnswer(
+    trx: Trx,
+    row: CaseRow,
+    cause: 'request' | 'reply',
+  ): Promise<void> {
+    const about = REQUEST_ABOUT[row.category];
+    await this.kernelExceptions.raise(trx, {
+      organizationId: row.organization_id,
+      facilityId: row.facility_id,
+      category: CUSTOMER_REQUEST_WAITING,
+      severity: 'warning',
+      title:
+        cause === 'request'
+          ? `A customer asks for help${about}`
+          : `A customer answered on their request${about}`,
+      affectedType: 'support_case',
+      affectedId: row.id,
+      ownerQueue: this.policy.customerRequestTodayQueue,
+      deadlineAt: this.dueAt(this.clock.now(), row.priority),
+      dedupeKey: `${CUSTOMER_REQUEST_WAITING}:${row.id}`,
+      details: { caseId: row.id, cause },
+    });
+  }
+
+  /** Staff answered (they wait for the customer now) or ended the case: the item is done. */
+  private async resolveWaitingForAnswer(
+    trx: Trx,
+    row: CaseRow,
+    correlationId: string | null,
+  ): Promise<void> {
+    const waiting = await this.kernelExceptions.list(
+      row.organization_id,
+      {
+        category: CUSTOMER_REQUEST_WAITING,
+        affectedType: 'support_case',
+        affectedId: row.id,
+        statuses: ['open', 'acknowledged'],
+      },
+      trx,
+    );
+    for (const item of waiting.items) {
+      await this.kernelExceptions.transition(
+        trx,
+        systemPrincipal(row.organization_id, 'support.customer_requests'),
+        item.id,
+        'resolved',
+        {
+          reason: 'Staff answered or ended the request',
+          resolution: { caseId: row.id, status: row.status },
+          correlationId: correlationId ?? undefined,
+        },
+      );
+    }
+  }
+
   private async updateRow(
     trx: Trx,
     row: CaseRow,
@@ -1386,6 +1444,37 @@ export class CasesService implements SupportCasesPort {
 }
 
 const OperationId = z.uuid();
+
+/** The Today category of a customer's request nobody has answered yet (SPK-UX-006). */
+export const CUSTOMER_REQUEST_WAITING = 'support.customer_request_waiting';
+
+/** The statuses in which the customer has the team's answer, or no longer waits for one. */
+const ANSWERED: ReadonlySet<CaseStatus> = new Set(['waiting_customer', 'resolved', 'closed']);
+
+/** SUP-06: the staff transition a customer's reply makes, by the status it finds. */
+const BACK_TO_TEAM: Partial<Record<CaseStatus, 'resume' | 'reopen'>> = {
+  waiting_customer: 'resume',
+  resolved: 'reopen',
+};
+
+/** A case that opens again has no resolution (1100). */
+const NO_RESOLUTION = {
+  resolution_kind: null,
+  resolution_summary: null,
+  resolved_at: null,
+  resolved_by: null,
+} as const;
+
+/** What the customer chose their request to be about, in the title of the Today item. */
+const REQUEST_ABOUT: Record<CaseCategory, string> = {
+  registration: ' about a registration',
+  payment: ' about a payment',
+  schedule: ' about the schedule',
+  team: ' about a team',
+  access: ' about their account',
+  facility: ' about the facility',
+  other: '',
+};
 
 /** The handle to pass a port: the transaction itself, or none (the port reads the root database). */
 function transactionOf(db: Reader): Trx | undefined {

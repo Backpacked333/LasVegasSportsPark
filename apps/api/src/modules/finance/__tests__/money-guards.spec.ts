@@ -22,6 +22,7 @@ import {
   staff,
   worker,
   type Actor,
+  savedCard,
 } from './support';
 
 const DAY = 24 * 60 * MINUTE;
@@ -66,7 +67,10 @@ describe('money guards: one way to pay a debt at a time (§4.11, SPK-PAY-005/006
     const quote = await quoteFor(t, parent, basketId, quoteExtra);
     const res = await post(t, '/v1/registration-checkouts', parent.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: token },
+      // A plan is paid with a saved card, which its later installments charge.
+      payment: quoteExtra['paymentPlan']
+        ? await savedCard(t, parent)
+        : { method: 'provider', paymentMethodToken: token },
       ...extra,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);

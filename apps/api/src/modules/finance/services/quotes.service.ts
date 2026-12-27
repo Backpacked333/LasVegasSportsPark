@@ -181,7 +181,7 @@ export class QuotesService {
       }
       throw new DomainError(
         'PARTICIPANT_AUTHORITY_REQUIRED',
-        'Paying for this basket needs pay authority over every participant (SPK-IAM-003).',
+        'Paying for this basket needs pay authority over every participant.',
         { details: { permission: 'pay', participantPersonIds: lacking } },
       );
     }
@@ -227,7 +227,7 @@ export class QuotesService {
     const assertRequestedPlan = () => {
       if (plan.kind !== 'installments') return;
       if (!resolved.config.installments.enabled) {
-        throw errors.validation('Installment plans are not offered (POL-016).');
+        throw errors.validation('Installment plans are not offered.');
       }
       if (plan.count > resolved.config.installments.maxInstallments) {
         throw errors.validation('Too many installments for the installment policy.', {

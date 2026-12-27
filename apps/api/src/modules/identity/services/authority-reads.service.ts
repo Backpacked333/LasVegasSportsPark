@@ -27,13 +27,17 @@ import { IdentityActions } from '../identity.actions';
 import {
   displayNameOf,
   displayNamesOf,
+  hasStaffLoginAuthority,
   iso,
   isoOrNull,
   isSuspendedAt,
   maskContactValue,
   toRelationship,
 } from '../identity.shared';
+import { CodeMailsService, NO_CODE_EMAIL } from './code-mails.service';
+import { childrenOf, guardiansOf } from './guardians';
 import { InvitationsService } from './invitations.service';
+import { inviterOf, mayRevokeInvitedAccess } from './invited-access';
 import { RelationshipAuthority } from './relationship-authority.service';
 
 const ListCursor = z.object({ c: KeysetInstant, id: z.uuid() });
@@ -49,6 +53,11 @@ type GrantRow = Selectable<AccessGrantsTable> & {
 };
 
 const ms = (value: Date | string) => new Date(value).getTime();
+
+const issuedByOf = (personId: string | null, names: ReadonlyMap<string, string>) => {
+  const displayName = personId === null ? undefined : names.get(personId);
+  return personId === null || displayName === undefined ? null : { personId, displayName };
+};
 
 /**
  * A grant's state at `now` (ID-04, SPK-IAM-003/005/006). `effective` is exactly the rule
@@ -82,13 +91,15 @@ export class AuthorityReadsService {
     private readonly authorization: AuthorizationService,
     private readonly invitations: InvitationsService,
     private readonly authority: RelationshipAuthority,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   /**
    * GET /v1/me/access-grants (SPK-IAM-006): `held` lists the grants I hold over others, `over_me`
-   * the grants others hold over me (DEC-004 pending: other adults' grants over a child I manage
-   * are not shown). Each names its id, relationship, source, dates and state, and whether a
-   * disputed-access review restricts it (SPK-IAM-005 "under review"). Keyset (created_at desc).
+   * the grants others hold over me, and `over_my_children` what other adults may do for the
+   * children the caller is a parent or guardian of now (SPK-IAM-003). Each names its id,
+   * relationship, source, dates and state, and whether a disputed-access review restricts it
+   * (SPK-IAM-005 "under review"). Keyset (created_at desc).
    */
   async myAccessGrants(
     principal: Principal,
@@ -105,11 +116,36 @@ export class AuthorityReadsService {
       subjectPersonIds: [me],
       protected: true,
     });
-    const column =
-      (query.direction ?? 'held') === 'held'
-        ? 'access_grants.actor_person_id'
-        : 'access_grants.subject_person_id';
-    let rows = this.grantRows(this.db, organizationId).where(column, '=', me);
+    const direction = query.direction ?? 'held';
+    let rows = this.grantRows(this.db, organizationId);
+    if (direction === 'over_my_children') {
+      const children = await this.childrenInMyCare(organizationId, me);
+      if (children.length === 0) return { items: [], nextCursor: null };
+      const now = this.clock.now();
+      rows = rows
+        .where('access_grants.subject_person_id', 'in', children)
+        .where('access_grants.actor_person_id', '<>', me)
+        .where('access_grants.revoked_at', 'is', null)
+        .where('relationships.status', '<>', 'ended')
+        .where((eb) =>
+          eb.and([
+            eb.or([
+              eb('access_grants.effective_to', 'is', null),
+              eb('access_grants.effective_to', '>', now),
+            ]),
+            eb.or([
+              eb('relationships.effective_to', 'is', null),
+              eb('relationships.effective_to', '>', now),
+            ]),
+          ]),
+        );
+    } else {
+      rows = rows.where(
+        direction === 'held' ? 'access_grants.actor_person_id' : 'access_grants.subject_person_id',
+        '=',
+        me,
+      );
+    }
     const cursor = decodeCursor(query.cursor, ListCursor);
     if (cursor) {
       rows = rows.where(
@@ -123,8 +159,12 @@ export class AuthorityReadsService {
       .execute()) as GrantRow[];
     const page = found.slice(0, query.limit);
     const last = page[page.length - 1];
+    const views = await this.grantViews(this.db, organizationId, page);
     return {
-      items: await this.grantViews(this.db, organizationId, page),
+      items:
+        direction === 'over_my_children'
+          ? await this.withInviters(organizationId, principal, page, views)
+          : views,
       nextCursor:
         found.length > query.limit && last
           ? encodeCursor({
@@ -212,11 +252,29 @@ export class AuthorityReadsService {
       .execute();
     const account = await this.db
       .selectFrom('accounts')
-      .select('id')
+      .select(['id', 'issuer', 'revision'])
       .where('organization_id', '=', organizationId)
       .where('person_id', '=', personId)
       .where('status', '=', 'active')
       .executeTakeFirst();
+    // SPK-AT-025, §4.14: which account a recovery re-links, for the staff the command would accept:
+    // a staff member's login needs the authority that assigns staff roles as well.
+    const recovers =
+      account !== undefined &&
+      (
+        await this.authorization.decide(principal, IdentityActions.manageAccount, {
+          type: 'account',
+          id: account.id,
+          organizationId,
+        })
+      ).allowed &&
+      (await hasStaffLoginAuthority(
+        this.authorization,
+        this.db,
+        principal,
+        organizationId,
+        personId,
+      ));
     const claims = await this.db
       .selectFrom('claims')
       .select([
@@ -227,6 +285,9 @@ export class AuthorityReadsService {
         'created_at',
         'recipient_contact_kind',
         'recipient_contact_value',
+        'requested_permissions',
+        'issued_by',
+        'revision',
       ])
       .where('organization_id', '=', organizationId)
       .where('subject_person_id', '=', personId)
@@ -234,6 +295,21 @@ export class AuthorityReadsService {
       .orderBy('id', 'desc')
       .limit(AUTHORITY_ROWS)
       .execute();
+    const issuerOf = (issuedBy: unknown): string | null => {
+      const id = (issuedBy as { personId?: unknown } | null)?.personId;
+      return typeof id === 'string' ? id : null;
+    };
+    const issuers = await displayNamesOf(
+      this.db,
+      organizationId,
+      claims.map((c) => issuerOf(c.issued_by)).filter((id) => id !== null),
+    );
+    const emails = await this.codeMails.deliveries(
+      this.db,
+      organizationId,
+      'claim',
+      claims.map((c) => c.id),
+    );
     return {
       personId,
       relationships: relationships.map(toRelationship),
@@ -249,6 +325,7 @@ export class AuthorityReadsService {
         personId,
       ),
       accountLinked: account !== undefined,
+      ...(recovers ? { account } : {}),
       claims: claims.map((c) => ({
         id: c.id,
         kind: c.kind,
@@ -261,6 +338,10 @@ export class AuthorityReadsService {
           c.recipient_contact_kind && c.recipient_contact_value
             ? maskContactValue(c.recipient_contact_kind, c.recipient_contact_value)
             : null,
+        requestedPermissions: [...c.requested_permissions],
+        issuedBy: issuedByOf(issuerOf(c.issued_by), issuers),
+        ...(emails.get(c.id) ?? NO_CODE_EMAIL),
+        revision: c.revision,
       })),
     };
   }
@@ -344,6 +425,67 @@ export class AuthorityReadsService {
   }
 
   // -------------------------------------------------------------------------------------------
+  /**
+   * The children the caller is a parent or guardian of and may see now. A guardian whose own access
+   * a review paused sees nothing here until it is lifted (SPK-IAM-005).
+   */
+  private async childrenInMyCare(organizationId: string, me: string): Promise<string[]> {
+    const children = await childrenOf(this.db, organizationId, me, this.clock.now());
+    const visible: string[] = [];
+    for (const child of children) {
+      if (await this.authority.hasPermission(organizationId, me, child, 'view')) {
+        visible.push(child);
+      }
+    }
+    return visible;
+  }
+
+  /** Who invited each holder, by name for another parent only, and what the caller may end. */
+  private async withInviters(
+    organizationId: string,
+    principal: Principal,
+    rows: readonly GrantRow[],
+    views: readonly GrantView[],
+  ): Promise<GrantView[]> {
+    const callerId = principal.kind === 'system' ? null : principal.personId;
+    const guardians = await guardiansOf(
+      this.db,
+      organizationId,
+      [...new Set(rows.map((row) => row.subject_person_id))],
+      this.clock.now(),
+    );
+    // Every grant of one relationship has the same holder, child and origin.
+    const byRelationship = new Map<string, { inviter: string | null; mayRevoke: boolean }>();
+    for (const row of rows) {
+      if (byRelationship.has(row.relationship_id)) continue;
+      const inviter = await inviterOf(this.db, organizationId, row);
+      byRelationship.set(row.relationship_id, {
+        inviter:
+          inviter && guardians.get(row.subject_person_id)?.includes(inviter) ? inviter : null,
+        mayRevoke: await mayRevokeInvitedAccess(
+          this.db,
+          this.authority,
+          organizationId,
+          callerId,
+          row,
+        ),
+      });
+    }
+    const names = await displayNamesOf(
+      this.db,
+      organizationId,
+      [...byRelationship.values()].flatMap((r) => (r.inviter ? [r.inviter] : [])),
+    );
+    return views.map((view) => {
+      const origin = byRelationship.get(view.relationshipId);
+      return {
+        ...view,
+        invitedBy: issuedByOf(origin?.inviter ?? null, names),
+        mayRevoke: origin?.mayRevoke ?? false,
+      };
+    });
+  }
+
   private grantRows(db: Db | Trx, organizationId: string) {
     return db
       .selectFrom('access_grants')

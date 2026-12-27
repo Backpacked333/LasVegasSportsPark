@@ -14,6 +14,7 @@
  *   by name and paged. People are chosen from it, never typed as record ids.
  */
 import type { Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../ui/codes';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -43,7 +44,6 @@ import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { LoadMore } from '../../ui/LoadMore';
 import {
@@ -94,12 +94,6 @@ export function AvailabilityQualificationsScreen() {
       />
       <section className="ops-section" aria-labelledby="qualifications-title">
         <h3 id="qualifications-title">Qualification evidence</h3>
-        <StateView
-          variant="pending-decision"
-          subject="Which qualifications each official and coach role requires"
-          decisions={['DEC-011']}
-          owner="Operations/finance"
-        />
         <SelectField
           label="Show"
           value={status}
@@ -348,7 +342,7 @@ function QualificationRow({
           Valid from {formatInstant(q.validFrom, timezone)}
           {q.validTo ? ` to ${formatInstant(q.validTo, timezone)}` : ''}
           {q.evidenceReference ? ` · Evidence: ${q.evidenceReference}` : ' · No evidence reference'}
-          {q.verifiedBy ? ` · Verified by ${q.verifiedBy.actorLabel}` : ''}
+          {q.verifiedBy ? ` · Verified by ${actorPhrase(q.verifiedBy.actorLabel)}` : ''}
           {q.statusReason ? ` · ${q.statusReason}` : ''}
         </span>
       </div>
@@ -416,6 +410,14 @@ function QualificationRow({
   );
 }
 
+/** What staff type ("Background check") as the name it is stored and checked under. */
+function qualificationName(typed: string): string {
+  return typed
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
 function RecordQualification() {
   const { timezone, facilityId } = useOperatingFacility();
   const [open, setOpen] = useState(false);
@@ -445,7 +447,8 @@ function RecordQualification() {
     const from = fromInput.iso;
     const to = toInput.iso;
     const next: Record<string, string> = {};
-    if (!kind.trim()) next.kind = 'Name the qualification.';
+    const kindName = qualificationName(kind);
+    if (!kindName) next.kind = 'Name the qualification.';
     if (fromInput.error) next.validFrom = fromInput.error;
     else if (!from) next.validFrom = 'Give the date it is valid from.';
     if (toInput.error) next.validTo = toInput.error;
@@ -455,7 +458,7 @@ function RecordQualification() {
       .submit({
         body: {
           ...(personId ? { personId } : {}),
-          kind: kind.trim(),
+          kind: kindName,
           ...(level.trim() ? { level: level.trim() } : {}),
           ...(evidence.trim() ? { evidenceReference: evidence.trim() } : {}),
           validFrom: from,
@@ -487,7 +490,7 @@ function RecordQualification() {
         value={kind}
         onChange={setKind}
         required
-        hint="A lower-case name, for example referee_grade_8."
+        hint="For example background check, or referee grade 8. A children's session asks its coaches for a background check."
         error={missing.kind ?? apiErrors.kind}
       />
       <TextField
@@ -563,8 +566,12 @@ function AvailabilitySection({
     ...people,
   ];
   const personId = choice === 'me' ? myPersonId : choice === 'other' ? picked || null : choice;
-  const from = useMemo(() => new Date(now.getTime() - 86_400_000).toISOString(), [now]);
-  const to = useMemo(() => new Date(now.getTime() + 30 * 86_400_000).toISOString(), [now]);
+  // The window moves by the hour: `now` is a new instant on every render, and a read keyed on it
+  // started again each time the screen re-rendered (choosing another person re-renders while their
+  // names load), so "Loading availability…" never finished (walkthrough issue 15).
+  const hour = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
+  const from = useMemo(() => new Date(hour - 86_400_000).toISOString(), [hour]);
+  const to = useMemo(() => new Date(hour + 30 * 86_400_000).toISOString(), [hour]);
   const windows = useApiQuery({
     path: '/availability',
     request: { query: { personId: personId ?? undefined, from, to, includeWithdrawn: 'true' } },

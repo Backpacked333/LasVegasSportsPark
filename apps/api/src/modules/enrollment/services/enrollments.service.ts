@@ -5,6 +5,8 @@ import {
   PUBLIC_PUBLICATION_STATES,
   SessionBookingMachine,
   errors,
+  formatMoney,
+  money,
   newId,
   type AcceptedConsequence,
   type CancelEnrollmentInput,
@@ -29,6 +31,7 @@ import {
   isUniqueViolation,
   json,
   pgConstraintName,
+  spanOverlaps,
   type Db,
   type EnrollmentsTable,
 } from '@sportspark/db';
@@ -48,6 +51,7 @@ import {
 } from '../../../kernel';
 import type { OfferingSnapshot } from '../../catalog';
 import { ROSTER_PORT, type RosterPort } from '../../competition';
+import { PERSON_DIRECTORY_PORT, personRecordIds, type PersonDirectoryPort } from '../../identity';
 import { EnrollmentActions } from '../enrollment.actions';
 import { EnrollmentEvents } from '../enrollment.events';
 import { INTENT_CAPABILITIES } from '../enrollment.policy';
@@ -119,6 +123,19 @@ export interface CreatePendingEnrollmentInput {
  * through EnrollmentPort inside its own transaction. Cancellation and transfer keep history: the
  * row is never deleted, a transfer links the old and new enrollments both ways (SPK-REG-010).
  */
+/**
+ * An amount in an exception title staff read (SPK-PAY-001: minor units and currency, formatted by
+ * the Money helpers; tour issue 4: never "8000 USD").
+ */
+function consequenceAmount(amountMinor: number, currency: string | null): string {
+  if (!currency) return String(amountMinor);
+  try {
+    return formatMoney(money(amountMinor, currency));
+  } catch {
+    return `${amountMinor} ${currency} (minor units)`;
+  }
+}
+
 @Injectable()
 export class EnrollmentsService implements EnrollmentPort {
   constructor(
@@ -138,6 +155,7 @@ export class EnrollmentsService implements EnrollmentPort {
     private readonly views: EnrollmentViews,
     private readonly uniforms: UniformOrdersService,
     private readonly extras: RegistrationExtras,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -166,8 +184,12 @@ export class EnrollmentsService implements EnrollmentPort {
     trx?: Trx,
   ): Promise<ParticipationSummary[]> {
     const db = trx ?? this.uow.reader();
-    const ids = [...new Set(participantPersonIds)];
-    if (ids.length === 0) return [];
+    const asked = [...new Set(participantPersonIds)];
+    if (asked.length === 0) return [];
+    // SPK-IAM-007: a registration made under a record merged since is the survivor's; the class
+    // list names the survivor, so the desk and the coach ask about that id.
+    const recordsOf = await personRecordIds(this.persons, organizationId, asked, trx);
+    const ids = [...new Set(asked.flatMap(recordsOf))];
     const enrollments = await this.activeEnrollmentsOf(db, organizationId, ids);
     let bookings = db
       .selectFrom('session_bookings')
@@ -178,20 +200,22 @@ export class EnrollmentsService implements EnrollmentPort {
       .orderBy('scheduled_start')
       .orderBy('id');
     if (window) {
-      bookings = bookings
-        .where('scheduled_start', '<', window.to)
-        .where('scheduled_end', '>', window.from);
+      // SPK-ENTRY-003, §5.9: the live-booking span index (0533) answers the window.
+      bookings = bookings.where(
+        spanOverlaps('scheduled_start', 'scheduled_end', window.from, window.to),
+      );
     }
     const bookingRows = await bookings.execute();
-    return ids.map((participantPersonId) => ({
-      participantPersonId,
-      enrollments: enrollments
-        .filter((e) => e.participant_person_id === participantPersonId)
-        .map(toEnrollment),
-      sessionBookings: bookingRows
-        .filter((b) => b.participant_person_id === participantPersonId)
-        .map(toSessionBooking),
-    }));
+    return asked.map((participantPersonId) => {
+      const own = new Set(recordsOf(participantPersonId));
+      return {
+        participantPersonId,
+        enrollments: enrollments.filter((e) => own.has(e.participant_person_id)).map(toEnrollment),
+        sessionBookings: bookingRows
+          .filter((b) => own.has(b.participant_person_id))
+          .map(toSessionBooking),
+      };
+    });
   }
 
   async getEnrollment(
@@ -1028,11 +1052,10 @@ export class EnrollmentsService implements EnrollmentPort {
           organizationId,
           category: 'enrollment.cancellation_consequence_pending',
           severity: 'warning',
-          title: `Cancellation accepted with a ${consequence.kind}${
-            consequence.amountMinor !== null
-              ? ` of ${consequence.amountMinor} ${consequence.currency ?? ''}`.trimEnd()
-              : ''
-          } to settle`,
+          title:
+            consequence.amountMinor === null
+              ? 'Registration canceled: decide what goes back to the family'
+              : `Cancellation accepted with a ${consequence.kind} of ${consequenceAmount(consequence.amountMinor, consequence.currency)} to settle`,
           affectedType: 'enrollment',
           affectedId: id,
           ownerQueue: 'finance_operator',
@@ -1819,11 +1842,10 @@ export class EnrollmentsService implements EnrollmentPort {
           organizationId,
           category: 'enrollment.transfer_consequence_pending',
           severity: 'warning',
-          title: `Transfer accepted with a ${consequence.kind}${
-            consequence.amountMinor !== null
-              ? ` of ${consequence.amountMinor} ${consequence.currency ?? ''}`.trimEnd()
-              : ''
-          } to settle`,
+          title:
+            consequence.amountMinor === null
+              ? 'Registration changed: decide what the family pays or gets back'
+              : `Transfer accepted with a ${consequence.kind} of ${consequenceAmount(consequence.amountMinor, consequence.currency)} to settle`,
           affectedType: 'enrollment',
           affectedId: id,
           ownerQueue: 'finance_operator',

@@ -71,6 +71,7 @@ import {
 import { ApplicationsService } from './applications.service';
 import { CapacityService, type HoldRow } from './capacity.service';
 import { CatalogSessions } from './catalog-sessions';
+import { DeskReservationStore } from './desk-reservation.store';
 import { EnrollmentsService } from './enrollments.service';
 import { EnrollmentFacilityScope } from './facility-scope';
 import { RegistrationEvaluator, type Evaluation } from './registration-evaluator';
@@ -78,6 +79,11 @@ import { EMPTY_SELECTION, RegistrationExtras, type ResolvedSelection } from './r
 import { UniformOrdersService } from './uniform-orders.service';
 
 export type BasketRow = Selectable<BasketsTable>;
+
+/** What the family settles by signing in the app: a form or a waiver (SPK-REG-009, SPK-REG-011). */
+const SIGNATURE_ACTIONS: readonly string[] = ['complete_acknowledgment', 'accept_waiver'];
+const asksForSignature = (reason: RegistrationEligibilityReason): boolean =>
+  SIGNATURE_ACTIONS.includes(reason.requiredAction);
 
 /**
  * Household baskets (SPK-REG-004, SPK-REG-005/006 holds, SPK-REG-007 approval before payment,
@@ -111,6 +117,7 @@ export class BasketsService implements BasketPort {
     private readonly capabilities: CapabilityService,
     private readonly extras: RegistrationExtras,
     private readonly uniforms: UniformOrdersService,
+    private readonly deskReservations: DeskReservationStore,
   ) {}
 
   /**
@@ -157,7 +164,7 @@ export class BasketsService implements BasketPort {
    * §4.3, §4.14: the facilities of a basket's lines (their offerings'). A basket is acted on and
    * read at its lines' facilities; one with no line yet is organization-wide.
    */
-  private async lineFacilities(trx: Trx | undefined, organizationId: string, basketId: string) {
+  async lineFacilities(trx: Trx | undefined, organizationId: string, basketId: string) {
     const lines = await (trx ?? this.db)
       .selectFrom('basket_lines')
       .select('offering_id')
@@ -212,7 +219,9 @@ export class BasketsService implements BasketPort {
       }),
     );
     const holds = await this.capacity.holdsOfBasket(db, organizationId, row.id);
-    return toBasket(row, lines, holds.map(toHold));
+    // SPK-REG-006: how the family pays at the front desk, when they reserved it that way.
+    const deskReservation = await this.deskReservations.latest(db, organizationId, row.id);
+    return toBasket(row, lines, holds.map(toHold), deskReservation);
   }
 
   async getBasket(organizationId: string, basketId: string, trx?: Trx): Promise<Basket | null> {
@@ -238,7 +247,131 @@ export class BasketsService implements BasketPort {
       await this.lineFacilities(undefined, organizationId, id),
       'any',
     );
-    return this.view(this.db, organizationId, row);
+    const basket = await this.view(this.db, organizationId, row);
+    return {
+      ...basket,
+      lines:
+        row.status === 'open'
+          ? await this.withCurrentEligibility(organizationId, basket)
+          : await this.withCurrentSignatures(organizationId, basket),
+    };
+  }
+
+  /**
+   * SPK-REG-002, SPK-REG-009: an open basket shows the eligibility of now, not of the moment its
+   * lines were added: a parent signs a form or accepts a waiver on another device while the desk has
+   * the basket open. Read only, with the facts and the override rule a hold uses; the stored result
+   * stays as the record of the add, and the hold still evaluates again before it takes a place.
+   */
+  private async withCurrentEligibility(
+    organizationId: string,
+    basket: Basket,
+  ): Promise<BasketLine[]> {
+    const current = await this.currentResults(organizationId, basket.id);
+    return basket.lines.map((line) => ({
+      ...line,
+      eligibility: current.get(line.id) ?? line.eligibility,
+    }));
+  }
+
+  /**
+   * SPK-REG-009, SPK-REG-006: a waiver that only warns lets a place be held before it is signed, and
+   * the family signs it before staff take the money at the desk. A held line keeps the result of its
+   * hold; only what was still to be signed then is read again, so a signed waiver is not asked for,
+   * and what matters before a hold only (registration closed since) is not brought up afterwards.
+   */
+  private async withCurrentSignatures(
+    organizationId: string,
+    basket: Basket,
+  ): Promise<BasketLine[]> {
+    const waiting = basket.lines.filter(
+      (line) =>
+        (line.outcome === 'held' || line.outcome === 'confirmed') &&
+        line.eligibility?.reasons.some(asksForSignature),
+    );
+    if (waiting.length === 0) return basket.lines;
+    const current = await this.currentResults(
+      organizationId,
+      basket.id,
+      new Set(waiting.map((line) => line.id)),
+    );
+    return basket.lines.map((line) => {
+      const now = current.get(line.id);
+      if (!now || !line.eligibility) return line;
+      const kept = line.eligibility.reasons.filter((r) => !asksForSignature(r));
+      const unsigned = now.reasons
+        .filter(asksForSignature)
+        // The place is taken: a signature still missing asks, it no longer stops anything.
+        .map((r) => (r.severity === 'blocking' ? { ...r, severity: 'warning' as const } : r));
+      return {
+        ...line,
+        eligibility: {
+          ...line.eligibility,
+          reasons: [...kept, ...unsigned],
+          alternatives:
+            unsigned.length > 0
+              ? line.eligibility.alternatives
+              : line.eligibility.alternatives.filter((a) => a.kind !== 'complete_acknowledgment'),
+        },
+      };
+    });
+  }
+
+  /** Each line's eligibility now, by line id: the facts and the override rule a hold uses. */
+  private async currentResults(
+    organizationId: string,
+    basketId: string,
+    only?: ReadonlySet<string>,
+  ): Promise<Map<string, EligibilityResult>> {
+    const rows = (await this.lineRows(this.db, organizationId, basketId)).filter(
+      (line) => !only || only.has(line.id),
+    );
+    const sessions = await this.sessions.many(
+      organizationId,
+      rows.map((l) => ({ offeringId: l.offering_id, sessionId: l.session_id })),
+    );
+    const current = new Map<string, EligibilityResult>();
+    for (const line of rows) {
+      const person = await this.evaluator.participantOrNull(
+        undefined,
+        organizationId,
+        line.participant_person_id,
+      );
+      if (!person) continue;
+      const evaluation = await this.evaluator.evaluate(undefined, organizationId, {
+        snapshot: await this.evaluator.snapshot(undefined, organizationId, line.offering_id),
+        person,
+        intent: line.intent,
+        teamEntryId: line.team_entry_id,
+        session: line.session_id ? (sessions.get(line.session_id) ?? null) : undefined,
+      });
+      const application = line.application_id
+        ? await this.applications.load(this.db, organizationId, line.application_id)
+        : undefined;
+      const scope = this.scopedOverride(application, line, evaluation.result);
+      current.set(line.id, this.resultWithOverride(evaluation.result, scope));
+    }
+    return current;
+  }
+
+  /** The result as shown and stored: eligible by override where one covers every reason. */
+  private resultWithOverride(
+    result: EligibilityResult,
+    scope: { overridden: boolean; covered: string[] },
+  ): EligibilityResult {
+    if (!scope.overridden) return result;
+    const covered = new Set(scope.covered);
+    return {
+      ...result,
+      eligible: true,
+      overridden: true,
+      // The reasons the override covers no longer block (as the override command records them).
+      reasons: result.reasons.map((r) =>
+        covered.has(r.code) && (r.severity === 'blocking' || r.severity === 'unknown')
+          ? { ...r, severity: 'info' as const }
+          : r,
+      ),
+    };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -713,6 +846,7 @@ export class BasketsService implements BasketPort {
       if (lines.length === 0) throw errors.validation('The basket has no lines to hold.');
       // ENR-10 (DEC-016): a Package G line is held only while its capability is enabled.
       await this.assertLinesCapable(trx, organizationId, lines);
+      await this.assertUnpaidPlaces(trx, organizationId, principal, basket, lines);
       const operationId = await this.operations.create(trx, {
         organizationId,
         kind: 'enrollment.hold_basket',
@@ -840,6 +974,47 @@ export class BasketsService implements BasketPort {
       });
       return view;
     });
+  }
+
+  /**
+   * SPK-REG-006, §4.14: one account cannot keep a program full with places it does not pay for.
+   * A family's own baskets hold at most `maxUnpaidPlacesPerAccount` places together; what staff
+   * hold for a family is not limited. The account lock makes concurrent holds count each other.
+   */
+  private async assertUnpaidPlaces(
+    trx: Trx,
+    organizationId: string,
+    principal: Principal,
+    basket: BasketRow,
+    lines: readonly BasketLineRow[],
+  ): Promise<void> {
+    if (basket.assisted_by_person_id) return;
+    if (
+      await this.scope.actsAsStaff(
+        principal,
+        EnrollmentActions.manageBasket,
+        organizationId,
+        await this.lineFacilities(trx, organizationId, basket.id),
+      )
+    ) {
+      return;
+    }
+    const limit = this.evaluator.configuration.maxUnpaidPlacesPerAccount;
+    await this.deskReservations.lockAccount(trx, organizationId, basket.owner_person_id);
+    const unpaid = await this.deskReservations.unpaidPlaces(
+      trx,
+      organizationId,
+      basket.owner_person_id,
+      { exceptBasketId: basket.id },
+    );
+    const wanted = lines.reduce((sum, line) => sum + line.quantity, 0);
+    if (unpaid.places + wanted <= limit) return;
+    throw errors.resourceConflict(
+      unpaid.places > 0
+        ? `You already hold ${unpaid.places} ${unpaid.places === 1 ? 'place that is' : 'places that are'} not paid yet, and up to ${limit} can be held at once. Pay for or give up the unpaid registrations first, or ask the front desk for help.`
+        : `Up to ${limit} places can be held at once. Register fewer places, or ask the front desk for help.`,
+      { code: 'UNPAID_PLACES_LIMIT', limit, unpaid: unpaid.places, basketIds: unpaid.basketIds },
+    );
   }
 
   /**
@@ -1013,20 +1188,17 @@ export class BasketsService implements BasketPort {
       expiresAt,
       correlationId,
     });
-    const covered = new Set(scope.covered);
-    const result: EligibilityResult = overridden
-      ? {
-          ...evaluation.result,
-          eligible: true,
-          overridden: true,
-          // The reasons the override covers no longer block (as the override command records them).
-          reasons: evaluation.result.reasons.map((r) =>
-            covered.has(r.code) && (r.severity === 'blocking' || r.severity === 'unknown')
-              ? { ...r, severity: 'info' as const }
-              : r,
-          ),
-        }
-      : evaluation.result;
+    const result = this.resultWithOverride(evaluation.result, scope);
+    // What was missing when the line was added (a waiver) is settled: no decision is left for staff.
+    if (application) {
+      await this.applications.settleWhenEligible(
+        trx,
+        organizationId,
+        application,
+        evaluation,
+        correlationId,
+      );
+    }
     const enrollment = await this.enrollments.createPending(trx, organizationId, {
       offeringId: snapshot.offering.id,
       participantPersonId: person.id,
@@ -1215,6 +1387,16 @@ export class BasketsService implements BasketPort {
       .where('id', '=', basket.id)
       .where('revision', '=', basket.revision)
       .execute();
+    // SPK-REG-006: the front-desk reservation ends with the places it named.
+    await this.deskReservations.close(
+      trx,
+      organizationId,
+      basket,
+      status === 'expired' ? 'expire' : 'release',
+      actor,
+      reason,
+      correlationId,
+    );
     await this.outbox.enqueue(trx, EnrollmentEvents.basketReleased, {
       organizationId,
       aggregateType: 'basket',
@@ -1361,7 +1543,15 @@ export class BasketsService implements BasketPort {
         });
         confirmed.push(line.enrollmentId);
       }
-      await this.markFulfilled(trx, organizationId, basket, confirmed, operationId, correlationId);
+      await this.markFulfilled(
+        trx,
+        organizationId,
+        basket,
+        confirmed,
+        operationId,
+        correlationId,
+        principal,
+      );
       await this.operations.transition(trx, operationId, 'succeeded', {
         result: { basketId, enrollmentIds: confirmed },
       });
@@ -1388,6 +1578,7 @@ export class BasketsService implements BasketPort {
     enrollmentIds: string[],
     operationId: string | null,
     correlationId: string | null,
+    actor: Principal,
   ): Promise<void> {
     const lines = await this.lineRows(trx, organizationId, basket.id);
     const partial = lines.some((l) => l.outcome !== 'confirmed');
@@ -1403,6 +1594,15 @@ export class BasketsService implements BasketPort {
       .where('id', '=', basket.id)
       .where('revision', '=', basket.revision)
       .execute();
+    await this.deskReservations.close(
+      trx,
+      organizationId,
+      basket,
+      'pay',
+      actor,
+      null,
+      correlationId,
+    );
     await this.outbox.enqueue(trx, EnrollmentEvents.basketFulfilled, {
       organizationId,
       aggregateType: 'basket',
@@ -1419,7 +1619,7 @@ export class BasketsService implements BasketPort {
    * failed after the hold, e.g. its application declined or its enrollment canceled, ends it), and
    * no basket is paid or completed with nothing left to fulfil.
    */
-  private assertPayable(basket: Basket): void {
+  assertPayable(basket: Basket): void {
     const awaiting = basket.lines.filter(awaitsApproval);
     if (awaiting.length > 0) {
       throw errors.resourceConflict('A line of this basket awaits human approval before payment.', {
@@ -1561,6 +1761,7 @@ export class BasketsService implements BasketPort {
           .map((l) => l.enrollment_id as string),
         operationId ?? basket.last_operation_id,
         null,
+        actor,
       );
     }
     return this.view(trx, organizationId, (await this.load(trx, organizationId, basketId))!);

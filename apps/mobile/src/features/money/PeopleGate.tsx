@@ -2,7 +2,9 @@
  * Whose records a screen shows (SCR-C-32, SCR-C-34, SCR-C-35): waits for `GET /v1/me`, lets the
  * customer choose between themselves and the people the API says they may act for, and renders
  * the screen body for the chosen person. The choice is screen state, never a route parameter
- * (§4.14). States: loading; empty (no linked person and nobody shared); error with code; offline
+ * (§4.14). With `everyone`, the picker also offers "Everyone" (each person's records under their
+ * name); `startWithEveryone` opens on it, for a way in that counted everyone's records (You's
+ * "Registrations, 6 active"; family walkthrough issue 7). States: loading; empty (no linked person and nobody shared); error with code; offline
  * with nothing cached; unavailable.
  */
 import { presentationForError } from '@sportspark/api-client';
@@ -17,18 +19,32 @@ import { Text } from '../../ui/Text';
 import { ChoiceCard, ChoiceGroup } from '../../ui/ChoiceList';
 import { layout, makeStyles, spacing } from '../../ui/theme';
 
+/** The picker's value for "Everyone". */
+const EVERYONE = 'everyone';
+
 export function PeopleGate({
   pickerLabel,
+  everyone = false,
+  startWithEveryone = false,
+  everyoneHeader,
   children,
 }: {
   /** "Show enrollments for". */
   pickerLabel: string;
+  /** Offer "Everyone" first in the picker. */
+  everyone?: boolean;
+  /** Open on "Everyone" (only with `everyone`). */
+  startWithEveryone?: boolean;
+  /** Shown above everyone's records while "Everyone" is chosen (All payments' total due). */
+  everyoneHeader?: ReactNode;
   children: (person: AccountPerson) => ReactNode;
 }) {
   const { me, people, namesLoading, namesError, refetchNames } = useAccountPeople();
   const { reachable } = useConnectivity();
   const now = useNow();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(
+    everyone && startWithEveryone ? EVERYONE : null,
+  );
   const styles = useStyles();
 
   if (me.data === undefined) {
@@ -62,6 +78,7 @@ export function PeopleGate({
       />
     );
   }
+  const all = everyone && selected === EVERYONE && people.length > 1;
   const person = people.find((p) => p.personId === selected) ?? people[0];
   if (!person) return null;
   return (
@@ -73,12 +90,20 @@ export function PeopleGate({
             {pickerLabel}
           </Text>
           <ChoiceGroup label={pickerLabel}>
+            {everyone ? (
+              <ChoiceCard
+                option={{ value: EVERYONE, label: 'Everyone' }}
+                mode="single"
+                checked={all}
+                onPress={() => setSelected(EVERYONE)}
+              />
+            ) : null}
             {people.map((p) => (
               <ChoiceCard
                 key={p.personId}
                 option={{ value: p.personId, label: p.displayName }}
                 mode="single"
-                checked={person.personId === p.personId}
+                checked={!all && person.personId === p.personId}
                 onPress={() => setSelected(p.personId)}
               />
             ))}
@@ -97,11 +122,22 @@ export function PeopleGate({
           <QueryErrorView error={namesError} onRetry={refetchNames} />
         </Section>
       ) : null}
-      {children(person)}
+      {all ? everyoneHeader : null}
+      {all
+        ? people.map((p) => (
+            <View key={p.personId} testID={`people-gate-${p.personId}`}>
+              <Text variant="title3" heading style={styles.personHeading}>
+                {p.self ? 'Yours' : p.displayName}
+              </Text>
+              {children(p)}
+            </View>
+          ))
+        : children(person)}
     </>
   );
 }
 
 const useStyles = makeStyles(() => ({
   picker: { paddingHorizontal: layout.gutter, paddingVertical: spacing.sm, gap: spacing.xs },
+  personHeading: { paddingHorizontal: layout.gutter, paddingTop: spacing.lg },
 }));

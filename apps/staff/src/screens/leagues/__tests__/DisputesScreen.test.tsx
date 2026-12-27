@@ -127,10 +127,25 @@ describe('SCR-S-12 DisputesScreen (SPK-RESULT-005, CMP-05)', () => {
         /12:00.*PST/,
       ),
     );
-    expect(within(list).getByText('Submission window closed').nextElementSibling).toHaveTextContent(
+    // Walkthrough issue 7 (adapted): the deadline is after the test clock (Oct 24), so the window
+    // "closes"; "closed" is only for a deadline already past.
+    expect(within(list).getByText('Submission window closes').nextElementSibling).toHaveTextContent(
       /11:00.*PST/,
     );
-    expect(within(list).getByText('Decision').nextElementSibling).toHaveTextContent(/09:30.*PST/);
+    expect(within(list).getByText('Decision').nextElementSibling).toHaveTextContent(/9:30 AM.*PST/);
+  });
+
+  it('SPK-UX-010 (walkthrough issue 7): a submission window already past reads "closed", and the disputed result is named in words, not by its id', async () => {
+    const app = createTestApp({
+      routes: {
+        ...routes,
+        'GET /disputes': ok(page([dispute({ submissionDeadlineAt: '2026-10-20T19:00:00.000Z' })])),
+      },
+    });
+    render(app.at('/leagues/disputes'));
+    const list = await screen.findByRole('list', { name: 'Disputes' });
+    expect(await within(list).findByText('Submission window closed')).toBeInTheDocument();
+    expect(within(list).queryByText('Submission window closes')).toBeNull();
   });
 
   it('shows a failed fixture read with its code and Try again, not as not available', async () => {

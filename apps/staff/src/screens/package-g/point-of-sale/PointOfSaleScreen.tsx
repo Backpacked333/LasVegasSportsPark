@@ -19,11 +19,12 @@
  * Registrations, memberships, packages and bookings are never sold here (SPK-PAY-012): products
  * are merchandise, concessions or services, priced by the API (SPK-PAY-001).
  */
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useMatch } from 'react-router';
 import { FINANCE_LINKS, SectionNav } from '../../../features/registration-finance/SectionNav';
 import { CapabilityGate } from '../../../ui/CapabilityGate';
 import { PageHeader } from '../../../ui/Page';
 import { StateView } from '../../../ui/StateView';
+import { DeskSalePage } from './DeskSalePage';
 import { POINT_OF_SALE } from './meta';
 import { POS_PATHS } from './paths';
 import { ProductsPage } from './ProductsPage';
@@ -36,11 +37,17 @@ import './pos.css';
 
 const POS_LINKS = [
   { to: POS_PATHS.base, label: 'Registers and sales', end: true },
+  { to: `${POS_PATHS.base}/desk`, label: 'Front desk sale' },
   { to: POS_PATHS.products, label: 'Products' },
 ] as const;
 
 export function PointOfSaleScreen() {
   const headingId = `package-g-${POINT_OF_SALE.slug}`;
+  // Staff S 4a: the front desk sale is a tablet screen of its own (no page header or tabs). It is
+  // not behind the switch: the desk takes fees whether or not anything is sold (SPK-PAY-012), and
+  // the page leaves out the items and the register while selling is turned off.
+  const desk = useMatch(`${POS_PATHS.base}/desk`);
+  if (desk) return <DeskSalePage />;
   return (
     <section aria-labelledby={headingId} data-testid={headingId} className="pg-screen pos-screen">
       <PageHeader
@@ -64,14 +71,6 @@ export function PointOfSaleScreen() {
           <Route path="sales/:saleId/receipt" element={<ReceiptPage />} />
           <Route path="*" element={<StateView variant="unavailable" />} />
         </Routes>
-        {POINT_OF_SALE.pending ? (
-          <StateView
-            variant="pending-decision"
-            subject={POINT_OF_SALE.pending.subject}
-            decisions={[...POINT_OF_SALE.pending.decisions]}
-            owner={POINT_OF_SALE.pending.owner}
-          />
-        ) : null}
       </CapabilityGate>
     </section>
   );

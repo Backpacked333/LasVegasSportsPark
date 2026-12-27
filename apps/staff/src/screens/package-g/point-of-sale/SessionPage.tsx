@@ -45,7 +45,6 @@ import {
   formatInstant,
   formatMoney,
   parseMoneyInput,
-  shortRef,
 } from '../../../features/registration-finance/format';
 import { PersonName } from '../../../features/registration-finance/names';
 import { OfflineCaption, useOnline } from '../../../features/registration-finance/offline';
@@ -57,6 +56,7 @@ import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { SessionOpenAmountLines } from './OpenAmount';
 import { POS_PATHS } from './paths';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Session = Schema<'PosRegisterSession'>;
 
@@ -64,6 +64,16 @@ export function SessionPage() {
   const sessionId = useRecordParam('sessionId');
   if (!sessionId) return <LinkNotAvailable />;
   return <SessionView sessionId={sessionId} />;
+}
+
+/** A register by its name (walkthrough wording: never a short id); "Register" until it is read. */
+function RegisterName({ facilityId, id }: { facilityId: string; id: string }) {
+  const registers = useApiQuery({
+    path: '/pos-registers',
+    request: { query: { facilityId, limit: 50 } },
+    staleTime: 5 * 60_000,
+  });
+  return <>{registers.data?.items.find((r) => r.id === id)?.name ?? 'Register'}</>;
 }
 
 function SessionView({ sessionId }: { sessionId: string }) {
@@ -76,7 +86,11 @@ function SessionView({ sessionId }: { sessionId: string }) {
   });
   return (
     <section aria-labelledby="pos-session-title">
-      <h3 id="pos-session-title">Register session {shortRef(sessionId)}</h3>
+      <h3 id="pos-session-title">
+        {session.data
+          ? `Register session of ${formatBusinessDate(session.data.businessDate)}`
+          : 'Register session'}
+      </h3>
       <QueryBoundary
         query={session}
         label="the register session"
@@ -92,7 +106,10 @@ function SessionView({ sessionId }: { sessionId: string }) {
                 label="Register session"
                 items={[
                   ['Facility', directory.nameOf(data.facilityId)],
-                  ['Register', <code key="r">{shortRef(data.registerId)}</code>],
+                  [
+                    'Register',
+                    <RegisterName key="r" facilityId={data.facilityId} id={data.registerId} />,
+                  ],
                   ['Business date', formatBusinessDate(data.businessDate)],
                   ['Currency', data.currency],
                   ['Opening float', formatMoney(data.openingFloatMinor, data.currency)],
@@ -259,7 +276,9 @@ function StartSale({ session }: { session: Session }) {
   const intent = useIntentForm(command);
   if (!offer.capabilityOn('point_of_sale')) return null;
   if (!offer.allowed(POS_ACTIONS.operateRegister, session.facilityId)) {
-    return <p className="caption">Selling needs the permission {POS_ACTIONS.operateRegister}.</p>;
+    return (
+      <p className="caption">Selling needs {permissionPhrase(POS_ACTIONS.operateRegister)}.</p>
+    );
   }
   const customerError = referenceError(customer, false);
   const submit = async (event: FormEvent) => {
@@ -331,8 +350,8 @@ function CloseSession({ session, onReload }: { session: Session; onReload: () =>
     >
       <h4>Close the session</h4>
       <p>
-        Count the drawer and enter what is there. Any difference from the expected cash is recorded
-        and raised for finance; no tolerance is approved (POL-018).
+        Count the drawer and enter what is there. Any difference from the expected cash, however
+        small, is recorded and raised for finance.
       </p>
       <MoneyField
         label="Counted cash"

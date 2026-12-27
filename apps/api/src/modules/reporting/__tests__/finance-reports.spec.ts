@@ -5,6 +5,7 @@ import { Inbox } from '../../../kernel';
 import { drainOutboxChecked, type TestApp } from '../../../testing';
 import {
   createCreditFixture,
+  createObligationFixture,
   FAKE_PAYMENTS_PROVIDER,
   FAKE_PAYMENTS_SIGNATURE_HEADER,
   FakePaymentProvider,
@@ -174,6 +175,94 @@ describe('financial reports (SPK-REPORT-002, SPK-PAY-009, SPK-PAY-011)', () => {
     const disclosures = (res.body.disclosures as string[]).join(' ');
     expect(disclosures).toContain('one row per reconciliation');
     expect(disclosures).toContain('a shortage never cancels an overage');
+  });
+
+  it('SPK-PAY-011 / SPK-PAY-012: a desk payment taken back is shown beside customer receipts, and a recounted miscount is no lasting discrepancy', async () => {
+    const periodStart = new Date(t.clock.now().getTime() - HOUR);
+    const report = async () =>
+      (
+        await get(t, '/v1/reports/payment-reconciliation', gm, {
+          periodStart: periodStart.toISOString(),
+          periodEnd: new Date(t.clock.now().getTime() + HOUR).toISOString(),
+        })
+      ).body as { values: Value[]; rows: Row[] };
+    const takenBack = (body: { values: Value[] }, kind: string) =>
+      body.values.find(
+        (v) =>
+          v.metric === 'MET-050' &&
+          v.dimensions.series === 'desk_taken_back' &&
+          v.dimensions.kind === kind,
+      )?.value ?? 0;
+    const discrepancies = (body: { values: Value[] }) =>
+      body.values
+        .filter(
+          (v) =>
+            v.metric === 'MET-049' &&
+            v.label === 'Reconciliations with a discrepancy' &&
+            v.dimensions.scope !== undefined,
+        )
+        .reduce((sum, v) => sum + (v.value ?? 0), 0);
+    const before = await report();
+    const received = (body: { values: Value[] }) =>
+      body.values.find((v) => v.metric === 'MET-050' && v.label === 'Customer receipts')?.value ??
+      0;
+
+    const person = await createPersonFixture(t, { kind: 'adult' });
+    const obligationId = await createObligationFixture(t, {
+      debtorPersonId: person,
+      amountMinor: 8_000,
+    });
+    const take = async () => {
+      const res = await post(t, '/v1/cash-tenders', desk, {
+        obligationId,
+        facilityId: t.facilityId,
+        tenderKind: 'cash',
+        amountMinor: 8_000,
+        currency: 'USD',
+        evidence: { reference: 'Drawer 1' },
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body.id as string;
+    };
+    const wrong = await take();
+    expect(
+      (await post(t, `/v1/cash-tenders/${wrong}/void`, financeOperator, { reason: 'Wrong family' }))
+        .status,
+    ).toBe(201);
+    const right = await take();
+    expect(
+      (
+        await post(t, `/v1/cash-tenders/${right}/refunds`, financeOperator, {
+          amountMinor: 3_000,
+          evidence: { reference: 'Drawer 1' },
+          reason: 'Session canceled',
+        })
+      ).status,
+    ).toBe(201);
+    const count = (cash: number) =>
+      post(t, '/v1/settlement-reconciliations', financeOperator, {
+        kind: 'cash_drawer',
+        facilityId: t.facilityId,
+        periodStart: periodStart.toISOString(),
+        periodEnd: new Date(t.clock.now().getTime() + 1).toISOString(),
+        currency: 'USD',
+        counted: { cash, check: 0, external_terminal: 0 },
+      });
+    const miscount = await count(4_000);
+    expect(miscount.body.status, JSON.stringify(miscount.body)).toBe('discrepancy');
+    expect(discrepancies(await report())).toBe(discrepancies(before) + 1);
+    expect((await count(5_000)).body.status).toBe('balanced');
+
+    const after = await report();
+    // Received twice, one of them a mistake: both figures are there, neither is hidden in the other.
+    expect(received(after)).toBe(received(before) + 16_000);
+    expect(takenBack(after, 'void')).toBe(takenBack(before, 'void') + 8_000);
+    expect(takenBack(after, 'refund')).toBe(takenBack(before, 'refund') + 3_000);
+    expect(discrepancies(after)).toBe(discrepancies(before));
+    expect(after.rows.find((r) => r.recordId === miscount.body.id)).toMatchObject({
+      state: 'recounted',
+      amountMinor: -1_000,
+    });
   });
 
   it('SPK-PAY-011 / SPK-PAY-007 / MET-050 (R3-REPORTING-04): point-of-sale card captures, drawer tenders and returns are reported beside customer receipts, never added to them; a card return is paid only when its refund succeeds', async () => {

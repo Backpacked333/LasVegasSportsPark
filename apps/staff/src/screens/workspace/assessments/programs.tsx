@@ -13,6 +13,7 @@ import { SelectField } from '../../../features/operations/fields';
 import { humanize } from '../../../features/operations/format';
 import { LoadMore } from '../../../ui/LoadMore';
 import { StateView } from '../../../ui/StateView';
+import { ErrorReference } from '../../../ui/ErrorReference';
 
 export type Program = Schema<'Program'>;
 
@@ -65,7 +66,7 @@ export function ProgramPicker({
           title="Programs are not available"
           description="The list of programs is not available to you, so a program cannot be chosen here."
         />
-        <p className="caption">Error code: {programs.error.code}</p>
+        <ErrorReference error={programs.error} />
       </div>
     );
   }

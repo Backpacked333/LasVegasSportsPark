@@ -14,9 +14,4 @@ export const PARTIES = {
   purpose:
     'Combined space, staff, equipment, guest count, package choices, deposits, host responsibilities; reserved together.',
   requirements: 'SPK-COND-003, §3.16 Parties',
-  pending: {
-    subject: 'Party terms, and whether approval reserves a booking or takes a deposit first',
-    decisions: ['POL-040', 'DEC-029', 'DEC-030'],
-    owner: 'Product and operations; Finance for refund rules (DEC-030)',
-  },
 } as const satisfies PackageGScreen;

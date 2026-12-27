@@ -18,6 +18,7 @@ import {
   settleApps,
 } from '../../../features/money/testing/money-test-app';
 import { PaymentAttemptScreen } from '../PaymentAttemptScreen';
+import { paymentConfiguration } from '../../../testing/test-app';
 import { openSupportDetails } from '../../../testing/ui-surfaces';
 
 const mockRouter = createRouterMock();
@@ -87,19 +88,62 @@ describe('SCR-C-34 PaymentAttemptScreen', () => {
     expect(screen.getByRole('button', { name: 'Check again' })).toBeOnTheScreen();
   });
 
-  it('DEC-019: a step the provider asks for is the pending decision, not an action the app invents', async () => {
-    renderPayment({
-      status: 200,
-      body: paymentDetail({ status: 'action_required', resolvedAt: null }),
+  it('SPK-PAY-007, §4.11: the payer’s bank asks them to confirm: the bank’s page opens, and the API says what became of the payment', async () => {
+    const opened: string[] = [];
+    let settled = false;
+    const waiting = () =>
+      paymentDetail({
+        status: 'action_required',
+        waitingFor: 'bank',
+        actionRequired: { type: 'authenticate', url: 'https://bank.example.test/confirm/1' },
+        resolvedAt: null,
+      });
+    const app = createTestApp({
+      cardEntry: {
+        open: (url) => {
+          opened.push(url);
+          settled = true;
+          return Promise.resolve('returned');
+        },
+      },
+      routes: {
+        ...accountRoutes(),
+        'GET /payment-configuration': paymentConfiguration('page'),
+        'GET /payments/{id}': () => fakeResponse(200, settled ? paymentDetail() : waiting()),
+        'POST /payments/{id}/check': () => fakeResponse(201, paymentDetail()),
+      },
     });
+    render(<PaymentAttemptScreen paymentId={IDS.attempt} />, { wrapper: app.wrapper });
     expect(await screen.findByLabelText('Payment needs your action')).toBeOnTheScreen();
-    expect(
-      screen.getByLabelText(
-        'Completing the payment provider’s step in the app. Pay at the front desk for now.',
-      ),
-    ).toBeOnTheScreen();
-    await openSupportDetails(screen);
-    expect(screen.getByText('Decision: DEC-019')).toBeOnTheScreen();
+    const authenticate = await screen.findByRole('button', { name: 'Authenticate with your bank' });
+    await waitFor(() => expect(authenticate).toBeEnabled());
+    fireEvent.press(authenticate);
+    expect(await screen.findByLabelText('Payment received')).toBeOnTheScreen();
+    expect(opened).toEqual(['https://bank.example.test/confirm/1']);
+    expect(app.fake.requests.filter((r) => r.route === '/payments/{id}/check')).toHaveLength(1);
+  });
+
+  it('SPK-PAY-007 (§4.10): someone else who may see the payment reads what it waits for, without a button to do it', async () => {
+    const app = createTestApp({
+      routes: {
+        ...accountRoutes(),
+        'GET /payment-configuration': paymentConfiguration('page'),
+        'GET /payments/{id}': {
+          status: 200,
+          body: paymentDetail({
+            status: 'action_required',
+            waitingFor: 'card_page',
+            resolvedAt: null,
+          }),
+        },
+      },
+    });
+    render(<PaymentAttemptScreen paymentId={IDS.attempt} />, { wrapper: app.wrapper });
+    expect(await screen.findByTestId('card-step-other')).toHaveTextContent(
+      /Waiting for the person who is paying to enter their card/,
+    );
+    expect(screen.queryByTestId('card-step-open')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeOnTheScreen();
   });
 
   it('SPK-PAY-008: refunds show their own states; one being confirmed is never "Refunded"', async () => {

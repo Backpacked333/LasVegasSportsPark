@@ -11,7 +11,7 @@ import {
   type Principal,
   type ScheduleWindowSummary,
 } from '@sportspark/contracts';
-import { tstzrange, type Db } from '@sportspark/db';
+import { spanOverlaps, tstzrange, type Db } from '@sportspark/db';
 import { sql } from 'kysely';
 import { AuthorizationService, executorFor } from '../../../kernel';
 import { DATABASE } from '../../../kernel/tokens';
@@ -189,8 +189,8 @@ export class ScheduleInsightsService {
       .select(['status', 'kind', 'sport', sql<number>`count(*)::int`.as('n')])
       .where('organization_id', '=', organizationId)
       .where('facility_id', '=', facilityId)
-      .where('scheduled_start', '<', end)
-      .where('scheduled_end', '>', start)
+      // SPK-SCHED-010, §5.9: overlap via the span index (0306), not every event that started earlier.
+      .where(spanOverlaps('scheduled_start', 'scheduled_end', start, end))
       .groupBy(['status', 'kind', 'sport'])
       .execute();
     const activities: ScheduleWindowSummary['activities'] = {

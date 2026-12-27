@@ -153,7 +153,12 @@ export class ReadinessService {
       .selectFrom('fixtures')
       .selectAll()
       .where('organization_id', '=', organizationId)
-      .where('season_id', '=', seasonId);
+      .where('season_id', '=', seasonId)
+      // SPK-FIX-002: as in the season's list, a generated game that was replaced before it ever
+      // had a time is no game of the season.
+      .where((eb) =>
+        eb.or([eb('status', '<>', 'canceled'), eb('first_scheduled_start', 'is not', null)]),
+      );
     if (query.from) q = q.where('scheduled_end', '>', new Date(query.from));
     if (query.to) q = q.where('scheduled_start', '<', new Date(query.to));
     const rows = await q
@@ -659,7 +664,7 @@ export class ReadinessService {
         : '';
       scoped.push({
         ...finding,
-        message: `${count} open team obligation${count === 1 ? '' : 's'} with ${amounts} outstanding${due}. Whether an open team balance affects play awaits the approved participation policy (POL-017).`,
+        message: `${count} open team obligation${count === 1 ? '' : 's'} with ${amounts} outstanding${due}. No rule is set yet on whether an open team balance keeps a team from playing.`,
         deadline: financial.nextDueAt,
       });
     }
@@ -672,11 +677,11 @@ export class ReadinessService {
         status: 'unknown',
         code: 'team_balance_policy_pending',
         message:
-          "Whether team balances affect play awaits the approved participation policy (POL-017); each team's captain and the league see their own team's balance.",
+          "No rule is set yet on whether an open team balance keeps a team from playing. The league and each team's captain see that team's balance.",
         source: { type: 'fixture', id: detail.id },
         responsibleRole: 'finance_operator',
         requiredAction:
-          'The finance operator records the approved participation policy for team balances.',
+          'The facility decides whether an open team balance keeps a team from playing.',
         deadline: null,
       });
     }

@@ -64,6 +64,7 @@ import {
 } from '../../features/package-g/booking-model';
 import { packageGRoutes, routeId } from '../../features/package-g/routes';
 import { registrationRoutes } from '../../features/registration/routes';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import {
   addLocalDays,
   displayZone,
@@ -247,7 +248,9 @@ function BookingForm({
     },
     enabled: kind === 'party' || duration !== null,
   });
-  const book = useApiCommand('post', '/bookings', { invalidate: [['api', '/me/bookings']] });
+  const book = useApiCommand('post', '/bookings', {
+    invalidate: [['api', '/me/bookings'], PERSON_WAIVERS_KEY],
+  });
 
   if (booked) return <Outcome booking={booked} zone={zone} />;
 

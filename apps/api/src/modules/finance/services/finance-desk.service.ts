@@ -41,6 +41,7 @@ import {
   type LinePricingFacts,
   type QuoteLineInput,
 } from '../pricing/quote-calculator';
+import { takenBackByReceipt } from './cash-tender-views';
 import { FinanceCustomerScope } from './customer-scope';
 import { quotableLines } from './quotes.service';
 
@@ -318,15 +319,23 @@ export class FinanceDeskService {
     const since = localYearStart(now, yearTimeZone);
     const receipts = await this.db
       .selectFrom('receipts')
-      .select(['currency', (eb) => eb.fn.sum<number>('amount_minor').as('total')])
+      .select(['id', 'currency', 'amount_minor'])
       .where('organization_id', '=', organizationId)
       .where('payer_person_id', 'in', ids)
       .where('received_at', '>=', since)
       .where('received_at', '<=', now)
-      .groupBy('currency')
       .execute();
+    // SPK-PAY-012: a desk payment recorded by mistake and a returned check were never paid.
+    const taken = await takenBackByReceipt(
+      this.db,
+      organizationId,
+      receipts.map((r) => r.id),
+    );
     const paid: Amounts = new Map();
-    for (const r of receipts) add(paid, r.currency, Number(r.total));
+    for (const r of receipts) {
+      const amount = Number(r.amount_minor) - (taken.get(r.id)?.reversedMinor ?? 0);
+      if (amount > 0) add(paid, r.currency, amount);
+    }
     const refunds = await this.db
       .selectFrom('refund_attempts as r')
       .innerJoin('payment_attempts as p', (join) =>
@@ -344,6 +353,23 @@ export class FinanceDeskService {
       .execute();
     const refunded: Amounts = new Map();
     for (const r of refunds) add(refunded, r.currency, Number(r.total));
+    // What was handed back at the desk (SPK-PAY-012) counts beside card refunds.
+    const handedBack = await this.db
+      .selectFrom('cash_tender_reversals as r')
+      .innerJoin('cash_tenders as t', (join) =>
+        join
+          .onRef('t.organization_id', '=', 'r.organization_id')
+          .onRef('t.id', '=', 'r.cash_tender_id'),
+      )
+      .select(['r.currency', (eb) => eb.fn.sum<number>('r.amount_minor').as('total')])
+      .where('r.organization_id', '=', organizationId)
+      .where('r.kind', '=', 'refund')
+      .where('t.payer_person_id', 'in', ids)
+      .where('r.reversed_at', '>=', since)
+      .where('r.reversed_at', '<=', now)
+      .groupBy('r.currency')
+      .execute();
+    for (const r of handedBack) add(refunded, r.currency, Number(r.total));
 
     return {
       personId,

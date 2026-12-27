@@ -12,6 +12,33 @@ export function tstzrange(start: Date | string, end: Date | string): RawBuilder<
   return sql`tstzrange(${s}::timestamptz, ${e}::timestamptz, '[)')`;
 }
 
+/**
+ * A row overlaps `[from, to)` the same way `start < to AND end > from` does.
+ *
+ * When `from` is strictly before `to`, the predicate is
+ * `tstzrange(start, end, '[)') && tstzrange(from, to, '[)')`, which a GiST index on that
+ * expression can answer (§5.9, §5.10). A btree on `start` answers the same overlap by walking
+ * every earlier row.
+ *
+ * A point (`from === to`) or a reversed window is not a half-open range. An empty `tstzrange`
+ * overlaps nothing, and PostgreSQL rejects a range whose lower bound is after its upper bound.
+ * Those windows keep the comparison the schedule and booking reads used before the index: a point
+ * matches a row that strictly contains the instant, and a reversed pair does not fail the query.
+ */
+export function spanOverlaps(
+  startColumn: string,
+  endColumn: string,
+  from: Date,
+  to: Date,
+): RawBuilder<boolean> {
+  const fromMs = from.getTime();
+  const toMs = to.getTime();
+  if (Number.isFinite(fromMs) && Number.isFinite(toMs) && fromMs < toMs) {
+    return sql<boolean>`tstzrange(${sql.ref(startColumn)}, ${sql.ref(endColumn)}, '[)') && ${tstzrange(from, to)}`;
+  }
+  return sql<boolean>`${sql.ref(startColumn)} < ${to.toISOString()}::timestamptz and ${sql.ref(endColumn)} > ${from.toISOString()}::timestamptz`;
+}
+
 export function isUniqueViolation(error: unknown): boolean {
   return pgErrorCode(error) === '23505';
 }

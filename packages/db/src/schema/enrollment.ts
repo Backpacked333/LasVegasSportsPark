@@ -94,6 +94,27 @@ export interface BasketsTable {
   updated_at: GeneratedTimestamp;
 }
 
+export type DeskReservationStatusValue = 'waiting' | 'paid' | 'released' | 'expired';
+/** 0534: a held basket to be paid at the front desk (SPK-REG-006, SPK-PAY-012). */
+export interface DeskReservationsTable {
+  id: string;
+  organization_id: string;
+  basket_id: string;
+  facility_id: string;
+  code: string;
+  status: Generated<DeskReservationStatusValue>;
+  reserved_at: Timestamp;
+  pay_by: Timestamp;
+  reserved_by: Json<Record<string, unknown>>;
+  reserved_by_person_id: string | null;
+  closed_at: NullableTimestamp;
+  closed_by: 'customer' | 'staff' | 'system' | null;
+  close_reason: string | null;
+  revision: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
 export type ApplicationStatusValue =
   'draft' | 'submitted' | 'awaiting_review' | 'accepted' | 'declined' | 'withdrawn';
 export interface ApplicationsTable {
@@ -291,6 +312,8 @@ export interface MakeupEntitlementsTable {
   redemption_limit: Generated<number>;
   redeemed_count: Generated<number>;
   status: Generated<MakeupEntitlementStatus>;
+  /** Migration 0535: set only on rows that already repeated another makeup then; never written. */
+  duplicate_of_makeup_id: ColumnType<string | null, never, never>;
   revoked_at: NullableTimestamp;
   revoked_reason: string | null;
   revision: Generated<number>;
@@ -446,6 +469,19 @@ export interface WaitlistOffersTable {
   accepted_session_booking_id: string | null;
   declined_at: NullableTimestamp;
   expired_at: NullableTimestamp;
+  /** PA-19 (SPK-REG-013): how many times staff gave the offer more time, and how much in all. */
+  extension_count: Generated<number>;
+  extended_minutes: Generated<number>;
+  revision: Generated<number>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+/** PA-19 (SPK-REG-013): one row per organization; no row means offers go out by themselves. */
+export interface WaitlistSettingsTable {
+  organization_id: string;
+  auto_offer_next: Generated<boolean>;
+  changed_at: Timestamp;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
@@ -484,6 +520,7 @@ export interface TrialParticipationsTable {
 export interface EnrollmentTables {
   capacity_pools: CapacityPoolsTable;
   baskets: BasketsTable;
+  desk_reservations: DeskReservationsTable;
   applications: ApplicationsTable;
   holds: HoldsTable;
   enrollments: EnrollmentsTable;
@@ -495,5 +532,6 @@ export interface EnrollmentTables {
   allocations: AllocationsTable;
   waitlist_entries: WaitlistEntriesTable;
   waitlist_offers: WaitlistOffersTable;
+  waitlist_settings: WaitlistSettingsTable;
   trial_participations: TrialParticipationsTable;
 }

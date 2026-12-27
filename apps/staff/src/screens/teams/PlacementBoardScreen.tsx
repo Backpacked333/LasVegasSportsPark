@@ -33,7 +33,6 @@ import { CommandError, ReasonList } from '../../features/competition/CommandErro
 import {
   keys,
   PageButtons,
-  PendingNote,
   SuccessNote,
   useCursorStack,
   useRefetch,
@@ -52,13 +51,12 @@ import {
 } from '../../features/competition/names';
 import { OperationStatus } from '../../features/competition/OperationStatus';
 import { CompeteHeader, initials } from '../../features/competition/page';
-import { PENDING } from '../../features/competition/pending';
 import { SeasonEyebrow } from '../../features/competition/season-context';
 import { Button } from '../../ui/Button';
 import { BalanceBadges, ProfileEditor, usePlayerProfiles } from './PlayerProfile';
 import './teams.css';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { StatusBadge, type StatusTone, plainWords } from '../../ui/StatusBadge';
 
 type PlacementRequest = Schema<'PlacementRequest'>;
 type PlacementStatus = Schema<'PlacementStatus'>;
@@ -75,7 +73,7 @@ const PLACEMENT_KEYS = keys(
 );
 
 /** A team colour band for each column, by position only (no meaning: the name is the label). */
-const TEAM_BANDS = ['#c0392b', '#2d5bd8', '#b07a12', '#0e7c74', '#5b3fa8', '#b0306b', '#c4541c'];
+const TEAM_BANDS = [7, 2, 8, 6, 5, 3, 4].map((n) => `var(--identity-${n})`);
 
 function PlacementInformation({
   request,
@@ -197,7 +195,7 @@ function ReasonedAction({
         {label}
       </CommandButton>
       {command.status === 'success' && command.data ? (
-        <SuccessNote>{`Placement ${command.data.status}`}</SuccessNote>
+        <SuccessNote>{`Placement ${plainWords(command.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={command.error}
@@ -431,7 +429,7 @@ function TeamColumns({
           >
             <TeamColumnHead
               column={column}
-              band={bandOf.get(column.teamEntryId) ?? '#8a948f'}
+              band={bandOf.get(column.teamEntryId) ?? 'var(--identity-none)'}
               profiles={profiles}
             />
             <div className="place-col-body">
@@ -519,18 +517,18 @@ function TeamColumns({
           <StatusBadge tone="neutral" label="No approved teams yet" />
           <p className="caption">
             Approved team entries of this season appear here as columns. Entrants can still be
-            selected to see the API&apos;s candidate teams.
+            selected to see the system&apos;s candidate teams.
           </p>
         </div>
       ) : (
         list
       )}
       {propose.status === 'success' && propose.data ? (
-        <SuccessNote>{`Placement ${propose.data.status}`}</SuccessNote>
+        <SuccessNote>{`Placement ${plainWords(propose.data.status)}`}</SuccessNote>
       ) : null}
       {assign.status === 'success' && assign.data ? (
         <>
-          <SuccessNote>{`Placement ${assign.data.status}`}</SuccessNote>
+          <SuccessNote>{`Placement ${plainWords(assign.data.status)}`}</SuccessNote>
           <OperationStatus operationId={assign.data.lastOperationId} />
         </>
       ) : null}
@@ -630,7 +628,6 @@ export function PlacementBoardScreen() {
         }
       />
       <SeasonLinks seasonId={seasonId} />
-      <PendingNote decision={PENDING.placementModel} />
       {profiles.error && !profiles.data ? (
         <p className="caption" role="note">
           Keeper and skill checks are not available to you: staff player profiles could not be read

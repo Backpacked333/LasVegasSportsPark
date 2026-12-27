@@ -563,12 +563,12 @@ describe('SCR-C-38 SupportScreen: contact and changes', () => {
     expect(screen.queryByText(/DEC-015/)).toBeNull();
     expect(
       screen.getByText(
-        'The facility team answers your request here. For something urgent, ask at the front desk. Notes and internal details stay with the team.',
+        'The facility team answers you by phone or email. Here you see how far your request is. For something urgent, ask at the front desk. Notes and internal details stay with the team.',
       ),
     ).toBeOnTheScreen();
     await openSupportDetails(screen);
     expect(screen.getByText('Decision: DEC-015')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'Call the facility' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Call the front desk' })).toBeNull();
   });
 
   it('shows the configured contact with labelled call and email buttons', async () => {
@@ -586,9 +586,9 @@ describe('SCR-C-38 SupportScreen: contact and changes', () => {
     render(<SupportScreen />, { wrapper: app.wrapper });
     expect(await screen.findByLabelText('Phone: +1 (555) 010-0000')).toBeOnTheScreen();
     expect(screen.getByLabelText('Hours: Daily 8 to 8')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Call the facility' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Call the front desk' }));
     expect(openURL).toHaveBeenCalledWith('tel:+15550100000');
-    fireEvent.press(screen.getByRole('button', { name: 'Email the facility' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Email the front desk' }));
     expect(openURL).toHaveBeenCalledWith('mailto:desk@example.test');
     openURL.mockRestore();
   });
@@ -722,7 +722,10 @@ describe('SCR-C-38 SupportCaseScreen (GET /v1/me/cases/{id})', () => {
     it('SCR-C-38: a reply to a request waiting for the person is sent once, announced, and listed', async () => {
       const app = renderCase('waiting_customer');
       const section = await screen.findByTestId('support-replies');
-      expect(within(section).getByText('You have not replied on this request.')).toBeOnTheScreen();
+      // The replies are a read of their own, which may answer after the request itself.
+      expect(
+        await within(section).findByText('You have not replied on this request.'),
+      ).toBeOnTheScreen();
       fireEvent.changeText(
         within(section).getByLabelText('Reply to the team'),
         '  Sam can do 11 instead.  ',
@@ -774,7 +777,7 @@ describe('SCR-C-38 SupportCaseScreen (GET /v1/me/cases/{id})', () => {
       );
     });
 
-    it('a request resolved meanwhile is refused with "Reload"; the draft stays', async () => {
+    it('a request closed meanwhile is refused with "Reload"; the draft stays', async () => {
       const app = renderCase('open', {
         'POST /me/cases/{id}/replies': fail(409, 'INVALID_TRANSITION'),
       });
@@ -789,10 +792,30 @@ describe('SCR-C-38 SupportCaseScreen (GET /v1/me/cases/{id})', () => {
       expect(within(section).getByLabelText('Reply to the team')).toHaveProp('value', 'Any news?');
     });
 
-    it('a resolved request offers no reply form; offline keeps the draft and disables sending', async () => {
-      renderCase('resolved');
+    it('SPK-SUPPORT-002: a resolved request says how the answer arrives and opens again with a reply', async () => {
+      const app = renderCase('resolved');
       expect(
-        await screen.findByText(/This request is resolved and takes no more replies/),
+        await screen.findByText(
+          'The facility team answers you by phone or email. Here you see how far your request is.',
+        ),
+      ).toBeOnTheScreen();
+      const section = await screen.findByTestId('support-replies');
+      expect(
+        within(section).getByText(
+          'Still not settled? Say what is missing. Your reply opens the request again.',
+        ),
+      ).toBeOnTheScreen();
+      fireEvent.changeText(within(section).getByLabelText('Reply to the team'), 'Nobody called.');
+      fireEvent.press(within(section).getByRole('button', { name: 'Send reply' }));
+      expect(await screen.findByLabelText('Reply sent')).toBeOnTheScreen();
+      expect(replies(app)).toHaveLength(1);
+      expect(await screen.findByLabelText('Open')).toBeOnTheScreen();
+    });
+
+    it('a closed request offers no reply form; offline keeps the draft and disables sending', async () => {
+      renderCase('closed');
+      expect(
+        await screen.findByText(/This request is closed and takes no more replies/),
       ).toBeOnTheScreen();
       expect(screen.queryByLabelText('Reply to the team')).toBeNull();
 

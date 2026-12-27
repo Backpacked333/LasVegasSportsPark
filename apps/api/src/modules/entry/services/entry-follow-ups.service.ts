@@ -70,7 +70,6 @@ export class EntryFollowUps {
       event.organizationId,
       'event',
       event.payload.eventId,
-      event.payload.eventId,
       'entry.follow_event_changed',
       event.correlationId ?? null,
     );
@@ -86,7 +85,6 @@ export class EntryFollowUps {
       event.organizationId,
       'session',
       event.payload.sessionId,
-      event.payload.schedulingEventId,
       'entry.follow_session_retimed',
       event.correlationId ?? null,
     );

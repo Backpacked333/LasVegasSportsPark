@@ -32,7 +32,6 @@ export function CapabilityNotice({
           variant="turned-off"
           subject={presentation.label}
           decisions={presentation.decisions}
-          owner={presentation.owner}
           stillAvailable={stillAvailable}
         />
       ) : null}

@@ -7,6 +7,7 @@
  * what the API lists, never more, and never parses `href` to find the verb.
  */
 import type { Schema } from '@sportspark/api-client';
+import { appliedTeamsPath } from '../../features/competition/AppliedTeams';
 
 export type ExceptionVerb = 'acknowledge' | 'resolve' | 'close';
 type NextAction = Schema<'NextAction'>;
@@ -46,7 +47,7 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
   [/^\/v1\/assignments\/([^/]+)(?:\/replacements)?$/, (id) => `/staff/assignments/${id}`],
   [/^\/v1\/assignments()$/, () => '/staff'],
   [
-    /^\/v1\/notifications\/([^/]+)(?:\/deliveries)?$/,
+    /^\/v1\/notifications\/([^/]+)(?:\/(?:deliveries|not-seen))?$/,
     (id) => `/communications/notifications/${id}`,
   ],
   [/^\/v1\/maintenance-tasks\/([^/]+)$/, (id) => `/facilities/maintenance/tasks/${id}`],
@@ -55,10 +56,32 @@ const STAFF_SCREENS: readonly [pattern: RegExp, screen: (id: string) => string][
     (id) => `/facilities/restrictions/${id}`,
   ],
   [/^\/v1\/fixtures\/([^/]+)(?:\/readiness)?$/, (id) => `/leagues/fixtures/${id}`],
+  [/^\/v1\/access-reviews\/([^/]+)$/, (id) => `/people/access-reviews/${id}`],
+  [/^\/v1\/releases()$/, () => '/arrival/release'],
+  [/^\/v1\/injury-notices\/([^/]+)$/, (id) => `/arrival/injuries?injury=${id}`],
+  [/^\/v1\/fixtures\/([^/]+)\/disputes$/, (id) => `/leagues/fixtures/${id}/disputes`],
+  // The season's games that need a date (SPK-FIX-002).
+  [/^\/v1\/seasons\/([^/]+)\/fixtures$/, (id) => `/leagues/seasons/${id}/fixtures?show=needs-date`],
+  [/^\/v1\/closures\/([^/]+)$/, (id) => `/schedule/closures/${id}`],
+  [/^\/v1\/obligations\/([^/]+)$/, (id) => `/finance/obligations/${id}`],
+  [/^\/v1\/privacy-requests\/([^/]+)$/, (id) => `/people/privacy-requests/${id}`],
+  [/^\/v1\/cases\/([^/]+)$/, (id) => `/support/cases/${id}`],
+  [/^\/v1\/team-entries\/([^/]+)$/, (id) => `/teams/entries/${id}/roster`],
 ];
+
+/** The teams that applied to a season, and one team's games: addresses named by their query. */
+const TEAMS_THAT_APPLIED = /^\/v1\/team-entries\?seasonId=([^&]+)&status=applied$/;
+const GAMES_OF_A_TEAM = /^\/v1\/seasons\/([^/]+)\/fixtures\?teamEntryId=([^&]+)$/;
 
 export function staffScreenFor(action: NextAction): string | null {
   if (!action.href) return null;
+  const season = TEAMS_THAT_APPLIED.exec(action.href)?.[1];
+  if (season) return appliedTeamsPath(season);
+  const games = GAMES_OF_A_TEAM.exec(action.href);
+  if (games) {
+    const [seasonId, teamEntryId] = games.slice(1).map((id) => encodeURIComponent(id));
+    return `/leagues/seasons/${seasonId}/fixtures?team=${teamEntryId}`;
+  }
   const path = action.href.split('?')[0] ?? '';
   for (const [pattern, screen] of STAFF_SCREENS) {
     const match = pattern.exec(path);

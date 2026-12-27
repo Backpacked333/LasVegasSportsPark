@@ -87,11 +87,11 @@ export class ParticipationStandingService implements FinancialConditionsPort {
         status: 'unknown' as const,
         code: 'team_balance_policy_pending',
         message:
-          'This team has an open balance. Whether an open team balance affects play awaits the approved participation policy (POL-017).',
+          'This team has an open balance. No rule is set yet on whether an open team balance keeps a team from playing.',
         source: { type: 'team_entry', id: teamEntryId },
         responsibleRole: 'finance_operator',
         requiredAction:
-          'The team settles its balance, or the finance operator records the approved participation policy for team balances.',
+          'The team pays its balance, or the facility decides whether an open balance keeps a team from playing.',
         deadline: null,
       }));
   }

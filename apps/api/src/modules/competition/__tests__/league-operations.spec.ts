@@ -6,6 +6,7 @@ import { at, seedPitchWithHalves, type PitchFixture } from '../../scheduling';
 import {
   addRosterMemberFixture,
   createDivisionFixture,
+  createFixtureFixture,
   createSeasonFixture,
   createTeamEntryFixture,
   type SeasonFixture,
@@ -147,6 +148,149 @@ describe('league operations (CMP-05, CMP-12; SPK-RESULT-001..005, SPK-DISC-001..
       expectedRevision: forfeit.body.revision,
     });
     expect(published.status).toBe(200);
+  });
+
+  // SPK-RESULT-002 ---------------------------------------------------------------------------------
+  it('SPK-RESULT-002: a forfeit is recorded with the rule set’s score against the side that forfeited, and a score that says otherwise is refused', async () => {
+    const strict = await createSeasonFixture(t, {
+      status: 'active',
+      startsOn: '2027-01-10',
+      endsOn: '2027-04-30',
+      ruleSet: {
+        forfeit: {
+          scoreFor: 5,
+          scoreAgainst: 0,
+          graceMinutes: 10,
+          minimumPlayersToStart: 4,
+        },
+      },
+    });
+    const strictDivision = await createDivisionFixture(t, {
+      seasonId: strict.seasonId,
+      name: 'Strict',
+    });
+    const enter = async (name: string) =>
+      (
+        await createTeamEntryFixture(t, {
+          seasonId: strict.seasonId,
+          divisionId: strictDivision,
+          teamName: name,
+          captainPersonId: (await adultCustomer(t)).personId,
+        })
+      ).teamEntryId;
+    const home = await enter('Homers');
+    const away = await enter('Visitors');
+    const strictFixture = await createFixtureFixture(t, {
+      seasonId: strict.seasonId,
+      divisionId: strictDivision,
+      homeEntryId: home,
+      awayEntryId: away,
+      status: 'unscheduled',
+    });
+    const referee = await staffMember(t, ['official']);
+    // The game says what a forfeit is recorded as, to the referee as well (the report form).
+    for (const reader of [leagueManager, referee]) {
+      const read = await get(`/fixtures/${strictFixture}`, reader);
+      expect(read.status).toBe(200);
+      expect(read.body.forfeitScore).toEqual({ scoreFor: 5, scoreAgainst: 0 });
+    }
+
+    // The away side forfeited: a score with the away side as the winner is refused, naming the right one.
+    const wrong = await post(`/fixtures/${strictFixture}/results`, leagueManager, {
+      classification: 'forfeit',
+      homeScore: 0,
+      awayScore: 5,
+      forfeitingEntryId: away,
+    });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { code: 'FORFEIT_SCORE_MISMATCH', homeScore: 5, awayScore: 0 },
+    });
+    // The other league's 3-0 is not this rule set's score either, also when only one is sent.
+    const other = await post(`/fixtures/${strictFixture}/results`, leagueManager, {
+      classification: 'forfeit',
+      homeScore: 3,
+      forfeitingEntryId: away,
+    });
+    expect(other.status).toBe(400);
+    expect(other.body.details).toMatchObject({ code: 'FORFEIT_SCORE_MISMATCH', homeScore: 5 });
+
+    const submitted = await post(`/fixtures/${strictFixture}/results`, leagueManager, {
+      classification: 'forfeit',
+      forfeitingEntryId: away,
+    });
+    expect(submitted.status).toBe(201);
+    expect(submitted.body).toMatchObject({ homeScore: 5, awayScore: 0, forfeitingEntryId: away });
+
+    // Returned and sent again: the home side forfeited after all.
+    const returned = await post(`/results/${submitted.body.id}/return`, leagueManager, {
+      expectedRevision: submitted.body.revision,
+      reason: 'The home side did not turn up.',
+    });
+    expect(returned.status).toBe(200);
+    const stale = await post(`/results/${submitted.body.id}/submit`, leagueManager, {
+      expectedRevision: returned.body.revision,
+      classification: 'forfeit',
+      homeScore: 5,
+      awayScore: 0,
+      forfeitingEntryId: home,
+    });
+    expect(stale.status).toBe(400);
+    expect(stale.body.details).toMatchObject({
+      code: 'FORFEIT_SCORE_MISMATCH',
+      homeScore: 0,
+      awayScore: 5,
+    });
+    const again = await post(`/results/${submitted.body.id}/submit`, leagueManager, {
+      expectedRevision: returned.body.revision,
+      classification: 'forfeit',
+      forfeitingEntryId: home,
+    });
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({ homeScore: 0, awayScore: 5, forfeitingEntryId: home });
+    const published = await post(`/results/${again.body.id}/publish`, leagueManager, {
+      expectedRevision: again.body.revision,
+    });
+    expect(published.status).toBe(200);
+
+    // A correction of the official forfeit follows the same rule.
+    const base = {
+      classification: 'forfeit',
+      forfeitingEntryId: away,
+      reason: 'The visitors forfeited.',
+      ...(await correctionBase(t, strictFixture)),
+    };
+    const wrongCorrection = await post(`/fixtures/${strictFixture}/results`, leagueManager, {
+      ...base,
+      homeScore: 0,
+      awayScore: 5,
+    });
+    expect(wrongCorrection.status).toBe(400);
+    expect(wrongCorrection.body.details).toMatchObject({ code: 'FORFEIT_SCORE_MISMATCH' });
+    const correction = await post(`/fixtures/${strictFixture}/results`, leagueManager, base);
+    expect(correction.status).toBe(201);
+    expect(correction.body).toMatchObject({ homeScore: 5, awayScore: 0 });
+    await post(`/results/${correction.body.id}/publish`, leagueManager, {
+      expectedRevision: correction.body.revision,
+    }).expect(200);
+
+    // The published score and the table name the same winner.
+    const table = await get(
+      `/seasons/${strict.seasonId}/standings?divisionId=${strictDivision}`,
+      leagueManager,
+    );
+    expect(table.status).toBe(200);
+    expect(
+      table.body.rows.map((r: { teamName: string; won: number; goalsFor: number }) => [
+        r.teamName,
+        r.won,
+        r.goalsFor,
+      ]),
+    ).toEqual([
+      ['Homers', 1, 5],
+      ['Visitors', 0, 0],
+    ]);
   });
 
   // CMP-12 (2) ------------------------------------------------------------------------------------

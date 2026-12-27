@@ -15,12 +15,13 @@ import { OperationsService } from '../operations/operations.service';
 
 const Body = z.object({
   amount: z.number().int(),
-  fail: z.enum(['none', 'domain', 'crash']).default('none'),
+  fail: z.enum(['none', 'domain', 'crash', 'limited']).default('none'),
 });
 
 @Controller('test-commands')
 class TestCommandsController {
   static executions = 0;
+  static limited = false;
 
   @Post()
   @HttpCode(202)
@@ -29,6 +30,7 @@ class TestCommandsController {
     TestCommandsController.executions += 1;
     if (body.fail === 'domain') throw errors.capacityUnavailable('Sold out.');
     if (body.fail === 'crash') throw new Error('boom');
+    if (body.fail === 'limited' && TestCommandsController.limited) throw errors.rateLimited(60);
     return { executions: TestCommandsController.executions, amount: body.amount };
   }
 }
@@ -131,6 +133,27 @@ describe('idempotent commands (§4.9)', () => {
       .send({ amount: 1, fail: 'none' });
     expect(retry.status).toBe(202);
     expect(TestCommandsController.executions).toBe(before + 2);
+  });
+
+  it('§4.9, §4.14: a command refused by a limit is not over: the same key runs it once the limit has passed', async () => {
+    // The apps keep the key of a RATE_LIMITED command (`ApiError.keepsIntent`): it says "later".
+    const send = () =>
+      t.http
+        .post('/v1/test-commands')
+        .set(auth)
+        .set('Idempotency-Key', 'limited-0001')
+        .send({ amount: 7, fail: 'limited' });
+    TestCommandsController.limited = true;
+    for (let i = 0; i < 2; i += 1) {
+      const refused = await send();
+      expect(refused.status).toBe(429);
+      expect(refused.body.code).toBe('RATE_LIMITED');
+      expect(refused.headers['retry-after']).toBe('60');
+    }
+    TestCommandsController.limited = false;
+    const later = await send();
+    expect(later.status).toBe(202);
+    expect((await send()).headers['idempotent-replayed']).toBe('true');
   });
 
   it('expired keys can be reused', async () => {

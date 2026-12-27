@@ -38,6 +38,7 @@ import {
   type Membership,
 } from '../../features/package-g/membership-model';
 import { displayZone, formatRange, zoneNotice } from '../../features/today/time';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import { useConnectivity, useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
@@ -78,10 +79,7 @@ function BookingForm({ membership, onClose }: { membership: Membership; onClose:
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [booked, setBooked] = useState<SessionBooking | null>(null);
   const book = useApiCommand('post', '/session-bookings', {
-    invalidate: [
-      ['api', '/me/memberships'],
-      ['api', '/session-bookings'],
-    ],
+    invalidate: [['api', '/me/memberships'], ['api', '/session-bookings'], PERSON_WAIVERS_KEY],
   });
   const sessions = useApiQuery({
     path: '/offerings/{id}/sessions',

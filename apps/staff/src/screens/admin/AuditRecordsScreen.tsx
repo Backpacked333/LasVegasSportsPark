@@ -19,7 +19,9 @@ import {
   useFreshAuditRead,
   type AuditFilters,
 } from '../../features/insight-admin/audit';
-import { TextField } from '../../features/insight-admin/fields';
+import { SelectField, TextField } from '../../features/insight-admin/fields';
+import { usePermissions } from '../../api/permissions';
+import { actionLabel } from '../../ui/codes';
 import { localDateTimeToInstant, UUID_PATTERN } from '../../features/insight-admin/format';
 import { AdminNav } from '../../features/insight-admin/nav';
 import { PersonIdField } from '../../features/insight-admin/PersonSearch';
@@ -50,10 +52,11 @@ const EMPTY: Draft = {
 };
 
 /** Validates the draft and builds the API query (only the filters that were filled in). */
-export function buildAuditFilters(draft: Draft): {
+export function buildAuditFilters(input: Draft): {
   filters: AuditFilters | null;
   errors: Record<string, string>;
 } {
+  let draft = input;
   const errors: Record<string, string> = {};
   const filters: AuditFilters = {};
   const text = (key: 'targetType' | 'targetId' | 'action' | 'correlationId', max: number) => {
@@ -62,6 +65,16 @@ export function buildAuditFilters(draft: Draft): {
     if (value.length > max) errors[key] = `Use at most ${max} characters.`;
     else filters[key] = value;
   };
+  // A kind of record is typed in words ("staff membership") and sent as the API names it.
+  if (draft.targetType.trim()) {
+    draft = {
+      ...draft,
+      targetType: draft.targetType
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/gu, '_'),
+    };
+  }
   text('targetType', 100);
   text('targetId', 200);
   text('action', 200);
@@ -69,7 +82,7 @@ export function buildAuditFilters(draft: Draft): {
   for (const key of ['actorPersonId', 'operationId'] as const) {
     const value = draft[key].trim();
     if (!value) continue;
-    if (!UUID_PATTERN.test(value)) errors[key] = 'Enter a full id.';
+    if (!UUID_PATTERN.test(value)) errors[key] = 'Enter the full reference.';
     else filters[key] = value;
   }
   const from = draft.from ? localDateTimeToInstant(draft.from) : null;
@@ -88,6 +101,17 @@ export function AuditRecordsScreen() {
   // null until "Show records" is first pressed: opening the page reads nothing (§4.14).
   const [applied, setApplied] = useState<AuditFilters | null>(null);
   const fresh = useFreshAuditRead();
+  // Actions are chosen by their words; the action id is what the filter sends (walkthrough
+  // wording: never "identity.manage_staff_membership" on the screen).
+  const permissions = usePermissions();
+  const actionOptions = [
+    ...new Set([
+      ...(permissions.data?.actions ?? []).map((a) => a.id),
+      ...(permissions.data?.conditionalActions ?? []).map((a) => a.id),
+    ]),
+  ]
+    .map((id) => ({ value: id, label: actionLabel(id) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -108,40 +132,42 @@ export function AuditRecordsScreen() {
       <PageHeader eyebrow="Business · Administration" title="Audit records" titleId="audit-title" />
       <AdminNav />
       <p className="caption">
-        Privileged actions as the API audited them, newest first. Reading the audit is itself an
-        audited action (§4.14).
+        Privileged actions as they were recorded, newest first. Reading the audit is itself an
+        audited action.
       </p>
       <form className="ia-form" onSubmit={submit} aria-label="Filter audit records" noValidate>
         <div className="ia-filters">
           <TextField
-            label="Target type"
+            label="Kind of record"
             value={draft.targetType}
             onChange={(targetType) => set({ targetType })}
-            hint="For example staff_membership or capability."
+            hint="In words, for example “staff membership” or “capability”."
             error={errors.targetType}
           />
           <TextField
-            label="Target id"
+            label="Record reference"
             value={draft.targetId}
             onChange={(targetId) => set({ targetId })}
+            hint="The reference shown on the record’s page or in a message."
             error={errors.targetId}
           />
           <PersonIdField
-            label="Actor person id"
-            who="the actor"
+            label="Person who acted"
+            who="the person who acted"
             value={draft.actorPersonId}
             onChange={(actorPersonId) => set({ actorPersonId })}
             error={errors.actorPersonId}
           />
-          <TextField
+          <SelectField
             label="Action"
             value={draft.action}
             onChange={(action) => set({ action })}
-            hint="For example identity.manage_staff_membership."
+            placeholder="Any action"
+            options={actionOptions}
             error={errors.action}
           />
           <TextField
-            label="Operation id"
+            label="Operation reference"
             value={draft.operationId}
             onChange={(operationId) => set({ operationId })}
             error={errors.operationId}

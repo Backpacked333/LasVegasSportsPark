@@ -18,7 +18,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
-import { formatInstant, formatMoney } from '../../features/money/format';
+import { feeName, formatInstant, formatMoney } from '../../features/money/format';
 import { useOrderPayments } from '../../features/money/live-payments';
 import {
   liveAttemptStatus,
@@ -69,7 +69,7 @@ function OrderBalances({ order }: { order: Order }) {
           return (
             <ListRow
               key={id}
-              title={obligation.description}
+              title={feeName(obligation.description)}
               detail={obligationAmounts(obligation)}
               status={live ? liveAttemptStatus(live) : obligationStatus(obligation, now, zone)}
               onPress={() => router.push(moneyRoutes.obligation(id))}

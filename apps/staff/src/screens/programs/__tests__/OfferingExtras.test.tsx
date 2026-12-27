@@ -28,6 +28,7 @@ import {
   ok,
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 import { codeOf, tiersOf } from '../OfferingExtras';
 
 function priceRule(overrides: Partial<Schema<'PriceRule'>> = {}): Schema<'PriceRule'> {
@@ -60,6 +61,7 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
     'GET /offerings/{id}/uniforms': ok([]),
     'GET /policy-versions': () => fakeResponse(200, { items: [], nextCursor: null }),
     'GET /entitlement-definitions': ok([entitlement()]),
+    'GET /me/permissions': mePermissions({ actions: ['catalog.manage_price_rules'] }),
     ...extra,
   };
 }
@@ -86,7 +88,10 @@ describe('SCR-S-14 offering setup: price tiers, add-ons and uniform', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
-        'GET /me/permissions': mePermissions({ enabled: ['price_tiers_addons'] }),
+        'GET /me/permissions': mePermissions({
+          enabled: ['price_tiers_addons'],
+          actions: ['catalog.manage_price_rules'],
+        }),
         'GET /offerings/{id}/price-rules': ok([
           priceRule({
             tiers: [tier({ availableUntil: '2026-11-10T08:00:00.000Z' }), TWO_DAYS],
@@ -107,8 +112,7 @@ describe('SCR-S-14 offering setup: price tiers, add-ons and uniform', () => {
     const form = screen.getByRole('form', { name: 'New price rule version' });
     const f = within(form);
     await user.click(await f.findByRole('button', { name: 'Add a price tier' }));
-    // The proposed rule is named with its decision record.
-    expect(f.getByText(/pending DEC-097/)).toBeInTheDocument();
+    expectNothingUndecided();
     await user.type(f.getByLabelText(/^Base price/), '300.00');
     await user.type(f.getByLabelText(/^Currency/), 'usd');
     await user.selectOptions(f.getByLabelText('This price starts'), 'later');
@@ -290,7 +294,7 @@ describe('SCR-S-14 offering setup: price tiers, add-ons and uniform', () => {
     render(app.at(at));
     expect(await screen.findByRole('heading', { name: 'Uniform' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Add-ons' })).not.toBeInTheDocument();
-    expect(screen.getByText(/pending DEC-101/)).toBeInTheDocument();
+    expectNothingUndecided();
     expect(screen.getByRole('link', { name: 'Uniforms ordered and hand-over' })).toHaveAttribute(
       'href',
       `/programs/offerings/${OFFERING_ID}/uniforms`,

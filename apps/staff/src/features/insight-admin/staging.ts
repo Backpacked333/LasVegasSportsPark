@@ -40,7 +40,7 @@ export function parseStagingDocument(
   if (!Array.isArray(rows) || !Array.isArray(csv)) return 'rows and csv must be lists.';
   const totals = doc.controlTotals;
   if (requireControlTotals && (!totals || typeof totals !== 'object')) {
-    return 'The staging document needs controlTotals as the source reports them (§5.5).';
+    return 'The staging document needs controlTotals as the source reports them.';
   }
   if (rows.length === 0 && csv.length === 0) return 'The staging document has no rows.';
   if (rows.length > MAX_ROWS_PER_REQUEST) {

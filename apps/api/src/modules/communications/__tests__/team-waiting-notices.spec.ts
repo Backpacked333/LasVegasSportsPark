@@ -420,7 +420,10 @@ describe('team waiting list notices (SPK-COMP-006, QA M-5 and M-7)', () => {
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     expect(approved.body.status).toBe('approved');
     await dispatch();
-    expect(await noticesAbout(terns.teamEntryId)).toEqual([]);
+    // The acceptance is told by `team-entry-notices.ts` (SPK-COMP-004), not as a waiting notice.
+    expect((await noticesAbout(terns.teamEntryId)).map((n) => n.kind)).toEqual([
+      'registration_outcome',
+    ]);
   });
 
   it('SPK-COMP-006: with the team waiting list turned off nothing waits and nothing is offered, so no event is announced and no notice is composed', async () => {

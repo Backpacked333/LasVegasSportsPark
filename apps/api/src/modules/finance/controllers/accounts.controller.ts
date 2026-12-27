@@ -3,11 +3,13 @@ import {
   ApproveCreditBody,
   CollectInstallmentBody,
   CreateContributionRequestBody,
+  CancelObligationBody,
   CreateObligationBody,
   CreateSettlementReconciliationBody,
   CurrencyCode,
   ExtendInstallmentBody,
   IssueCreditBody,
+  ListCashTendersQuery,
   ListCreditsQuery,
   ListObligationsQuery,
   PayContributionBody,
@@ -15,6 +17,8 @@ import {
   RecordCashTenderBody,
   ReconciliationReportQuery,
   RedeemCreditBody,
+  RefundCashTenderBody,
+  VoidCashTenderBody,
   z,
   type CashTender,
   type ContributionRequest,
@@ -32,12 +36,14 @@ import {
   AllowedDuringRecovery,
   CurrentPrincipal,
   Idempotent,
+  RecordAuthority,
   RefusedDuringRecovery,
   ZodBody,
   ZodParams,
   ZodQuery,
 } from '../../../kernel';
 import { CorrelationId } from '../finance.shared';
+import { CashTenderReversalsService } from '../services/cash-tender-reversals.service';
 import { CashTendersService } from '../services/cash-tenders.service';
 import { CreditsService } from '../services/credits.service';
 import { InstallmentsService } from '../services/installments.service';
@@ -77,6 +83,19 @@ export class ObligationsController {
     @ZodParams(IdParams) params: z.infer<typeof IdParams>,
   ): Promise<Obligation> {
     return this.obligations.get(principal, params.id);
+  }
+
+  @Post('obligations/:id/cancel')
+  @Idempotent()
+  // §5.6: a fee the old system still writes is not ended here.
+  @RecordAuthority('open_obligation')
+  cancel(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(CancelObligationBody) body: z.infer<typeof CancelObligationBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<Obligation> {
+    return this.obligations.cancel(principal, params.id, body, correlationId);
   }
 
   @Post('obligations/:id/payments')
@@ -219,8 +238,49 @@ export class InstallmentsController {
 export class ReconciliationController {
   constructor(
     private readonly tenders: CashTendersService,
+    private readonly reversals: CashTenderReversalsService,
     private readonly reconciliation: ReconciliationService,
   ) {}
+
+  @Get('cash-tenders')
+  listTenders(
+    @CurrentPrincipal() principal: Principal,
+    @ZodQuery(ListCashTendersQuery) query: z.infer<typeof ListCashTendersQuery>,
+  ): Promise<Page<CashTender>> {
+    return this.tenders.list(principal, query);
+  }
+
+  @Get('cash-tenders/:id')
+  getTender(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+  ): Promise<CashTender> {
+    return this.tenders.get(principal, params.id);
+  }
+
+  @Post('cash-tenders/:id/void')
+  @RecordAuthority('open_obligation')
+  @Idempotent()
+  voidTender(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(VoidCashTenderBody) body: z.infer<typeof VoidCashTenderBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<CashTender> {
+    return this.reversals.void(principal, params.id, body, correlationId);
+  }
+
+  @Post('cash-tenders/:id/refunds')
+  @RecordAuthority('refund')
+  @Idempotent()
+  refundTender(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(RefundCashTenderBody) body: z.infer<typeof RefundCashTenderBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<CashTender> {
+    return this.reversals.refund(principal, params.id, body, correlationId);
+  }
 
   @Post('cash-tenders')
   @Idempotent()

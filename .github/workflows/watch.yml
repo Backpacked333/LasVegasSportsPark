@@ -1,0 +1,51 @@
+name: Watch
+
+# The look from outside (spec §5.11; docs/runbooks/alerts.md): asks the public readiness address
+# whether the service runs and tells a person when it does not. The server watches itself every
+# minute; this is for when the server itself is gone. Runs start up to half an hour late at busy
+# times, so an outside monitor of your own that asks every minute is a better second pair of eyes;
+# docs/runbooks/alerts.md says how to set one up.
+#
+# Off until the repository variable WATCH_URL holds https://<site>/v1/ready. The destination is
+# the repository secret ALERT_WEBHOOK_URL, or ALERT_SMTP_URL with the variables ALERT_EMAIL_FROM
+# and ALERT_EMAIL_TO. A failed run is also mailed by GitHub to whoever last changed this schedule.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Send a test message instead of looking
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  look:
+    name: Is the service up
+    if: vars.WATCH_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/watch.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+      - run: node scripts/watch.mjs ${{ inputs.test && '--test' || '--once' }}
+        env:
+          WATCH_URL: ${{ vars.WATCH_URL }}
+          WATCH_NAME: ${{ vars.WATCH_NAME }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          ALERT_WEBHOOK_FORMAT: ${{ vars.ALERT_WEBHOOK_FORMAT }}
+          ALERT_SMTP_URL: ${{ secrets.ALERT_SMTP_URL }}
+          ALERT_EMAIL_FROM: ${{ vars.ALERT_EMAIL_FROM }}
+          ALERT_EMAIL_TO: ${{ vars.ALERT_EMAIL_TO }}

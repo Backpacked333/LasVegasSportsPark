@@ -60,6 +60,9 @@ describe('care notes (§1.7, §4.14, SPK-DISC-005)', () => {
       'front_desk',
       'program_manager',
       'general_manager',
+      // §4.14: the family is told that the coach of the child's activity reads them too.
+      'coach',
+      'official',
     ]);
     expect(guardian.body.readAudited).toBe(true);
 

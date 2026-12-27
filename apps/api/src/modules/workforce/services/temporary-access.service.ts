@@ -99,7 +99,7 @@ export class TemporaryAccessService {
             facilityIds: [row.facility_id],
             effectiveFrom: from.toISOString(),
             effectiveTo: until.toISOString(),
-            reason: `Time-bounded access for ${row.engagement} assignment ${row.id} (SPK-STAFF-004)`,
+            reason: `Time-bounded access for ${row.engagement} assignment ${row.id}`,
           },
           correlationId,
         ),

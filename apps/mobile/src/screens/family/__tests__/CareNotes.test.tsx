@@ -43,7 +43,7 @@ function careNotesApi(initial: Record<string, ReturnType<typeof note>[]>) {
   const list = (personId: string) => ({
     personId,
     notes: notes[personId] ?? [],
-    visibleToRoles: ['front_desk', 'program_manager', 'general_manager'],
+    visibleToRoles: ['front_desk', 'program_manager', 'general_manager', 'coach', 'official'],
     readAudited: true,
   });
   return {
@@ -96,7 +96,7 @@ describe('SCR-C-31 care notes', () => {
     ).toBeOnTheScreen();
     expect(
       within(box).getByText(
-        'Seen by you, other adults allowed to view Sam Morgan, and the front desk, program managers and general managers. Every time the notes are read, it is recorded.',
+        'Seen by you, other adults allowed to view Sam Morgan, and the front desk, program managers, general managers, coaches and officials of the activity. Every time the notes are read, it is recorded.',
       ),
     ).toBeOnTheScreen();
   });

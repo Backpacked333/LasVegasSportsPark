@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   CheckoutMachine,
+  DomainError,
   PaymentAttemptMachine,
   errors,
   newId,
@@ -13,12 +14,14 @@ import {
 import {
   isUniqueViolation,
   json,
+  type Database,
   type Db,
   type EvidenceSource,
   type PaymentAttemptPurpose,
 } from '@sportspark/db';
-import { sql } from 'kysely';
+import { sql, type ExpressionBuilder } from 'kysely';
 import {
+  APP_CONFIG,
   AuditWriter,
   AuthorizationService,
   CLOCK,
@@ -26,15 +29,21 @@ import {
   OperationalExceptions,
   Outbox,
   UnitOfWork,
+  creationStampNow,
   snapshotActor,
+  type AppConfig,
   type Clock,
   type Trx,
 } from '../../../kernel';
 import { FinanceActions } from '../finance.actions';
 import { FinanceEvents } from '../finance.events';
 import {
+  HOSTED_PAGE_METHOD_REF,
   PAYMENT_PROVIDER_PORT,
   type PaymentProviderPort,
+  type ProviderActionPayload,
+  type ProviderCustomer,
+  type ProviderPaymentLookup,
   type ProviderPaymentResult,
   type ProviderPaymentStatus,
 } from '../finance.ports';
@@ -57,6 +66,10 @@ import {
 import { FinanceCustomerScope } from './customer-scope';
 import { FinancePolicyResolver } from './finance-policy.resolver';
 import { MoneyFacts } from './money-facts.service';
+import { disputeStanding } from './payment-disputes.service';
+import { PaymentFeesService } from './payment-fees.service';
+import { ProviderCustomersService } from './provider-customers.service';
+import { PayTimePlanUndo } from './pay-time-plan-undo.service';
 import { PosSaleFinalizer } from './pos/pos-sale-finalizer.service';
 
 export interface CreateAttemptInput {
@@ -73,17 +86,30 @@ export interface CreateAttemptInput {
   amountMinor: number;
   currency: string;
   paymentMethodRef: string;
+  /**
+   * SPK-PAY-017: the payer's saved method `paymentMethodRef` is the reference of. The database
+   * refuses an attempt whose payer is not the method's owner (0698).
+   */
+  paymentMethodId?: string | null;
+  /**
+   * `HOSTED_PAGE_METHOD_REF`: until when the provider's page may take the money (the end of the
+   * held place). Without it the page is open for `cardPageMinutes`.
+   */
+  actionClosesAt?: Date | null;
   actor: Principal;
 }
 
 export interface PaymentEvidence {
   status: ProviderPaymentStatus;
   providerReference: string | null;
+  /** The payment behind a hosted page: what refunds and disputes name. */
+  chargeReference?: string | null;
   amountMinor?: number | null;
   currency?: string | null;
+  /** Null or absent: the provider has not said yet (never "no fee"). */
   feeMinor?: number | null;
   failureReason?: string | null;
-  actionPayload?: Record<string, unknown> | null;
+  actionPayload?: ProviderActionPayload | null;
   source: EvidenceSource;
   inboxEventId?: string | null;
   sequence?: number | null;
@@ -106,6 +132,51 @@ const EVENT_FOR: Record<ProviderPaymentStatus, PaymentAttemptEvent> = {
   processing: 'process',
 };
 const LIVE: PaymentAttemptState[] = [...LIVE_ATTEMPT_STATES];
+
+/**
+ * What the payer reads on the provider's page. It names no person, team or offering: the line is
+ * kept by the provider.
+ */
+const PAGE_LINE: Record<PaymentAttemptPurpose, string> = {
+  checkout: 'Registration',
+  obligation: 'Account balance',
+  contribution: 'Team fee share',
+  installment: 'Installment',
+  pos_sale: 'Front desk purchase',
+};
+
+/**
+ * Why a card page was closed on somebody's request. The payer asked for it (or pays another way, or
+ * the fee was paid without it), so they are not told afterwards that "a payment did not go through".
+ */
+export const PAGE_CLOSED_ON_REQUEST = 'card_page_closed_on_request';
+
+/** The live attempts a command wants out of its way (`closeForAnotherPayment`). */
+export type PaymentTarget =
+  | { checkoutId: string }
+  /**
+   * With the player's share of a team fee the money is for: the one named, else whatever share
+   * these people (one person and their merged records) were asked for or are paying.
+   */
+  | {
+      obligationId: string;
+      contributionRequestId?: string | null;
+      shareOf?: readonly string[];
+    };
+
+function resultEvidence(
+  result: ProviderPaymentResult | null,
+  source: EvidenceSource,
+): PaymentEvidence {
+  return result
+    ? { ...result, source }
+    : {
+        status: 'canceled',
+        providerReference: null,
+        failureReason: 'provider_has_no_record',
+        source,
+      };
+}
 
 /**
  * Payment attempts (PaymentAttemptMachine, SPK-PAY-007, §4.11 steps 5–7). The attempt is created
@@ -133,6 +204,10 @@ export class PaymentsService {
     private readonly policy: FinancePolicyResolver,
     private readonly posSales: PosSaleFinalizer,
     private readonly scope: FinanceCustomerScope,
+    private readonly payTimePlanUndo: PayTimePlanUndo,
+    private readonly fees: PaymentFeesService,
+    private readonly customers: ProviderCustomersService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   get providerName(): string {
@@ -171,10 +246,15 @@ export class PaymentsService {
       subjectPersonIds: [await this.scope.subjectOf(organizationId, row.payer_person_id)],
       protected: true,
     });
-    return this.detail(this.db, row);
+    return this.detail(this.db, row, await this.scope.selfIds(principal));
   }
 
-  async detail(db: Reader, row: PaymentAttemptRow): Promise<PaymentDetail> {
+  /** `ownPersonIds`: the reader's own ids; only the payer learns what they must do next. */
+  async detail(
+    db: Reader,
+    row: PaymentAttemptRow,
+    ownPersonIds: readonly string[],
+  ): Promise<PaymentDetail> {
     const refundable = await db
       .selectFrom('payment_refundables')
       .select([
@@ -195,9 +275,15 @@ export class PaymentsService {
       .orderBy('created_at')
       .orderBy('id')
       .execute();
+    // SPK-PAY-008: what a refund would really be allowed: nothing while the customer's bank holds
+    // the money, and not what a lost dispute already returned.
+    const disputes = await disputeStanding(db, row.organization_id, row.id);
     return {
-      ...toPaymentAttempt(row),
-      refundableMinor: refundable ? refundableAvailableMinor(refundable) : 0,
+      ...toPaymentAttempt(row, ownPersonIds),
+      refundableMinor:
+        refundable && !disputes.open
+          ? Math.max(0, refundableAvailableMinor(refundable) - disputes.lostMinor)
+          : 0,
       compensatedMinor: refundable ? Number(refundable.compensated_minor) : 0,
       refunds: refunds.map((r) => ({
         id: r.id,
@@ -213,11 +299,17 @@ export class PaymentsService {
   }
 
   /** The view of an attempt as listed (FIN-01/02 lists reuse the GET mapping). */
-  view(row: PaymentAttemptRow): PaymentAttempt {
-    return toPaymentAttempt(row);
+  view(row: PaymentAttemptRow, ownPersonIds: readonly string[]): PaymentAttempt {
+    return toPaymentAttempt(row, ownPersonIds);
   }
 
   async createAttemptInTrx(trx: Trx, input: CreateAttemptInput): Promise<PaymentAttemptRow> {
+    const hosted = input.paymentMethodRef === HOSTED_PAGE_METHOD_REF;
+    if (hosted && !this.provider.hostsCardEntry) {
+      throw errors.resourceConflict('Cards cannot be used here at the moment.', {
+        code: 'CARDS_NOT_ACCEPTED',
+      });
+    }
     // SPK-PAY-007, FIN-01: the attempt already on its way for the same target is named (to its
     // payer and staff) instead of only refusing; the partial unique indexes stay the guarantee.
     const live = await this.liveAttempt(trx, input.organizationId, {
@@ -264,7 +356,12 @@ export class PaymentsService {
           currency: input.currency,
           provider: this.provider.name,
           payment_method_ref: input.paymentMethodRef,
+          payment_method_id: input.paymentMethodId ?? null,
           provider_reference: null,
+          action_closes_at: hosted
+            ? (input.actionClosesAt ??
+              minutesFrom(this.clock.now(), this.policy.configuration.cardPageMinutes))
+            : null,
           status: 'created',
           action_required_payload: null,
           failure_reason: null,
@@ -391,11 +488,31 @@ export class PaymentsService {
     }
     let result: ProviderPaymentResult;
     try {
+      const hosted = submitted.payment_method_ref === HOSTED_PAGE_METHOD_REF;
+      // SPK-PAY-017: a saved method is charged for the customer it was vaulted under, who is the
+      // attempt's payer (0698 composite key).
+      const savedMethod: ProviderCustomer | undefined = submitted.payment_method_id
+        ? await this.customers.known(organizationId, submitted.payer_person_id)
+        : undefined;
       result = await this.provider.createPayment({
         idempotencyKey: submitted.id,
         amountMinor: submitted.amount_minor,
         currency: submitted.currency,
+        entry: hosted ? 'hosted_page' : 'method',
         paymentMethodRef: submitted.payment_method_ref,
+        ...(savedMethod ? { savedMethod } : {}),
+        // SPK-PAY-006: nobody is there to answer their bank when the system collects.
+        offSession: submitted.purpose === 'installment',
+        returnUrl: paymentReturnUrl(this.config),
+        ...(hosted
+          ? {
+              page: {
+                description: PAGE_LINE[submitted.purpose],
+                closesAt: submitted.action_closes_at,
+              },
+            }
+          : {}),
+        submittedAt: submitted.submitted_at ?? this.clock.now(),
         metadata: { organizationId, paymentAttemptId: submitted.id },
       });
     } catch (error) {
@@ -409,16 +526,7 @@ export class PaymentsService {
         trx,
         organizationId,
         submitted.id,
-        {
-          status: result.status,
-          providerReference: result.providerReference,
-          amountMinor: result.amountMinor,
-          currency: result.currency,
-          feeMinor: result.feeMinor,
-          failureReason: result.failureReason,
-          actionPayload: result.actionPayload,
-          source: 'sync_response',
-        },
+        resultEvidence(result, 'sync_response'),
         correlationId,
       ),
     );
@@ -522,6 +630,14 @@ export class PaymentsService {
       return unchanged(true);
     }
     if (
+      evidence.chargeReference &&
+      attempt.charge_reference &&
+      evidence.chargeReference !== attempt.charge_reference
+    ) {
+      await this.conflict(trx, attempt, evidence, 'charge reference mismatch', correlationId);
+      return unchanged(true);
+    }
+    if (
       (evidence.amountMinor !== undefined &&
         evidence.amountMinor !== null &&
         evidence.amountMinor !== attempt.amount_minor) ||
@@ -534,7 +650,19 @@ export class PaymentsService {
     const target = PaymentAttemptMachine.transitions.created[event] as PaymentAttemptState;
     const terminalEvidence = ['succeeded', 'failed', 'canceled'].includes(target);
     if (terminalEvidence) {
-      if (attempt.status === target) return unchanged(); // duplicate delivery: one effect
+      if (attempt.status === target) {
+        // Duplicate delivery: one effect. SPK-PAY-011: only a fee nobody knew yet is added, once.
+        if (target === 'succeeded') {
+          await this.fees.recordLate(
+            trx,
+            attempt,
+            evidence.feeMinor,
+            evidence.source,
+            correlationId,
+          );
+        }
+        return unchanged();
+      }
       if (PaymentAttemptMachine.isTerminal(attempt.status)) {
         // e.g. `succeeded` after `failed`: never a silent flip (§4.11, SPK-PAY-007).
         await this.conflict(
@@ -574,13 +702,15 @@ export class PaymentsService {
       .set({
         status: next,
         provider_reference: attempt.provider_reference ?? evidence.providerReference,
+        charge_reference: attempt.charge_reference ?? evidence.chargeReference ?? null,
         failure_reason:
           next === 'failed' || next === 'canceled' ? (evidence.failureReason ?? next) : null,
         action_required_payload:
           next === 'action_required' && evidence.actionPayload
             ? json(evidence.actionPayload)
             : null,
-        processor_fee_minor: next === 'succeeded' ? (evidence.feeMinor ?? 0) : null,
+        // SPK-PAY-011: a fee the provider has not named stays unknown (PaymentFeesService).
+        processor_fee_minor: next === 'succeeded' ? (evidence.feeMinor ?? null) : null,
         evidence_source: evidence.source,
         evidence_inbox_event_id: evidence.inboxEventId ?? null,
         evidence_sequence: evidence.sequence ?? attempt.evidence_sequence,
@@ -673,23 +803,22 @@ export class PaymentsService {
     if (recorded) {
       return { attempt, changed: false, receipt: null, overpaymentCreditId: null, conflict: true };
     }
-    let row = attempt;
-    if (!attempt.provider_reference && evidence.providerReference) {
-      // A refund names the provider's payment; an attempt canceled for "no record" never had one.
-      await trx
-        .updateTable('payment_attempts')
-        .set({ provider_reference: evidence.providerReference, revision: attempt.revision + 1 })
-        .where('organization_id', '=', organizationId)
-        .where('id', '=', attempt.id)
-        .where('revision', '=', attempt.revision)
-        .execute();
-      row = (await this.load(trx, organizationId, attempt.id)) as PaymentAttemptRow;
-    }
-    const captured = await this.onCaptured(
-      trx,
-      { ...row, processor_fee_minor: evidence.feeMinor ?? 0 },
-      correlationId,
-    );
+    // A refund names the provider's payment (an attempt canceled for "no record" never had one),
+    // and the fee is a fact of the capture; what the provider has not said stays unknown.
+    await trx
+      .updateTable('payment_attempts')
+      .set({
+        provider_reference: attempt.provider_reference ?? evidence.providerReference,
+        charge_reference: attempt.charge_reference ?? evidence.chargeReference ?? null,
+        processor_fee_minor: attempt.processor_fee_minor ?? evidence.feeMinor ?? null,
+        revision: attempt.revision + 1,
+      })
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', attempt.id)
+      .where('revision', '=', attempt.revision)
+      .execute();
+    const row = (await this.load(trx, organizationId, attempt.id)) as PaymentAttemptRow;
+    const captured = await this.onCaptured(trx, row, correlationId);
     await this.audit.record(trx, {
       organizationId,
       actor: financeSystem(organizationId, `finance.evidence.${evidence.source}`),
@@ -782,6 +911,7 @@ export class PaymentsService {
       obligationId,
       orderId: attempt.order_id,
       receivedAt: this.clock.now(),
+      contributionRequestId: attempt.contribution_request_id,
       actor,
       correlationId,
     });
@@ -946,6 +1076,12 @@ export class PaymentsService {
     if (attempt.purpose === 'installment' && attempt.installment_id) {
       await this.onInstallmentFailed(trx, attempt, correlationId);
     }
+    if (attempt.purpose === 'obligation') {
+      // SPK-PAY-018 (PA-16): the first charge of a plan chosen at pay time failed for good (a
+      // decline, or an unknown outcome settled as not charged): the plan is undone and the fee
+      // it replaced is owed again, in this unit of work. Any other obligation: nothing.
+      await this.payTimePlanUndo.onPaymentFailed(trx, attempt, correlationId);
+    }
     await this.outbox.enqueue(trx, FinanceEvents.paymentFailed, {
       organizationId,
       aggregateType: 'payment_attempt',
@@ -972,12 +1108,59 @@ export class PaymentsService {
     attempt: PaymentAttemptRow,
     correlationId: string | null,
   ): Promise<void> {
-    const organizationId = attempt.organization_id;
+    await this.markInstallmentFailed(
+      trx,
+      attempt.organization_id,
+      attempt.installment_id as string,
+      attempt.failure_reason,
+      correlationId,
+    );
+  }
+
+  /**
+   * SPK-PAY-017 (PA-16): a collection that could not even be attempted because the saved method
+   * the plan names is no longer active. It counts as a collection attempt and is recorded exactly
+   * like a decline (failed installment, retry time, the finance operator's exception, the payer's
+   * notice), so it is never a silent skip. The caller holds the installment's row lock.
+   */
+  async recordInstallmentNotCollectable(
+    trx: Trx,
+    organizationId: string,
+    installmentId: string,
+    failureReason: string,
+    correlationId: string | null,
+  ): Promise<void> {
+    await trx
+      .updateTable('installments')
+      .set((eb) => ({
+        attempt_count: eb('attempt_count', '+', 1),
+        last_attempt_at: this.clock.now(),
+        revision: eb('revision', '+', 1),
+      }))
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', installmentId)
+      .execute();
+    await this.markInstallmentFailed(
+      trx,
+      organizationId,
+      installmentId,
+      failureReason,
+      correlationId,
+    );
+  }
+
+  private async markInstallmentFailed(
+    trx: Trx,
+    organizationId: string,
+    installmentId: string,
+    failureReason: string | null,
+    correlationId: string | null,
+  ): Promise<void> {
     const installment = await trx
       .selectFrom('installments')
       .selectAll()
       .where('organization_id', '=', organizationId)
-      .where('id', '=', attempt.installment_id as string)
+      .where('id', '=', installmentId)
       .forUpdate()
       .executeTakeFirstOrThrow();
     const plan = await trx
@@ -994,7 +1177,7 @@ export class PaymentsService {
       .set({
         status: 'failed',
         failed_at: now,
-        last_failure_reason: attempt.failure_reason,
+        last_failure_reason: failureReason,
         next_retry_at: finalAttempt ? null : hoursFrom(now, retry.retryIntervalHours),
         revision: installment.revision + 1,
       })
@@ -1016,7 +1199,7 @@ export class PaymentsService {
         obligationId: installment.obligation_id,
         attemptCount: installment.attempt_count,
         maxAttempts: retry.maxAttempts,
-        failureReason: attempt.failure_reason,
+        failureReason,
       },
     });
     await this.outbox.enqueue(trx, FinanceEvents.installmentFailed, {
@@ -1058,7 +1241,186 @@ export class PaymentsService {
     const row = await this.load(this.db, organizationId, id);
     if (!row) throw errors.protectedNotFound('payment');
     const outcome = await this.reconcile(organizationId, id, correlationId, { force: true });
-    return toPaymentAttempt(outcome.attempt);
+    return toPaymentAttempt(outcome.attempt, await this.scope.selfIds(principal));
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // The payer's own "check now", and closing a card page (SPK-PAY-007, SPK-PAY-012)
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * POST /payments/{id}/check: the payer came back from the provider's page or their bank. The
+   * provider is asked what became of the payment; the way back itself proves nothing. Without an
+   * answer the payment stays as it is (a webhook or the worker settles it).
+   */
+  async check(
+    principal: Principal,
+    id: string,
+    correlationId: string | null,
+  ): Promise<PaymentDetail> {
+    const organizationId = organizationOf(principal);
+    const own = await this.scope.selfIds(principal);
+    const row = await this.load(this.db, organizationId, id);
+    if (!row || !own.includes(row.payer_person_id)) throw errors.protectedNotFound('payment');
+    await this.authorization.require(principal, FinanceActions.checkPayment, {
+      type: 'payment_attempt',
+      id,
+      organizationId,
+      subjectPersonIds: [await this.scope.subjectOf(organizationId, row.payer_person_id)],
+      protected: true,
+    });
+    try {
+      await this.reconcile(organizationId, id, correlationId, { force: true, asked: true });
+    } catch (error) {
+      if (DomainError.is(error)) throw error;
+      this.logger.warn(`payment ${id}: check unanswered (${String(error)})`);
+    }
+    return this.detail(
+      this.db,
+      (await this.load(this.db, organizationId, id)) as PaymentAttemptRow,
+      own,
+    );
+  }
+
+  /** POST /payments/{id}/close-page: the payer, or staff who take payments at the desk. */
+  async closePage(
+    principal: Principal,
+    id: string,
+    correlationId: string | null,
+  ): Promise<PaymentDetail> {
+    const organizationId = organizationOf(principal);
+    const row = await this.load(this.db, organizationId, id);
+    if (!row) throw errors.protectedNotFound('payment');
+    const own = await this.scope.selfIds(principal);
+    await this.authorization.require(principal, FinanceActions.closeCardPage, {
+      type: 'payment_attempt',
+      id,
+      organizationId,
+      subjectPersonIds: own.includes(row.payer_person_id)
+        ? [await this.scope.subjectOf(organizationId, row.payer_person_id)]
+        : [],
+      protected: true,
+    });
+    if (row.status === 'action_required' || row.status === 'unknown') {
+      await this.closeWaiting(row, correlationId);
+    } else if (LIVE.includes(row.status)) {
+      throw errors.paymentOutcomeUnknown(
+        await outcomeUnknownDetails(this.authorization, principal, row),
+      );
+    }
+    const now = (await this.load(this.db, organizationId, id)) as PaymentAttemptRow;
+    if (now.status === 'action_required' || now.status === 'unknown') throw pageNotClosed(now);
+    return this.detail(this.db, now, own);
+  }
+
+  /**
+   * SPK-PAY-007, SPK-PAY-012: before money is taken another way (at the desk, with another card, as
+   * a credit), a card page still open for the same thing is closed at the provider, so it can never
+   * be paid a second time. The caller has authorized the command and calls this outside any
+   * transaction; its own guards still decide inside theirs.
+   *
+   * - The page is closed: the caller goes on.
+   * - It was paid meanwhile: that is recorded, and the caller is told so.
+   * - No answer: nothing is assumed and no other money is taken.
+   *
+   * `payerPersonIds` limits it to a customer's own payments; staff at the desk (null) may close any.
+   * Answers how many were closed.
+   */
+  async closeForAnotherPayment(
+    organizationId: string,
+    target: PaymentTarget,
+    payerPersonIds: readonly string[] | null,
+    correlationId: string | null,
+  ): Promise<number> {
+    let q = this.db
+      .selectFrom('payment_attempts')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where((eb) =>
+        eb.or([
+          eb('status', '=', 'action_required'),
+          // The page of a call that got no answer may be open too; closing it is always safe.
+          eb.and([
+            eb('status', '=', 'unknown'),
+            eb('payment_method_ref', '=', HOSTED_PAGE_METHOD_REF),
+          ]),
+        ]),
+      )
+      // A sale at the register and a scheduled collection have ways of their own.
+      .where('purpose', 'in', ['checkout', 'obligation', 'contribution']);
+    if ('checkoutId' in target) q = q.where('checkout_id', '=', target.checkoutId);
+    else {
+      q = q.where('obligation_id', '=', target.obligationId);
+      if (!payerPersonIds) {
+        const shareOf = [...(target.shareOf ?? []), NOBODY];
+        // Other players' own shares stay theirs to pay (SPK-PAY-005).
+        q = q.where((eb) =>
+          eb.or([
+            eb('purpose', '<>', 'contribution'),
+            eb('contribution_request_id', '=', target.contributionRequestId ?? NOBODY),
+            eb('payer_person_id', 'in', shareOf),
+            eb('contribution_request_id', 'in', (share) =>
+              share
+                .selectFrom('contribution_requests')
+                .select('contribution_requests.id')
+                .where('contribution_requests.organization_id', '=', organizationId)
+                .where('contribution_requests.obligation_id', '=', target.obligationId)
+                .where('contribution_requests.requested_person_id', 'in', shareOf),
+            ),
+          ]),
+        );
+      }
+    }
+    if (payerPersonIds) q = q.where('payer_person_id', 'in', [...payerPersonIds, NOBODY]);
+    let closed = 0;
+    for (const row of await q.orderBy('created_at').execute()) {
+      const outcome = await this.closeWaiting(row, correlationId);
+      if (outcome.attempt.status === 'succeeded') {
+        throw errors.resourceConflict(
+          'The card payment for this went through just now, so no other payment was taken.',
+          { code: 'PAID_BY_CARD_MEANWHILE', paymentAttemptId: row.id },
+        );
+      }
+      if (outcome.changed) closed += 1;
+    }
+    return closed;
+  }
+
+  /**
+   * Asks the provider, outside any transaction, to stop a payment that waits for the payer, and
+   * records its answer. Throws PAYMENT_PAGE_NOT_CLOSED when no answer arrives.
+   */
+  private async closeWaiting(
+    row: PaymentAttemptRow,
+    correlationId: string | null,
+  ): Promise<EvidenceOutcome> {
+    if (this.uow.current()) {
+      throw errors.internal('a provider call must never run inside a database transaction (§4.11)');
+    }
+    if (row.provider !== this.provider.name) throw pageNotClosed(row);
+    let result: ProviderPaymentResult | null;
+    try {
+      result = await this.provider.cancelPayment(lookupOf(row));
+    } catch (error) {
+      this.logger.warn(`payment ${row.id}: closing its page got no answer (${String(error)})`);
+      throw pageNotClosed(row);
+    }
+    if (!result && row.status === 'unknown') {
+      // "No record" of a call that went unanswered is proof only later (`reconcile`).
+      return this.reconcile(row.organization_id, row.id, correlationId, { force: true });
+    }
+    const evidence = resultEvidence(result, 'reconciliation');
+    return this.uow.run(({ trx }) =>
+      this.applyEvidence(
+        trx,
+        row.organization_id,
+        row.id,
+        evidence.status === 'canceled'
+          ? { ...evidence, failureReason: PAGE_CLOSED_ON_REQUEST }
+          : evidence,
+        correlationId,
+      ),
+    );
   }
 
   /**
@@ -1068,12 +1430,16 @@ export class PaymentsService {
    * one last handed to it (submitted, or gone unknown) at least `reconcileAfterMinutes` ago;
    * before that the attempt stays as it is and new charges stay refused (SPK-PAY-007: a timeout
    * is not proof of failure, and a provider may not show a just-submitted request yet).
+   *
+   * An attempt taken by another provider than the one selected now is left as it is: "no record"
+   * from the wrong provider proves nothing. `asked`: the payer asks (`check`), so a card page they
+   * never got to see is closed at once and they can start again.
    */
   async reconcile(
     organizationId: string,
     id: string,
     correlationId: string | null,
-    options: { force?: boolean } = {},
+    options: { force?: boolean; asked?: boolean } = {},
   ): Promise<EvidenceOutcome> {
     const row = await this.load(this.db, organizationId, id);
     if (!row) throw errors.notFound('payment attempt', id);
@@ -1085,13 +1451,17 @@ export class PaymentsService {
       conflict: false,
     };
     if (PaymentAttemptMachine.isTerminal(row.status)) return unchanged;
+    if (row.provider !== this.provider.name) {
+      this.logger.warn(`payment ${id} was taken by ${row.provider}, which is not selected now`);
+      return unchanged;
+    }
     const threshold = minutesFrom(
       this.clock.now(),
       -this.policy.configuration.reconcileAfterMinutes,
     );
     // A call that is still in flight (submitted, no answer yet) is never second-guessed, even by
-    // a forced reconciliation: its own answer is on the way. `unknown` means the call returned.
-    if (row.status !== 'unknown' && row.submitted_at && new Date(row.submitted_at) > threshold) {
+    // a forced reconciliation: its own answer is on the way. Any other state means it returned.
+    if (row.status === 'created' && row.submitted_at && new Date(row.submitted_at) > threshold) {
       return unchanged;
     }
     if (!options.force) {
@@ -1101,14 +1471,14 @@ export class PaymentsService {
       const since = new Date(row.unknown_since ?? row.submitted_at ?? this.clock.now());
       if (since > threshold) return unchanged;
     }
-    let found = await this.provider.retrievePayment(row.id);
+    let found = await this.provider.retrievePayment(lookupOf(row));
     if (found?.status === 'requires_action' && row.status === 'unknown') {
       // R4-PROVIDER-OUTCOMES-01 (SPK-PAY-007, §4.11 rule 4): the provider opened a challenge but
       // the answer that carried it was lost, so the payer never saw it. Non-terminal evidence
       // never moves an unknown attempt, and only `action_required` attempts reach
       // cancelAbandoned, so the challenge is canceled here once it is as old as an abandoned one;
       // the provider's answer (canceled, or a capture that won the race) then resolves it.
-      found = (await this.cancelUnseenChallenge(row)) ?? found;
+      found = (await this.cancelUnseenChallenge(row, options.asked === true)) ?? found;
     }
     return this.uow.run(async ({ trx }) => {
       if (!found) {
@@ -1124,23 +1494,7 @@ export class PaymentsService {
         trx,
         organizationId,
         id,
-        found
-          ? {
-              status: found.status,
-              providerReference: found.providerReference,
-              amountMinor: found.amountMinor,
-              currency: found.currency,
-              feeMinor: found.feeMinor,
-              failureReason: found.failureReason,
-              actionPayload: found.actionPayload,
-              source: 'reconciliation',
-            }
-          : {
-              status: 'canceled',
-              providerReference: null,
-              failureReason: 'provider_has_no_record',
-              source: 'reconciliation',
-            },
+        resultEvidence(found, 'reconciliation'),
         correlationId,
       );
     });
@@ -1152,10 +1506,12 @@ export class PaymentsService {
    * submitted at least `actionRequiredCancelAfterMinutes` ago (the window after which a challenge
    * the payer did see is abandoned too). Returns the provider's answer, or null when it is too
    * early, the provider has no record, or the call gave no answer (the attempt stays unknown, its
-   * open exception says so, and the next pass asks again: cancel is idempotent).
+   * open exception says so, and the next pass asks again: cancel is idempotent). A hosted page is
+   * closed when its time is up, or as soon as its payer asks (`asked`).
    */
   private async cancelUnseenChallenge(
     row: PaymentAttemptRow,
+    asked: boolean,
   ): Promise<ProviderPaymentResult | null> {
     if (this.uow.current()) {
       throw errors.internal('a provider call must never run inside a database transaction (§4.11)');
@@ -1165,9 +1521,12 @@ export class PaymentsService {
       this.clock.now(),
       -this.policy.configuration.actionRequiredCancelAfterMinutes,
     );
-    if (!handedOver || new Date(handedOver) > abandonedBefore) return null;
+    const over = row.action_closes_at
+      ? asked || new Date(row.action_closes_at) <= this.clock.now()
+      : handedOver !== null && new Date(handedOver) <= abandonedBefore;
+    if (!over) return null;
     try {
-      return await this.provider.cancelPayment(row.id);
+      return await this.provider.cancelPayment(lookupOf(row));
     } catch (error) {
       this.logger.warn(
         `payment ${row.id}: cancel of an unseen challenge unanswered (${String(error)})`,
@@ -1198,6 +1557,11 @@ export class PaymentsService {
    * recorded as any capture (finalization or compensation follows). Without an answer the attempt
    * stays live, an owned exception says so, and the next pass asks again (cancel is idempotent).
    * `processing` is never canceled: the processor resolves it and reconciliation records it.
+   *
+   * A hosted card page is closed when its own time is up (`action_closes_at`, the end of the held
+   * place), so a place is not kept for a page nobody pays on (§4.11 step 10). So is the payment of a
+   * share nobody asks for any more, because the team's whole fee was paid meanwhile (SPK-PAY-004):
+   * it would only take money that has to be given back.
    */
   async cancelAbandoned(limit = 50): Promise<number> {
     if (this.uow.current()) {
@@ -1209,9 +1573,17 @@ export class PaymentsService {
     );
     const rows = await this.db
       .selectFrom('payment_attempts')
-      .select(['id', 'organization_id'])
+      .selectAll()
       .where('status', '=', 'action_required')
-      .where('submitted_at', '<=', threshold)
+      .where('provider', '=', this.provider.name)
+      .where((eb) =>
+        eb.or([
+          eb('action_closes_at', '<=', this.clock.now()),
+          eb.and([eb('action_closes_at', 'is', null), eb('submitted_at', '<=', threshold)]),
+          shareNoLongerAsked(eb),
+        ]),
+      )
+      .select((eb) => shareNoLongerAsked(eb).as('share_no_longer_asked'))
       .orderBy('submitted_at')
       .limit(limit)
       .execute();
@@ -1220,7 +1592,7 @@ export class PaymentsService {
       try {
         let result: ProviderPaymentResult | null;
         try {
-          result = await this.provider.cancelPayment(row.id);
+          result = await this.provider.cancelPayment(lookupOf(row));
         } catch (error) {
           // A thrown error is an unknown outcome (the port's contract): nothing is assumed.
           this.logger.warn(`payment ${row.id}: cancel outcome unknown (${String(error)})`);
@@ -1229,28 +1601,15 @@ export class PaymentsService {
           );
           continue;
         }
+        const evidence = resultEvidence(result, 'reconciliation');
         const outcome = await this.uow.run(({ trx }) =>
           this.applyEvidence(
             trx,
             row.organization_id,
             row.id,
-            result
-              ? {
-                  status: result.status,
-                  providerReference: result.providerReference,
-                  amountMinor: result.amountMinor,
-                  currency: result.currency,
-                  feeMinor: result.feeMinor,
-                  failureReason: result.failureReason,
-                  actionPayload: result.actionPayload,
-                  source: 'reconciliation',
-                }
-              : {
-                  status: 'canceled',
-                  providerReference: null,
-                  failureReason: 'provider_has_no_record',
-                  source: 'reconciliation',
-                },
+            row.share_no_longer_asked && evidence.status === 'canceled'
+              ? { ...evidence, failureReason: PAGE_CLOSED_ON_REQUEST }
+              : evidence,
             null,
           ),
         );
@@ -1301,6 +1660,7 @@ export class PaymentsService {
       .selectFrom('payment_attempts')
       .select(['id', 'organization_id', 'status'])
       .where('status', 'in', ['created', 'action_required', 'processing', 'unknown'])
+      .where('provider', '=', this.provider.name)
       .where((eb) =>
         eb.or([
           eb('unknown_since', '<=', threshold),
@@ -1310,9 +1670,11 @@ export class PaymentsService {
       // Abandoned challenges belong to cancelAbandoned: they never leave this set otherwise and
       // would fill the page, starving the reconciliation of unknown outcomes (SPK-PAY-007).
       .where((eb) =>
-        eb.not(
-          eb.and([eb('status', '=', 'action_required'), eb('submitted_at', '<=', abandonedBefore)]),
-        ),
+        eb.or([
+          eb('status', '<>', 'action_required'),
+          eb('action_closes_at', '>', this.clock.now()),
+          eb.and([eb('action_closes_at', 'is', null), eb('submitted_at', '>', abandonedBefore)]),
+        ]),
       )
       .orderBy('created_at')
       .limit(limit)
@@ -1324,7 +1686,11 @@ export class PaymentsService {
       .select(['id', 'organization_id', 'status'])
       .where('status', '=', 'created')
       .where('submitted_at', 'is', null)
-      .where(sql<boolean>`created_at < now() - make_interval(mins => ${minutes})`)
+      .where('provider', '=', this.provider.name)
+      // Database age, in the frame the row was stamped in (the demo clock's under a demo shift).
+      .where(
+        sql<boolean>`created_at < ${creationStampNow(this.clock)} - make_interval(mins => ${minutes})`,
+      )
       .orderBy('created_at')
       .limit(limit)
       .execute();
@@ -1340,4 +1706,93 @@ export class PaymentsService {
     }
     return changed;
   }
+
+  // -------------------------------------------------------------------------------------------
+  // Fees the provider names after the capture (SPK-PAY-011)
+  // -------------------------------------------------------------------------------------------
+
+  /** When a payment's fee was last asked for, so a pass does not ask again at once. */
+  private readonly feeAskedAt = new Map<string, number>();
+
+  /**
+   * Worker sweep: captured payments whose fee the provider had not named yet are read again, within
+   * `feeLookbackDays` of the capture. What is found is recorded once (PaymentFeesService).
+   */
+  async recordMissingFees(limit = 50): Promise<number> {
+    const now = this.clock.now();
+    const { feeLookbackDays, feeAskAgainMinutes } = this.policy.configuration;
+    const rows = await this.fees.missing(
+      this.provider.name,
+      minutesFrom(now, -feeLookbackDays * 24 * 60),
+      limit * 4,
+    );
+    const due = rows
+      .filter((row) => {
+        const last = this.feeAskedAt.get(row.id);
+        return last === undefined || last <= minutesFrom(now, -feeAskAgainMinutes).getTime();
+      })
+      .slice(0, limit);
+    if (this.feeAskedAt.size > 10_000) this.feeAskedAt.clear();
+    let recorded = 0;
+    for (const row of due) {
+      this.feeAskedAt.set(row.id, now.getTime());
+      try {
+        const found = await this.provider.retrievePayment(lookupOf(row));
+        if (found?.status !== 'succeeded' || found.feeMinor === null) continue;
+        const added = await this.uow.run(async ({ trx }) => {
+          const locked = await this.load(trx, row.organization_id, row.id, true);
+          return locked
+            ? this.fees.recordLate(trx, locked, found.feeMinor, 'reconciliation', null)
+            : false;
+        });
+        this.feeAskedAt.delete(row.id);
+        if (added) recorded += 1;
+      } catch (error) {
+        this.logger.warn(`fee of payment ${row.id}: lookup unanswered (${String(error)})`);
+      }
+    }
+    return recorded;
+  }
+}
+
+/** How a payment is found again at the provider. */
+export function lookupOf(row: PaymentAttemptRow): ProviderPaymentLookup {
+  return {
+    idempotencyKey: row.id,
+    providerReference: row.provider_reference,
+    entry: row.payment_method_ref === HOSTED_PAGE_METHOD_REF ? 'hosted_page' : 'method',
+    submittedAt: row.submitted_at ? new Date(row.submitted_at) : null,
+  };
+}
+
+/** No person has it: keeps an `in (…)` list from being empty. */
+const NOBODY = '00000000-0000-0000-0000-000000000000';
+
+/** A payment of a team share that is paid or no longer asked for. */
+function shareNoLongerAsked(eb: ExpressionBuilder<Database, 'payment_attempts'>) {
+  return eb.exists(
+    eb
+      .selectFrom('contribution_requests')
+      .select('contribution_requests.id')
+      .whereRef('contribution_requests.organization_id', '=', 'payment_attempts.organization_id')
+      .whereRef('contribution_requests.id', '=', 'payment_attempts.contribution_request_id')
+      .where('contribution_requests.status', '<>', 'requested'),
+  );
+}
+
+function pageNotClosed(row: PaymentAttemptRow): DomainError {
+  return errors.resourceConflict(
+    'A card payment for this is still open and could not be stopped just now, so no other payment was taken. Try again in a minute.',
+    { code: 'PAYMENT_PAGE_NOT_CLOSED', paymentAttemptId: row.id },
+  );
+}
+
+/**
+ * Where the browser goes after the provider's page: this installation's own page, which hands over
+ * to the app and claims nothing (PaymentReturnController). Null without a public address.
+ */
+export function paymentReturnUrl(config: AppConfig): string | null {
+  return config.PUBLIC_LINK_BASE_URL
+    ? `${config.PUBLIC_LINK_BASE_URL.replace(/\/+$/u, '')}/v1/payment-return`
+    : null;
 }

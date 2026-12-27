@@ -38,7 +38,7 @@ import { ClosureApplied, ClosureLifted, ClosureWithdrawn } from '../scheduling.e
 import { ClosureMachine } from '../scheduling.state-machines';
 import { ClosureImpactContributors } from './closure-impact-contributors';
 import { ClosureLiftGuards } from './closure-lift-guards';
-import { EventWriter } from './event-writer';
+import { EventWriter, type ChangeNotice } from './event-writer';
 import { organizationOf } from './organization';
 
 type ClosureRow = Selectable<ClosuresTable> & { start: string; end: string };
@@ -105,6 +105,11 @@ const RENTAL_KINDS = new Set(['rental', 'party']);
  * affected events or leaving them for staff resolution (an operational exception owned by the
  * scheduler queue), and lifted by an authorized release. Active closures block validation.
  */
+
+/** "1 event", "2 events": exception titles staff read (management walkthrough issue 7). */
+function eventsWord(n: number): string {
+  return `${n} ${n === 1 ? 'event' : 'events'}`;
+}
 @Injectable()
 export class ClosuresService implements ClosurePort {
   constructor(
@@ -171,6 +176,7 @@ export class ClosuresService implements ClosurePort {
         input.interval,
       );
       const id = newId();
+      const previewedAt = this.clock.now();
       await trx
         .insertInto('closures')
         .values({
@@ -186,6 +192,10 @@ export class ClosuresService implements ClosurePort {
           resolution: null,
           applied_at: null,
           lifted_at: null,
+          // The preview a pending closure keeps is dated by the injected clock, as every other
+          // instant on it (SPK-SCHED-008; walkthrough wording: not the database's own clock).
+          created_at: previewedAt,
+          updated_at: previewedAt,
         })
         .execute();
       await this.audit.record(trx, {
@@ -232,6 +242,7 @@ export class ClosuresService implements ClosurePort {
       );
       const canceled: string[] = [];
       const unresolved: string[] = [];
+      const notices: ChangeNotice[] = [];
       for (const affected of impact.affectedEvents) {
         if (input.mode === 'cancel_affected' && affected.status === 'published') {
           const event = await this.writer.loadEvent(trx, organizationId, affected.eventId, {
@@ -241,7 +252,7 @@ export class ClosuresService implements ClosurePort {
           const before = await this.writer.details(trx, event);
           const reason = input.reason ?? `Closure: ${closure.reason}`;
           const row = await this.writer.cancel(trx, event, reason);
-          await this.writer.notifyChanged(trx, {
+          notices.push({
             organizationId,
             event: row,
             change: 'canceled',
@@ -256,6 +267,9 @@ export class ClosuresService implements ClosurePort {
           unresolved.push(affected.eventId);
         }
       }
+      // SPK-COMMS-002, SPK-COMMS-005: one closure is one decision, so people are told once about
+      // everything it called off.
+      await this.writer.notifyChangedTogether(trx, notices);
       const resolution = {
         mode: input.mode,
         canceledEventIds: canceled,
@@ -282,7 +296,7 @@ export class ClosuresService implements ClosurePort {
           facilityId: closure.facility_id,
           category: CLOSURE_RESOLUTION_REQUIRED,
           severity: 'high',
-          title: `${unresolved.length} event(s) affected by a closure need resolution`,
+          title: `${eventsWord(unresolved.length)} affected by a closure ${unresolved.length === 1 ? 'needs' : 'need'} resolution`,
           affectedType: 'closure',
           affectedId: closureId,
           ownerQueue: 'scheduler',
@@ -579,7 +593,7 @@ export class ClosuresService implements ClosurePort {
               correlationId: input.correlationId ?? undefined,
             }
           : {
-              reason: `Closure lifted: ${displaced.length} event(s) it left for resolution held the closed area before the lift and still need resolution on a narrower exception.${liftReason}`,
+              reason: `Closure lifted: ${eventsWord(displaced.length)} it left for resolution held the closed area before the lift and still need resolution on a narrower exception.${liftReason}`,
               resolution: {
                 outcome: 'narrowed_on_lift',
                 closureId: closure.id,
@@ -600,7 +614,7 @@ export class ClosuresService implements ClosurePort {
         facilityId: closure.facility_id,
         category: CLOSURE_RESOLUTION_REQUIRED,
         severity: 'high',
-        title: `${displaced.length} event(s) blocked by a closure before it was lifted need resolution`,
+        title: `${eventsWord(displaced.length)} blocked by a closure before it was lifted ${displaced.length === 1 ? 'needs' : 'need'} resolution`,
         affectedType: 'closure',
         affectedId: closure.id,
         ownerQueue: 'scheduler',
@@ -615,6 +629,51 @@ export class ClosuresService implements ClosurePort {
       settlement.raisedExceptionId = raised.id;
     }
     return settlement;
+  }
+
+  /**
+   * SPK-SCHED-009, SPK-UX-006: an event was canceled or moved. When it was one a closure left for
+   * resolution and none of those the closure's Today item names is left in the closed area, the
+   * item is resolved: nothing about it is left to do. Read after the change committed (the event's
+   * own outbox event), so of several events settled side by side the last one resolves the item;
+   * replaying it finds the item resolved.
+   */
+  async settleAfterEventChange(
+    trx: Trx,
+    organizationId: string,
+    eventId: string,
+    correlationId?: string,
+  ): Promise<void> {
+    const open = await this.exceptions.list(
+      organizationId,
+      {
+        statuses: ['open', 'acknowledged'],
+        category: CLOSURE_RESOLUTION_REQUIRED,
+        affectedType: 'closure',
+        limit: 200,
+      },
+      trx,
+    );
+    for (const exception of open.items) {
+      const named = eventIdsOf(exception.details);
+      if (!exception.affected_id || !named.includes(eventId)) continue;
+      const closure = await this.load(trx, organizationId, exception.affected_id);
+      if (!closure) continue;
+      const until = closure.lifted_at ?? closure.end;
+      const left = await this.displacedAtLift(trx, organizationId, closure, new Date(until));
+      if (left.some((id) => named.includes(id))) continue;
+      await this.resolveIfStillOpen(
+        trx,
+        organizationId,
+        exception.id,
+        {
+          reason: 'Every event the closure left was canceled or moved out of the closed area.',
+          resolution: { outcome: 'events_settled', closureId: closure.id },
+          correlationId,
+        },
+        'scheduling.closure_events_settled',
+      );
+    }
   }
 
   /**
@@ -647,7 +706,7 @@ export class ClosuresService implements ClosurePort {
 
   /**
    * Resolves the exception as the scheduling system actor, or answers false when it was resolved
-   * or closed by someone else after the lift listed it (§4.9: `transition` locks the row, so under
+   * or closed by someone else after it was listed (§4.9: `transition` locks the row, so under
    * READ COMMITTED it sees the concurrent settlement and refuses `resolved -> resolved`).
    */
   private async resolveIfStillOpen(
@@ -655,11 +714,12 @@ export class ClosuresService implements ClosurePort {
     organizationId: string,
     exceptionId: string,
     options: { reason: string; resolution: Record<string, unknown>; correlationId?: string },
+    actor = 'scheduling.closure_lifted',
   ): Promise<boolean> {
     try {
       await this.exceptions.transition(
         trx,
-        systemPrincipal(organizationId, 'scheduling.closure_lifted'),
+        systemPrincipal(organizationId, actor),
         exceptionId,
         'resolved',
         options,

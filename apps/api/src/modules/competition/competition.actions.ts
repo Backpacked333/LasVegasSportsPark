@@ -21,7 +21,11 @@ const COMPETITION_READERS: readonly StaffRole[] = [
   'coach',
   'official',
 ];
-/** Staff who may open a team entry workspace (rosters are customer-private, SPK-CAP-002). */
+/**
+ * Staff who may open any team entry workspace (rosters are customer-private, SPK-CAP-002). A coach
+ * is not one of them: they open the teams they captain or co-captain through that team role, never
+ * another team's (SPK-UX-007 assigned activities and relevant participants only).
+ */
 const TEAM_ENTRY_READERS: readonly StaffRole[] = [
   'front_desk',
   'league_manager',
@@ -30,7 +34,6 @@ const TEAM_ENTRY_READERS: readonly StaffRole[] = [
   'general_manager',
   'system_administrator',
   'support_operator',
-  'coach',
 ];
 
 /**

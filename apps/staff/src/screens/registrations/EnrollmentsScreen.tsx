@@ -8,6 +8,7 @@
  * URL (§4.14).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApiPages } from '../../api/useApiPages';
@@ -105,10 +106,18 @@ export function EnrollmentsScreen() {
                         <OfferingName id={enrollment.offeringId} /> ·{' '}
                         {REGISTRATION_INTENT[enrollment.intent]} · registered{' '}
                         {formatInstant(enrollment.createdAt, enrollment.offering?.timezone)} by{' '}
-                        {enrollment.registeredBy.actorLabel}
+                        <ActorName actor={enrollment.registeredBy} />
                       </span>
                     </div>
                     <StatusBadge {...ENROLLMENT_STATUS[enrollment.status]} />
+                    {enrollment.status === 'pending' && enrollment.basketId ? (
+                      <Link
+                        className="button button-secondary button-sm"
+                        to={`/registrations/assisted/${enrollment.basketId}`}
+                      >
+                        Take payment
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>

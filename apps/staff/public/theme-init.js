@@ -10,4 +10,6 @@
   } catch {
     // Storage is blocked: the classic theme stays.
   }
+  // The customers' sign-in page is not the staff site, so its tab never says it is.
+  if (window.location.pathname.indexOf('/sign-in/provider') === 0) document.title = 'Sign in';
 })();

@@ -91,12 +91,20 @@ function ContributionRows({ items }: { items: readonly ContributionRequest[] }) 
           const name = nameOf(request.requestedPersonId);
           const whose = name === 'You' ? 'Your share' : `${name}'s share`;
           const attempt = request.status === 'requested' ? live.get(request.id) : undefined;
+          // The team's fee was settled another way: the share is not asked for any more.
+          const over = request.status === 'requested' && request.obligation.status !== 'open';
           return (
             <ListRow
               key={request.id}
               title={request.obligation.description}
               detail={`${whose}: ${formatMoney(request.amountMinor, request.currency)}`}
-              status={attempt ? paymentStatus(attempt.status) : contributionStatus(request)}
+              status={
+                attempt
+                  ? paymentStatus(attempt.status)
+                  : over
+                    ? { tone: 'neutral', label: 'Nothing to pay' }
+                    : contributionStatus(request)
+              }
               onPress={() => router.push(teamRoutes.contribution(request.id))}
               accessibilityHint="Opens the contribution with the team's totals and payment"
               testID={`my-contribution-${request.id}`}

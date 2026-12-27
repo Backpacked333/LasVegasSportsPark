@@ -5,6 +5,15 @@ coverage/
 .env
 .env.*
 !.env.example
+!deploy/.env.production.example
+# What a server keeps beside the deployment files (deploy/release.sh)
+deploy/*.env
+deploy/current.yml
+deploy/previous.yml
+deploy/next.yml
+deploy/releases/
+deploy/backups/
+deploy/.release.lock
 .DS_Store
 *.log
 .pglite/
@@ -19,11 +28,20 @@ coverage/
 expo-env.d.ts
 apps/mobile/ios/
 apps/mobile/android/
+# Store and push credentials used while releasing the customer app (docs/runbooks/app-release.md)
+google-services.json
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
 # Browser screenshots of the customer app (apps/mobile/scripts/screenshots.mjs)
 apps/mobile/screenshots/
 *.hbc
 # Vite (apps/staff): build output is dist/ above (demo builds: dist-demo/); local env files are .env.* above
 dist-demo/
+# Source maps of a release build, kept out of what is served (apps/staff/vite.config.ts)
+dist-maps/
 # Demo database (pnpm demo)
 .pglite-demo/
 .vite/
@@ -31,3 +49,4 @@ dist-demo/
 # Playwright (apps/staff e2e)
 test-results/
 playwright-report/
+.pglite-demo-*/

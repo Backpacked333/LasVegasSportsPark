@@ -434,6 +434,11 @@ describe('point of sale (FIN-06; §3.16 POS, SPK-PAY-002/008/010/012, DEC-016, D
       paymentStatus: 'unknown',
     });
     const attemptId = unknown.body.tenders[0].paymentAttemptId as string;
+    // SPK-PAY-007 (management walkthrough issue 1): an unknown card is never paid, so the sale
+    // has no receipt yet; the staff receipt page reads the sale first and does not ask.
+    const early = await t.http.get(`/v1/pos-sales/${s.id}/receipt`).set(desk.header);
+    expect(early.status).toBe(409);
+    expect(early.body.details).toMatchObject({ code: 'RECEIPT_NOT_AVAILABLE', status: 'open' });
     // SPK-PAY-007: no second card charge while the outcome is unknown; void is refused too.
     const second = await post(t, `/v1/pos-sales/${s.id}/tenders`, desk.header, {
       kind: 'card',
@@ -453,6 +458,7 @@ describe('point of sale (FIN-06; §3.16 POS, SPK-PAY-002/008/010/012, DEC-016, D
     const paid = await t.http.get(`/v1/pos-sales/${s.id}`).set(desk.header);
     expect(paid.body).toMatchObject({ status: 'paid', settledMinor: 4_000, pendingMinor: 0 });
     expect(paid.body.tenders[0]).toMatchObject({ status: 'settled', paymentStatus: 'succeeded' });
+    expect((await t.http.get(`/v1/pos-sales/${s.id}/receipt`).set(desk.header)).status).toBe(200);
     await worker(t).runOnce();
     const journals = await t.db
       .selectFrom('journals')

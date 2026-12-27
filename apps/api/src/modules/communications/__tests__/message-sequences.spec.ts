@@ -754,10 +754,11 @@ describe('message templates and sequences (SPK-COMMS-009, proposed amendment PA-
     };
     // the one who opted out receives nothing, on any channel
     expect(channelsOf(optsOut)).toEqual([]);
-    // the one who joined after the confirmation receives it; so do the others
-    expect(channelsOf(joined)).toEqual(['email', 'in_app']);
-    expect(channelsOf(stays)).toEqual(['email', 'in_app']);
-    expect(channelsOf(squad.captain)).toEqual(['email', 'in_app']);
+    // the one who joined after the confirmation receives it; so do the others: in the app, since
+    // promotional email is sent only to a person who asked for it (SPK-COMMS-007)
+    expect(channelsOf(joined)).toEqual(['in_app']);
+    expect(channelsOf(stays)).toEqual(['in_app']);
+    expect(channelsOf(squad.captain)).toEqual(['in_app']);
     const notice = await t.db
       .selectFrom('notifications')
       .select(['category', 'kind'])

@@ -28,9 +28,9 @@ export const FieldEvents = {
     }),
   ),
   /**
-   * League staff reminded a fixture's captains that its result is missing (SPK-RESULT-001).
-   * Communications delivers one notice per recipient; until it subscribes, the reminder is
-   * recorded and nothing is sent.
+   * League staff asked for a fixture's missing result (SPK-RESULT-001): `officialPersonIds` are
+   * the accepted officials, who submit it; `recipientPersonIds` are the captains, who cannot and
+   * are asked to send the score to the league office. Communications delivers both notices.
    */
   resultReminderRequested: defineEvent(
     'competition.result_reminder_requested',
@@ -39,6 +39,8 @@ export const FieldEvents = {
       fixtureId: z.uuid(),
       teamEntryIds: z.array(z.uuid()),
       recipientPersonIds: z.array(z.uuid()),
+      /** Absent on events recorded before officials were reminded. */
+      officialPersonIds: z.array(z.uuid()).optional(),
       message: z.string().nullable(),
       facilityId: z.uuid().nullable(),
     }),

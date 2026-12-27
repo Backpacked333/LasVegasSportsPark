@@ -7,6 +7,7 @@
  * by the API (SPK-UX-006), one failed delivery retried with a reason (COM-02), people added to an
  * audience by the staff person search (ID-02).
  */
+import type { Schema } from '@sportspark/api-client';
 import { apiErrorBody, fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -20,6 +21,8 @@ import {
   personNames,
 } from '../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { getErrorCode } from '../../../testing/error-code';
 
 const NOTICE = '0192f1a0-0000-7000-8000-0000000003a1';
 const RECIPIENT_A = '0192f1a0-0000-7000-8000-0000000003b1';
@@ -150,6 +153,34 @@ const DELIVERIES = {
   },
 };
 
+type ChannelCount = Schema<'AudienceCount'>['channels'][number];
+
+function channelCount(
+  channel: ChannelCount['channel'],
+  over: Partial<ChannelCount> = {},
+): ChannelCount {
+  return {
+    channel,
+    available: true,
+    reachable: 0,
+    optedOut: 0,
+    offByDefault: 0,
+    noProvider: 0,
+    noAddress: 0,
+    ...over,
+  };
+}
+
+function notSeen(
+  recipientId: string,
+  personId: string,
+  displayName: string,
+  reason: Schema<'NotSeenPerson'>['reason'],
+  phones: string[] | null,
+): Schema<'NotSeenPerson'> {
+  return { recipientId, personId, displayName, reason, phones };
+}
+
 function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHandler> {
   return {
     'GET /me': oneFacilityMe(),
@@ -164,6 +195,67 @@ function routes(extra: Record<string, FakeHandler> = {}): Record<string, FakeHan
 
 describe('SCR-S-39 MessageComposerScreen', () => {
   beforeEach(() => window.localStorage.clear());
+
+  it('SPK-COMMS-001 (walkthrough issue 14): a division is added to the audience by name, as its approved teams, never by typing record ids', async () => {
+    const user = userEvent.setup();
+    const SEASON = '0192f1a0-0000-7000-8000-0000000005e1';
+    const REC = '0192f1a0-0000-7000-8000-0000000005d2';
+    const PREM = '0192f1a0-0000-7000-8000-0000000005d1';
+    const entry = (id: string, teamName: string, divisionId: string, status = 'approved') => ({
+      id,
+      seasonId: SEASON,
+      divisionId,
+      teamId: id,
+      teamName,
+      status,
+    });
+    const app = createTestApp({
+      routes: routes({
+        'GET /seasons': {
+          status: 200,
+          body: [{ id: SEASON, name: 'Winter season', status: 'active' }],
+        },
+        'GET /divisions': {
+          status: 200,
+          body: [
+            { id: PREM, name: 'Premier' },
+            { id: REC, name: 'Recreational' },
+          ],
+        },
+        'GET /team-entries': {
+          status: 200,
+          body: [
+            entry('0192f1a0-0000-7000-8000-0000000005a1', 'Cactus Kickers', REC),
+            entry('0192f1a0-0000-7000-8000-0000000005a2', 'Sandstorm SC', REC),
+            entry('0192f1a0-0000-7000-8000-0000000005a3', 'Desert Foxes', PREM),
+            entry('0192f1a0-0000-7000-8000-0000000005a4', 'Waiting FC', REC, 'waiting'),
+          ],
+        },
+      }),
+    });
+    render(app.at('/communications/compose'));
+    const teams = await screen.findByRole('group', { name: 'Add teams to the audience' });
+    // The choices arrive with the reads; choose once they are there.
+    await within(teams).findByRole('option', { name: 'Winter season' });
+    await user.selectOptions(within(teams).getByLabelText('Season'), SEASON);
+    await within(teams).findByRole('option', { name: 'Recreational' });
+    await user.selectOptions(within(teams).getByLabelText('Division'), REC);
+    await user.click(
+      await within(teams).findByRole('button', { name: 'Add every team of Recreational (2)' }),
+    );
+    const chosen = screen.getByRole('list', { name: 'Teams chosen' });
+    expect(within(chosen).getByText('Cactus Kickers')).toBeInTheDocument();
+    expect(within(chosen).getByText('Sandstorm SC')).toBeInTheDocument();
+    expect(
+      within(chosen)
+        .getAllByRole('listitem')
+        .map((li) => li.getAttribute('data-team-entry-id')),
+    ).toEqual(['0192f1a0-0000-7000-8000-0000000005a1', '0192f1a0-0000-7000-8000-0000000005a2']);
+    expect(screen.queryByText(/0192f1a0-0000-7000-8000-0000000005a1/)).toBeNull();
+    expect(screen.queryByLabelText(/record ids/)).toBeNull();
+    expect(within(teams).getAllByText('In the audience')).toHaveLength(2);
+    expect(within(teams).queryByText('Waiting FC')).toBeNull();
+  });
 
   it('SPK-COMMS-006: composes against an audience, previews names and a count without contact details, and confirms the send', async () => {
     const user = userEvent.setup();
@@ -196,7 +288,7 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     });
     render(app.at('/communications/compose'));
     const form = await screen.findByRole('form', { name: 'Compose a message' });
-    expect(within(form).getByText(/DEC-012, DEC-062/)).toBeInTheDocument();
+    expectNothingUndecided(form);
 
     await user.click(within(form).getByRole('button', { name: 'Preview recipients' }));
     expect(within(form).getByText('Choose essential or promotional.')).toBeInTheDocument();
@@ -275,11 +367,12 @@ describe('SCR-S-39 MessageComposerScreen', () => {
             category: 'promotional',
             count: 12,
             unreachable: 1,
+            noAccount: 2,
             channels: [
-              { channel: 'in_app', reachable: 12, optedOut: 0, offByDefault: 0, noProvider: 0 },
-              { channel: 'push', reachable: 0, optedOut: 0, offByDefault: 12, noProvider: 0 },
-              { channel: 'email', reachable: 9, optedOut: 3, offByDefault: 0, noProvider: 0 },
-              { channel: 'sms', reachable: 0, optedOut: 0, offByDefault: 12, noProvider: 0 },
+              channelCount('in_app', { reachable: 10, noAddress: 2 }),
+              channelCount('push', { offByDefault: 12 }),
+              channelCount('email', { reachable: 8, optedOut: 3, noAddress: 1 }),
+              channelCount('sms', { available: false, noProvider: 12 }),
             ],
             pendingDecisions: ['DEC-012', 'DEC-062'],
           },
@@ -296,9 +389,21 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     const count = await within(rail).findByTestId('audience-count');
     expect(count).toHaveTextContent('12 recipients now');
     const channels = within(count).getByRole('list', { name: 'Recipients by channel' });
-    expect(channels).toHaveTextContent('Email 9 · 3 opted out');
+    // SPK-COMMS-004: nobody counts as reached who has no way to receive it.
+    expect(channels).toHaveTextContent('In the app 10 · 2 without an account');
+    expect(channels).toHaveTextContent('Email 8 · 3 opted out · 1 without a confirmed address');
     expect(channels).toHaveTextContent('Push 0 · 12 off by default');
-    expect(count).toHaveTextContent('DEC-012, DEC-062');
+    expect(channels).toHaveTextContent('SMS Not in use');
+    expect(within(count).getByTestId('audience-unreachable')).toHaveTextContent(
+      '1 person cannot be reached (2 without an account). Call them.',
+    );
+    // Email is in use here, so nothing claims the app is the only way out.
+    expect(within(count).queryByTestId('only-in-app')).toBeNull();
+    expect(count.querySelector('[data-decisions]')).toHaveAttribute(
+      'data-decisions',
+      'DEC-012 DEC-062',
+    );
+    expect(count).not.toHaveTextContent(/DEC-/);
     const call = app.fake.requests.find((r) => r.route === '/notification-audience-counts');
     expect(call?.body).toMatchObject({
       kind: 'staff_broadcast',
@@ -307,6 +412,80 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     });
     // The preview step (names) has not run.
     expect(app.fake.requests.some((r) => r.route === '/notifications/{id}/recipients')).toBe(false);
+  });
+
+  it('SPK-COMMS-004: while messages go out only in the app, the composer says to call about anything urgent', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: routes({
+        'POST /notification-audience-counts': {
+          status: 200,
+          body: {
+            resolvedAt: '2026-10-24T12:00:00.000Z',
+            category: 'operational',
+            count: 3,
+            unreachable: 2,
+            noAccount: 2,
+            channels: [
+              channelCount('in_app', { reachable: 1, noAddress: 2 }),
+              ...(['push', 'email', 'sms'] as const).map((channel) =>
+                channelCount(channel, { available: false, noProvider: 3 }),
+              ),
+            ],
+            pendingDecisions: [],
+          },
+        },
+      }),
+    });
+    render(app.at('/communications/compose'));
+    const form = await screen.findByRole('form', { name: 'Compose a message' });
+    await user.click(within(form).getByRole('checkbox', { name: 'Front desk' }));
+    await user.click(within(form).getByRole('radio', { name: /Essential/ }));
+    const count = await screen.findByTestId('audience-count');
+    expect(within(count).getByTestId('only-in-app')).toHaveTextContent(
+      'Messages are only shown in the app: no email, text or push goes out. Call people about anything urgent.',
+    );
+    expect(within(count).getByTestId('audience-unreachable')).toHaveTextContent(
+      '2 people cannot be reached (2 without an account). Call them.',
+    );
+  });
+
+  it('SPK-COMMS-005, SPK-SCHED-008: a notice shows its old and new details in words, never raw fields', async () => {
+    const at = (start: string, end: string) => ({
+      kind: 'practice',
+      status: 'published',
+      title: 'U10 practice',
+      scheduledStart: start,
+      scheduledEnd: end,
+      timezone: 'America/Los_Angeles',
+      facilityId: FACILITY_A,
+      resources: [{ id: RECIPIENT_A, name: 'Field 2' }],
+    });
+    const show = (details: Record<string, unknown>) => {
+      const app = createTestApp({
+        routes: {
+          'GET /notifications/{id}': {
+            status: 200,
+            body: { ...notification('dispatched', 3), ...details },
+          },
+        },
+      });
+      return render(app.at(`/communications/notifications/${NOTICE}`));
+    };
+    const moved = show({
+      detailsBefore: at('2026-11-21T18:00:00.000Z', '2026-11-21T19:00:00.000Z'),
+      detailsAfter: at('2026-11-21T20:00:00.000Z', '2026-11-21T21:00:00.000Z'),
+    });
+    expect(await screen.findByText(/10:00.*at Field 2/)).toBeInTheDocument();
+    expect(screen.getByText(/12:00.*at Field 2/)).toBeInTheDocument();
+    expect(moved.container.textContent).not.toMatch(/2026-11-21T|0192f1a0|resources|\{/i);
+    moved.unmount();
+
+    // Details that only say what the notice opens hold nothing to read.
+    const offer = show({ detailsAfter: { waitlistEntryId: RECIPIENT_B } });
+    await screen.findByText('Use the north entrance today.');
+    expect(screen.queryByText('Before')).toBeNull();
+    expect(offer.container.textContent).not.toMatch(/0192f1a0|entry id/i);
   });
 
   it('explains an audience that resolves to nobody', async () => {
@@ -355,6 +534,22 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: routes({
+        'GET /people': {
+          status: 200,
+          body: {
+            items: [
+              {
+                id: ADULT,
+                givenName: 'Sam',
+                familyName: 'Rivera',
+                kind: 'adult',
+                status: 'active',
+                matchedOn: 'name',
+              },
+            ],
+            nextCursor: null,
+          },
+        },
         'POST /notifications': {
           status: 403,
           body: apiErrorBody('ACCESS_DENIED', {
@@ -367,7 +562,16 @@ describe('SCR-S-39 MessageComposerScreen', () => {
     render(app.at('/communications/compose'));
     const form = await screen.findByRole('form', { name: 'Compose a message' });
     await user.click(within(form).getByRole('radio', { name: 'Promotional message' }));
-    await user.type(within(form).getByLabelText('Named people (record ids, one per line)'), ADULT);
+    await user.click(within(form).getByRole('radio', { name: 'A named recipient' }));
+    const search = within(form).getByRole('search', { name: 'Find a person to add' });
+    await user.type(within(search).getByLabelText('Find a person to add'), 'Sam');
+    await user.click(within(search).getByRole('button', { name: 'Search' }));
+    await user.click(await within(form).findByRole('button', { name: 'Add Sam Rivera' }));
+    expect(
+      await within(within(form).getByRole('list', { name: 'Named people chosen' })).findByText(
+        'Sam Rivera',
+      ),
+    ).toBeInTheDocument();
     await user.type(within(form).getByLabelText('Title'), 'Autumn camp');
     await user.type(within(form).getByLabelText('Message'), 'Places are open.');
     await user.click(within(form).getByRole('button', { name: 'Preview recipients' }));
@@ -459,13 +663,13 @@ describe('SCR-S-40 Delivery status', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Retry the failed delivery/ })).toBeNull();
     // SPK-UX-006: recipients by the name the API gives, never a contact detail.
-    const first = 'Sam Rivera (staff role: front_desk)';
+    const first = 'Sam Rivera (staff role: Front desk)';
     const sam = await screen.findByRole('listitem', { name: first });
     const deliveries = within(sam).getByRole('list', { name: `Deliveries to ${first}` });
     // SPK-COMMS-006: recipients are not read one by one (the person read carries contacts).
     expect(app.fake.requests.some((r) => r.route === '/people/{id}')).toBe(false);
     expect(
-      screen.getByRole('listitem', { name: 'Robin Park (staff role: front_desk)' }),
+      screen.getByRole('listitem', { name: 'Robin Park (staff role: Front desk)' }),
     ).toBeInTheDocument();
     expect(within(deliveries).getByText(/Push/)).toBeInTheDocument();
     expect(within(deliveries).getByText(/Provider rejected/)).toBeInTheDocument();
@@ -474,6 +678,77 @@ describe('SCR-S-40 Delivery status', () => {
         'A push notification is not proof of delivery: only confirmed deliveries say so.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('SPK-UX-006: names the people who have not seen the notice, why, and the number to call where the reader may see it', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /notifications/{id}': { status: 200, body: notification('dispatched') },
+        'GET /notifications/{id}/deliveries': {
+          status: 200,
+          body: {
+            ...DELIVERIES.body,
+            attempts: [
+              attempt('0192f1a0-0000-7000-8000-0000000003c1', RECIPIENT_A, 'in_app', 'queued'),
+            ],
+          },
+        },
+        'GET /notifications/{id}/not-seen': {
+          status: 200,
+          body: {
+            notificationId: NOTICE,
+            worthACall: true,
+            total: 3,
+            people: [
+              notSeen(RECIPIENT_A, ADULT, 'Sam Rivera', 'no_account', ['+17025550103']),
+              notSeen(RECIPIENT_B, CHILD_1, 'Robin Park', 'not_opened', []),
+              notSeen(NOTICE, CHILD_2, 'Alex Rivera', 'on_its_way', null),
+            ],
+          },
+        },
+      }),
+    });
+    render(app.at(`/communications/notifications/${NOTICE}`));
+    const section = await screen.findByTestId('not-seen');
+    expect(
+      within(section).getByRole('heading', { name: 'Not seen yet: call these people (3)' }),
+    ).toBeInTheDocument();
+    const [sam, robin, alex] = within(section).getAllByRole('listitem');
+    expect(sam).toHaveTextContent('No account, so they cannot see it');
+    expect(within(sam!).getByRole('link', { name: '+17025550103' })).toHaveAttribute(
+      'href',
+      'tel:+17025550103',
+    );
+    expect(within(sam!).getByRole('link', { name: 'Sam Rivera' })).toHaveAttribute(
+      'href',
+      `/people/${ADULT}`,
+    );
+    expect(robin).toHaveTextContent('Has not opened it');
+    expect(robin).toHaveTextContent('No phone number on record');
+    expect(alex).toHaveTextContent('Ask the front desk for their phone number');
+    // SPK-COMMS-004: the copy of somebody who cannot sign in is waiting, not delivered.
+    const deliveries = await screen.findByRole('list', { name: 'Recipients and deliveries' });
+    expect(within(deliveries).getByText('Waiting: no account yet')).toBeInTheDocument();
+  });
+
+  it('SPK-UX-006: a notice that can wait has no list of people to call', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /notifications/{id}': { status: 200, body: notification('dispatched') },
+        'GET /notifications/{id}/deliveries': DELIVERIES,
+        'GET /notifications/{id}/not-seen': {
+          status: 200,
+          body: { notificationId: NOTICE, worthACall: false, total: 0, people: [] },
+        },
+      }),
+    });
+    render(app.at(`/communications/notifications/${NOTICE}`));
+    await screen.findByRole('list', { name: 'Deliveries by state' });
+    await waitFor(() =>
+      expect(app.fake.requests.some((x) => x.route === '/notifications/{id}/not-seen')).toBe(true),
+    );
+    expect(screen.queryByTestId('not-seen')).toBeNull();
+    expect(screen.queryByTestId('not-seen-unavailable')).toBeNull();
   });
 
   it('lists messages for the selected facility with their status', async () => {
@@ -520,7 +795,7 @@ describe('SCR-S-40 Delivery status', () => {
     render(app.at(`/communications/notifications/${NOTICE}`));
     // FACILITY_A is America/Los_Angeles in the Today feed: 16:30Z is 09:30 PDT on any device.
     expect(
-      await screen.findByText(/Delivered no earlier than .*09:30 (PDT|GMT-7)/),
+      await screen.findByText(/Delivered no earlier than .*9:30 AM (PDT|GMT-7)/),
     ).toBeInTheDocument();
   });
 
@@ -559,7 +834,7 @@ describe('SCR-S-40 Delivery status', () => {
         }),
       });
       render(app.at(`/communications/notifications/${NOTICE}`));
-      const label = 'Email to Sam Rivera (staff role: front_desk)';
+      const label = 'Email to Sam Rivera (staff role: Front desk)';
       await user.click(
         await screen.findByRole('button', { name: `Retry the failed delivery: ${label}` }),
       );
@@ -609,7 +884,9 @@ describe('SCR-S-40 Delivery status', () => {
       await user.type(screen.getByLabelText('Reason for retrying'), 'Address corrected');
       await user.click(screen.getByRole('button', { name: 'Confirm retry' }));
       expect(await screen.findByText(/A newer notice replaced this one/)).toBeInTheDocument();
-      expect(screen.getByTestId('state-error')).toHaveTextContent('RESOURCE_CONFLICT');
+      expect(
+        getErrorCode(screen.getByTestId('state-error'), 'RESOURCE_CONFLICT'),
+      ).toBeInTheDocument();
       expect(screen.queryByText('Retry queued')).toBeNull();
     });
 
@@ -672,7 +949,7 @@ describe('R4-COMMS-AUTOMATION-07 / §4.11 recording an unknown delivery outcome'
       }),
     });
     render(app.at(`/communications/notifications/${NOTICE}`));
-    const label = 'Push to Sam Rivera (staff role: front_desk)';
+    const label = 'Push to Sam Rivera (staff role: Front desk)';
     await user.click(await screen.findByRole('button', { name: `Record the outcome: ${label}` }));
     // Only the unknown push is offered: not the failed email nor the in-app copy.
     expect(screen.getAllByRole('button', { name: /^Record the outcome:/ })).toHaveLength(1);
@@ -732,11 +1009,12 @@ describe('SCR-S-39 audience by name (ID-02)', () => {
     await user.type(within(search).getByLabelText('Find a person to add'), 'Alex');
     await user.click(within(search).getByRole('button', { name: 'Search' }));
     await user.click(await within(form).findByRole('button', { name: 'Add Alex Rivera' }));
-    expect(within(form).getByLabelText('Participants (record ids, one per line)')).toHaveValue(
-      CHILD_2,
-    );
-    expect(await within(form).findByText('Participants: Alex Rivera')).toBeInTheDocument();
+    const participants = within(form).getByRole('list', { name: 'Participants chosen' });
+    expect(await within(participants).findByText('Alex Rivera')).toBeInTheDocument();
+    expect(within(participants).getByRole('listitem')).toHaveAttribute('data-person-id', CHILD_2);
     // The search did not submit the composer.
-    expect(app.fake.requests.some((r) => r.route === '/notifications')).toBe(false);
+    expect(app.fake.requests.some((r) => r.method === 'POST' && r.route === '/notifications')).toBe(
+      false,
+    );
   });
 });

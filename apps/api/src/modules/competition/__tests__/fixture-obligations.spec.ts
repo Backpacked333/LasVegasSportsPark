@@ -3,9 +3,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OutboxDispatcher, UnitOfWork } from '../../../kernel';
 import { staffPrincipal, type TestApp } from '../../../testing';
 import {
+  ClosuresService,
   EventsService,
   ScheduleDraftsService,
   at,
+  createAppliedClosure,
   seedPitchWithHalves,
   type PitchFixture,
 } from '../../scheduling';
@@ -455,5 +457,104 @@ describe('R3-TRACE-A-04: a canceled fixture game is a remaining obligation', () 
       },
     });
     expect(await fixtureRow(f1)).toEqual({ status: 'unscheduled', scheduling_event_id: null });
+  });
+
+  it('SPK-FIX-002 / SPK-SCHED-009: a closure takes the date of a game; the season lists it as needing a date; the league manager gives it a new one, the follow-up closes, and its result counts', async () => {
+    const { seasonId, fixtures } = await seasonWithFixtures(2);
+    const [lost, kept] = fixtures as [string, string];
+    await fixtureCommand(lost, { action: 'schedule', schedule: scheduleOn('2027-03-06') });
+    await fixtureCommand(kept, { action: 'schedule', schedule: scheduleOn('2027-03-13') });
+    await settle();
+    const needsDate = async () => {
+      const res = await t.http
+        .get(`/v1/seasons/${seasonId}/fixtures?needsDate=true`)
+        .set(leagueManager.header);
+      expect(res.status).toBe(200);
+      return (res.body.items as Array<{ id: string; status: string }>).map((f) => [f.id, f.status]);
+    };
+    expect(await needsDate()).toEqual([]);
+
+    await createAppliedClosure(t.app.get(ClosuresService), {
+      organizationId: t.organizationId,
+      facilityId: t.facilityId,
+      start: at('2027-03-06', '00:00'),
+      end: at('2027-03-07', '00:00'),
+      mode: 'cancel_affected',
+      reason: 'Flooded',
+    });
+    await settle();
+    expect(await needsDate()).toEqual([[lost, 'postponed']]);
+    expect(await incompleteSeason(seasonId)).toHaveLength(1);
+
+    // The closed day is refused with what is in the way; the game keeps waiting for a date.
+    const clash = await t.http
+      .patch(`/v1/fixtures/${lost}`)
+      .set(leagueManager.header)
+      .set('Idempotency-Key', key())
+      .send({
+        action: 'schedule',
+        expectedRevision: await fixtureRevision(lost),
+        schedule: scheduleOn('2027-03-06'),
+      });
+    expect(clash.status).toBe(409);
+    expect(clash.body.code).toBe('RESOURCE_CONFLICT');
+    expect(await needsDate()).toEqual([[lost, 'postponed']]);
+
+    await fixtureCommand(lost, {
+      action: 'schedule',
+      schedule: scheduleOn('2027-03-20'),
+      reason: 'New date after the flood',
+    });
+    await settle();
+    expect(await needsDate()).toEqual([]);
+    const [followUp] = await incompleteSeason(seasonId);
+    expect(followUp).toMatchObject({ status: 'resolved' });
+
+    t.clock.set(new Date(at('2027-03-20', '16:30')));
+    const submitted = await t.http
+      .post(`/v1/fixtures/${lost}/results`)
+      .set(leagueManager.header)
+      .set('Idempotency-Key', key())
+      .send({ classification: 'completed', homeScore: 2, awayScore: 1 });
+    expect(submitted.status, JSON.stringify(submitted.body)).toBe(201);
+    const published = await t.http
+      .post(`/v1/results/${submitted.body.id}/publish`)
+      .set(leagueManager.header)
+      .set('Idempotency-Key', key())
+      .send({ expectedRevision: submitted.body.revision });
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    expect(
+      (published.body.standings.rows as Array<{ played: number; points: number }>)
+        .map((r) => [r.played, r.points])
+        .sort(),
+    ).toEqual([
+      [0, 0],
+      [1, 0],
+      [1, 3],
+    ]);
+  });
+
+  it('SPK-FIX-002: the list of games that need a date leaves byes out and is not combined with a state', async () => {
+    const { seasonId, fixtures } = await seasonWithFixtures(1);
+    const row = await t.db
+      .selectFrom('fixtures')
+      .select(['home_entry_id', 'division_id'])
+      .where('id', '=', fixtures[0] as string)
+      .executeTakeFirstOrThrow();
+    await createFixtureFixture(t, {
+      seasonId,
+      divisionId: row.division_id as string,
+      homeEntryId: row.home_entry_id,
+      awayEntryId: null,
+      round: 9,
+    });
+    const list = await t.http
+      .get(`/v1/seasons/${seasonId}/fixtures?needsDate=true`)
+      .set(leagueManager.header);
+    expect((list.body.items as Array<{ id: string }>).map((f) => f.id)).toEqual(fixtures);
+    const both = await t.http
+      .get(`/v1/seasons/${seasonId}/fixtures?needsDate=true&status=postponed`)
+      .set(leagueManager.header);
+    expect(both.status).toBe(400);
   });
 });

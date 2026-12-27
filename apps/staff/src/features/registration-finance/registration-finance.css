@@ -149,3 +149,75 @@ h2 + .rf-section-nav,
 .rf-locked {
   margin: var(--space-2) 0;
 }
+/* The three ways to pay as large buttons (front desk tablet). */
+.rf-tender-kinds {
+  border: 0;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  min-width: 0;
+}
+.rf-tender-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+.rf-tender-row label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  text-align: center;
+  cursor: pointer;
+}
+.rf-tender-row label[data-chosen] {
+  border-color: var(--pitch);
+  outline: 1px solid var(--pitch);
+  font-weight: 600;
+}
+.rf-tender-row label:focus-within {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* A receipt for a payment taken at the desk; printed on its own. */
+.desk-receipt {
+  border: 1px dashed var(--color-border);
+  border-radius: 6px;
+  padding: var(--space-3) var(--space-4);
+  max-width: 380px;
+}
+.desk-receipt h4,
+.desk-receipt p {
+  margin: 0 0 var(--space-2);
+}
+.desk-receipt-place {
+  font-weight: 600;
+}
+.desk-receipt ul {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+}
+.desk-receipt li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+@media print {
+  body:has(.desk-receipt) * {
+    visibility: hidden;
+  }
+  .desk-receipt,
+  .desk-receipt * {
+    visibility: visible;
+  }
+  .desk-receipt {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 0;
+  }
+}

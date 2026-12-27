@@ -4,6 +4,7 @@
  * relationship is visible. Only resources the API listed can be chosen, so an area outside the
  * inventory cannot be entered (SCR-S-42 validation failure "affected area not in inventory").
  */
+import { plainWords } from '../../ui/StatusBadge';
 import type { Schema } from '@sportspark/api-client';
 import { useId } from 'react';
 import { orderedInventory } from './inventory';
@@ -57,7 +58,7 @@ export function ResourceChecklist({
             }}
           />{' '}
           {resource.name} ({RESOURCE_KIND_LABEL[resource.kind]}
-          {resource.status !== 'active' ? `, ${resource.status}` : ''})
+          {resource.status !== 'active' ? `, ${plainWords(resource.status)}` : ''})
         </label>
       ))}
       {error ? (

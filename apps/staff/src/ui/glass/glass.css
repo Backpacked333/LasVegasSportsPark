@@ -249,6 +249,12 @@
 .glass-track-scroll a {
   white-space: nowrap;
 }
+/* The row's place while the viewer's tabs are not known yet: the height of a tab. */
+.glass-track-held {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+}
 /* Phones: one row of tabs that scrolls sideways, instead of a block of wrapped rows. */
 @media (max-width: 640px) {
   .glass.glass-track .glass-track-scroll > ul {

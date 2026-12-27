@@ -5,7 +5,7 @@ import { ReportingActions } from '../reporting.actions';
 import { REPORTING_SETTING_NAMES } from '../reporting.settings';
 import { localDays, metricValue } from '../reporting.shared';
 
-type Source = 'registration' | 'point_of_sale' | 'point_of_sale_open_amount';
+type Source = 'registration' | 'charge' | 'point_of_sale' | 'point_of_sale_open_amount';
 
 interface LineTotals {
   source: Source;
@@ -32,6 +32,10 @@ const OPEN_AMOUNT_KIND = 'open_amount';
  * refunds are not split by product line here (an order's refund is not tied to one line); the
  * payment reconciliation report states them.
  *
+ * SPK-PAY-004: a team fee, and any other charge that belongs to no order, is its own source
+ * (`charge`, views of migration 1312) on the day it was charged; a canceled one counts what had
+ * been paid of it, and money given back is an adjustment beside it, as a return is.
+ *
  * SPK-PAY-016 (proposed amendment PA-08, DEC-102 pending): open-amount register lines are not
  * products. Each is listed apart as its own row (source `point_of_sale_open_amount`, views of
  * migration 1310) with its description, its reason category, the revenue category it books to
@@ -49,7 +53,7 @@ export class SalesReport {
     scope: 'facility',
     pointInTime: 'partial',
     pointInTimeNote:
-      'Fulfillment and payment instants after the as-of instant are ignored; a later cancellation of a fulfilled order is current state, so the stored run is the reproducible record.',
+      'Fulfillment, payment and charge instants after the as-of instant are ignored; a later cancellation of a fulfilled order or of a charge is current state, so the stored run is the reproducible record.',
     settings: [REPORTING_SETTING_NAMES.operatingDayStart],
     compute: async (ctx, params) => this.compute(ctx, params),
   };
@@ -98,6 +102,34 @@ export class SalesReport {
       const t = entry('registration', l.offering_kind, l.currency);
       t.lines += 1;
       t.salesMinor += Number(l.total_minor);
+    }
+
+    // SPK-PAY-004: team fees and other charges that belong to no order; an order's is its line above.
+    const charges = await ctx.db
+      .selectFrom('reporting_charges_v')
+      .select(['charge_kind', 'currency', 'amount_minor'])
+      .where('organization_id', '=', ctx.organizationId)
+      .where('facility_id', '=', facility.id)
+      .where('charged_at', '>=', spanStart)
+      .where('charged_at', '<', spanEnd)
+      .where('charged_at', '<=', ctx.asOf)
+      .execute();
+    for (const c of charges) {
+      const t = entry('charge', c.charge_kind, c.currency);
+      t.lines += 1;
+      t.salesMinor += Number(c.amount_minor);
+    }
+    const chargeRefunds = await ctx.db
+      .selectFrom('reporting_charge_refunds_v')
+      .select(['charge_kind', 'currency', 'amount_minor'])
+      .where('organization_id', '=', ctx.organizationId)
+      .where('facility_id', '=', facility.id)
+      .where('refunded_at', '>=', spanStart)
+      .where('refunded_at', '<', spanEnd)
+      .where('refunded_at', '<=', ctx.asOf)
+      .execute();
+    for (const r of chargeRefunds) {
+      entry('charge', r.charge_kind, r.currency).adjustmentsMinor += Number(r.amount_minor);
     }
 
     const posLines = await ctx.db
@@ -236,7 +268,7 @@ export class SalesReport {
         currency: t.currency,
         lines: t.lines,
         salesMinor: t.salesMinor,
-        returnsMinor: t.source === 'point_of_sale' ? t.adjustmentsMinor : null,
+        returnsMinor: t.source === 'registration' ? null : t.adjustmentsMinor,
         shareOfSales: share(t.salesMinor, t.currency),
       }));
     // SPK-PAY-016 (proposed): each open-amount line is its own row, after the product lines, with
@@ -275,15 +307,16 @@ export class SalesReport {
         column('currency', 'Currency'),
         column('lines', 'Lines', 'count'),
         column('salesMinor', 'Sales (minor units)', 'minor_units'),
-        column('returnsMinor', 'Point-of-sale returns (minor units)', 'minor_units'),
+        column('returnsMinor', 'Returned or given back (minor units)', 'minor_units'),
         column('shareOfSales', 'Share of sales in the currency', 'ratio'),
       ],
       rows,
       disclosures: [
         'Sales, not recognized revenue (SPK-PAY-011): registration order lines of fulfilled orders by the instant they were fulfilled, and point-of-sale lines of paid sales by the instant the sale was paid, at their line totals with approved taxes and fees included, as charged.',
-        'Product lines are registration offering kinds and point-of-sale product kinds; amounts in different currencies are never added together.',
+        'Team fees and other charges that belong to no order are their own source, on the day they were charged; a canceled charge counts what had been paid of it. A charge for which no facility is known is in no facility’s figures, and neither is an opening balance brought over by an import.',
+        'Product lines are registration offering kinds, kinds of charge and point-of-sale product kinds; amounts in different currencies are never added together.',
         'Open-amount register lines (proposed, SPK-PAY-016; DEC-102 pending) are not products: each is listed apart as its own row, with its description, its reason category, the revenue category it books to and whether a second approval was needed; MET-109 and MET-110 add them up by reason category under their own source.',
-        'Point-of-sale returns are adjustments shown beside the sales, never netted. Registration refunds are not split by product line here: see the payment reconciliation report.',
+        'Point-of-sale returns, and money given back of a team fee or another charge, are adjustments shown beside the sales, never netted. Registration refunds are not split by product line here: see the payment reconciliation report.',
         `Facility-local operating days in ${tz} (DEC-001 operating day start).`,
       ],
     };

@@ -27,6 +27,7 @@
  * not built (POL-038, DEC-007).
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -557,10 +558,7 @@ function Detail({ enrollment }: { enrollment: Enrollment }) {
               ? formatMoney(enrollment.price.basePriceMinor, enrollment.price.currency)
               : 'Not priced',
           ],
-          [
-            'Registered by',
-            `${enrollment.registeredBy.actorLabel} (${enrollment.registeredBy.kind})`,
-          ],
+          ['Registered by', <ActorName key="by" actor={enrollment.registeredBy} />],
           ['Time zone', zone ?? 'Not known: times are shown in UTC'],
           ['Revision', String(enrollment.revision)],
         ]}
@@ -615,7 +613,7 @@ function Detail({ enrollment }: { enrollment: Enrollment }) {
         <p>
           Canceling shows its financial consequence first and needs the customer&apos;s acceptance:{' '}
           <Link to={`/registrations/enrollments/${enrollment.id}`}>
-            cancel or transfer this membership (SCR-S-27)
+            cancel or transfer this membership
           </Link>
           .
         </p>

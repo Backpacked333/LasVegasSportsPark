@@ -2,8 +2,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Principal, StaffRole } from '@sportspark/contracts';
 import type { Db } from '@sportspark/db';
 import {
+  APP_CONFIG,
+  carriedMemberships,
   CLOCK,
   DATABASE,
+  hasSecondStep,
+  type AppConfig,
   type Clock,
   type PrincipalResolverPort,
   type VerifiedIdentity,
@@ -83,12 +87,18 @@ export function buildPrincipal(
  * staff memberships in effect at the clock → Principal. Anything missing or disabled resolves to
  * null, which the kernel guard reports as unauthenticated. The organization comes from the account
  * row, never from the token or the request (§4.8).
+ *
+ * §4.14, DEC-091: a membership with a role that needs the second sign-in step counts only when the
+ * token proves that step (`AUTH_SECOND_STEP_ROLES`, `AUTH_SECOND_STEP_CLAIMS`). This is the one
+ * place every request passes, so a token refreshed, obtained through a redirect or from the mobile
+ * app is held to the same rule: the claims decide, never how the token was obtained.
  */
 @Injectable()
 export class PrincipalResolver implements PrincipalResolverPort {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async resolve(identity: VerifiedIdentity): Promise<Principal | null> {
@@ -133,10 +143,22 @@ export class PrincipalResolver implements PrincipalResolverPort {
         .execute();
     }
 
-    return buildPrincipal(
-      { id: account.id, organizationId: account.organization_id, personId: account.person_id },
+    const proofs = this.config.AUTH_SECOND_STEP_CLAIMS;
+    const { carried, withheld } = carriedMemberships(
       memberships,
+      // Without a way to tell, nobody is asked: only a developer's machine runs like that.
+      proofs.length === 0 || hasSecondStep(identity.claims, proofs),
+      this.config.AUTH_SECOND_STEP_ROLES,
+    );
+    const principal = buildPrincipal(
+      { id: account.id, organizationId: account.organization_id, personId: account.person_id },
+      carried,
       identity.sessionId,
     );
+    if (withheld.length === 0) return principal;
+    return {
+      ...principal,
+      withheldStaffRoles: [...new Set(withheld.flatMap((m) => m.roles))].sort() as StaffRole[],
+    };
   }
 }

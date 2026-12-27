@@ -87,6 +87,37 @@ export interface OpenAmountLinePolicy {
   ceilings: { defaultMinor: number; byRole: Partial<Record<StaffRole, number>> };
 }
 
+/**
+ * SPK-PAY-017 (proposed amendment PA-16): limits on saved payment methods. **Proposed**; the
+ * values are **Pending decision** (DEC-116). They bound card testing through the set-up route and
+ * the size of a person's list; they are configuration, not constants of the code.
+ */
+export interface SavedMethodsPolicy {
+  /** The most methods a person holds at once (active or still being confirmed). */
+  maxPerPerson: number;
+  /** The most set-ups a person may start within `setupWindowMinutes`, whatever their outcome. */
+  setupsPerWindow: number;
+  setupWindowMinutes: number;
+}
+
+/**
+ * SPK-PAY-018 (proposed amendment PA-16; DEC-117 pending): an installment plan the payer chooses
+ * when paying a fee. The plan's shape is the installment policy's (`installments`); this adds only
+ * the smallest installment worth collecting.
+ */
+export interface PayTimePlansPolicy {
+  minimumInstallmentMinor: number;
+}
+
+/**
+ * Money documents (SPK-PAY-019, **Proposed** amendment PA-17; DEC-118 pending): how long a link to
+ * a receipt or a yearly summary works. Short, because the link is the only credential a browser or
+ * a PDF viewer presents; long enough for a viewer that fetches the file more than once.
+ */
+export interface MoneyDocumentsPolicy {
+  linkMinutes: number;
+}
+
 export interface FinancePolicyConfig {
   /** POL-013 (DEC-007/DEC-006): quote validity; never beyond the basket's hold expiry. */
   quoteValidityMinutes: number;
@@ -112,6 +143,15 @@ export interface FinancePolicyConfig {
    * the basket hold (DEC-027) plus `checkoutAbandonGraceMinutes`.
    */
   actionRequiredCancelAfterMinutes: number;
+  /**
+   * SPK-PAY-007: how long the provider's card page takes a payment that no held place limits (a
+   * fee, a share). A registration's page closes with its hold. The provider may round this up.
+   */
+  cardPageMinutes: number;
+  /** SPK-PAY-011: how long after a capture a fee the processor has not named is still asked for. */
+  feeLookbackDays: number;
+  /** SPK-PAY-011: the wait before the same payment's fee is asked for again. */
+  feeAskAgainMinutes: number;
   /** SPK-PAY-001 rounding of percentage taxes and fees (DEC-007). */
   rounding: 'half_up';
   /**
@@ -120,6 +160,12 @@ export interface FinancePolicyConfig {
    * ceilings and who may enter and approve are **Pending decision** (DEC-102).
    */
   openAmountLines: OpenAmountLinePolicy;
+  /** SPK-PAY-017 (proposed amendment PA-16; DEC-116 pending). */
+  savedMethods: SavedMethodsPolicy;
+  /** SPK-PAY-018 (proposed amendment PA-16; DEC-117 pending). */
+  payTimePlans: PayTimePlansPolicy;
+  /** SPK-PAY-019 (proposed amendment PA-17; DEC-118 pending). */
+  moneyDocuments: MoneyDocumentsPolicy;
 }
 
 export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
@@ -137,6 +183,9 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
   creditExpiryDays: null,
   reconcileAfterMinutes: 15,
   actionRequiredCancelAfterMinutes: 60,
+  cardPageMinutes: 30,
+  feeLookbackDays: 30,
+  feeAskAgainMinutes: 10,
   rounding: 'half_up',
   // Proposed (DEC-102 pending): the examples the amendment names, none taxed, and one ceiling of
   // 50.00 in the sale's currency for desk staff with a higher one for finance. Tips and deposits
@@ -165,6 +214,13 @@ export const DEFAULT_FINANCE_POLICY: FinancePolicyConfig = {
     ],
     ceilings: { defaultMinor: 5_000, byRole: { front_desk: 5_000, finance_operator: 25_000 } },
   },
+  // Proposed (DEC-116 pending): five methods a person, five set-ups an hour.
+  savedMethods: { maxPerPerson: 5, setupsPerWindow: 5, setupWindowMinutes: 60 },
+  // Proposed (DEC-117 pending): no installment under 10.00 in the fee's currency. The count and
+  // the interval are the installment policy's (POL-016, DEC-008), as at checkout.
+  payTimePlans: { minimumInstallmentMinor: 1_000 },
+  // Proposed (DEC-118 pending): a document link works for ten minutes.
+  moneyDocuments: { linkMinutes: 10 },
 };
 
 /**

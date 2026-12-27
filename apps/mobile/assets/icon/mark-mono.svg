@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <!-- The mark in one colour: Android themed icons and the status bar keep only its shape. -->
+  <clipPath id="inside"><circle cx="500" cy="500" r="424"/></clipPath>
+  <mask id="seams">
+    <rect width="1000" height="1000" fill="#fff"/>
+    <g clip-path="url(#inside)" fill="#000" stroke="#000" stroke-width="30" stroke-linejoin="round" stroke-linecap="round">
+      <polygon points="500.0,335.0 656.9,449.0 597.0,633.5 403.0,633.5 343.1,449.0"/>
+      <polygon points="500.0,182.0 624.2,149.3 647.7,1.4 352.3,1.4 375.8,149.3"/>
+      <polygon points="802.4,401.7 871.9,509.7 1019.8,486.4 928.5,205.5 795.1,273.5"/>
+      <polygon points="686.9,757.3 605.7,856.7 673.6,990.2 912.5,816.6 806.6,710.7"/>
+      <polygon points="313.1,757.3 193.4,710.7 87.5,816.6 326.4,990.2 394.3,856.7"/>
+      <polygon points="197.6,401.7 204.9,273.5 71.5,205.5 -19.8,486.4 128.1,509.7"/>
+      <path fill="none" d="M500.0 335.0L500.0 182.0M624.2 149.3L795.1 273.5M656.9 449.0L802.4 401.7M871.9 509.7L806.6 710.7M597.0 633.5L686.9 757.3M605.7 856.7L394.3 856.7M403.0 633.5L313.1 757.3M193.4 710.7L128.1 509.7M343.1 449.0L197.6 401.7M204.9 273.5L375.8 149.3"/>
+    </g>
+  </mask>
+  <circle cx="500" cy="500" r="460" fill="#FFFFFF" mask="url(#seams)"/>
+</svg>

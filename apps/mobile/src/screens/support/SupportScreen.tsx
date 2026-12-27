@@ -24,7 +24,7 @@
  *   requests with their status in words; each opens `/support/<id>` (`GET /v1/me/cases/{id}`).
  *   The API never shows a customer notes, owner, queue or internal history (§4.14), and neither
  *   does the screen.
- * - How to reach the facility: the support contact from configuration
+ * - How to reach the facility, signed in or not: the support contact from configuration
  *   (`SPORTSPARK_SUPPORT_PHONE`, `SPORTSPARK_SUPPORT_EMAIL`, `SPORTSPARK_SUPPORT_HOURS`). Contact
  *   details and coverage are facility facts (DEC-015, Technical lead/operator); unset, the screen
  *   shows that pending decision and never invents a number or hours. Service levels for requests
@@ -41,17 +41,18 @@
  * States: loading; empty (no requests yet); validation failure (category, title or description
  * missing, next to the field); permission restriction (not available); stale (the list re-reads
  * on return to the app and shows its age); offline (draft kept, sending disabled); processing;
- * success (request sent, with its status); signed out (sign in).
+ * success (request sent, with its status); signed out (sign in, and the facility's contact).
  */
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiPages } from '../../api/useApiPages';
 import { useApiQuery } from '../../api/useApiQuery';
-import type { SupportContact } from '../../config/app-config';
 import { pendingMessage } from '../../copy/pending';
 import { moneyRoutes } from '../../features/money/routes';
+import { FacilityContact } from '../../features/support/FacilityContact';
+import { useFacilityContact } from '../../features/support/facility-contact';
 import {
   nameOf,
   useApiReads,
@@ -81,6 +82,7 @@ import {
   caseStatus,
   draftErrors,
   EMPTY_DRAFT,
+  HOW_THE_ANSWER_ARRIVES,
   RELATED_TYPE_LABELS,
   relatedFromParams,
   requestBody,
@@ -90,7 +92,6 @@ import {
   type SupportDraft,
 } from './support-model';
 import { Section } from '../../ui/Section';
-import { FieldValue as Field } from '../../ui/Field';
 import { Text } from '../../ui/Text';
 import { ChoiceCard, ChoiceGroup } from '../../ui/ChoiceList';
 import { FieldErrorText, TextField } from '../../ui/Field';
@@ -104,34 +105,6 @@ export const supportRoutes = {
   support: () => '/support' as const,
   request: (caseId: string) => `/support/${caseId}` as const,
 };
-
-function ContactDetails({ contact }: { contact: SupportContact }) {
-  return (
-    <>
-      {contact.phone ? <Field label="Phone" value={contact.phone} /> : null}
-      {contact.email ? <Field label="Email" value={contact.email} /> : null}
-      {contact.hours ? <Field label="Hours" value={contact.hours} /> : null}
-      <View style={buttonRow}>
-        {contact.phone ? (
-          <Button
-            label="Call the facility"
-            variant="secondary"
-            accessibilityHint={`Calls ${contact.phone}`}
-            onPress={() => void Linking.openURL(`tel:${contact.phone?.replace(/[^\d+]/g, '')}`)}
-          />
-        ) : null}
-        {contact.email ? (
-          <Button
-            label="Email the facility"
-            variant="secondary"
-            accessibilityHint={`Writes to ${contact.email}`}
-            onPress={() => void Linking.openURL(`mailto:${contact.email}`)}
-          />
-        ) : null}
-      </View>
-    </>
-  );
-}
 
 /** A person or record of another household (protected NOT_FOUND): no hint that it exists. */
 const REQUEST_NOT_FOUND: NotAvailableCopy = {
@@ -147,7 +120,7 @@ const REQUEST_DENIED: NotAvailableCopy = {
 };
 
 const sentSummary = (sent: CustomerCase) =>
-  `“${sent.title}” is with the facility team. Its status shows under Your requests.`;
+  `“${sent.title}” is with the facility team. They answer you by phone or email. Its status shows under Your requests.`;
 
 /** A request as sent: the draft it came from and the body, for "Check again" (same key, §4.9). */
 interface SentRequest {
@@ -430,8 +403,8 @@ function SupportRequestForm({ linked }: { linked: { type: RelatedType; id: strin
         />
       ) : null}
       <Text variant="caption" tone="muted">
-        The facility team answers your request here. For something urgent, ask at the front desk.
-        Notes and internal details stay with the team.
+        {HOW_THE_ANSWER_ARRIVES} For something urgent, ask at the front desk. Notes and internal
+        details stay with the team.
       </Text>
     </Section>
   );
@@ -479,27 +452,33 @@ function CaseHistory() {
   );
 }
 
+/** How to reach the front desk: also for someone who cannot sign in, who needs it most. */
+function ContactSection() {
+  const contact = useFacilityContact();
+  return (
+    <Section title="Contact the facility" testID="support-contact">
+      {contact ? (
+        <FacilityContact testID="support-contact-details" />
+      ) : (
+        <StateView
+          variant="pending-decision"
+          subject="The facility’s support phone, email and hours"
+          decisions={['DEC-015']}
+          owner="Technical lead/operator"
+          message={pendingMessage('DEC-015')}
+        />
+      )}
+    </Section>
+  );
+}
+
 function Support({ linked }: { linked: { type: RelatedType; id: string } | null }) {
   const router = useRouter();
-  const { services } = useApp();
-  const contact = services.config.supportContact ?? null;
   return (
     <View>
       <SupportRequestForm linked={linked} />
       <CaseHistory />
-      <Section title="Contact the facility" testID="support-contact">
-        {contact ? (
-          <ContactDetails contact={contact} />
-        ) : (
-          <StateView
-            variant="pending-decision"
-            subject="The facility’s support phone, email and hours"
-            decisions={['DEC-015']}
-            owner="Technical lead/operator"
-            message={pendingMessage('DEC-015')}
-          />
-        )}
-      </Section>
+      <ContactSection />
       <Section title="Changes are made, not noted">
         <Text variant="body">
           A conversation with support never replaces the change itself. Cancel or transfer a
@@ -526,11 +505,13 @@ function Support({ linked }: { linked: { type: RelatedType; id: string } | null 
 export function SupportScreen({
   linked = null,
 }: { linked?: { type: RelatedType; id: string } | null } = {}) {
+  const { session } = useApp();
   return (
     <Screen>
-      <RequireSession what="support">
+      <RequireSession what="your requests">
         <Support linked={linked} />
       </RequireSession>
+      {session.status === 'signed_out' ? <ContactSection /> : null}
     </Screen>
   );
 }

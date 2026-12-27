@@ -18,7 +18,8 @@ import {
   policyVersion,
 } from '../../../features/insight-admin/__tests__/fixtures';
 import { formatInstant } from '../../../features/insight-admin/format';
-import { createTestApp } from '../../../testing/test-app';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { findErrorCode } from '../../../testing/error-code';
 
 function app(routes: Record<string, FakeHandler> = {}) {
   return createTestApp({
@@ -36,7 +37,37 @@ function app(routes: Record<string, FakeHandler> = {}) {
 }
 
 describe('SCR-S-47 IntegrationsConfigScreen', () => {
-  it('§5.2, K-09: shows every provider-selection gate from the register as waiting on its decision', async () => {
+  it('SPK-UX-006: says what does not work because a setting has no value, and names the setting', async () => {
+    const settings = adminSettings();
+    render(
+      app({
+        'GET /admin/settings': ok({
+          ...settings,
+          unsetSettings: [
+            {
+              name: 'COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES',
+              effect: 'No reminder of a coming game or session is sent.',
+            },
+          ],
+        }),
+      }).at('/admin/integrations'),
+    );
+    const list = await screen.findByRole('list', { name: 'Settings without a value' });
+    expect(
+      within(list).getByText('No reminder of a coming game or session is sent.'),
+    ).toBeInTheDocument();
+    expect(
+      within(list).getByText('COMMUNICATIONS_ACTIVITY_REMINDER_LEAD_MINUTES'),
+    ).toBeInTheDocument();
+  });
+
+  it('SPK-UX-006: says nothing about settings when every one has a value', async () => {
+    render(app().at('/admin/integrations'));
+    await screen.findByRole('list', { name: 'Facility settings' });
+    expect(screen.queryByText('Settings without a value')).toBeNull();
+  });
+
+  it('§5.2, K-09: shows every provider-selection gate from the register and what happens next', async () => {
     render(app().at('/admin/integrations'));
     const gates = await screen.findByRole('list', { name: 'Provider-selection gates' });
     const items = within(gates).getAllByRole('listitem', { name: /./ });
@@ -44,19 +75,18 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(items).toHaveLength(decisions.length);
     for (const [index, decision] of decisions.entries()) {
       const item = items[index] as HTMLElement;
-      expect(within(item).getByText('Waiting on a decision')).toBeInTheDocument();
-      expect(
-        within(item).getByText(
-          `Provider not selected: ${decision} (owner: Technical lead/account owners).`,
-        ),
-      ).toBeInTheDocument();
+      expect(within(item).getByText('No provider chosen')).toBeInTheDocument();
+      const caption = within(item).getByText(/^Whoever runs the system connects one once/);
+      // The decision stays on the element for whoever settles it, never in the words.
+      expect(caption).toHaveAttribute('data-decisions', decision);
+      expect(item).not.toHaveTextContent(/DEC-/);
       expect(
         within(item).getByText(/Evidence \(documented → tested → accepted → live\): not recorded/),
       ).toBeInTheDocument();
     }
     expect(within(items[6] as HTMLElement).getByText('Operational assistant')).toBeInTheDocument();
     expect(
-      screen.getByText(/No provider is selected: the API runs against its test adapters only/),
+      screen.getByText(/No provider is selected: the system runs against its test adapters only/),
     ).toBeInTheDocument();
   });
 
@@ -66,19 +96,22 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     const payments = await screen.findByRole('listitem', {
       name: 'Payment processor and merchant arrangement',
     });
-    await user.click(within(payments).getByText('Register fields (§5.1): 0 of 12 recorded'));
+    await user.click(within(payments).getByText('Register fields: 0 of 12 recorded'));
     expect(within(payments).getByText('Product and vendor')).toBeInTheDocument();
     expect(within(payments).getByText('Exit procedure')).toBeInTheDocument();
-    expect(within(payments).getAllByText('Not recorded (pending DEC-019)')).toHaveLength(12);
+    expect(within(payments).getAllByText('Not recorded until a provider is chosen')).toHaveLength(
+      12,
+    );
     const adapters = within(payments).getByRole('list', {
       name: 'Adapters behind Payment processor and merchant arrangement',
     });
-    expect(within(adapters).getByText(/FakePaymentProvider/)).toBeInTheDocument();
+    expect(within(adapters).getByText('Payment provider (test)')).toBeInTheDocument();
+    expect(adapters).not.toHaveTextContent(/FakePaymentProvider|fake-payments/);
     expect(within(adapters).getByText('Test adapter (deterministic fake)')).toBeInTheDocument();
     expect(within(adapters).getByText('never serves production')).toBeInTheDocument();
     expect(
       within(adapters).getByText(
-        /reproduces success, failure, timeout or unknown outcome, duplicate webhook · outcomes reconciled by Finance operator/,
+        /Reproduces success, failure, timeout or unknown outcome, duplicate webhook\. Outcomes reconciled by Finance operator\./,
       ),
     ).toBeInTheDocument();
     const identity = screen.getByRole('listitem', { name: 'Identity provider' });
@@ -106,17 +139,16 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     render(app().at('/admin/integrations'));
     expect(
       await screen.findByRole('link', {
-        name: 'Capability switches (conditional capabilities, DEC-016)',
+        name: 'Capability switches (conditional capabilities)',
       }),
     ).toHaveAttribute('href', '/admin/capabilities');
     expect(
       screen.getByRole('link', { name: 'Provider events received by the inbox' }),
     ).toHaveAttribute('href', '/admin/provider-events');
     const nav = screen.getByRole('navigation', { name: 'Administration pages' });
-    expect(within(nav).getByRole('link', { name: 'Integrations and settings' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(
+      await within(nav).findByRole('link', { name: 'Integrations and settings' }),
+    ).toHaveAttribute('aria-current', 'page');
   });
 
   it('tests the API connection and shows versions and database status', async () => {
@@ -164,7 +196,57 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(within(settings).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('SPK-SCHED-008: reads the settings with revisions, checks each time zone, stays read-only', async () => {
+  it('§4.3 / §4.9: the system administrator corrects a facility name and address with its revision and a reason; other roles see no form', async () => {
+    const user = userEvent.setup();
+    let saved = adminSettings([
+      { name: 'Main park', address: { line1: '1 Park Way', line2: 'Example City, NV 89000' } },
+    ]);
+    const routes = {
+      'GET /admin/settings': () => fakeResponse(200, saved),
+      'GET /me/permissions': mePermissions({ actions: ['core.manage_facility'] }),
+      'PATCH /facilities/{id}': () => {
+        saved = adminSettings([
+          { name: 'Main park', address: { line1: '2 Park Way' }, revision: 8 },
+        ]);
+        return fakeResponse(200, saved.facilities[0]);
+      },
+    };
+    const admin = app(routes);
+    const { unmount } = render(admin.at('/admin/integrations'));
+    const list = await screen.findByRole('list', { name: 'Facility settings' });
+    expect(list).toHaveTextContent('Address: 1 Park Way, Example City, NV 89000');
+    await user.click(
+      await within(list).findByRole('button', { name: 'Change the name or address of Main park' }),
+    );
+    const form = within(list).getByRole('form', { name: 'Name and address of Main park' });
+    const save = within(form).getByRole('button', { name: 'Save' });
+    await user.type(within(form).getByLabelText(/^Reason/), 'Moved next door');
+    // nothing changed yet
+    expect(save).toBeDisabled();
+    await user.clear(within(form).getByLabelText(/^Street/));
+    await user.type(within(form).getByLabelText(/^Street/), '2 Park Way');
+    await user.clear(within(form).getByLabelText(/^City/));
+    await user.click(save);
+    expect(await within(list).findByText(/Address: 2 Park Way/)).toBeInTheDocument();
+    const sent = admin.fake.requests.find((r) => r.method === 'PATCH');
+    expect(sent?.body).toEqual({
+      name: 'Main park',
+      addressLines: ['2 Park Way'],
+      expectedRevision: expect.any(Number),
+      reason: 'Moved next door',
+    });
+    unmount();
+
+    render(
+      app({ ...routes, 'GET /me/permissions': mePermissions({ actions: [] }) }).at(
+        '/admin/integrations',
+      ),
+    );
+    expect(await screen.findByText(/Address: 2 Park Way/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Change the name or address/ })).toBeNull();
+  });
+
+  it('SPK-SCHED-008: reads the settings with revisions, checks each time zone, which cannot be changed', async () => {
     render(
       app({
         'GET /admin/settings': ok(
@@ -187,17 +269,15 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     expect(within(first!).getByText('valid IANA time zone')).toBeInTheDocument();
     expect(within(first!).getByText(/Local date 2026-10-24/)).toBeInTheDocument();
     expect(within(first!).getByText('checkInOpensMinutesBefore')).toBeInTheDocument();
-    expect(within(first!).getByText(/address not set \(DEC-001\)/)).toBeInTheDocument();
+    expect(
+      within(first!).getByText(/Address: not set, so directions search for the name/),
+    ).toBeInTheDocument();
     expect(within(second!).getByText('not a recognised IANA time zone')).toBeInTheDocument();
     expect(within(second!).getByText(/revision 4/)).toBeInTheDocument();
     expect(
       within(second!).getByText(/Facility-local times cannot be shown until the time zone/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('region', {
-        name: 'Editing organization and facility settings: not available yet',
-      }),
-    ).toHaveTextContent('DEC-013');
+    expect(settings).toHaveTextContent('time zone cannot be changed here');
   });
 
   it('shows settings the API refuses as not available to the viewer', async () => {
@@ -232,13 +312,19 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     const list = await screen.findByRole('list', { name: 'Policy versions' });
     expect(within(list).getByText('approved')).toBeInTheDocument();
     expect(within(list).getByText('draft')).toBeInTheDocument();
+    // Policy keys and kinds read as words; the key stays on the element (walkthrough wording).
+    expect(within(list).queryByText(/refund-terms-1/)).toBeNull();
+    expect(within(list).getAllByText('Refunds')[0]).toHaveAttribute('data-policy-kind', 'refund');
+    expect(
+      within(screen.getByLabelText('Kind')).getByRole('option', { name: 'Booking terms' }),
+    ).toHaveValue('booking_terms');
     expect(
       within(list).getAllByText((text) =>
         text.includes(`effective ${formatInstant('2026-09-01T07:00:00.000Z')}`),
       ).length,
     ).toBe(2);
     await user.click(screen.getByRole('button', { name: 'Approvals of Refund terms 1 version 1' }));
-    expect(await screen.findByText(/approved .*: Finance sign-off/)).toBeInTheDocument();
+    expect(await screen.findByText(/Approved .*: Finance sign-off/)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Approval status'), 'draft');
     await waitFor(() =>
       expect(
@@ -249,7 +335,7 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
     );
   });
 
-  it('recovery required: INTEGRATION_UNAVAILABLE names the owner and offers a retry', async () => {
+  it('recovery required: INTEGRATION_UNAVAILABLE says what to do and offers a retry', async () => {
     render(
       app({
         'GET /policy-versions': () =>
@@ -262,13 +348,9 @@ describe('SCR-S-47 IntegrationsConfigScreen', () => {
           ),
       }).at('/admin/integrations'),
     );
+    expect(await findErrorCode(document.body, 'INTEGRATION_UNAVAILABLE')).toBeInTheDocument();
     expect(
-      await screen.findByText(
-        'Error code: INTEGRATION_UNAVAILABLE. Reference: test-correlation-id',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Owner: Technical lead\/account owners \(DEC-013\)/),
+      screen.getByText(/If it stays down, tell your system administrator\./),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });

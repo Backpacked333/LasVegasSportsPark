@@ -47,6 +47,23 @@ export interface CreateEventInput {
   correlationId?: string | null;
 }
 
+/**
+ * SPK-CAT-002, SPK-SCHED-001: several dated events of one owning record in the same space (the
+ * sessions of a program), reserved together or not at all. The dates are the caller's own, so a
+ * date staff took out of a weekly plan is simply absent.
+ */
+export interface CreateEventsInput {
+  facilityId: string;
+  kind: EventKind;
+  resourceIds: string[];
+  /** 1 to 60, in the order the created events are returned. */
+  occurrences: Array<{ title: string; scheduledStart: string; scheduledEnd: string }>;
+  sourceType: string;
+  sourceId: string;
+  reason?: string;
+  correlationId?: string | null;
+}
+
 export interface MoveEventInput {
   scheduledStart: string;
   scheduledEnd: string;
@@ -56,6 +73,11 @@ export interface MoveEventInput {
   cleanupMinutes?: number;
   expectedRevision?: number;
   reason?: string;
+  correlationId?: string | null;
+}
+
+export interface RenameEventInput {
+  title: string;
   correlationId?: string | null;
 }
 
@@ -114,7 +136,19 @@ export type ImportEventInput = CreateEventInput & { importProvenance: ImportProv
  */
 export interface EventSchedulingPort {
   createEvent(principal: Principal, input: CreateEventInput): Promise<Event>;
+  /**
+   * Published events at the given dates, all or nothing: every conflict is found first and named,
+   * RESOURCE_CONFLICT `{ conflicts: [{ occurrenceIndex, occurrenceStart, conflictingEventIds,
+   * details }], conflictingEvents: [{ eventId, title, scheduledStart, scheduledEnd }] }`, and
+   * nothing is written.
+   */
+  createEvents(principal: Principal, input: CreateEventsInput): Promise<Event[]>;
   moveEvent(principal: Principal, eventId: string, input: MoveEventInput): Promise<Event>;
+  /**
+   * SPK-AT-009: the owning record was renamed, so the calendar shows the new name. The time, the
+   * space and their reservation stay, so nothing is checked for conflicts and nobody is told.
+   */
+  renameEvent(principal: Principal, eventId: string, input: RenameEventInput): Promise<Event>;
   cancelEvent(principal: Principal, eventId: string, input: CancelEventInput): Promise<Event>;
   getEvent(principal: Principal, eventId: string): Promise<Event>;
   /**

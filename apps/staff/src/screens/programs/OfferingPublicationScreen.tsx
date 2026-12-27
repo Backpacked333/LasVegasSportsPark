@@ -27,19 +27,18 @@ import { useApiQuery } from '../../api/useApiQuery';
 import { CommandError } from '../../features/registration-finance/CommandError';
 import { useFacilities } from '../../features/registration-finance/facilities';
 import { TextArea } from '../../features/registration-finance/fields';
-import { formatInstant, humanize } from '../../features/registration-finance/format';
+import { formatInstant } from '../../features/registration-finance/format';
 import {
   PUBLICATION_COMMANDS,
   PUBLICATION_STATE,
   type PublicationCommand,
 } from '../../features/registration-finance/labels';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
-import { PENDING } from '../../features/registration-finance/pending';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { OfferingHeader } from './OfferingSetupScreen';
 import '../../features/grow/grow.css';
 
@@ -105,16 +104,24 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
           const missing = data.problems.filter((p) => p.code !== 'capability_disabled');
           const capability = KIND_CAPABILITY[offering.kind];
           const presentation = capability ? CAPABILITY_PRESENTATION[capability] : null;
+          // Nothing is missing and there is nothing left to publish: not a problem to solve.
+          const past = !data.publishable && data.problems.length === 0;
           return (
             <>
               <p>
                 <StatusBadge
-                  tone={data.publishable ? 'success' : 'warning'}
-                  label={data.publishable ? 'Ready to publish' : 'Not ready to publish'}
+                  tone={data.publishable ? 'success' : past ? 'neutral' : 'warning'}
+                  label={
+                    data.publishable
+                      ? 'Ready to publish'
+                      : past
+                        ? 'Nothing is missing'
+                        : 'Not ready to publish'
+                  }
                 />{' '}
                 <span className="caption">
                   Checked against revision {data.revision} in state{' '}
-                  {PUBLICATION_STATE[data.publicationState].label}.
+                  {plainWords(PUBLICATION_STATE[data.publicationState].label)}.
                 </span>
               </p>
               {turnedOff.length > 0 ? (
@@ -122,7 +129,6 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                   variant="turned-off"
                   subject={presentation?.label ?? 'This kind of offering'}
                   decisions={presentation?.decisions ?? ['DEC-016']}
-                  owner={presentation?.owner}
                   stillAvailable={turnedOff.map((p) => p.message).join(' ')}
                 />
               ) : null}
@@ -132,19 +138,43 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
                     <li key={`${problem.code}-${problem.field}-${i}`}>
                       <div className="row-text">
                         <span className="row-title">{problem.message}</span>
-                        <span className="caption">
-                          {humanize(problem.code)} · {humanize(problem.field)}
-                        </span>
+                        {problem.code === 'price_rule_missing' ||
+                        problem.code === 'price_rule_gap' ? (
+                          <span className="caption">
+                            A finance operator, a general manager or a system administrator enters
+                            the price, on the offering&rsquo;s own page.{' '}
+                            <Link to={`/programs/offerings/${offering.id}`}>Open the offering</Link>
+                          </span>
+                        ) : null}
                       </div>
                       <StatusBadge tone="warning" label="Missing" />
                     </li>
                   ))}
                 </ul>
               ) : null}
-              {!data.publishable && data.problems.length === 0 ? (
+              {data.warnings.length > 0 ? (
+                <ul className="list" aria-label="Worth checking before publishing">
+                  {data.warnings.map((warning) => (
+                    <li key={warning.code}>
+                      <div className="row-text">
+                        <span className="row-title">{warning.message}</span>
+                        <Link to={`/programs/offerings/${offering.id}`}>Open the sessions</Link>
+                      </div>
+                      <StatusBadge tone="warning" label="Check" />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {past && data.publicationState === 'published' ? (
                 <p>
-                  The configuration is complete, but an offering in state{' '}
-                  {PUBLICATION_STATE[data.publicationState].label} cannot be published again.
+                  This offering is published. Families can register once registration is opened: use
+                  Open registration on this page.
+                </p>
+              ) : past ? (
+                <p>
+                  This offering is past publication (
+                  {plainWords(PUBLICATION_STATE[data.publicationState].label)}). Copy it to publish
+                  another one like it.
                 </p>
               ) : null}
               {data.publishable ? (
@@ -154,12 +184,6 @@ function PublicationCheckPanel({ offering }: { offering: Offering }) {
           );
         }}
       </QueryBoundary>
-      <StateView
-        variant="pending-decision"
-        subject="Operator approval of the prices, taxes and fees entered here"
-        decisions={PENDING.pricesAndTaxes.ids}
-        owner={PENDING.pricesAndTaxes.owner}
-      />
     </section>
   );
 }
@@ -245,7 +269,8 @@ function Commands({ offering }: { offering: Offering }) {
       <OfflineCaption action="changing publication or registration" />
       {active?.status === 'success' && active.data ? (
         <p role="status">
-          Done: the offering is now {PUBLICATION_STATE[active.data.publicationState].label}.
+          Done: the offering is now{' '}
+          {plainWords(PUBLICATION_STATE[active.data.publicationState].label)}.
         </p>
       ) : null}
       {active?.isProcessing ? <p role="status">Validating and saving…</p> : null}
@@ -286,7 +311,7 @@ export function OfferingPublicationScreen() {
             <>
               <OfferingHeader offering={data} />
               <p>
-                <Link to={`/programs/offerings/${data.id}`}>Offering setup (SCR-S-14)</Link>
+                <Link to={`/programs/offerings/${data.id}`}>Offering setup</Link>
               </p>
               <section className="rf-panel" aria-labelledby="states-title">
                 <h3 id="states-title">Current state</h3>
@@ -305,14 +330,17 @@ export function OfferingPublicationScreen() {
                   <li>
                     <span>Schedule</span>
                     <span>
-                      Published separately in <Link to="/schedule">Schedule</Link> (SCR-S-05)
+                      Sessions that hold a space are in the <Link to="/schedule">Schedule</Link>{' '}
+                      already
                     </span>
                   </li>
                 </ul>
                 <p className="caption">
                   Window: {formatInstant(data.registrationOpensAt, zone)} to{' '}
-                  {formatInstant(data.registrationClosesAt, zone)}. Published{' '}
-                  {formatInstant(data.staff.publishedAt, zone)}.
+                  {formatInstant(data.registrationClosesAt, zone)}.
+                  {data.staff.publishedAt
+                    ? ` Published ${formatInstant(data.staff.publishedAt, zone)}.`
+                    : ''}
                 </p>
               </section>
               <PublicationCheckPanel offering={data} />

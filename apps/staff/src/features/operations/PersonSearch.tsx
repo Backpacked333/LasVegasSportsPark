@@ -19,6 +19,7 @@ import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { TextField } from './fields';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 export type PersonSearchResult = Schema<'PersonSearchResult'>;
 
@@ -65,7 +66,7 @@ export function PersonSearch({
           title="Person search not available"
           description="Searching people is not available to you. Scan the person's pass, or ask a colleague who may search people."
         />
-        <p className="caption">Error code: {results.error.code}</p>
+        <ErrorReference error={results.error} />
       </div>
     );
   }

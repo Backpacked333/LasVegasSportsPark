@@ -378,9 +378,8 @@ function WaiverIssueActions({
         <p className="caption">Recording a waiver is not available to your role.</p>
       ) : null}
       <p className="caption">
-        Proposed rule (DEC-095 pending): whether a missing waiver warns or blocks, and who may
-        override a block, is what the approved waiver says. A paper waiver is always recorded as a
-        staff entry with the date on the paper.
+        Your approved waiver says whether a missing one warns or blocks, and who may let someone in
+        without it. Record a paper waiver with the date on the paper.
       </p>
     </div>
   );
@@ -443,9 +442,8 @@ function MissingFormActions({
         <p className="caption">Recording a signature is not available to your role.</p>
       ) : null}
       <p className="caption">
-        Sending a form link waits on the messaging channel decision (DEC-012, DEC-062). No override
-        is offered: admitting without a required form needs an approved policy, and none is
-        recorded.
+        Have the parent sign here or in the app before you check the person in. A required form
+        cannot be skipped.
       </p>
     </div>
   );

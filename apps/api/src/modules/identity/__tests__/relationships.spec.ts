@@ -326,6 +326,51 @@ describe('relationships and access grants (SPK-IAM-001, SPK-IAM-003, SPK-IAM-006
     expect(duplicateRelationship.status).toBe(409);
   });
 
+  it('SPK-IAM-001 (family walkthrough issue 22): a parent adds a child they created to their own household once they are its guardian; before, the household join answers not found', async () => {
+    const parent = await createPersonFixture(t, { kind: 'adult' });
+    await createAccountFixture(t, { personId: parent });
+    const header = await authHeaderForPerson(t, parent);
+    const household = await t.http
+      .post('/v1/households')
+      .set(header)
+      .set('Idempotency-Key', key())
+      .send({ name: 'Ortiz household' });
+    expect(household.status).toBe(201);
+    const created = await t.http
+      .post('/v1/people')
+      .set(header)
+      .set('Idempotency-Key', key())
+      .send({ kind: 'child', givenName: 'Sofia', familyName: 'Ortiz', dateOfBirth: '2019-05-02' });
+    expect(created.status).toBe(201);
+    const childId = created.body.id as string;
+    // Creating the record grants nothing (SPK-IAM-001): the join is refused as not found (§4.10).
+    const early = await t.http
+      .post(`/v1/households/${household.body.id}/members`)
+      .set(header)
+      .set('Idempotency-Key', key())
+      .send({ personId: childId });
+    expect(early.status).toBe(404);
+    const guardian = await t.http
+      .post('/v1/relationships')
+      .set(header)
+      .set('Idempotency-Key', key())
+      .send({
+        actorPersonId: parent,
+        subjectPersonId: childId,
+        kind: 'guardian',
+        permissions: ['view', 'register', 'pay', 'receive_messages', 'complete_forms', 'collect'],
+      });
+    expect(guardian.status).toBe(201);
+    expect(guardian.body.grants).toHaveLength(6);
+    const joined = await t.http
+      .post(`/v1/households/${household.body.id}/members`)
+      .set(header)
+      .set('Idempotency-Key', key())
+      .send({ personId: childId });
+    expect(joined.status).toBe(201);
+    expect(joined.body.members.map((m: { personId: string }) => m.personId)).toContain(childId);
+  });
+
   it('SPK-IAM-003: grants outside their effective window do not confer authority', async () => {
     const adult = await createPersonFixture(t, { kind: 'adult' });
     const child = await createPersonFixture(t, { kind: 'child' });

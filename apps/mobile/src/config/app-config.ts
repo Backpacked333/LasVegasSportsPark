@@ -32,15 +32,24 @@ export interface AppConfig {
    */
   supportContact?: SupportContact | null;
   /**
-   * Hosts whose `https` links open the app as verified links (SCR-C-39). Pending DEC-061
-   * (Technical lead/operator): empty until decided, so a release build opens no web link.
+   * The operator's privacy notice and terms (§4.14), as this build names them. A document without
+   * an address is not in the list, so no empty link is ever shown.
+   */
+  documents?: readonly DocumentLink[];
+  /**
+   * Hosts whose `https` links open the app as verified links (SCR-C-39, DEC-061): the operator's,
+   * from the build. Empty in a build that names none, which then opens no web link.
    */
   verifiedLinkHosts?: readonly string[];
+  /** The host of the links this app shares; `null` shares `sportspark://` links instead. */
+  linkHost?: string | null;
+  /** Where "Update the app" leads on this phone (SPK-AT-027); `null` when the build names none. */
+  storeUrl?: string | null;
   /**
-   * Whether supervised pickup is used (DEC-075, Product owner; procedure DEC-005, Operations).
-   * `null` while pending: screens show the pending state instead of presenting pickup as decided.
+   * The Expo project whose notices this build can receive on this phone (SPK-COMM-001); `null`:
+   * this build cannot, and the app never asks for permission.
    */
-  supervisedPickup?: boolean | null;
+  pushProjectId?: string | null;
   /**
    * `real` (the default) or `demo`. Demo mode (src/demo) exists in development builds only:
    * a release bundle contains no demo code whatever this says.
@@ -48,6 +57,38 @@ export interface AppConfig {
   appMode?: 'real' | 'demo';
   /** Demo mode: seeded demo accounts by seed subject (`dev-parent` -> account UUID). */
   demoAccounts?: Readonly<Record<string, string>>;
+  /** Unset (`null`): no managed sign-in in this build; the sign-in screen says so (DEC-018). */
+  auth?: AuthConfig | null;
+}
+
+/**
+ * Managed sign-in (§4.13, §4.14; DEC-018): the identity provider this build signs in at. Public
+ * identifiers, not secrets. Which provider it is stays a recorded decision.
+ */
+export interface AuthConfig {
+  issuer: string;
+  clientId: string;
+  audience?: string;
+  scope?: string;
+  bearer?: 'access_token' | 'id_token';
+}
+
+/** The configured identity provider, or null when the build names none. */
+export function readAuthConfig(value: unknown): AuthConfig | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  const issuer = text(v.issuer);
+  const clientId = text(v.clientId);
+  if (!issuer || !clientId) return null;
+  const audience = text(v.audience);
+  const scope = text(v.scope);
+  return {
+    issuer,
+    clientId,
+    ...(audience ? { audience } : {}),
+    ...(scope ? { scope } : {}),
+    ...(v.bearer === 'id_token' ? { bearer: 'id_token' as const } : {}),
+  };
 }
 
 export interface SupportContact {
@@ -57,16 +98,53 @@ export interface SupportContact {
   hours: string | null;
 }
 
+/** A document people read before they agree to it. */
+export interface DocumentLink {
+  document: 'privacy' | 'terms';
+  url: string;
+}
+
 interface Extra {
   apiBaseUrl?: unknown;
   staleDataThresholdMinutes?: unknown;
   organizationSlug?: unknown;
   placementFields?: unknown;
   supportContact?: unknown;
+  documents?: unknown;
   verifiedLinkHosts?: unknown;
-  supervisedPickup?: unknown;
   appMode?: unknown;
   demoAccounts?: unknown;
+  auth?: unknown;
+  environment?: unknown;
+  linkHost?: unknown;
+  storeUrls?: unknown;
+  push?: unknown;
+  eas?: unknown;
+}
+
+/** The API when the build names none: a development build only; anything else says what is wrong. */
+export function readApiBaseUrl(value: unknown, environment: unknown): string {
+  if (typeof value === 'string' && value.length > 0) return value;
+  if (environment === undefined || environment === 'development') return 'http://localhost:3000/v1';
+  throw new Error(
+    `This ${String(environment)} build has no API address. Set SPORTSPARK_API_BASE_URL and build it again.`,
+  );
+}
+
+function field(value: unknown, name: string): unknown {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>)[name] : undefined;
+}
+
+/** The store page for this phone; only a web address is ever opened. */
+export function readStoreUrl(value: unknown, os: string): string | null {
+  const url = text(field(value, os));
+  return url && /^https:\/\//.test(url) ? url : null;
+}
+
+/** The project notices come from, where this build can receive them on this phone. */
+export function readPushProjectId(eas: unknown, push: unknown, os: string): string | null {
+  if (os !== 'ios' && !(os === 'android' && field(push, 'android') === true)) return null;
+  return text(field(eas, 'projectId'));
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -99,13 +177,20 @@ export function readSupportContact(value: unknown): SupportContact | null {
   return contact.phone || contact.email ? contact : null;
 }
 
+/** The documents this build has a web address for; anything else is not a link. */
+export function readDocuments(value: unknown): DocumentLink[] {
+  return (['privacy', 'terms'] as const).flatMap((document) => {
+    const url = text(field(value, document));
+    return url && /^https:\/\//i.test(url) ? [{ document, url }] : [];
+  });
+}
+
 export function readAppConfig(): AppConfig {
   const expoConfig = Constants.expoConfig;
   const extra = (expoConfig?.extra ?? {}) as Extra;
   const minutes = extra.staleDataThresholdMinutes;
   return {
-    apiBaseUrl:
-      typeof extra.apiBaseUrl === 'string' ? extra.apiBaseUrl : 'http://localhost:3000/v1',
+    apiBaseUrl: readApiBaseUrl(extra.apiBaseUrl, extra.environment),
     appVersion: expoConfig?.version ?? '0.0.0',
     platform: Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web',
     staleDataThresholdMs:
@@ -120,11 +205,15 @@ export function readAppConfig(): AppConfig {
       ? extra.placementFields.filter((f): f is string => typeof f === 'string')
       : null,
     supportContact: readSupportContact(extra.supportContact),
+    documents: readDocuments(extra.documents),
     verifiedLinkHosts: Array.isArray(extra.verifiedLinkHosts)
       ? extra.verifiedLinkHosts.filter((h): h is string => typeof h === 'string' && h.length > 0)
       : [],
-    supervisedPickup: typeof extra.supervisedPickup === 'boolean' ? extra.supervisedPickup : null,
+    linkHost: text(extra.linkHost),
+    storeUrl: readStoreUrl(extra.storeUrls, Platform.OS),
+    pushProjectId: readPushProjectId(extra.eas, extra.push, Platform.OS),
     appMode: extra.appMode === 'demo' ? 'demo' : 'real',
     demoAccounts: readDemoAccounts(extra.demoAccounts),
+    auth: readAuthConfig(extra.auth),
   };
 }

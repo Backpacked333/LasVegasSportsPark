@@ -14,8 +14,4 @@ export const SESSION_PACKAGES = {
   purpose:
     'Purchase quantity, eligible sessions, expiry, reservation, redemption, reversal; transactional redemption, at most one permitted.',
   requirements: 'SPK-COND-002, SPK-AT-020, §3.16 Session packages',
-  pending: {
-    subject: 'Package redemption and reversal terms',
-    decisions: ['POL-039', 'POL-007'],
-  },
 } as const satisfies PackageGScreen;

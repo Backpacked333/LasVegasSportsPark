@@ -1,4 +1,4 @@
-import type { DomainEvent } from '@sportspark/contracts';
+import { systemPrincipal, type DomainEvent } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { UnitOfWork } from '../../../kernel';
 import type { TestApp } from '../../../testing';
@@ -19,6 +19,7 @@ import { createPersonFixture } from '../../identity';
 import { at } from '../../scheduling';
 import { FakePaymentTokens } from '../providers/fake-payment.provider';
 import { FinanceNotices } from '../services/finance-notices.service';
+import { ObligationsService } from '../services/obligations.service';
 import { FinancialStandingService } from '../services/financial-standing.service';
 import { createObligationFixture } from '../testing/finance-fixtures';
 import {
@@ -32,6 +33,7 @@ import {
   quoteFor,
   staff,
   type Actor,
+  savedCard,
 } from './support';
 
 describe('financial standing at arrival (FIN-03, IF-39; SPK-ENTRY-004)', () => {
@@ -168,7 +170,7 @@ describe('related standing, checkout operation and finance notices (FIN-03, FIN-
     });
     const res = await post(t, '/v1/registration-checkouts', parent.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, parent),
       authorizeFutureInstallments: true,
     });
     expect(res.status).toBe(201);
@@ -279,6 +281,119 @@ describe('related standing, checkout operation and finance notices (FIN-03, FIN-
       .where('notification_id', '=', notice.id)
       .execute();
     expect(recipients.map((r) => r.person_id)).toContain(player.personId);
+  });
+
+  it('SPK-COMMS-002 / SPK-PAY-004: a team fee is told to its captain and responsible payer, a personal charge to the person, and a checkout’s own obligation to nobody', async () => {
+    const operator = await staff(t, ['finance_operator']);
+    const captain = await adult(t);
+    const payer = await adult(t);
+    const { seasonId } = await createSeasonFixture(t, {
+      competitionId: await createCompetitionFixture(t),
+    });
+    const entry = await createTeamEntryFixture(t, {
+      seasonId,
+      captainPersonId: captain.personId,
+      teamName: 'Bravo FC',
+    });
+    const charge = async (body: object) => {
+      const res = await post(t, '/v1/obligations', operator.header, {
+        amountMinor: 80_000,
+        currency: 'USD',
+        // 17:00 in Los Angeles, the zone of the only facility.
+        dueAt: '2027-03-02T01:00:00.000Z',
+        description: 'Spring team fee',
+        ...body,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body.id as string;
+    };
+    const team = { kind: 'team_entry', teamEntryId: entry.teamEntryId };
+    const single = await charge({
+      debtor: team,
+      mode: 'single_team_payer',
+      responsiblePayerPersonId: payer.personId,
+      source: { kind: 'team_fee' },
+    });
+    const shared = await charge({
+      debtor: team,
+      mode: 'team_with_contributions',
+      description: 'Referee fees',
+      source: { kind: 'manual' },
+    });
+    const personal = await charge({
+      debtor: { kind: 'person', personId: payer.personId },
+      mode: 'individual',
+      amountMinor: 2_500,
+      description: 'Replacement shirt',
+      dueAt: t.clock.now().toISOString(),
+    });
+    await drain(t);
+    const noticeOf = async (obligationId: string) =>
+      t.db
+        .selectFrom('notifications')
+        .select(['kind', 'protected', 'title', 'body', 'audience'])
+        .where('subject_type', '=', 'obligation')
+        .where('subject_id', '=', obligationId)
+        .execute();
+    expect(await noticeOf(single)).toEqual([
+      {
+        kind: 'payment_attention',
+        protected: true,
+        title: 'Team fee to pay',
+        body: expect.stringMatching(
+          /^Bravo FC owes \$800\.00 for Spring team fee, due by Mar 1, 2027, 5:00.PM PST\. Pay it in the app or at the front desk\.$/,
+        ),
+        audience: expect.objectContaining({
+          subjectPersonIds: [captain.personId, payer.personId],
+        }),
+      },
+    ]);
+    expect(await noticeOf(shared)).toMatchObject([
+      {
+        title: 'Team fee to pay',
+        body: expect.stringContaining('The captain can ask players for a share in the app.'),
+        audience: { subjectPersonIds: [captain.personId] },
+      },
+    ]);
+    expect(await noticeOf(personal)).toMatchObject([
+      {
+        title: 'A payment is requested',
+        body: 'You owe $25.00 for Replacement shirt, due now. Pay it in the app or at the front desk.',
+        audience: { subjectPersonIds: [payer.personId] },
+      },
+    ]);
+    // The checkouts of this file recorded obligations too; none of them is announced this way.
+    const quiet = await t.db
+      .selectFrom('obligations')
+      .select('id')
+      .where('source_kind', 'in', ['order', 'installment'])
+      .execute();
+    expect(quiet.length).toBeGreaterThan(0);
+    for (const row of quiet) expect(await noticeOf(row.id)).toEqual([]);
+  });
+
+  it('§5.4: an opening balance recorded by an import sends no notice', async () => {
+    const debtor = await adult(t);
+    const recorded = await t.app.get(ObligationsService).create(
+      systemPrincipal(t.organizationId, 'migration.import:test'),
+      {
+        debtor: { kind: 'person', personId: debtor.personId },
+        mode: 'individual',
+        amountMinor: 4_000,
+        currency: 'USD',
+        dueAt: t.clock.now().toISOString(),
+        description: 'Opening balance',
+        source: { kind: 'manual' },
+      },
+      null,
+    );
+    await drain(t);
+    const notices = await t.db
+      .selectFrom('notifications')
+      .select('id')
+      .where('subject_id', '=', recorded.id)
+      .execute();
+    expect(notices).toEqual([]);
   });
 
   it('a replayed payment_failed event queues nothing new', async () => {

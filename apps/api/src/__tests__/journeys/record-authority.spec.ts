@@ -6,6 +6,7 @@ import {
   createOfferingFixture,
   createProgramFixture,
 } from '../../modules/catalog';
+import { createObligationFixture, FakeSetupTokens } from '../../modules/finance';
 import { controlTotalsFor, stagedEvent } from '../../modules/migration';
 import { at, createScheduledEvent, EventsService, seedResource } from '../../modules/scheduling';
 import { adult, enableCapability, get, journeyApp, ok, post, staff, type Actor } from './support';
@@ -226,6 +227,59 @@ describe('Record authority (assembled application)', () => {
         recordCategory: 'order',
       });
       expect(await t.db.selectFrom('pos_sales').select('id').execute()).toEqual([]);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('open_obligation legacy refuses an installment plan like any other payment of the fee (SPK-PAY-018)', async () => {
+    const t: TestApp = await journeyApp({
+      clockStart: '2026-11-09T16:00:00Z',
+      capabilities: ['saved_payment_methods', 'pay_time_installments'],
+    });
+    try {
+      const operator = await staff(t, ['general_manager']);
+      const payer = await adult(t);
+      const card = await ok<{ id: string }>(
+        post(t, '/v1/me/payment-methods', payer.header, { setupToken: FakeSetupTokens.visa }),
+        201,
+      );
+      const obligationId = await createObligationFixture(t, {
+        debtorPersonId: payer.personId,
+        amountMinor: 12_000,
+        dueAt: new Date('2026-11-20T16:00:00Z'),
+      });
+      const assignment = await ok<{ id: string; revision: number }>(
+        post(t, '/v1/authority-assignments', operator.header, {
+          recordCategory: 'open_obligation',
+          authoritativeSystem: 'legacy',
+          reason: 'The old system keeps what customers owe until cutover',
+        }),
+        201,
+      );
+      const choose = () =>
+        post(t, `/v1/obligations/${obligationId}/installment-plan`, payer.header, {
+          count: 3,
+          authorizeFutureInstallments: true,
+          paymentMethodId: card.id,
+        });
+      const refused = await choose();
+      expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+      expect(refused.body).toMatchObject({
+        nextAction: 'write_in_authoritative_system',
+        details: { code: 'LEGACY_AUTHORITY', recordCategory: 'open_obligation' },
+      });
+      expect(await t.db.selectFrom('installment_plans').select('id').execute()).toEqual([]);
+      expect(await t.db.selectFrom('payment_attempts').select('id').execute()).toEqual([]);
+
+      t.clock.advance(60_000);
+      await ok(
+        post(t, `/v1/authority-assignments/${assignment.id}/end`, operator.header, {
+          reason: 'Cutover of what customers owe',
+          expectedRevision: assignment.revision,
+        }),
+      );
+      expect((await choose()).status).toBe(201);
     } finally {
       await t.close();
     }

@@ -229,23 +229,20 @@ export class OccupancyService {
       .where('status', '=', 'on_site')
       .where('arrived_at', '<', window.end)
       .executeTakeFirstOrThrow();
-    const lastVisit = await db
-      .selectFrom('visits')
-      .select(
-        sql<Date | null>`max(greatest(received_at, coalesce(voided_at, received_at)))`.as('at'),
-      )
-      .where('organization_id', '=', organizationId)
-      .where('facility_id', '=', facilityId)
-      .executeTakeFirstOrThrow();
-    const lastDeparture = await db
-      .selectFrom('departures')
-      .select(sql<Date | null>`max(received_at)`.as('at'))
-      .where('organization_id', '=', organizationId)
-      .where('facility_id', '=', facilityId)
-      .executeTakeFirstOrThrow();
-    const times = [lastVisit.at, lastDeparture.at]
-      .filter((t): t is Date => t !== null)
-      .map((t) => new Date(t).getTime());
+    // SPK-ENTRY-008, §5.9: each max is the leading edge of its index (0811). greatest(received,
+    // voided) over every visit is the same instant, and a null side is ignored.
+    const lastChange = await sql<{ at: Date | null }>`
+      select greatest(
+        (select max(received_at) from visits
+          where organization_id = ${organizationId} and facility_id = ${facilityId}),
+        (select max(voided_at) from visits
+          where organization_id = ${organizationId} and facility_id = ${facilityId}
+            and voided_at is not null),
+        (select max(received_at) from departures
+          where organization_id = ${organizationId} and facility_id = ${facilityId})
+      ) as at
+    `.execute(db);
+    const at = lastChange.rows[0]?.at ?? null;
     return {
       arrivalsPeople: Number(arrivals.people),
       arrivalsVisits: Number(arrivals.visits),
@@ -253,7 +250,7 @@ export class OccupancyService {
       departuresVisits: Number(departures.visits),
       recordedOnSite: Number(onSite.today),
       openFromEarlierDays: Number(onSite.earlier),
-      lastChangeAt: times.length > 0 ? new Date(Math.max(...times)) : null,
+      lastChangeAt: at === null ? null : new Date(at),
     };
   }
 }

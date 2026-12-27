@@ -10,7 +10,6 @@ import type { Schema } from '@sportspark/api-client';
 import { useApiQuery, type ApiQueryResult } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
 import { SelectField } from '../../ui/FormFields';
-import { shortRef } from '../registration-finance/format';
 
 export type Facility = Schema<'FacilitySummary'>;
 
@@ -32,7 +31,7 @@ export function useFacilityDirectory(): FacilityDirectory {
     return {
       inScope: all.filter((f) => f.inStaffScope !== false && f.status !== 'archived'),
       nameOf: (id: string | null | undefined) =>
-        id ? (byId.get(id)?.name ?? `Facility ${shortRef(id)}`) : 'Every facility',
+        id ? (byId.get(id)?.name ?? 'A facility') : 'Every facility',
       timeZoneOf: (id: string | null | undefined) => (id ? (byId.get(id)?.timezone ?? null) : null),
     };
   }, [items]);

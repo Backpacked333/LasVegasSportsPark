@@ -29,6 +29,7 @@ import {
   assertExpectedRevision,
   AuditWriter,
   AuthorizationService,
+  CapabilityService,
   CLOCK,
   ensureUpdated,
   OperationalExceptions,
@@ -38,7 +39,12 @@ import {
   type Clock,
   type Trx,
 } from '../../../kernel';
-import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
+import {
+  PERSON_DIRECTORY_PORT,
+  personRecordIds,
+  survivingPersonIds,
+  type PersonDirectoryPort,
+} from '../../identity';
 import { EntryActions } from '../entry.actions';
 import { EntryEvents } from '../entry.events';
 import { ENTRY_POLICY, policyForFacility, type EntryPolicy } from '../entry.policy';
@@ -52,6 +58,7 @@ import {
 } from '../entry.shared';
 import { VisitMachine } from '../entry.state-machines';
 import { ActivityResolver } from './activity-resolver';
+import { settleLateCollection } from './late-collection-items';
 import { lockEntrySubjects, presenceLockKey } from './subject-locks';
 
 const VisitCursor = z.object({ arrivedAt: z.iso.datetime(), id: z.uuid() });
@@ -105,6 +112,7 @@ export class VisitsService {
     private readonly outbox: Outbox,
     private readonly exceptions: OperationalExceptions,
     private readonly resolver: ActivityResolver,
+    private readonly capabilities: CapabilityService,
   ) {}
 
   async record(
@@ -142,18 +150,25 @@ export class VisitsService {
         if (!person || person.status !== 'active') throw errors.notFound('person', personId);
       }
       if (personIds.length > 0) {
+        // SPK-IAM-007: somebody who arrived under a record merged into them since is on site.
+        const recordsOf = await personRecordIds(this.people, organizationId, personIds, trx);
         const open = await trx
           .selectFrom('visits')
           .select(['id', 'person_id'])
           .where('organization_id', '=', organizationId)
           .where('facility_id', '=', body.facilityId)
           .where('status', '=', 'on_site')
-          .where('person_id', 'in', personIds)
+          .where('person_id', 'in', personIds.flatMap(recordsOf))
           .execute();
         if (open.length > 0) {
           throw errors.resourceConflict('Already on site: record a departure first.', {
             code: 'already_on_site',
-            visits: open.map((v) => ({ personId: v.person_id, visitId: v.id })),
+            visits: open.map((v) => ({
+              personId:
+                personIds.find((id) => v.person_id && recordsOf(id).includes(v.person_id)) ??
+                v.person_id,
+              visitId: v.id,
+            })),
           });
         }
       }
@@ -259,6 +274,9 @@ export class VisitsService {
       ensureUpdated(result.numUpdatedRows, () =>
         errors.staleRevision(body.expectedRevision, visit.revision + 1),
       );
+      if (visit.person_id) {
+        await settleLateCollection(this.exceptions, trx, organizationId, id, 'arrival_voided');
+      }
       let exceptionId: string | null = null;
       if (supervised) {
         const raised = await this.exceptions.raise(trx, {
@@ -347,8 +365,18 @@ export class VisitsService {
     const rows = await q.execute();
     const page = rows.slice(0, query.limit);
     const last = rows.length > query.limit ? page[page.length - 1] : undefined;
+    // SPK-IAM-007: the list of a day names the surviving record, as the class list does; it is the
+    // one a release, a departure or a check-in is recorded for.
+    const surviving = await survivingPersonIds(
+      this.people,
+      organizationId,
+      query.personId ? [] : page.flatMap((row) => (row.person_id ? [row.person_id] : [])),
+    );
     return {
-      items: page.map(toVisit),
+      items: page.map((row) => ({
+        ...toVisit(row),
+        personId: row.person_id && surviving(row.person_id),
+      })),
       nextCursor: last
         ? encodeCursor({ arrivedAt: new Date(last.arrived_at).toISOString(), id: last.id })
         : null,
@@ -413,9 +441,12 @@ export class VisitsService {
    * or at this facility for an activity that had not ended when the visit began. A turnstile
    * arrival (`unclassified`) or a desk arrival recorded as a spectator therefore never removes
    * the pickup check from a child admitted to a supervised session. Spectators, guardians and
-   * children with no live check-in leave by a plain departure (SPK-ENTRY-006). Whether supervised
-   * pickup applies at all is DEC-075 (pending); the facility policy flag keeps the conservative
-   * default (`childParticipantDepartureRequiresRelease: true`).
+   * children with no live check-in leave by a plain departure (SPK-ENTRY-006).
+   *
+   * Whether the organization checks who collects a child at all is its `supervised_pickup` switch
+   * (DEC-016, DEC-075; off until an administrator turns it on): while it is off no release can be
+   * recorded, so none is required and a child leaves by a plain departure. With it on, a facility
+   * may still opt out (`childParticipantDepartureRequiresRelease`, default true).
    */
   async releaseRequired(
     trx: Trx,
@@ -424,6 +455,9 @@ export class VisitsService {
     policy: EntryPolicy,
   ): Promise<boolean> {
     if (!policy.childParticipantDepartureRequiresRelease || !visit.person_id) return false;
+    if (!(await this.capabilities.isEnabled(organizationId, 'supervised_pickup', trx))) {
+      return false;
+    }
     const person = await this.people.findPerson(organizationId, visit.person_id, trx);
     if (person?.kind !== 'child') return false;
     if (visit.visitor_category === 'participant') return true;
@@ -431,7 +465,7 @@ export class VisitsService {
       .selectFrom('session_checkins')
       .select('id')
       .where('organization_id', '=', organizationId)
-      .where('person_id', '=', visit.person_id)
+      .where('person_id', 'in', await this.recordIds(trx, organizationId, visit.person_id))
       .where('status', 'in', ['held', 'admitted'])
       .where((eb) =>
         eb.or([
@@ -577,6 +611,9 @@ export class VisitsService {
     ensureUpdated(result.numUpdatedRows, () =>
       errors.staleRevision(visit.revision, visit.revision + 1),
     );
+    if (visit.person_id) {
+      await settleLateCollection(this.exceptions, trx, organizationId, visit.id, 'departed');
+    }
     await this.audit.record(trx, {
       organizationId,
       actor: principal,
@@ -624,19 +661,49 @@ export class VisitsService {
   }
 
   async openVisit(
-    db: Db | Trx,
+    trx: Trx,
     organizationId: string,
     facilityId: string,
     personId: string,
   ): Promise<VisitRow | undefined> {
-    if (!facilityId || !personId) return undefined;
-    return db
+    return (await this.openVisits(trx, organizationId, facilityId, personId))[0];
+  }
+
+  /**
+   * The open arrivals of a person at the facility, newest first. One per record (the database
+   * allows no more), so more than one only when somebody arrived under two records that were merged
+   * since (SPK-IAM-007: an arrival keeps the id it was recorded under).
+   */
+  async openVisits(
+    trx: Trx,
+    organizationId: string,
+    facilityId: string,
+    personId: string,
+  ): Promise<VisitRow[]> {
+    if (!facilityId || !personId) return [];
+    return trx
       .selectFrom('visits')
       .selectAll()
       .where('organization_id', '=', organizationId)
       .where('facility_id', '=', facilityId)
-      .where('person_id', '=', personId)
+      .where('person_id', 'in', await this.recordIds(trx, organizationId, personId))
       .where('status', '=', 'on_site')
-      .executeTakeFirst();
+      .orderBy('arrived_at', 'desc')
+      .orderBy('id', 'desc')
+      .execute();
+  }
+
+  /** Every id this person's arrivals, check-ins and releases may carry (SPK-IAM-007). */
+  async recordIds(trx: Trx, organizationId: string, personId: string): Promise<string[]> {
+    return (await personRecordIds(this.people, organizationId, [personId], trx))(personId);
+  }
+
+  /** One writer at a time about this person's presence, under whichever record it is kept. */
+  async lockPresence(trx: Trx, organizationId: string, personId: string): Promise<void> {
+    const ids = await this.recordIds(trx, organizationId, personId);
+    await lockEntrySubjects(
+      trx,
+      ids.map((id) => presenceLockKey(organizationId, id)),
+    );
   }
 }

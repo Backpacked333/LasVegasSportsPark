@@ -2,7 +2,7 @@ import { z } from '../zod';
 import { Revision, withCommandMeta } from '../commands';
 import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { Instant } from '../time';
-import { CompetitionKindSchema, SportFormatSchema } from './competition';
+import { CompetitionKindSchema, SeasonStatusSchema, SportFormatSchema } from './competition';
 import { DateOnly } from './identity';
 import {
   PUBLIC_NOT_AVAILABLE,
@@ -39,6 +39,11 @@ export const PublicFixtureSchema = z
     away: z.string().nullable(),
     /** The official result; null until one is published. */
     score: PublicScoreSchema.nullable(),
+    /**
+     * SPK-RESULT-005: true when this game was played again and the later game's result counts in
+     * the standings instead of this one. Absent otherwise.
+     */
+    playedAgain: z.literal(true).optional(),
   })
   .openapi('PublicFixture');
 export type PublicFixture = z.infer<typeof PublicFixtureSchema>;
@@ -155,6 +160,9 @@ export const PublicationBlockerSchema = z
     reason: z.enum(['no_divisions', 'age_not_stated', 'under_18', 'name_suggests_minors']),
     seasonName: z.string().nullable(),
     divisionName: z.string().nullable(),
+    /** The season and division to correct (staff read); null for a reason about the competition. */
+    seasonId: z.uuid().nullable(),
+    divisionId: z.uuid().nullable(),
     message: z.string(),
   })
   .openapi('PublicationBlocker');
@@ -172,17 +180,26 @@ export const CompetitionPublicationSchema = z
       z.object({
         seasonId: z.uuid(),
         name: z.string(),
+        /** A draft or archived season has no public page. */
+        status: SeasonStatusSchema,
         publicCode: PublicCode.nullable(),
         /**
          * False while the season has no division: nothing says who plays in it, so its own view
          * answers "not available" even while the competition is public.
          */
         hasDivisions: z.boolean(),
+        /**
+         * Whether the season's page is shown while the competition is public: the season is open,
+         * active or completed, it has a division, and no reason below is about the season, one of
+         * its divisions, or the competition.
+         */
+        shown: z.boolean(),
       }),
     ),
     /**
-     * Why the competition cannot be public. While any is listed, publishing is refused and a
-     * competition that is already public answers "not available" on every public read.
+     * Why the competition cannot be made public. While any is listed, publishing is refused. In a
+     * competition that is already public, a reason about a season or a division hides that season
+     * in full and no other; a reason about the competition itself hides everything.
      */
     blockers: z.array(PublicationBlockerSchema),
     /**

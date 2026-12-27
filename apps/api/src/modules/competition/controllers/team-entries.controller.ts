@@ -3,6 +3,7 @@ import {
   ApproveTeamEntryBody,
   CreateTeamEntryBody,
   ListTeamEntriesQuery,
+  PlaceTeamEntryBody,
   RejectTeamEntryBody,
   WithdrawTeamEntryBody,
   z,
@@ -11,7 +12,14 @@ import {
   type TeamEntryCreated,
   type TeamEntryWorkspace,
 } from '@sportspark/contracts';
-import { CurrentPrincipal, Idempotent, ZodBody, ZodParams, ZodQuery } from '../../../kernel';
+import {
+  CurrentPrincipal,
+  Idempotent,
+  RecordAuthority,
+  ZodBody,
+  ZodParams,
+  ZodQuery,
+} from '../../../kernel';
 import { CorrelationId } from '../competition.shared';
 import { TeamEntriesService } from '../services/team-entries.service';
 
@@ -60,6 +68,20 @@ export class TeamEntriesController {
     @CorrelationId() correlationId: string | null,
   ): Promise<TeamEntry> {
     return this.entries.approve(principal, params.id, body, correlationId);
+  }
+
+  /** The division of an approved entry: placed after the approval, or moved (SPK-COMP-004). */
+  @Post('team-entries/:id/division')
+  @RecordAuthority('team')
+  @HttpCode(200)
+  @Idempotent()
+  place(
+    @CurrentPrincipal() principal: Principal,
+    @ZodParams(IdParams) params: z.infer<typeof IdParams>,
+    @ZodBody(PlaceTeamEntryBody) body: z.infer<typeof PlaceTeamEntryBody>,
+    @CorrelationId() correlationId: string | null,
+  ): Promise<TeamEntry> {
+    return this.entries.place(principal, params.id, body, correlationId);
   }
 
   @Post('team-entries/:id/reject')

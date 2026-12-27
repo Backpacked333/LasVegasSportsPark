@@ -362,7 +362,6 @@
 .ia-definition .ia-dl {
   margin-top: 8px;
 }
-.ia-pending,
 .ia-partial,
 .ia-withheld,
 .ia-success {
@@ -371,19 +370,6 @@
   gap: 8px;
   align-items: center;
   margin: 0;
-}
-.ia-pending p {
-  margin: 0;
-}
-.ia-screen > .ia-pending {
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  background: var(--tone-pending-bg);
-  border: 1px solid var(--tone-pending-line);
-}
-.ia-screen > .ia-pending p {
-  color: var(--ink-2);
-  font-size: 13px;
 }
 /* An audit trail inside a record row is part of the row, not a card of its own. */
 .ia-screen .list > li > .ia-section {

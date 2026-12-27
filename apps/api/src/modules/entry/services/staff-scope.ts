@@ -56,6 +56,26 @@ export class StaffScope {
     return 'desk';
   }
 
+  /** Whether the caller's field role allows `assigned` and the activity is assigned to them. */
+  async actsAsAssigned(
+    principal: Principal,
+    assigned: ActionDefinition,
+    activity: ResolvedActivity,
+  ): Promise<boolean> {
+    const organizationId = organizationOf(principal);
+    const decision = await this.authorization.decide(principal, assigned, {
+      type: 'activity',
+      id: activity.detail.id,
+      organizationId,
+      facilityId: activity.facilityId,
+    });
+    return (
+      decision.allowed &&
+      principal.personId !== null &&
+      (await this.isAssigned(organizationId, activity, principal.personId))
+    );
+  }
+
   /** Whether the person holds an accepted (or completed) assignment covering the activity. */
   async isAssigned(
     organizationId: string,

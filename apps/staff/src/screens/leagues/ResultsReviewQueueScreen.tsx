@@ -8,6 +8,7 @@
  * (`GET /v1/seasons/{id}/result-revisions?status=submitted`, CMP-05), newest first, with "Load
  * more" so nothing is silently cut off; each links to the fixture's results screen.
  */
+import { queueLabel } from '../../ui/codes';
 import { formatAge, type Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -21,6 +22,7 @@ import { CompeteHeader } from '../../features/competition/page';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { LoadMore } from '../../ui/LoadMore';
 import { StatusBadge, type StatusTone } from '../../ui/StatusBadge';
+import { needsDatePath } from './FixturesScreen';
 import { RESULT_REVIEW_CATEGORY } from './ResultsReviewScreen';
 import { ResultRevisionRow } from './SeasonResultsScreen';
 
@@ -62,7 +64,7 @@ function TaskRow({ task, now }: { task: OperationalException; now: Date }) {
           {task.overdue ? <StatusBadge tone="danger" label="Overdue" /> : null}
         </span>
         <span className="caption">
-          Opened {opened} · Owner queue: {task.ownerQueue} · Deadline:{' '}
+          Opened {opened} · Owner queue: {queueLabel(task.ownerQueue)} · Deadline:{' '}
           {task.deadlineAt ? formatInstant(task.deadlineAt) : 'none'}
         </span>
         {task.category === RESULT_REVIEW_CATEGORY ? (
@@ -75,10 +77,11 @@ function TaskRow({ task, now }: { task: OperationalException; now: Date }) {
           <span className="caption">{unscheduled} fixture(s) still unscheduled.</span>
         ) : null}
       </div>
-      {fixtureId ? (
+      {/* A season's follow-up may name the game that lost its date: it is no correction. */}
+      {task.category === INCOMPLETE_SEASON_CATEGORY && seasonId ? (
+        <Link to={needsDatePath(seasonId)}>Open the games that need a date</Link>
+      ) : fixtureId ? (
         <Link to={`/leagues/fixtures/${fixtureId}/results`}>Review the correction</Link>
-      ) : seasonId ? (
-        <Link to={`/leagues/seasons/${seasonId}/fixtures`}>Open the season&apos;s fixtures</Link>
       ) : null}
     </li>
   );

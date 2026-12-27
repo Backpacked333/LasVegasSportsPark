@@ -20,6 +20,7 @@ import {
   standings,
   teamEntry,
 } from '../../../features/competition/__tests__/fixtures';
+import { expectDecisions } from '../../../testing/decisions';
 
 const ON = { 'GET /me/permissions': mePermissions({ enabled: ['tournaments'] }) };
 
@@ -65,7 +66,7 @@ describe('SCR-S-13 DivisionPoolsScreen (CMP-15, DEC-016, DEC-078)', () => {
     const app = createTestApp({ routes: poolRoutes });
     render(app.at(`/leagues/divisions/${ID.division}/pools`));
     expect(await screen.findByText('Tournament pools turned off')).toBeInTheDocument();
-    expect(screen.getByText(/DEC-016, DEC-078/)).toBeInTheDocument();
+    expectDecisions(document.body, 'DEC-016', 'DEC-078');
     expect(screen.queryByRole('form', { name: 'Create a pool' })).toBeNull();
     // Existing pools stay reachable by reference.
     expect(screen.getByRole('form', { name: 'Open a pool' })).toBeInTheDocument();

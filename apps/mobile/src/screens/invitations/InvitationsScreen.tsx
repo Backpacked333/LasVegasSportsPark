@@ -8,13 +8,15 @@
  * Only invitations still open are listed. Both lists filter on the effective status, so one past
  * its expiry is not returned even before the sweep records it (the team list does since the
  * stage-4 API fix); rows whose `effectiveStatus` is not `pending` are still left out here as a
- * guard, and do not count against "No open invitations". The same rule is applied to both lists. Answering needs the token from the invitation link (except declining a team invitation); the
- * detail says so. Invitations this person sent are on the family screen (SCR-C-31).
+ * guard, and do not count against "No open invitations". The same rule is applied to both lists.
+ * Answering from the list needs no link: being signed in as the recipient is the proof. "Have a
+ * link?" (PasteLink) opens an invitation that is not listed, for example one sent to an address
+ * this account has not verified. Invitations this person sent are on the family screen (SCR-C-31).
  *
  * Cards (PA-11, ADR-008): each open invitation is a card (its facts and status, which opens the
  * invitation) with "Accept" and "Decline". Both open the invitation's page, where the answer is
- * given with the link's token and confirmed (Decline opens straight to its confirmation); nothing
- * is answered from the list. Pull to refresh reads both lists again.
+ * given and confirmed (Decline opens straight to its confirmation); nothing is answered from the
+ * list. Pull to refresh reads both lists again.
  *
  * States: loading; empty ("No open invitations"); ready; validation failure: not applicable;
  * permission restriction (an account not linked to a person has none: finish setup); stale
@@ -43,6 +45,7 @@ import { Text } from '../../ui/Text';
 import { layout, spacing } from '../../ui/theme';
 import { listPermissions, useMe } from '../account/components/account-data';
 import { invitationStatus, relationshipLabel, subjectsText } from './InvitationScreen';
+import { PasteLink } from './PasteLink';
 
 type FamilyView = Schema<'InvitationView'>;
 type TeamView = Schema<'TeamInvitationView'>;
@@ -79,6 +82,7 @@ export function InvitationsScreen() {
       <RequireSession what="your invitations">
         <InvitationsContent />
       </RequireSession>
+      <PasteLink />
     </Screen>
   );
 }
@@ -128,7 +132,7 @@ function OpenInvitations() {
       <EmptyState
         source={illustrations['empty-inbox']}
         title="No open invitations"
-        message="When someone invites you to hold permissions for a family member, or to join a team, it appears here. You can also open the link you received."
+        message="When someone invites you to hold permissions for a family member, or to join a team, it appears here."
         testID="invitations-empty"
       />
     );

@@ -3,7 +3,8 @@
  * SPK-UX-010 consistent terminology). Every phrase is shown with a glyph and text through
  * StatusBadge, never colour alone (SPK-UX-009).
  */
-import type { Schema } from '@sportspark/api-client';
+import { ANSWER_WORDS } from '../home/answers';
+import type { ApiError, Schema } from '@sportspark/api-client';
 import type { StatusBadgeProps } from '../../ui/StatusBadge';
 import { formatDay, formatInstant } from './format';
 
@@ -18,6 +19,19 @@ type RosterMember = Schema<'RosterMember'>;
  * reuse leaked into the component; reported), so null is excluded here and handled as "No response".
  */
 export type RsvpState = Exclude<Schema<'AvailabilityState'>, null>;
+
+/**
+ * Whether the team has a table to stand in: one the league has neither approved nor placed in a
+ * division has none, and the API would only ask which division is meant.
+ */
+export function hasTable(entry: Pick<Schema<'TeamEntry'>, 'status' | 'divisionId'>): boolean {
+  return entry.divisionId !== null || entry.status === 'approved';
+}
+
+/** The API's "name a division": the season has divisions and an approved team has none yet. */
+export function needsDivision(error: ApiError | null): boolean {
+  return (error?.details as { code?: unknown } | null | undefined)?.code === 'DIVISION_REQUIRED';
+}
 
 /**
  * TeamEntry `applied`, `approved`, `rejected`, `withdrawn` (SPK-COMP-004) and `waiting`: on the
@@ -74,12 +88,16 @@ export function fixtureStatus(
   }
 }
 
-/** RSVP (SPK-CAP-003): never attendance, never eligibility. */
+/**
+ * RSVP (SPK-CAP-003): never attendance, never eligibility. The same words as Home and Game day
+ * ("Going / Maybe / Not going", `features/home/answers`), everywhere an answer is shown (family
+ * walkthrough issue 3).
+ */
 export const RSVP_LABELS: Record<RsvpState, string> = {
-  available: 'Available',
-  unavailable: 'Unavailable',
-  tentative: 'Tentative',
-  no_response: 'No response',
+  available: ANSWER_WORDS.available,
+  unavailable: ANSWER_WORDS.unavailable,
+  tentative: ANSWER_WORDS.tentative,
+  no_response: 'No answer',
 };
 
 export function rsvpStatus(state: RsvpState | null | undefined): StatusBadgeProps {
@@ -96,17 +114,17 @@ export function rsvpStatus(state: RsvpState | null | undefined): StatusBadgeProp
 }
 
 /**
- * Counts of RSVP answers for one side of a fixture. "Tentative" is listed only when someone gave
- * that answer (whether it is offered is DEC-064). A missing answer is counted, never blocking.
+ * Counts of RSVP answers for one side of a fixture, every answer always listed in the order Home
+ * offers them, so two games read alike (family walkthrough issue 3: one game listed "Tentative"
+ * and the next left it out). A missing answer is counted, never blocking.
  */
 export function availabilitySummaryText(summary: Schema<'AvailabilitySummary'>): string {
-  const parts = [
+  return [
     `${RSVP_LABELS.available} ${summary.available}`,
+    `${RSVP_LABELS.tentative} ${summary.tentative}`,
     `${RSVP_LABELS.unavailable} ${summary.unavailable}`,
-  ];
-  if (summary.tentative > 0) parts.push(`${RSVP_LABELS.tentative} ${summary.tentative}`);
-  parts.push(`${RSVP_LABELS.no_response} ${summary.noResponse}`);
-  return parts.join(', ');
+    `${RSVP_LABELS.no_response} ${summary.noResponse}`,
+  ].join(', ');
 }
 
 /** SPK-RESULT-002 classifications. */

@@ -441,3 +441,65 @@ a.ops-chip:hover {
   gap: 6px;
   min-height: var(--touch);
 }
+
+/* Who to phone about a child, and what came of the call (SPK-ENTRY-004, SPK-DISC-001). */
+.family-contacts,
+.family-call-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.family-contacts p,
+.family-call-log p {
+  margin: 0;
+}
+.family-contacts ul,
+.family-notice {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.family-contacts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.family-contact-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.family-contact-text small {
+  color: var(--muted);
+}
+.family-contacts a.button {
+  min-height: var(--touch);
+}
+.family-contact-phone {
+  font-weight: 400;
+  color: var(--muted);
+}
+.family-call-log label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.family-call-log input {
+  min-height: var(--touch);
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+.family-call-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

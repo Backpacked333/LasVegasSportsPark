@@ -168,6 +168,7 @@ export class RegistrationEvaluator {
       offering: {
         id: snapshot.offering.id,
         kind: snapshot.offering.kind,
+        capacityUnits: snapshot.capacityUnits,
         publicationState: snapshot.offering.publicationState,
         ageBand: snapshot.offering.ageBand,
         startsOn: snapshot.offering.startsOn,

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   errors,
   newId,
+  systemPrincipal,
   type CommunicationPreference,
   type CommunicationPreferences,
   type DeliveryChannelValue,
@@ -25,6 +26,7 @@ import {
   type Trx,
 } from '../../../kernel';
 import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
+import { Channels } from './channels';
 import { MergedPersons } from './merged-persons';
 import { CommunicationsActions } from '../communications.actions';
 import {
@@ -97,6 +99,7 @@ export class PreferencesService {
     private readonly authorization: AuthorizationService,
     private readonly audit: AuditWriter,
     private readonly merges: MergedPersons,
+    private readonly channels: Channels,
   ) {}
 
   async getMine(principal: Principal): Promise<CommunicationPreferences> {
@@ -116,7 +119,7 @@ export class PreferencesService {
     for (const pref of input.preferences) {
       if (isLockedPreference(pref.category, pref.channel) && !pref.enabled) {
         throw errors.validation(
-          'Essential operational notices are always shown in the app; only external channels can be switched off (SPK-COMMS-007).',
+          'Essential operational notices are always shown in the app; only external channels can be switched off.',
           { path: 'preferences', channel: pref.channel, category: pref.category },
         );
       }
@@ -160,6 +163,112 @@ export class PreferencesService {
         details: { preferences: input.preferences },
       });
       return this.effective(trx, organizationId, personId);
+    });
+  }
+
+  /**
+   * SPK-COMMS-011 (proposed amendment PA-20): "New programs" on the notification settings is the
+   * promotional category of SPK-COMMS-007, written here in the caller's transaction so there is
+   * one stored fact. Off switches every promotional channel off; on restores the organization's
+   * default channels for the category, and the in-app one at least. A channel the policy keeps off
+   * by default (email and push for marketing) is neither switched on by it nor, when the person
+   * chose it themself, switched off. The caller authorizes and audits.
+   */
+  async setPromotionalIn(
+    trx: Trx,
+    principal: Principal,
+    organizationId: string,
+    personId: string,
+    enabled: boolean,
+  ): Promise<void> {
+    const defaults = this.policy.defaultChannels.promotional;
+    const anyDefault = ALL_CHANNELS.some((channel) => defaults[channel]);
+    for (const channel of ALL_CHANNELS) {
+      const value = enabled && (anyDefault ? defaults[channel] : channel === 'in_app');
+      if (enabled && !value) continue;
+      await trx
+        .insertInto('communication_preferences')
+        .values({
+          id: newId(),
+          organization_id: organizationId,
+          person_id: personId,
+          channel,
+          category: 'promotional',
+          enabled: value,
+          updated_by: json(snapshotActor(principal)),
+          source: 'person',
+        })
+        .onConflict((oc) =>
+          oc.columns(['organization_id', 'person_id', 'channel', 'category']).doUpdateSet((eb) => ({
+            enabled: value,
+            updated_by: json(snapshotActor(principal)),
+            source: 'person',
+            revision: eb('communication_preferences.revision', '+', 1),
+          })),
+        )
+        .execute();
+    }
+  }
+
+  /**
+   * SPK-COMMS-007: the person asked, from a promotional email and without signing in, for no more
+   * of them. Written as their own choice (an import never undoes it) for the person the records
+   * now resolve to. Asking again changes nothing. Only promotional email is switched off: the
+   * inbox in the app, push and every essential notice stay as they are.
+   */
+  async optOutOfPromotionalEmail(
+    organizationId: string,
+    personId: string,
+    source: { attemptId: string; correlationId: string | null },
+  ): Promise<{ changed: boolean }> {
+    return this.uow.run(async ({ trx }) => {
+      const canonical = (await this.merges.resolving(trx, organizationId, personId))[0] as string;
+      const stored = await trx
+        .selectFrom('communication_preferences')
+        .select(['id', 'enabled', 'source'])
+        .where('organization_id', '=', organizationId)
+        .where('person_id', '=', canonical)
+        .where('channel', '=', 'email')
+        .where('category', '=', 'promotional')
+        .forUpdate()
+        .executeTakeFirst();
+      if (stored && !stored.enabled && stored.source === 'person') return { changed: false };
+      const actor = systemPrincipal(organizationId, 'communications.unsubscribe_link');
+      await trx
+        .insertInto('communication_preferences')
+        .values({
+          id: newId(),
+          organization_id: organizationId,
+          person_id: canonical,
+          channel: 'email',
+          category: 'promotional',
+          enabled: false,
+          updated_by: json(snapshotActor(actor)),
+          source: 'person',
+        })
+        .onConflict((oc) =>
+          oc.columns(['organization_id', 'person_id', 'channel', 'category']).doUpdateSet((eb) => ({
+            enabled: false,
+            updated_by: json(snapshotActor(actor)),
+            source: 'person',
+            revision: eb('communication_preferences.revision', '+', 1),
+          })),
+        )
+        .execute();
+      await this.audit.record(trx, {
+        organizationId,
+        actor,
+        action: CommunicationsActions.managePreferences.id,
+        targetType: 'communication_preferences',
+        targetId: canonical,
+        reason: 'the person used the unsubscribe link of a promotional email',
+        correlationId: source.correlationId,
+        details: {
+          preferences: [{ channel: 'email', category: 'promotional', enabled: false }],
+          deliveryAttemptId: source.attemptId,
+        },
+      });
+      return { changed: true };
     });
   }
 
@@ -339,6 +448,7 @@ export class PreferencesService {
               : this.policy.defaultChannels[category][channel],
           stored: forKey.length > 0,
           locked,
+          available: this.channels.available(channel, category),
           updatedAt: latest ? iso(latest.updated_at) : null,
         });
       }

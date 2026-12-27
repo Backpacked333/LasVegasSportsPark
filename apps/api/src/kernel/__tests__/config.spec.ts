@@ -16,6 +16,17 @@ describe('configuration security boundaries', () => {
     ).toThrow(/cannot run in production/);
   });
 
+  it('§5.2: production refuses to boot with a demo time shift (SPORTSPARK_DEMO_TIME_SHIFT_MS), like a fake provider', () => {
+    // The production-shaped configuration boots without it...
+    expect(() => loadConfig(PRODUCTION_CONFIG_ENV)).not.toThrow();
+    // ...and refuses it with any value, zero included.
+    for (const shift of ['3600000', '-3600000', '0']) {
+      expect(() =>
+        loadConfig({ ...PRODUCTION_CONFIG_ENV, SPORTSPARK_DEMO_TIME_SHIFT_MS: shift }),
+      ).toThrow(/SPORTSPARK_DEMO_TIME_SHIFT_MS .*cannot run in production/);
+    }
+  });
+
   it('requires a long local secret', () => {
     expect(() =>
       loadConfig({ NODE_ENV: 'test', AUTH_MODE: 'local', AUTH_LOCAL_SECRET: 'short' }),
@@ -181,6 +192,49 @@ describe('configuration security boundaries', () => {
     ).toThrow(/AUTH_JWKS_URL must be an https URL in production/);
   });
 
+  it('§4.14, DEC-091: production refuses to start without a decision on the second sign-in step', () => {
+    const { AUTH_SECOND_STEP_CLAIMS: _c, ...undecided } = PRODUCTION_CONFIG_ENV;
+    expect(() => loadConfig(undecided)).toThrow(
+      /AUTH_SECOND_STEP_CLAIMS must say how.*system_administrator, finance_operator, general_manager need it.*AUTH_SECOND_STEP_ROLES=none/,
+    );
+    // An empty line of an env file is no decision either.
+    expect(() => loadConfig({ ...undecided, AUTH_SECOND_STEP_CLAIMS: ' ' })).toThrow(
+      /AUTH_SECOND_STEP_CLAIMS must say how/,
+    );
+    expect(() => loadConfig({ ...undecided, AUTH_SECOND_STEP_ROLES: '' })).toThrow(
+      /AUTH_SECOND_STEP_CLAIMS must say how/,
+    );
+    expect(loadConfig(PRODUCTION_CONFIG_ENV)).toMatchObject({
+      AUTH_SECOND_STEP_ROLES: ['system_administrator', 'finance_operator', 'general_manager'],
+      AUTH_SECOND_STEP_CLAIMS: [
+        { name: 'aal', value: 'aal2' },
+        { name: 'amr', value: 'mfa' },
+      ],
+    });
+    expect(
+      loadConfig({ ...undecided, AUTH_SECOND_STEP_ROLES: 'none' }).AUTH_SECOND_STEP_ROLES,
+    ).toEqual([]);
+  });
+
+  it('§4.14: a misspelt role or claim of the second step refuses to start instead of asking nobody', () => {
+    const with_ = (extra: NodeJS.ProcessEnv) => () =>
+      loadConfig({ ...PRODUCTION_CONFIG_ENV, ...extra });
+    expect(with_({ AUTH_SECOND_STEP_ROLES: 'administrator' })).toThrow(/is not a staff role/);
+    expect(with_({ AUTH_SECOND_STEP_ROLES: 'none,coach' })).toThrow(/is not a staff role/);
+    expect(with_({ AUTH_SECOND_STEP_ROLES: ',' })).toThrow(/names no role/);
+    for (const claims of ['aal2', '=aal2', 'aal=']) {
+      expect(with_({ AUTH_SECOND_STEP_CLAIMS: claims })).toThrow(/must be <claim>=<value>/);
+    }
+  });
+
+  it('§4.14, DEC-091: what a password alone already says is no second step, beside a right one too', () => {
+    for (const claim of ['aal=aal1', 'amr=password', 'amr=pwd']) {
+      expect(() =>
+        loadConfig({ ...PRODUCTION_CONFIG_ENV, AUTH_SECOND_STEP_CLAIMS: `aal=aal2,${claim}` }),
+      ).toThrow(new RegExp(`"${claim}" is what a sign-in with a password alone says`));
+    }
+  });
+
   it('§5.2: PROVIDER_DECISIONS names one decision record per gate', () => {
     const env = { NODE_ENV: 'test', AUTH_LOCAL_SECRET: 'x'.repeat(40) };
     expect(loadConfig(env).PROVIDER_DECISIONS).toEqual({});
@@ -194,5 +248,24 @@ describe('configuration security boundaries', () => {
     expect(() => loadConfig({ ...env, PROVIDER_DECISIONS: 'payments=yes' })).toThrow(
       /PROVIDER_DECISIONS/,
     );
+  });
+});
+
+describe('build identity (§5.8 rollback evidence, §6.8 item 11)', () => {
+  const env = { NODE_ENV: 'test', AUTH_LOCAL_SECRET: 'x'.repeat(40) };
+
+  it('§5.8 / §6.8 item 11: APP_VERSION names the build: an explicit value wins, then SOURCE_COMMIT, then VERCEL_GIT_COMMIT_SHA, else 0.1.0 for a developer build', () => {
+    const sha = 'a'.repeat(40);
+    const other = 'b'.repeat(40);
+    expect(
+      loadConfig({ ...env, APP_VERSION: '1.0.0+abc1234', SOURCE_COMMIT: sha }).APP_VERSION,
+    ).toBe('1.0.0+abc1234');
+    expect(loadConfig({ ...env, APP_VERSION: '', SOURCE_COMMIT: sha }).APP_VERSION).toBe(sha);
+    // The image's placeholder for a build made without a commit counts as unset.
+    expect(
+      loadConfig({ ...env, SOURCE_COMMIT: 'unknown', VERCEL_GIT_COMMIT_SHA: other }).APP_VERSION,
+    ).toBe(other);
+    expect(loadConfig({ ...env, SOURCE_COMMIT: '  ' }).APP_VERSION).toBe('0.1.0');
+    expect(loadConfig(env).APP_VERSION).toBe('0.1.0');
   });
 });

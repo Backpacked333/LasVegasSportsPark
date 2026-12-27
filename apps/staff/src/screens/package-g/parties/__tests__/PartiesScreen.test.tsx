@@ -35,6 +35,8 @@ import {
   page,
   partyBooking,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions, expectNothingUndecided } from '../../../../testing/decisions';
+import { findErrorCode } from '../../../../testing/error-code';
 
 const ACTIONS = [
   'enrollment.read_booking',
@@ -101,12 +103,12 @@ describe('SCR-S-52 Parties', () => {
     const app = createTestApp({ routes: { ...routes(), 'GET /me/permissions': mePermissions() } });
     render(app.at('/schedule/calendar'));
     const nav = await screen.findByRole('navigation', { name: 'Schedule sections' });
-    await user.click(within(nav).getByRole('link', { name: 'Parties' }));
+    await user.click(await within(nav).findByRole('link', { name: 'Parties' }));
     const pageEl = await screen.findByTestId('package-g-parties');
     expect(pageEl).toHaveAccessibleName('Parties');
     const off = await within(pageEl).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Parties turned off');
-    expect(off).toHaveTextContent('(DEC-016, DEC-077)');
+    expectDecisions(off, 'DEC-016', 'DEC-077');
     const list = await within(pageEl).findByRole('list', { name: 'Party bookings' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     expect(within(list).getByText('awaiting staff')).toBeInTheDocument();
@@ -175,7 +177,7 @@ describe('SCR-S-52 Parties', () => {
     const consequence = await screen.findByRole('group', { name: 'Financial consequence' });
     expect(within(consequence).getByText('Refund')).toBeInTheDocument();
     expect(within(consequence).getByText(/\$150\.00/)).toBeInTheDocument();
-    expect(within(consequence).getByText(/pending DEC-009 and DEC-030/)).toBeInTheDocument();
+    expectNothingUndecided(consequence);
     const form = screen.getByRole('form', { name: 'Cancel the party' });
     const submit = within(form).getByRole('button', { name: 'Cancel the party' });
     expect(submit).toBeDisabled();
@@ -219,9 +221,7 @@ describe('SCR-S-52 Parties', () => {
       within(form).getByLabelText('The customer accepted the financial consequence shown'),
     );
     await user.click(within(form).getByRole('button', { name: 'Cancel the party' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(
       within(form).getByText(/Preview it again and confirm the customer accepts it/),
     ).toBeInTheDocument();
@@ -420,9 +420,7 @@ describe('SCR-S-52 Parties', () => {
     await user.click(await within(form).findByRole('radio', { name: '10:00' }));
     await user.type(within(form).getByLabelText(/^Guests/), '30');
     await user.click(within(form).getByRole('button', { name: 'Book the party' }));
-    expect(
-      await within(form).findByText('Error code: VALIDATION_FAILED. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Guests/)).toHaveAttribute('aria-invalid', 'true');
     expect(
       within(form).getAllByText('This package takes at most 20 guests.').length,
@@ -453,7 +451,9 @@ describe('SCR-S-52 Parties', () => {
     expect(await within(coverage).findByText('Accepted: Sam Lee (slot 1)')).toBeInTheDocument();
     expect(within(coverage).queryByText(/Rosa Diaz/)).toBeNull();
     expect(
-      within(staffing).getByRole('article', { name: /^Staff for Sun, Nov 1, 18:00 to 19:00 PST/ }),
+      within(staffing).getByRole('article', {
+        name: /^Staff for Sun, Nov 1, 6:00 PM to 7:00 PM PST/,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -473,7 +473,7 @@ describe('SCR-S-52 Parties', () => {
       'Staff coverage is not available to you at this facility',
     );
     expect(within(staffing).getByTestId('state-unavailable')).toHaveTextContent(
-      'workforce.view_assignments',
+      'permission to view assignments',
     );
     expect(app.fake.requests.some((r) => r.route === '/assignment-requirements')).toBe(false);
     first.unmount();
@@ -602,9 +602,7 @@ describe('SCR-S-52 Parties', () => {
     const form = await screen.findByRole('form', { name: 'Cancel the party' });
     await user.type(within(form).getByLabelText(/^Reason for canceling/), 'Changed plans');
     await user.click(within(form).getByRole('button', { name: 'Cancel the party' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(
       within(form).getByText(/a payment may be on its way, so nothing was canceled/),
     ).toBeInTheDocument();
@@ -633,9 +631,7 @@ describe('SCR-S-52 Parties', () => {
     const form = await screen.findByRole('form', { name: 'Cancel the party' });
     await user.type(within(form).getByLabelText(/^Reason for canceling/), 'Changed plans');
     await user.click(within(form).getByRole('button', { name: 'Cancel the party' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(
       within(form).getByText(/its confirmation is still on its way, so nothing was canceled/),
     ).toBeInTheDocument();

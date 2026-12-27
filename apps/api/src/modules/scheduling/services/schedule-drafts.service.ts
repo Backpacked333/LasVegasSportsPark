@@ -428,10 +428,11 @@ export class ScheduleDraftsService {
       committed.push(await this.applyChange(trx, organizationId, facility, plan));
     }
 
-    // 6. durable follow-up: one notice per changed event, carrying old and new details (SPK-COMMS-005)
-    const noticeIds: string[] = [];
-    for (const c of committed) {
-      const notice = await this.writer.notifyChanged(trx, {
+    // 6. durable follow-up: one change per event, carrying old and new details (SPK-COMMS-005),
+    // and the group they belong to, so that people are told once about the whole publication
+    const notices = await this.writer.notifyChangedTogether(
+      trx,
+      committed.map((c) => ({
         organizationId,
         event: c.event,
         change: c.change,
@@ -440,9 +441,9 @@ export class ScheduleDraftsService {
         publicationId,
         correlationId: correlationId ?? null,
         operationId,
-      });
-      noticeIds.push(notice.id);
-    }
+      })),
+    );
+    const noticeIds = notices.map((n) => n.id);
     const remaining = obligations.filter((o) => !o.blocking).map(obligationView);
     const summary = {
       changes: committed.map((c) => ({

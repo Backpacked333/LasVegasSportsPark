@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { CapabilityService } from '../../../kernel';
 import type { OfferingLookupPort, PolicyPort } from '../../catalog';
 import { CompetitionFormsCheck } from './competition-forms-check';
 
 const OFFERING = '0192f1a0-0000-7000-8000-0000000000f1';
 const FORM_A = '0192f1a0-0000-7000-8000-0000000000a1';
+const capabilities = { isEnabled: async () => true } as unknown as CapabilityService;
 const FORM_B = '0192f1a0-0000-7000-8000-0000000000b1';
 
 /**
@@ -28,7 +30,7 @@ describe('CompetitionFormsCheck (R3-PERFORMANCE-01)', () => {
     );
     const hasAcknowledgment = vi.fn();
     const policies = { acknowledgedSubjects, hasAcknowledgment } as unknown as PolicyPort;
-    const check = new CompetitionFormsCheck(offerings, policies);
+    const check = new CompetitionFormsCheck(offerings, policies, capabilities);
     const findings = await check.requiredForms('org', {
       fixtureId: 'f1',
       seasonId: 's1',
@@ -47,6 +49,24 @@ describe('CompetitionFormsCheck (R3-PERFORMANCE-01)', () => {
       message: '2 rostered participant(s) have not acknowledged "Code of conduct".',
       source: { type: 'policy_version', id: FORM_B },
     });
+  });
+
+  it('SPK-REG-011: with liability waivers turned off nobody on a roster reads as signed', async () => {
+    const off = { isEnabled: async () => false } as unknown as CapabilityService;
+    const getOffering = vi.fn();
+    const check = new CompetitionFormsCheck(
+      { getOffering } as unknown as OfferingLookupPort,
+      {} as PolicyPort,
+      off,
+    );
+    expect(
+      await check.waiversSigned('org', {
+        registrationOfferingRef: OFFERING,
+        personIds: ['p1'],
+        at: new Date('2026-11-02T15:00:00Z'),
+      }),
+    ).toBeNull();
+    expect(getOffering).not.toHaveBeenCalled();
   });
 
   it('SPK-REG-011: required waivers are asked of the catalog once for the roster; a block anywhere in a group blocks, otherwise it warns', async () => {
@@ -73,7 +93,11 @@ describe('CompetitionFormsCheck (R3-PERFORMANCE-01)', () => {
     ]);
     const policies = { waiverFindings } as unknown as PolicyPort;
     const at = new Date('2026-11-02T15:00:00Z');
-    const findings = await new CompetitionFormsCheck(offerings, policies).requiredForms('org', {
+    const findings = await new CompetitionFormsCheck(
+      offerings,
+      policies,
+      capabilities,
+    ).requiredForms('org', {
       fixtureId: 'f1',
       seasonId: 's1',
       teamEntryIds: [],

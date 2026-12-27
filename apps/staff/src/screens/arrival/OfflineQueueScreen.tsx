@@ -119,16 +119,10 @@ export function OfflineQueueScreen({
         <p>
           Device reference: <code>{state.deviceId.slice(0, 18)}</code>
         </p>
-        <StateView
-          variant="pending-decision"
-          subject="Device approval and encrypted roster download"
-          decisions={['DEC-032']}
-          owner="Operations; Technical lead/operator"
-        />
         <p className="caption">
           Only identifiers, states and times are kept on this device; names are not stored.
           {maxAge === null
-            ? ' The maximum roster age is not configured (DEC-033): the service flags observations against an old roster for review.'
+            ? ' What is recorded from an old list is marked for review when it is sent.'
             : ` Maximum roster age: ${Math.round(maxAge / 60_000)} minutes.`}
         </p>
         {!online ? (
@@ -220,11 +214,11 @@ export function OfflineQueueScreen({
                       label={`Rejected${r.reason ? `: ${r.reason}` : ''}`}
                     />
                   )}
-                  <span className="caption">
+                  <span className="caption" data-error-code={r.code ?? undefined}>
                     Observed {formatInstant(r.queued.item.observedAt)}
                     {r.queued.context ? ` · ${r.queued.context}` : ''} · batch {shortRef(r.batchId)}
                     {r.outcome === 'refused'
-                      ? `. Error code: ${r.code ?? 'not stated'}. Nothing of this batch was recorded; queue it again once the cause is fixed, or discard it.`
+                      ? '. Nothing of this batch was recorded; queue it again once the cause is fixed, or discard it.'
                       : '. The conflict is raised in the Today workspace for review.'}
                   </span>
                   {r.outcome === 'refused' && r.flags.includes('snapshot_in_future') ? (

@@ -12,13 +12,22 @@
  *   (`GET /v1/fixtures/{id}/match-sheet`, CMP-06: names and numbers, the person id only in the
  *   official's full view); when the sheet is not available to the viewer, cards are not offered.
  * - Offline, the report stays on screen as entered; submitting needs a connection (a queued
- *   submission is DEC-032, pending).
+ *   submission is DEC-032, pending). What is entered is kept until it is submitted, also while the
+ *   official looks at another page (the player list, the next game): in this tab's memory with the
+ *   rest of what was read, so signing out forgets it and nothing is stored on the device (§4.15).
+ * - Phase 8 (crew/RefereeReportExtras.tsx): the score is prefilled from the coach's game log with a
+ *   match check (a difference is fixed or explained, the explanation going into the notes); field
+ *   and conduct chips (Field damage creates a field crew task after the report, Injury adds an
+ *   injury incident); the payout line.
  */
 import { presentationForError, type ApiError, type Schema } from '@sportspark/api-client';
-import { useState } from 'react';
+import { ActorName } from '../../features/operations/ActorName';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
+import { ForfeitScoreNote } from '../../features/competition/ForfeitScoreNote';
 import { CommandError, CommandSuccess } from '../../features/operations/feedback';
 import {
   SelectField,
@@ -31,6 +40,15 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
+import {
+  conductNote,
+  mismatchedLogs,
+  PayoutLine,
+  ReportChips,
+  ScoreMatchCheck,
+  useCoachScores,
+  type ReportChip,
+} from '../crew/RefereeReportExtras';
 import { useMatchSheet, type MatchSheet } from './MatchSheet';
 import { MyAssignmentPage, type WorkspaceAssignment } from './MyAssignment';
 import { activityZone } from './WorkspaceScreen';
@@ -98,8 +116,29 @@ const EMPTY_INCIDENT: IncidentDraft = {
   minute: '',
 };
 
+/** A report not submitted yet, kept for its assignment while the official is on another page. */
+interface ReportDraft {
+  classification: Classification | '';
+  homeScore: string;
+  awayScore: string;
+  forfeiting: string;
+  minutePlayed: string;
+  abandonReason: string;
+  notes: string;
+  incidents: IncidentDraft[];
+  cards: CardDraft[];
+  explanation: string;
+  chips: ReadonlySet<ReportChip>;
+  prefilled: boolean;
+}
+
+const DRAFTS = ['draft', 'match-report'] as const;
+
 function MatchReport({ item }: { item: WorkspaceAssignment }) {
   const { online } = useApp();
+  const client = useQueryClient();
+  const assignmentId = item.assignment.id;
+  const [kept] = useState(() => client.getQueryData<ReportDraft>([...DRAFTS, assignmentId]));
   const fixtureId = item.activity.targetId;
   const teams = item.activity.participants.filter((p) => p.teamEntryId);
   const home = item.activity.participants.find((p) => p.side === 'home')?.name ?? 'Home';
@@ -111,21 +150,90 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
   const submit = useApiCommand('post', '/fixtures/{id}/results', {
     invalidate: [['api', '/fixtures/{id}/results']],
   });
-  const [classification, setClassification] = useState<Classification | ''>('');
-  const [homeScore, setHomeScore] = useState('');
-  const [awayScore, setAwayScore] = useState('');
-  const [forfeiting, setForfeiting] = useState('');
-  const [minutePlayed, setMinutePlayed] = useState('');
-  const [abandonReason, setAbandonReason] = useState('');
-  const [notes, setNotes] = useState('');
-  const [incidents, setIncidents] = useState<IncidentDraft[]>([]);
-  const [cards, setCards] = useState<CardDraft[]>([]);
+  const [classification, setClassification] = useState<Classification | ''>(
+    kept?.classification ?? '',
+  );
+  const [homeScore, setHomeScore] = useState(kept?.homeScore ?? '');
+  const [awayScore, setAwayScore] = useState(kept?.awayScore ?? '');
+  const [forfeiting, setForfeiting] = useState(kept?.forfeiting ?? '');
+  const [minutePlayed, setMinutePlayed] = useState(kept?.minutePlayed ?? '');
+  const [abandonReason, setAbandonReason] = useState(kept?.abandonReason ?? '');
+  const [notes, setNotes] = useState(kept?.notes ?? '');
+  const [incidents, setIncidents] = useState<IncidentDraft[]>(kept?.incidents ?? []);
+  const [cards, setCards] = useState<CardDraft[]>(kept?.cards ?? []);
   const sheet = useMatchSheet(fixtureId);
   const [problems, setProblems] = useState<Record<string, string>>({});
+  // Phase 8: the coach's score prefills the report once; a difference is fixed or explained.
+  const coachScores = useCoachScores(fixtureId);
+  const logs = coachScores.data?.logs ?? [];
+  const [explanation, setExplanation] = useState(kept?.explanation ?? '');
+  const [chips, setChips] = useState<ReadonlySet<ReportChip>>(kept?.chips ?? new Set());
+  const [prefilled, setPrefilled] = useState(kept?.prefilled ?? false);
+  const reportTask = useApiCommand('post', '/maintenance-tasks', {
+    invalidate: [['api', '/maintenance-tasks']],
+  });
+  useEffect(() => {
+    const first = coachScores.data?.logs[0];
+    if (prefilled || !first) return;
+    setPrefilled(true);
+    if (classification || homeScore || awayScore) return;
+    setClassification('completed');
+    setHomeScore(String(first.homeScore));
+    setAwayScore(String(first.awayScore));
+  }, [coachScores.data, prefilled, classification, homeScore, awayScore]);
+  useEffect(() => {
+    client.setQueryDefaults(DRAFTS, { gcTime: Infinity });
+    client.setQueryData<ReportDraft>([...DRAFTS, assignmentId], {
+      classification,
+      homeScore,
+      awayScore,
+      forfeiting,
+      minutePlayed,
+      abandonReason,
+      notes,
+      incidents,
+      cards,
+      explanation,
+      chips,
+      prefilled,
+    });
+  }, [
+    client,
+    assignmentId,
+    classification,
+    homeScore,
+    awayScore,
+    forfeiting,
+    minutePlayed,
+    abandonReason,
+    notes,
+    incidents,
+    cards,
+    explanation,
+    chips,
+    prefilled,
+  ]);
+  const toggleChip = (chip: ReportChip) => {
+    setChips((current) => {
+      const next = new Set(current);
+      if (next.has(chip)) next.delete(chip);
+      else next.add(chip);
+      return next;
+    });
+    // Injury adds an injury incident to fill in (the incident the injury report follows up).
+    if (chip === 'Injury' && !chips.has('Injury')) {
+      setIncidents((prev) => [...prev, { ...EMPTY_INCIDENT, kind: 'injury' }]);
+    }
+  };
   const apiErrors = fieldErrorsOf(submit.error);
-  // SubmitResultBody (SPK-RESULT-002): scores are required for a completed or forfeited match and
-  // optional for an abandoned one; minutes are 0 to 200.
-  const needsScore = classification === 'completed' || classification === 'forfeit';
+  // SubmitResultBody (SPK-RESULT-002): scores are required for a completed match and optional for
+  // an abandoned one, a forfeit takes the rule set's score; minutes are 0 to 200.
+  const needsScore = classification === 'completed';
+  const fixture = useApiQuery({
+    path: '/fixtures/{id}',
+    request: { path: { id: fixtureId } },
+    enabled: classification === 'forfeit',
+  });
   const showsScore = needsScore || classification === 'abandoned';
   const minuteOf = (v: string): number | null => {
     if (!/^\d{1,3}$/.test(v.trim())) return null;
@@ -168,8 +276,20 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
       else if (c.minute.trim() && minuteOf(c.minute) === null)
         next[`card${n}`] = `A card minute is a whole number from 0 to ${MAX_MINUTE}.`;
     });
+    const different = showsScore ? mismatchedLogs(logs, homeScore, awayScore) : [];
+    if (different.length > 0 && !explanation.trim()) {
+      next.match = "Your score differs from the coach's: fix it, or explain why.";
+    }
     setProblems(next);
     if (Object.keys(next).length > 0 || !classification) return;
+    const noteLines = [
+      notes.trim(),
+      conductNote(chips),
+      different.length > 0
+        ? `Score differs from the coach's game log (${different.map((l) => `${l.teamName} ${l.homeScore}-${l.awayScore}`).join(', ')}): ${explanation.trim()}`
+        : '',
+    ].filter((l): l is string => !!l);
+    const allNotes = noteLines.join('\n');
     const cardInputs: CardInput[] = cards.map((c) => ({
       teamEntryId: c.teamEntryId,
       personId: c.personId,
@@ -203,8 +323,25 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
             : {}),
           cards: cardInputs,
           incidents: incidentInputs,
-          ...(notes.trim() ? { notes: notes.trim() } : {}),
+          ...(allNotes ? { notes: allNotes.slice(0, 4000) } : {}),
         },
+      })
+      .then(() => {
+        client.removeQueries({ queryKey: [...DRAFTS, assignmentId] });
+        // Field damage: a task for the field crew on this pitch (facilities.report_issue).
+        const pitch = sheet.data?.venue?.resources[0];
+        const facilityId = sheet.data?.venue?.facilityId ?? item.activity.facilityId;
+        if (!chips.has('Field damage') || !pitch) return;
+        return reportTask
+          .submit({
+            body: {
+              facilityId,
+              resourceId: pitch.id,
+              issue: `Field damage reported by the referee after ${item.activity.title}.`,
+              severity: 'medium',
+            },
+          })
+          .then(() => undefined);
       })
       .catch(() => undefined);
   };
@@ -219,6 +356,12 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
   // correction of that revision with its reason, made on Results review; a new report from here
   // would name no base and is refused, so it is not offered.
   const hasOfficial = (results.data ?? []).some((r) => r.status === 'official');
+  const checkedIn = sheet.data ? (
+    <p className="caption" data-testid="report-checked-in">
+      Checked in:{' '}
+      {sheet.data.sides.map((side) => `${side.teamName} ${side.presentCount}`).join(' · ')}
+    </p>
+  ) : null;
 
   return (
     <>
@@ -244,7 +387,7 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
                 />
                 <span className="caption">
                   {' '}
-                  by {r.submittedBy.actorLabel}
+                  by <ActorName actor={r.submittedBy} />
                   {r.submittedAt ? `, ${formatInstant(r.submittedAt, activityZone(item))}` : ''}
                 </span>
               </li>
@@ -322,14 +465,15 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
                   {problems.score}
                 </span>
               ) : null}
-              {sheet.data ? (
-                <p className="caption" data-testid="report-checked-in">
-                  Checked in:{' '}
-                  {sheet.data.sides
-                    .map((side) => `${side.teamName} ${side.presentCount}`)
-                    .join(' · ')}
-                </p>
-              ) : null}
+              <ScoreMatchCheck
+                logs={logs}
+                homeScore={homeScore}
+                awayScore={awayScore}
+                explanation={explanation}
+                onExplain={setExplanation}
+                error={problems.match}
+              />
+              {checkedIn}
             </fieldset>
           ) : null}
           {classification === 'forfeit' ? (
@@ -342,6 +486,15 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
               error={problems.forfeiting ?? apiErrors.forfeitingEntryId}
             />
           ) : null}
+          {classification === 'forfeit' ? (
+            <ForfeitScoreNote
+              score={fixture.data?.forfeitScore}
+              winner={
+                forfeiting ? (teams.find((t) => t.teamEntryId !== forfeiting)?.name ?? null) : null
+              }
+            />
+          ) : null}
+          {classification === 'forfeit' ? checkedIn : null}
           {classification === 'abandoned' ? (
             <fieldset
               className="ops-fieldset"
@@ -409,21 +562,16 @@ function MatchReport({ item }: { item: WorkspaceAssignment }) {
             problems={problems}
             onChange={setCards}
           />
+          <ReportChips selected={chips} onToggle={toggleChip} />
           <TextAreaField label="Notes (optional)" value={notes} onChange={setNotes} rows={3} />
-          <StateView
-            variant="pending-decision"
-            subject="Who publishes results"
-            decisions={['DEC-065']}
-            owner="League manager"
-          />
+          <PayoutLine fee={item.fee} />
           <div className="ops-actions ws-submit">
             <Button type="submit" busy={submit.isProcessing} disabled={!online}>
               Submit report
             </Button>
             {!online ? (
               <span className="caption">
-                Submitting needs a connection; your report stays here as entered (queued submission
-                is pending DEC-032).
+                Submitting needs a connection. Your report stays here as you entered it.
               </span>
             ) : null}
           </div>

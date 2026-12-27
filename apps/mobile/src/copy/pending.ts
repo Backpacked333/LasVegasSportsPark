@@ -23,9 +23,10 @@ export const PENDING_MESSAGES: Readonly<Record<string, string>> = {
   'DEC-003': 'Check the age range on each activity before you register.',
   // Guardian and child-account policy: adding a child, other adults' permissions.
   'DEC-004': 'Ask the front desk to make this change for you.',
-  // Pickup procedure and supervised pickup.
-  'DEC-005': 'Tell the front desk who is collecting your child.',
-  'DEC-075': 'Tell the front desk who is collecting your child.',
+  // Pickup procedure and supervised pickup: read only while the park does not check who collects a
+  // child, so it promises no check and offers no permission.
+  'DEC-005': 'Ask the front desk how your child leaves after a session.',
+  'DEC-075': 'Ask the front desk how your child leaves after a session.',
   // Team billing model and overpayments.
   'DEC-008': 'Ask the front desk how payments for your team work.',
   'POL-015': 'Ask the front desk if you paid more than you owe.',
@@ -57,7 +58,7 @@ export const PENDING_MESSAGES: Readonly<Record<string, string>> = {
   // Credit expiry.
   'DEC-058': 'Ask the front desk when your credit expires.',
   // RSVP: the "tentative" answer, and answering for a child.
-  'DEC-064': 'Answer Available or Unavailable for now.',
+  'DEC-064': 'Answer Going or Not going for now.',
   'DEC-090': 'Tell your team manager whether your child can come.',
   // Delegated permissions over a child.
   'DEC-089': 'Ask the front desk to change this for you.',
@@ -79,6 +80,15 @@ export const PENDING_MESSAGES: Readonly<Record<string, string>> = {
   'DEC-097': 'Ask the front desk about prices and extras.',
   'DEC-101': 'Ask the front desk about uniforms.',
   'DEC-103': 'Ask the front desk to add players to your rental.',
+  'DEC-108': 'Write to the front desk and they will pass your message to the coach.',
+  'DEC-116': 'Pay with a card at the front desk for now.',
+  'DEC-117': 'Ask the front desk about paying in parts.',
+  'DEC-118': 'Ask the front desk for a printed receipt or a summary of the year.',
+  // People and account: notification topics, a child's colour, care note flags, the pass symbol.
+  'DEC-124': 'Check your inbox in the app for reminders and results.',
+  'DEC-125': 'Each child keeps the colour they were given when they were added.',
+  'DEC-126': 'Every care note is shown to staff at check-in.',
+  'DEC-127': 'Show or read out the reference at the front desk.',
 };
 
 /** What the customer can do while `decision` (a DEC-### or POL-### id) is open. */

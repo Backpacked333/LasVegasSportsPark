@@ -4,13 +4,19 @@ import type { EventPayload } from '@sportspark/contracts';
 import {
   CapabilityChanged,
   EventHandlerRegistry,
+  MODULE_SETTINGS,
   lazyPort,
   moduleSettings,
   runWithTransaction,
+  personalData,
 } from '../../kernel';
-import { CatalogEvents, CatalogModule } from '../catalog';
+import { CatalogEvents, CatalogModule, CURRENT_PARTICIPATION_IMPL } from '../catalog';
 import { CompetitionModule, FORMS_CHECK_IMPL, TEAM_PLAYER_COMMITMENTS_IMPL } from '../competition';
-import { CommunicationsModule, SESSION_AUDIENCE_IMPL } from '../communications';
+import {
+  CommunicationsModule,
+  DESK_RESERVATION_STATE_IMPL,
+  SESSION_AUDIENCE_IMPL,
+} from '../communications';
 import { IdentityEvents, IdentityModule } from '../identity';
 import { FacilitiesModule } from '../facilities';
 import { ClosureImpactContributors, EventChanged, SchedulingModule } from '../scheduling';
@@ -20,6 +26,7 @@ import { BasketsController } from './controllers/baskets.controller';
 import { BookingRostersController } from './controllers/booking-rosters.controller';
 import { BookingsController } from './controllers/bookings.controller';
 import { CapacityController } from './controllers/capacity.controller';
+import { DeskReservationsController } from './controllers/desk-reservations.controller';
 import { UniformOrdersController } from './controllers/uniform-orders.controller';
 import { EnrollmentsController } from './controllers/enrollments.controller';
 import { MeRegistrationsController } from './controllers/me.controller';
@@ -38,7 +45,8 @@ import {
   HoldExpiryDue,
   MakeupExpiryDue,
 } from './enrollment.events';
-import { DEFAULT_ENROLLMENT_POLICY, ENROLLMENT_POLICY } from './enrollment.policy';
+import { ENROLLMENT_POLICY, enrollmentPolicyWith } from './enrollment.policy';
+import type { EnrollmentSettingsValue } from './enrollment.settings';
 import './enrollment.settings';
 import {
   BASKET_PORT,
@@ -64,7 +72,10 @@ import { BookingsService } from './services/bookings.service';
 import { CapacityService } from './services/capacity.service';
 import { CatalogSessions } from './services/catalog-sessions';
 import { CompetitionFormsCheck } from './services/competition-forms-check';
+import { CurrentParticipationReader } from './services/current-participation';
 import { CustomerScope } from './services/customer-scope';
+import { DeskReservationStore } from './services/desk-reservation.store';
+import { DeskReservationsService } from './services/desk-reservations.service';
 import { EnrollmentJobs } from './services/enrollment-jobs';
 import { EnrollmentNotices } from './services/enrollment-notices';
 import { EnrollmentViews } from './services/enrollment-views';
@@ -86,19 +97,28 @@ import { PlacementService } from './services/placement.service';
 import { PackageEntitlementsService } from './services/package-entitlements.service';
 import { RegistrationEvaluator } from './services/registration-evaluator';
 import { SessionBookingsService } from './services/session-bookings.service';
+import { SessionCancelPreviewService } from './services/session-cancel-preview.service';
 import { SessionCanceledFollowUp } from './services/session-canceled-follow-up';
 import { SessionRetimedFollowUp } from './services/session-retimed-follow-up';
 import { SessionParticipants } from './services/session-participants';
 import { TeamPlayerCommitmentsReader } from './services/team-player-commitments';
 import { TrialsService } from './services/trials.service';
+import { WaitlistOfferRulesService } from './services/waitlist-offer-rules.service';
 import { WaitlistService } from './services/waitlist.service';
 import { YouthProgressionService } from './services/youth-progression.service';
+import { enrollmentPersonalData } from './personal-data';
 
 const providers: Provider[] = [
   // Policy values the specification leaves to operators (DEC-006, DEC-026..029): proposed defaults.
-  { provide: ENROLLMENT_POLICY, useValue: DEFAULT_ENROLLMENT_POLICY },
+  // An owner changes the front-desk reservation and unpaid-place values with ENROLLMENT_* settings.
+  {
+    provide: ENROLLMENT_POLICY,
+    inject: [MODULE_SETTINGS('enrollment')],
+    useFactory: (settings: EnrollmentSettingsValue) => enrollmentPolicyWith(settings),
+  },
   // K-15: ENROLLMENT_* technical settings (enrollment.settings.ts).
   moduleSettings('enrollment'),
+  personalData(enrollmentPersonalData),
   // Finance registers FINANCE_POLICY_IMPL (refund, credit, charge on transfer/cancel, DEC-009);
   // until then no financial consequence is asserted. Resolved lazily so there is no import cycle.
   {
@@ -152,17 +172,24 @@ const providers: Provider[] = [
   EnrollmentsService,
   ApplicationsService,
   BasketsService,
+  // SPK-REG-006, SPK-PAY-012: reserve now, pay at the front desk.
+  DeskReservationStore,
+  DeskReservationsService,
   SessionBookingsService,
   WaitlistService,
+  WaitlistOfferRulesService,
   MakeupsService,
   TrialsService,
   PlacementService,
   FamilyCalendarService,
   SessionParticipants,
   SessionCanceledFollowUp,
+  SessionCancelPreviewService,
   SessionRetimedFollowUp,
   // SPK-AT-009: communications addresses session change notices to the sessions' participants.
   { provide: SESSION_AUDIENCE_IMPL, useExisting: SessionParticipants },
+  // SPK-REG-006: communications asks before it writes the reminder of an unpaid place.
+  { provide: DESK_RESERVATION_STATE_IMPL, useExisting: DeskReservationStore },
   { provide: ENROLLMENT_PORT, useExisting: EnrollmentsService },
   { provide: CAPACITY_PORT, useExisting: CapacityService },
   { provide: BASKET_PORT, useExisting: BasketsService },
@@ -174,6 +201,9 @@ const providers: Provider[] = [
   // SPK-COMP-006 (QA M-5): what the players of a team hold when the team is moved to waiting.
   TeamPlayerCommitmentsReader,
   { provide: TEAM_PLAYER_COMMITMENTS_IMPL, useExisting: TeamPlayerCommitmentsReader },
+  // SPK-REG-011: catalog asks what a person takes part in now, to say which waivers they need.
+  CurrentParticipationReader,
+  { provide: CURRENT_PARTICIPATION_IMPL, useExisting: CurrentParticipationReader },
 ];
 
 /**
@@ -201,6 +231,7 @@ const providers: Provider[] = [
   controllers: [
     ApplicationsController,
     BasketsController,
+    DeskReservationsController,
     EnrollmentsController,
     WaitlistController,
     PlacementController,
@@ -248,6 +279,7 @@ export class EnrollmentModule implements OnModuleInit {
     private readonly capacity: CapacityService,
     private readonly baskets: BasketsService,
     private readonly waitlist: WaitlistService,
+    private readonly offerRules: WaitlistOfferRulesService,
     private readonly bookings: SessionBookingsService,
     private readonly makeups: MakeupsService,
     private readonly sessionParticipants: SessionParticipants,
@@ -260,6 +292,8 @@ export class EnrollmentModule implements OnModuleInit {
     private readonly youthProgression: YouthProgressionService,
     private readonly sessionCanceled: SessionCanceledFollowUp,
     private readonly sessionRetimed: SessionRetimedFollowUp,
+    private readonly deskReservationStore: DeskReservationStore,
+    private readonly applications: ApplicationsService,
   ) {}
 
   onModuleInit(): void {
@@ -317,12 +351,30 @@ export class EnrollmentModule implements OnModuleInit {
         }),
       { failureOwner: 'program_manager' },
     );
+    // SPK-REG-006, SPK-COMMS-002: one reminder before the deadline of a place that is not paid.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.deskReminderDue>>(
+      EnrollmentEvents.deskReminderDue.type,
+      'enrollment.remind_desk_payment',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () =>
+          this.deskReservationStore.remindIfWaiting(
+            ctx.trx,
+            event.organizationId,
+            event.payload.reservationId,
+            event.correlationId,
+          ),
+        ),
+      { failureOwner: 'front_desk' },
+    );
     // SPK-REG-008: freed capacity is offered to the waitlist by priority, each offer holding its place.
     this.registry.on<EventPayload<typeof CapacityReleased>>(
       CapacityReleased.type,
       'enrollment.offer_waitlist',
       (event, ctx) =>
         runWithTransaction(ctx.trx, async () => {
+          // PA-19 (SPK-REG-013): while the organization paused offering by itself, the freed
+          // place waits for staff's offer command. Unchanged when the rule is off or never set.
+          if (!(await this.offerRules.automaticOffers(ctx.trx, event.organizationId))) return;
           await this.waitlist.offerFromPool(
             ctx.trx,
             event.organizationId,
@@ -364,6 +416,29 @@ export class EnrollmentModule implements OnModuleInit {
         ),
       { failureOwner: 'program_manager' },
     );
+    // SPK-REG-008, SPK-YOUTH-004: a class that fills after a makeup was booked into one of its days
+    // has one child too many that day, and program staff hear of it.
+    for (const taken of [
+      EnrollmentEvents.enrollmentConfirmed,
+      EnrollmentEvents.enrollmentTransferred,
+    ]) {
+      this.registry.on<{ offeringId: string } | { toOfferingId: string }>(
+        taken.type,
+        'enrollment.count_session_seats',
+        (event, ctx) =>
+          runWithTransaction(ctx.trx, () =>
+            this.bookings.onPlaceTaken(
+              ctx.trx,
+              event.organizationId,
+              'toOfferingId' in event.payload
+                ? event.payload.toOfferingId
+                : event.payload.offeringId,
+              event.correlationId,
+            ),
+          ),
+        { failureOwner: 'program_manager' },
+      );
+    }
     for (const booked of [EnrollmentEvents.sessionBooked, EnrollmentEvents.sessionBookingChanged]) {
       this.registry.on<{ bookingId: string; status: string }>(
         booked.type,
@@ -591,6 +666,14 @@ export class EnrollmentModule implements OnModuleInit {
       (event, ctx) => runWithTransaction(ctx.trx, () => this.notices.waitlistOffer(ctx.trx, event)),
       { failureOwner: 'program_manager' },
     );
+    // PA-19 (SPK-REG-013): "More time to decide" when staff extend an offer in flight.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.waitlistOfferExtended>>(
+      EnrollmentEvents.waitlistOfferExtended.type,
+      'enrollment.notify_waitlist_offer_extended',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.waitlistOfferExtended(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
     // CAPABILITIES-04, SPK-YOUTH-004, GAPS-TRIAGE-01: a waiter offer generation retired because no
     // offer could ever be accepted is told why (replay composes nothing new: one notice per event).
     this.registry.on<EventPayload<typeof EnrollmentEvents.waitlistLeft>>(
@@ -616,6 +699,22 @@ export class EnrollmentModule implements OnModuleInit {
         runWithTransaction(ctx.trx, () => this.notices.enrollmentConfirmed(ctx.trx, event)),
       { failureOwner: 'program_manager' },
     );
+    // SPK-COMMS-002, SPK-REG-010: a canceled or moved registration is told to the family once,
+    // whoever did it.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.enrollmentCanceled>>(
+      EnrollmentEvents.enrollmentCanceled.type,
+      'enrollment.notify_enrollment_canceled',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.enrollmentCanceled(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
+    this.registry.on<EventPayload<typeof EnrollmentEvents.enrollmentTransferred>>(
+      EnrollmentEvents.enrollmentTransferred.type,
+      'enrollment.notify_enrollment_transferred',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.enrollmentTransferred(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
     // Stage-6 rework of R2-JOURNEYS-01 (SPK-AT-009, SPK-COMMS-002): a booking canceled because the
     // facility canceled its session is announced to the family once (its own change event).
     this.registry.on<EventPayload<typeof EnrollmentEvents.sessionBookingChanged>>(
@@ -625,11 +724,43 @@ export class EnrollmentModule implements OnModuleInit {
         runWithTransaction(ctx.trx, () => this.notices.sessionBookingCanceled(ctx.trx, event)),
       { failureOwner: 'program_manager' },
     );
+    // SPK-AT-009, SPK-COMMS-002: a session without a booked space has no scheduling change to tell
+    // its families of a new time. A cancellation is told by `enrollment.follow_session_canceled`.
+    this.registry.on<EventPayload<typeof CatalogEvents.sessionRetimed>>(
+      CatalogEvents.sessionRetimed.type,
+      'enrollment.notify_session_retimed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () => this.notices.sessionWithoutSpaceRetimed(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
+    // SPK-YOUTH-004: a makeup nobody hears about is never used.
+    this.registry.on<EventPayload<typeof EnrollmentEvents.makeupIssued>>(
+      EnrollmentEvents.makeupIssued.type,
+      'enrollment.notify_makeup_issued',
+      (event, ctx) => runWithTransaction(ctx.trx, () => this.notices.makeupIssued(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
     this.registry.on<EventPayload<typeof EnrollmentEvents.applicationDecided>>(
       EnrollmentEvents.applicationDecided.type,
       'enrollment.notify_registration_outcome',
       (event, ctx) =>
         runWithTransaction(ctx.trx, () => this.notices.applicationDecided(ctx.trx, event)),
+      { failureOwner: 'program_manager' },
+    );
+    // SPK-REG-002, SPK-REG-011: what the family signs is judged again, so an application that only
+    // waited for it does not stay on the staff's list as something to decide.
+    this.registry.on<EventPayload<typeof CatalogEvents.acknowledgmentRecorded>>(
+      CatalogEvents.acknowledgmentRecorded.type,
+      'enrollment.settle_applications_signed',
+      (event, ctx) =>
+        runWithTransaction(ctx.trx, () =>
+          this.applications.onAcknowledgmentRecorded(
+            ctx.trx,
+            event.organizationId,
+            event.payload.subjectPersonId,
+            event.correlationId,
+          ),
+        ),
       { failureOwner: 'program_manager' },
     );
     // SPK-REG-005 / SPK-YOUTH-002: commercial pools follow the catalog limits; staffing pools keep
@@ -648,6 +779,7 @@ export class EnrollmentModule implements OnModuleInit {
             event.organizationId,
             event.payload.offeringId,
             event.correlationId,
+            event.payload.capacityChange.before,
           );
         }),
       { failureOwner: 'program_manager' },
@@ -661,6 +793,15 @@ export class EnrollmentModule implements OnModuleInit {
       'enrollment.resume_after_capability_enabled',
       (event, ctx) =>
         runWithTransaction(ctx.trx, async () => {
+          if (event.payload.capability === 'waitlist_offer_rules') {
+            // PA-19 (SPK-REG-013): switched off while offers were paused, the pause ends.
+            await this.offerRules.onCapabilityChanged(
+              ctx.trx,
+              event.organizationId,
+              event.payload.enabled,
+              event.correlationId,
+            );
+          }
           if (!event.payload.enabled) return;
           await this.waitlist.resumeQueuesOf(
             ctx.trx,

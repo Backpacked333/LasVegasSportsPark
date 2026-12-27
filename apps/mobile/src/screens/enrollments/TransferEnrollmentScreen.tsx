@@ -38,6 +38,7 @@ import { CommandError } from '../../ui/CommandError';
 import { formatDateRange } from '../../features/money/format';
 import { useNameOf } from '../../features/money/people';
 import { moneyRoutes, param } from '../../features/money/routes';
+import { PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import {
   consequenceSummary,
   enrollmentStatus,
@@ -212,10 +213,7 @@ function TransferForm({ enrollment, reload }: { enrollment: Enrollment; reload: 
     staleTime: 0,
   });
   const commitCmd = useApiCommand('post', '/enrollments/{id}/transfer', {
-    invalidate: [
-      ['api', '/enrollments'],
-      ['api', '/enrollments/{id}'],
-    ],
+    invalidate: [['api', '/enrollments'], ['api', '/enrollments/{id}'], PERSON_WAIVERS_KEY],
   });
   const [acknowledged, setAcknowledged] = useState<FinancialConsequence | null>(null);
   const [changed, setChanged] = useState(false);

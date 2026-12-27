@@ -2,6 +2,11 @@ import { newId } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestApp } from '../../../testing';
 import { createOfferingFixture } from '../../catalog';
+import {
+  createDivisionFixture,
+  createSeasonFixture,
+  createTeamEntryFixture,
+} from '../../competition';
 import { FinanceModule, createObligationFixture } from '../../finance';
 import { createPersonFixture } from '../../identity';
 import {
@@ -265,5 +270,67 @@ describe('redesign reports: utilization heatmap, sales by product line, attentio
     expect(forCustomer.status).toBe(200);
     expect(forCustomer.body.areas).toEqual([]);
     expect(forCustomer.body.cap).toBe(99);
+  });
+
+  it('SPK-COMP-004 / SPK-UX-006: league staff see how many teams applied to seasons that are not over; a decision takes one off, and staff who cannot decide see no number', async () => {
+    const season = await createSeasonFixture(t, { status: 'open' });
+    const over = await createSeasonFixture(t, { status: 'completed' });
+    const north = newId();
+    await t.db
+      .insertInto('facilities')
+      .values({
+        id: north,
+        organization_id: t.organizationId,
+        slug: 'north',
+        name: 'North facility',
+        timezone: 'America/Los_Angeles',
+      })
+      .execute();
+    const elsewhere = await createDivisionFixture(t, {
+      seasonId: season.seasonId,
+      name: 'North',
+      facilityId: north,
+    });
+    const apply = async (seasonId: string, divisionId: string | null = null) =>
+      createTeamEntryFixture(t, {
+        seasonId,
+        captainPersonId: (await customer(t)).personId,
+        status: 'applied',
+        divisionId,
+      });
+    const first = await apply(season.seasonId);
+    await apply(season.seasonId);
+    await apply(season.seasonId, elsewhere);
+    await apply(over.seasonId);
+
+    const teamsOf = async (actor: Actor) => {
+      const res = await get(t, '/v1/me/attention', actor, {});
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.areas as Array<{ area: string; count: number; counts: string }>).find(
+        (a) => a.area === 'teams',
+      );
+    };
+    const league = await staff(t, ['league_manager']);
+    expect(await teamsOf(league)).toMatchObject({
+      count: 3,
+      counts: 'team applications waiting for a decision',
+    });
+    // A league manager of one facility is not counted the team placed at the other one.
+    const local = await staff(t, ['league_manager'], { facilityIds: [t.facilityId] });
+    expect(await teamsOf(local)).toMatchObject({ count: 2 });
+    expect(await teamsOf(desk)).toBeUndefined();
+
+    const entry = await t.db
+      .selectFrom('team_entries')
+      .select('revision')
+      .where('id', '=', first.teamEntryId)
+      .executeTakeFirstOrThrow();
+    const approved = await t.http
+      .post(`/v1/team-entries/${first.teamEntryId}/approve`)
+      .set(league.header)
+      .set('Idempotency-Key', 'attention-approve-1')
+      .send({ expectedRevision: entry.revision });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(await teamsOf(league)).toMatchObject({ count: 2 });
   });
 });

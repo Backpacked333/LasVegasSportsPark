@@ -23,6 +23,7 @@ import { CHANNEL_PROVIDERS, type ChannelProviderPort } from '../ports';
 import { AudienceResolver } from './audience-resolver';
 import { DeliveryWorker } from './delivery-worker';
 import { NotificationsService } from './notifications.service';
+import { NotificationSettingsService } from './notification-settings.service';
 import { PreferencesService } from './preferences.service';
 
 /**
@@ -61,6 +62,7 @@ export class DeliveryRetryService {
     private readonly notifications: NotificationsService,
     private readonly worker: DeliveryWorker,
     private readonly preferences: PreferencesService,
+    private readonly settings: NotificationSettingsService,
   ) {}
 
   async retry(
@@ -154,6 +156,28 @@ export class DeliveryRetryService {
               recipientId: recipient.id,
               channel: source.channel,
               category: notification.category,
+            },
+          );
+        }
+        // SPK-COMMS-011 (proposed amendment PA-20): nor a notice whose topic the person has
+        // switched off, or about a participant they have muted, since. Quiet hours do not refuse
+        // a retry: the hand-off holds the new attempt until they end.
+        const ruling = await this.settings.rulingFor(
+          trx,
+          organizationId,
+          notification,
+          recipient,
+          this.clock.now(),
+        );
+        if (this.settings.withholds(ruling, notification.category, source.channel)) {
+          throw errors.resourceConflict(
+            'The recipient has switched this kind of notice off, or muted the participant it is about.',
+            {
+              code: 'CHANNEL_DISABLED',
+              recipientId: recipient.id,
+              channel: source.channel,
+              category: notification.category,
+              topic: ruling.topic,
             },
           );
         }

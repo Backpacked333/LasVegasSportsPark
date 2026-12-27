@@ -1,6 +1,9 @@
 import { CAPABILITIES, newId, type CapabilityId } from '@sportspark/contracts';
 import { json, type Db } from '@sportspark/db';
 
+/** Before every test clock: a rule that starts with the switch covers the whole test (no real time). */
+const SWITCHED_AT = new Date('2026-01-01T00:00:00Z');
+
 /**
  * Test fixture for capability switches (K-12): writes the switch row and its history directly,
  * never through the gated command, so a module's tests enable what they exercise without depending
@@ -11,9 +14,9 @@ export async function setCapability(
   organizationId: string,
   capability: CapabilityId,
   enabled: boolean,
+  now: Date = SWITCHED_AT,
 ): Promise<void> {
   if (!CAPABILITIES[capability]) throw new Error(`unknown capability ${capability}`);
-  const now = new Date();
   const actor = {
     kind: 'system',
     accountId: null,

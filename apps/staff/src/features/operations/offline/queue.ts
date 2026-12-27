@@ -60,6 +60,14 @@ export interface QueuedItem {
   queuedAt: string;
   /** Non-personal context for the review list, e.g. the activity title. */
   context: string | null;
+  /**
+   * Why it was queued, when a screen needs to find its own items again: `desk_checkin` marks the
+   * attendance observation the arrival desk queues for an offline check-in (staff S 3d), counted
+   * on the navigation's Arrival badge. Absent for everything else (and in older queues).
+   */
+  purpose?: 'desk_checkin';
+  /** Groups the items of one desk check-in (its arrival and its attendance), in queue order. */
+  groupId?: string;
   /** Set when a synchronisation attempt included the item; reused on every retry. */
   batchId: string | null;
 }
@@ -254,6 +262,23 @@ export class OfflineQueueStore {
       const added = items.filter((q) => !known.has(q.item.clientObservationId));
       return { ...current, pending: [...current.pending, ...added] };
     });
+  }
+
+  /**
+   * Takes back a group queued on this device (one desk check-in: its arrival and its attendance)
+   * that was never part of an upload: nothing of it was recorded, so it is dropped. False, and
+   * nothing is dropped, once any of it was sent or has left the queue; the records are then
+   * corrected online.
+   */
+  discardUnsent(groupId: string): boolean {
+    let dropped = false;
+    this.mutate((current) => {
+      const group = current.pending.filter((q) => q.groupId === groupId);
+      if (group.length === 0 || group.some((q) => q.batchId !== null)) return current;
+      dropped = true;
+      return { ...current, pending: current.pending.filter((q) => q.groupId !== groupId) };
+    });
+    return dropped;
   }
 
   /**

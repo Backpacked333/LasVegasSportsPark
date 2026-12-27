@@ -6,8 +6,11 @@
 import {
   ApiError,
   PERMISSIONS_QUERY_PREFIX,
+  apiQueryKey,
   createApiClient,
   type ApiClient,
+  type ApiResponse,
+  type Schema,
   type Session,
   type UpdateRequiredError,
 } from '@sportspark/api-client';
@@ -23,11 +26,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import type { Reachability } from '../connectivity/sources';
 import { linkSecretsFollowSession, linkSecretsSessionExpired } from '../links/link-secrets';
+import { PersonFilterProvider } from '../ui/PersonFilter';
 import { ThemeProvider } from '../ui/ThemeProvider';
 import type { AppServices } from './services';
 
@@ -44,8 +49,25 @@ export interface AppContextValue {
   services: AppServices;
   api: ApiClient;
   session: SessionState;
-  signIn(session: Session): Promise<void>;
+  /**
+   * Starts a session. `known.me` is the account as `GET /v1/me` just answered it for this session
+   * (managed sign-in reads it first), so the gate for accounts with no record knows it at once.
+   */
+  signIn(session: Session, known?: { me: ApiResponse<Schema<'Me'>> }): Promise<void>;
   signOut(): Promise<void>;
+  /**
+   * `GET /v1/me` last answered this account with a person (`session/known-record-store`). False
+   * means it said there is none, or that nothing is known.
+   */
+  recordKnown: boolean;
+  /** Remembers what `GET /v1/me` just answered for the signed-in account. */
+  rememberRecord(hasRecord: boolean): void;
+  /**
+   * Registers what has to be told to the API while the session still works; `signOut` runs it
+   * first, for at most `SIGN_OUT_GRACE_MS`, and signs out whatever comes of it. Returns the way
+   * to take it back.
+   */
+  beforeSignOut(task: () => Promise<unknown>): () => void;
   /** Set when the API says this build is below the minimum supported version (SCR-C-39). */
   updateRequired: UpdateRequiredError | null;
 }
@@ -66,6 +88,20 @@ const ConnectivityContext = createContext<ConnectivityState>({ reachable: null }
  * retry controls are disabled while offline.
  */
 export const MUTATION_DEFAULTS = { retry: false, networkMode: 'always' } as const;
+
+/** How long signing out waits for `beforeSignOut` tasks; without a connection they fail at once. */
+export const SIGN_OUT_GRACE_MS = 4_000;
+
+/** Resolves when every task has ended, however it ended, or after `ms`. */
+async function settledWithin(tasks: Promise<unknown>[], ms: number): Promise<void> {
+  if (tasks.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  await Promise.race([Promise.allSettled(tasks), late]);
+  clearTimeout(timer);
+}
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -97,6 +133,15 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
     expired: false,
   });
   const [updateRequired, setUpdateRequired] = useState<UpdateRequiredError | null>(null);
+  const records = services.knownRecordStore;
+  const [knownRecord, setKnownRecordState] = useState<string | null>(() => records?.read() ?? null);
+  const setKnownRecord = useCallback(
+    (accountId: string | null) => {
+      records?.write(accountId);
+      setKnownRecordState(accountId);
+    },
+    [records],
+  );
   const [reachable, setReachable] = useState<Reachability>(null);
 
   useEffect(() => {
@@ -148,6 +193,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
           linkSecretsSessionExpired();
           void services.sessionStore.clear().finally(() => {
             client.clear();
+            setKnownRecord(null);
             setSession({ status: 'signed_out', session: null, expired: true });
           });
         },
@@ -157,7 +203,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
           void client.invalidateQueries({ queryKey: PERMISSIONS_QUERY_PREFIX });
         },
       }),
-    [services, client],
+    [services, client, setKnownRecord],
   );
 
   // Connectivity drives the banner and pauses queries while offline (TanStack onlineManager); a
@@ -184,35 +230,87 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
   }, [services.appState]);
 
   const signIn = useCallback(
-    async (next: Session) => {
+    async (next: Session, known?: { me: ApiResponse<Schema<'Me'>> }) => {
       await services.sessionStore.save(next);
       // Another account's link secrets are dropped; one opened while signed out is now theirs.
       linkSecretsFollowSession(next);
       client.clear();
+      if (known) client.setQueryData(apiQueryKey('/me', {}), known.me);
+      setKnownRecord(null);
       setSession({ status: 'signed_in', session: next, expired: false });
     },
-    [services.sessionStore, client],
+    [services.sessionStore, client, setKnownRecord],
   );
+
+  const leaving = useRef(new Set<() => Promise<unknown>>());
+  const beforeSignOut = useCallback((task: () => Promise<unknown>) => {
+    leaving.current.add(task);
+    return () => {
+      leaving.current.delete(task);
+    };
+  }, []);
 
   const signOut = useCallback(async () => {
     // The next person on this device never sees this account's claim or invitation codes
     // (R3-SECURITY-07): dropped first, whatever the store answers.
     linkSecretsFollowSession(null);
+    await settledWithin(
+      [...leaving.current].map((task) => task()),
+      SIGN_OUT_GRACE_MS,
+    );
     await services.sessionStore.clear();
     client.clear();
+    // Together with the session, never before it: the gate would remember the account again.
+    setKnownRecord(null);
     setSession({ status: 'signed_out', session: null, expired: false });
-  }, [services.sessionStore, client]);
+  }, [services.sessionStore, client, setKnownRecord]);
+
+  const accountId = session.session?.accountId ?? null;
+  const recordKnown = accountId !== null && knownRecord === accountId;
+  const rememberRecord = useCallback(
+    (hasRecord: boolean) => {
+      if (accountId === null) return;
+      if (hasRecord && knownRecord !== accountId) setKnownRecord(accountId);
+      if (!hasRecord && knownRecord === accountId) setKnownRecord(null);
+    },
+    [accountId, knownRecord, setKnownRecord],
+  );
 
   const value = useMemo<AppContextValue>(
-    () => ({ services, api, session, signIn, signOut, updateRequired }),
-    [services, api, session, signIn, signOut, updateRequired],
+    () => ({
+      services,
+      api,
+      session,
+      signIn,
+      signOut,
+      beforeSignOut,
+      recordKnown,
+      rememberRecord,
+      updateRequired,
+    }),
+    [
+      services,
+      api,
+      session,
+      signIn,
+      signOut,
+      beforeSignOut,
+      recordKnown,
+      rememberRecord,
+      updateRequired,
+    ],
   );
 
   return (
     <QueryClientProvider client={client}>
       <AppContext.Provider value={value}>
         <ConnectivityContext.Provider value={{ reachable }}>
-          <ThemeProvider store={services.themeStore}>{children}</ThemeProvider>
+          <ThemeProvider store={services.themeStore}>
+            {/* The household "who" filter, shared by Home, Calendar and Explore (ui/PersonFilter). */}
+            <PersonFilterProvider store={services.personFilterStore}>
+              {children}
+            </PersonFilterProvider>
+          </ThemeProvider>
         </ConnectivityContext.Provider>
       </AppContext.Provider>
     </QueryClientProvider>

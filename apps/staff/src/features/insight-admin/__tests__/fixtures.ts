@@ -527,6 +527,7 @@ export function adminSettings(
       settings: {},
       ...(facilityOverrides[i] ?? {}),
     })),
+    unsetSettings: [],
   };
 }
 

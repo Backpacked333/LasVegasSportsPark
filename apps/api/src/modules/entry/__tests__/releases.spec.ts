@@ -190,6 +190,8 @@ describe('supervised release (§4.8 POST /v1/releases, SPK-ENTRY-007, SPK-AT-016
     });
     expect(revoked.status, JSON.stringify(revoked.body)).toBe(200);
     t.clock.advance(5 * 60_000);
+    // The child came back in, so they can be released again: with today's authority, not the earlier.
+    await arrive(child);
     const after = await post(t, '/v1/releases', desk, {
       facilityId: t.facilityId,
       childPersonId: child,
@@ -430,6 +432,8 @@ describe('supervised release (§4.8 POST /v1/releases, SPK-ENTRY-007, SPK-AT-016
   });
 
   it('SPK-ENTRY-007 / §4.14: an assigned coach releases only a child taking part in their activity, and learns only whether collect is held', async () => {
+    // A family of its own: the other children have already left today.
+    const fam = await family(t, desk);
     // The coach's own session (one accepted coach per session slot).
     const mine = await program(t, manager, { from: '10:00', to: '11:15' });
     await enroll(t, mine, fam.childA, fam.guardian.personId);

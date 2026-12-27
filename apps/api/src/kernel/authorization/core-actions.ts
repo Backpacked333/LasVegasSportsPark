@@ -83,6 +83,12 @@ export const CoreActions = defineActions({
     staffRoles: ['system_administrator'],
     requirements: ['SPK-PAY-001', '§2.1'],
   },
+  manageFacility: {
+    id: 'core.manage_facility',
+    description: "Correct a facility's name and street address",
+    staffRoles: ['system_administrator'],
+    requirements: ['§2.1', '§4.3', 'SPK-SCHED-008'],
+  },
   manageCapabilities: {
     id: 'core.manage_capabilities',
     description:

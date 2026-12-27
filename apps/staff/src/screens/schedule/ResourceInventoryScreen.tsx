@@ -16,6 +16,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useApp } from '../../providers/AppProviders';
@@ -778,6 +779,7 @@ function OperatingHours({
 /** The facility as the directory states it (K-04); nothing here is a client default. */
 function FacilityFacts({ facility }: { facility: FacilityContext }) {
   const directory = useFacilityDirectory();
+  const canChange = useActionAllowed('core.manage_facility', facility.id);
   const entry = directory.data?.items.find((f) => f.id === facility.id);
   return (
     <section aria-labelledby="facility-facts-title">
@@ -816,8 +818,15 @@ function FacilityFacts({ facility }: { facility: FacilityContext }) {
         <StateView variant="loading" label="the facility" />
       )}
       <p className="caption">
-        Facility details cannot be changed here: the API has no facility settings command yet
-        (proposed), and the actual facilities and hours are DEC-001.
+        {canChange ? (
+          <>
+            Change the name or address in{' '}
+            <Link to="/admin/integrations">Integrations and settings</Link>.
+          </>
+        ) : (
+          'A system administrator changes the name or address.'
+        )}{' '}
+        The time zone stays as it is: every booking was placed in it.
       </p>
     </section>
   );
@@ -836,13 +845,6 @@ function Inventory({ facility }: { facility: FacilityContext }) {
   const unitNames = new Map((units.data ?? []).map((u) => [u.id, u.name]));
   return (
     <div className="inventory">
-      <StateView
-        variant="pending-decision"
-        subject="Confirmation of the actual facilities, spaces, subdivisions and hours"
-        decisions={['DEC-001']}
-        owner="Operations"
-      />
-      <p className="caption">What is shown here is what has been entered, not an assumed layout.</p>
       <div className="split">
         <div className="split-main">
           <div className="card">

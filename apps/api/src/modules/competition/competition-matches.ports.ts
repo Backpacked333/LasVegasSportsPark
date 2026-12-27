@@ -19,12 +19,34 @@ export interface AssignmentCheckPort {
     personId: string,
     trx?: Trx,
   ): Promise<boolean>;
+  /**
+   * The accepted officials of each fixture (SPK-RESULT-001: they submit its result), for a
+   * reminder of a missing one. Optional: an implementation without it names nobody.
+   */
+  acceptedOfficials?(
+    organizationId: string,
+    fixtureIds: readonly string[],
+    trx?: Trx,
+  ): Promise<Map<string, string[]>>;
+  /**
+   * Workforce over catalog (S 4d, SPK-DISC-001, SPK-STAFF-002): a program session's facility, and
+   * whether the person holds an accepted (or completed) coach assignment for it. Null when the
+   * session is not a scheduled session of the offering.
+   */
+  sessionCoverage(
+    organizationId: string,
+    offeringId: string,
+    sessionId: string,
+    personId: string | null,
+    trx?: Trx,
+  ): Promise<{ facilityId: string; acceptedCoach: boolean } | null>;
 }
 export const ASSIGNMENT_CHECK_PORT = Symbol('ASSIGNMENT_CHECK_PORT');
 export const ASSIGNMENT_CHECK_IMPL = Symbol('ASSIGNMENT_CHECK_IMPL');
 /** Default: no assignment facts exist, so no official is accepted (league administration submits). */
 export const noAssignments: AssignmentCheckPort = {
   isAcceptedOfficial: async () => false,
+  sessionCoverage: async () => null,
 };
 
 export type ConditionStatus = 'satisfied' | 'unsatisfied' | 'unknown';
@@ -62,6 +84,16 @@ export interface FormsCheckPort {
     context: FixtureConditionContext,
     trx?: Trx,
   ): Promise<ConditionFinding[]>;
+  /**
+   * SPK-REG-011: for each person, whether every waiver the registration offering requires is
+   * current at the instant. Null when none is required (or nobody can say). An implementation
+   * without it is read as "none required"; the findings above still name what is missing.
+   */
+  waiversSigned?(
+    organizationId: string,
+    request: { registrationOfferingRef: string | null; personIds: readonly string[]; at: Date },
+    trx?: Trx,
+  ): Promise<ReadonlyMap<string, boolean> | null>;
 }
 export const FORMS_CHECK_PORT = Symbol('FORMS_CHECK_PORT');
 export const FORMS_CHECK_IMPL = Symbol('FORMS_CHECK_IMPL');
@@ -166,7 +198,7 @@ export const changeNoticesUnknown: ChangeNoticeCheckPort = {
     {
       status: 'unknown',
       code: 'change_notification_unknown',
-      message: `The fixture changed materially on ${context.changedAt.toISOString()}; delivery of the change notice is not confirmed.`,
+      message: 'The game was changed; delivery of the change notice is not confirmed.',
       source: { type: 'fixture', id: context.fixtureId },
       responsibleRole: 'league_manager',
       requiredAction: 'Confirm both teams received the change notice.',

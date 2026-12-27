@@ -9,9 +9,16 @@
  *
  * - Fulfillment is all-or-nothing: partial fulfillment needs the customer's own acceptance and its
  *   configuration is pending DEC-026, so it is not offered on the customer's behalf.
- * - Card payment needs a provider's hosted fields (pending DEC-019); staff never type card data.
- *   Cash and external tenders carry evidence; the approved procedure is pending DEC-009/POL-018,
- *   and the API checks tender permissions. Installment plans are pending DEC-073.
+ * - Money is taken as cash, a check or a card on the complex's own terminal (`TenderFields`), each
+ *   with the number it is found again by; staff never type card data, and a card through a payment
+ *   provider (pending DEC-019) is not offered here. The API checks tender permissions. Installment
+ *   plans are pending DEC-073.
+ * - A basket the family reserved in the app (SPK-REG-006, "Waiting to pay") shows its code and
+ *   deadline; a held basket can be reserved for a family that pays later (`DeskReservationPanel`).
+ * - The payer's credits that may be used for a registration are applied unless staff untick them
+ *   (SPK-PAY-009); when they cover everything, the registration completes without a payment.
+ * - A checkout the family started with a card that did not go through is finished here with money
+ *   taken at the desk (`FinishCheckoutAtDesk`), on the same held place and price.
  * - QUOTE_EXPIRED offers a new quote; PAYMENT_OUTCOME_UNKNOWN and `recovery_required` are recovery
  *   states that link to SCR-S-36 and never invite a second payment.
  * - Basket to checkout (FIN-04, ENR-06, SPK-UX-001): once checkout starts, the basket names its
@@ -26,6 +33,9 @@
  *   lists it under `unavailableIntents` with its reason, shown as "turned off" with its decisions,
  *   and while the options are not read the permission view (`GET /v1/me/permissions`) keeps a
  *   switched-off intent out of the choices. The API still refuses the line (CAPABILITY_DISABLED).
+ * - The API works out an open basket's eligibility each time it is read (SPK-REG-002), and for held
+ *   places what is still to be signed, so the basket is read again when staff come back to the page
+ *   and on "Check again": a waiver or form the parent signs in the app shows without a reload.
  * - Offline: commands are disabled and what was typed is kept.
  * - A quote line priced per session or with a member price evaluated (SPK-PAY-013, SPK-PAY-015;
  *   proposed amendments PA-02 and PA-04) shows the basis the quote stored: the per-class price,
@@ -36,6 +46,11 @@
  *   add-on and the uniform is its own quote line, shown with the basis the quote stored, and the
  *   basket line shows the estimate the API worked out, never the price of one session.
  */
+import { ActorName } from '../../features/operations/ActorName';
+import { familyFromState, type SavedFamily } from '../../features/people/FamilyForm';
+import { usePeopleNames } from '../../features/people/names';
+import { NewFamilyInline } from '../../features/people/NewFamilyInline';
+import { displayName } from '../../features/people/people';
 import {
   CAPABILITY_PRESENTATION,
   turnedOffLabel,
@@ -43,27 +58,28 @@ import {
   type Schema,
 } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Fragment, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { usePermissions } from '../../api/permissions';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { useOperation } from '../../api/useOperation';
 import { CommandError, fieldErrorsOf } from '../../features/registration-finance/CommandError';
+import { DeskReservationPanel } from '../../features/registration-finance/DeskReservation';
 import { EligibilityView } from '../../features/registration-finance/Eligibility';
-import { useFacilities } from '../../features/registration-finance/facilities';
+import {
+  FinishCheckoutAtDesk,
+  canFinishAtDesk,
+  existingCheckoutOf,
+} from '../../features/registration-finance/FinishCheckoutAtDesk';
+import { useInstant } from '../../features/registration-finance/facilities';
 import {
   Facts,
   SelectField,
   TextArea,
   TextField,
 } from '../../features/registration-finance/fields';
-import {
-  formatInstant,
-  formatMoney,
-  humanize,
-  shortRef,
-} from '../../features/registration-finance/format';
+import { formatMoney, humanize } from '../../features/registration-finance/format';
 import {
   BASKET_STATUS,
   CHECKOUT_STATUS,
@@ -73,14 +89,12 @@ import {
   PAYMENT_STATUS,
   QUOTE_STATUS,
   REGISTRATION_INTENT,
-  TENDER_KIND,
 } from '../../features/registration-finance/labels';
 import { OfferingName, PersonName } from '../../features/registration-finance/names';
 import { OfferingPicker } from '../../features/registration-finance/OfferingPicker';
 import { OfflineCaption, useOnline } from '../../features/registration-finance/offline';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
-import { PENDING } from '../../features/registration-finance/pending';
 import {
   basketLinePrice,
   lineKindLabel,
@@ -94,12 +108,17 @@ import {
   usePurchaseOptions,
   type PurchaseSelection,
 } from '../../features/registration-finance/PurchaseChoices';
+import {
+  UseCreditField,
+  useRegistrationCredits,
+} from '../../features/registration-finance/registration-credits';
 import { REGISTRATION_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
+import { TenderFields, useTender } from '../../features/registration-finance/TenderFields';
 import { useNow } from '../../providers/AppProviders';
 import { outcomePending, useSameRequest } from '../../features/registration-finance/sameRequest';
 import { Button } from '../../ui/Button';
+import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import '../../features/grow/grow.css';
 
@@ -119,11 +138,24 @@ const INTENT_CAPABILITY: Partial<Record<Intent, CapabilityId>> = {
   pickup: 'pickup_sessions',
 };
 
-/** "Membership (when applicable): Memberships turned off (DEC-016, DEC-072)". */
+/** "Membership (when applicable): Memberships turned off". */
 function turnedOffIntent(intent: Intent, capability: CapabilityId): string {
   const presentation = CAPABILITY_PRESENTATION[capability];
-  return `${REGISTRATION_INTENT[intent]}: ${turnedOffLabel(presentation.label)} (${presentation.decisions.join(', ')})`;
+  return `${REGISTRATION_INTENT[intent]}: ${turnedOffLabel(presentation.label)}`;
 }
+
+/**
+ * Whose terms paying in parts follows (SPK-PAY-002, SPK-PAY-006). `defaults` names each term the
+ * approved version leaves open ("installment.maxInstallments: …"), written for the record with its
+ * codes: never shown.
+ */
+function installmentTerms(policies: Quote['policies']): string {
+  if (!policies.installmentPolicyVersionId) return 'standard terms';
+  return policies.defaults.some((entry) => entry.startsWith('installment'))
+    ? 'the approved terms, and standard terms for what they leave open'
+    : 'the approved terms';
+}
+
 const BASKET_KEY = ['api', '/baskets/{id}'] as const;
 /** Basket states in which pricing, payment or its outcome is shown. */
 const PRICED_STATUSES: readonly Basket['status'][] = [
@@ -145,8 +177,11 @@ function useBasketReload(reset: () => void) {
 function StartBasket() {
   const navigate = useNavigate();
   const online = useOnline();
-  const [owner, setOwner] = useState('');
+  // A family saved on "New person or family" is chosen already.
+  const handedOver = familyFromState(useLocation().state);
+  const [owner, setOwner] = useState(handedOver?.adult.id ?? '');
   const [payer, setPayer] = useState('');
+  const [added, setAdded] = useState<SavedFamily | null>(handedOver);
   const [local, setLocal] = useState<Record<string, string>>({});
   const create = useApiCommand('post', '/baskets');
   const server = fieldErrorsOf(create.error);
@@ -155,9 +190,27 @@ function StartBasket() {
       <h3 id="start-basket-title">Start a household basket</h3>
       <p className="caption">
         Name the household adult the registration belongs to. The participant, payer and any form
-        signer stay distinct from you, the staff actor, who is recorded separately (SPK-REG-009).
-        Search by name or contact, or find people in <Link to="/people">People and families</Link>.
+        signer stay distinct from you, the staff actor, who is recorded separately. Search by name
+        or contact, or find people in <Link to="/people">People and families</Link>.
       </p>
+      <NewFamilyInline
+        label="New customer or family"
+        title="New customer or family"
+        onSaved={(family) => {
+          setOwner(family.adult.id);
+          setPayer('');
+          setLocal({});
+          setAdded(family);
+        }}
+      />
+      {added ? (
+        <p role="status">
+          {added.adult.name} has a record and is chosen as the household adult.
+          {added.children.length > 0
+            ? ` ${added.children.map((c) => c.name).join(' and ')} can be registered next.`
+            : ''}
+        </p>
+      ) : null}
       <form
         noValidate
         aria-label="Start a household basket"
@@ -179,7 +232,17 @@ function StartBasket() {
                 acceptPartialFulfillment: false,
               },
             })
-            .then((basket) => navigate(`/registrations/assisted/${basket.id}`))
+            .then((basket) => {
+              // A child added a moment ago is the likely participant (kept in memory, not in the
+              // address); an adult who came alone registers themselves.
+              const participant =
+                added?.adult.id === owner.trim()
+                  ? (added.children[0]?.id ?? added.adult.id)
+                  : undefined;
+              return navigate(`/registrations/assisted/${basket.id}`, {
+                state: participant ? { participantPersonId: participant } : undefined,
+              });
+            })
             .catch(() => undefined);
         }}
       >
@@ -200,9 +263,8 @@ function StartBasket() {
           />
         </div>
         <p className="caption">
-          Fulfillment: all or nothing. Partial fulfillment needs the customer&apos;s own acceptance
-          and is pending {PENDING.basketFulfillment.ids.join(', ')} (owner:{' '}
-          {PENDING.basketFulfillment.owner}).
+          Everything in the basket is registered together. If one place cannot be had, none is taken
+          and nothing is charged.
         </p>
         <div className="rf-actions">
           <Button type="submit" busy={create.isProcessing} disabled={!online}>
@@ -269,7 +331,7 @@ function LineItem({ basket, line }: { basket: Basket; line: Basket['lines'][numb
         {forms > 0 ? (
           <span className="caption">
             {forms} required form(s): signed by the participant or a guardian in the customer app.
-            Staff never sign a guardian acknowledgment (SPK-REG-009).
+            Staff never sign a guardian acknowledgment.
           </span>
         ) : null}
         {line.enrollmentId ? (
@@ -301,7 +363,10 @@ function LineItem({ basket, line }: { basket: Basket; line: Basket['lines'][numb
 
 function AddLine({ basket }: { basket: Basket }) {
   const online = useOnline();
-  const [participant, setParticipant] = useState('');
+  const suggested = (useLocation().state as { participantPersonId?: unknown } | null)
+    ?.participantPersonId;
+  const [participant, setParticipant] = useState(typeof suggested === 'string' ? suggested : '');
+  const ownerName = usePeopleNames([basket.ownerPersonId]).get(basket.ownerPersonId);
   const [offeringId, setOfferingId] = useState('');
   const [intent, setIntent] = useState<Intent | ''>('');
   const [local, setLocal] = useState<Record<string, string>>({});
@@ -320,6 +385,7 @@ function AddLine({ basket }: { basket: Basket }) {
       query: participantId ? { participantPersonIds: participantId } : {},
     },
     enabled: offeringId !== '',
+    refetchOnWindowFocus: 'always',
   });
   const permissions = usePermissions();
   const available = options.data?.availableIntents;
@@ -334,7 +400,14 @@ function AddLine({ basket }: { basket: Basket }) {
       switchedOff.set(value, capability);
     }
   }
-  const intentChoices = (available ?? (Object.keys(REGISTRATION_INTENT) as Intent[]))
+  // A new team is entered in its season ("Add a team"): a line would take money for a team that
+  // is never created (SPK-COMP-001), so it is never offered here.
+  const takesTeams = available?.includes('create_team_entry') === true;
+  const addable = available?.filter((value) => value !== 'create_team_entry');
+  const intentChoices = (
+    addable ??
+    (Object.keys(REGISTRATION_INTENT) as Intent[]).filter((value) => value !== 'create_team_entry')
+  )
     .filter((value) => !switchedOff.has(value))
     .map((value) => ({ value, label: REGISTRATION_INTENT[value] }));
   // What this offering takes but cannot be added now: the API's list, and any intent it still
@@ -370,122 +443,148 @@ function AddLine({ basket }: { basket: Basket }) {
           ?.intents.find((i) => i.intent === intent)?.eligibility
       : undefined;
   return (
-    <form
-      noValidate
-      aria-label="Add a participant and offering"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const errors: Record<string, string> = {};
-        if (!UUID.test(participant.trim()))
-          errors.participantPersonId = 'Enter the participant’s person reference.';
-        if (!offeringId) errors.offeringId = 'Choose an offering.';
-        if (!intent) errors.intent = 'Choose the registration intent.';
-        else if (intentError) errors.intent = intentError;
-        Object.assign(errors, purchaseSelectionErrors(choices, purchase.data));
-        setLocal(errors);
-        if (Object.keys(errors).length > 0 || !intent) return;
-        add
-          .submit({
-            path: { id: basket.id },
-            body: {
-              participantPersonId: participant.trim(),
-              offeringId,
-              intent,
-              quantity: 1,
-              expectedRevision: basket.revision,
-              ...purchaseLineFields(choices, purchase.data),
-            },
-          })
-          .then(() => {
-            setParticipant('');
-            setOfferingId('');
+    <>
+      {ownerName ? (
+        <NewFamilyInline
+          label="New child in this household"
+          title="New child"
+          existingAdult={{ id: basket.ownerPersonId, name: displayName(ownerName) }}
+          onSaved={(family) => {
+            const child = family.children[0];
+            if (child) setParticipant(child.id);
+          }}
+        />
+      ) : null}
+      <form
+        noValidate
+        aria-label="Add a participant and offering"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const errors: Record<string, string> = {};
+          if (!UUID.test(participant.trim()))
+            errors.participantPersonId = 'Enter the participant’s person reference.';
+          if (!offeringId) errors.offeringId = 'Choose an offering.';
+          if (!intent) errors.intent = 'Choose the registration intent.';
+          else if (intentError) errors.intent = intentError;
+          Object.assign(errors, purchaseSelectionErrors(choices, purchase.data));
+          setLocal(errors);
+          if (Object.keys(errors).length > 0 || !intent) return;
+          add
+            .submit({
+              path: { id: basket.id },
+              body: {
+                participantPersonId: participant.trim(),
+                offeringId,
+                intent,
+                quantity: 1,
+                expectedRevision: basket.revision,
+                ...purchaseLineFields(choices, purchase.data),
+              },
+            })
+            .then(() => {
+              setParticipant('');
+              setOfferingId('');
+              setChoices(EMPTY_SELECTION);
+            })
+            .catch(() => undefined);
+        }}
+      >
+        <h4>Add a participant and offering</h4>
+        <div className="rf-grid">
+          <PersonReferenceField
+            label="Participant"
+            required
+            value={participant}
+            onChange={setParticipant}
+            error={local.participantPersonId ?? server.participantPersonId}
+          />
+          <SelectField
+            label="Registration intent"
+            required
+            value={intent}
+            placeholder="Choose an intent"
+            onChange={(v) => setIntent(v as Intent | '')}
+            options={intentChoices}
+            error={local.intent ?? server.intent ?? intentError}
+          />
+        </div>
+        <OfferingPicker
+          label="Offering"
+          value={offeringId}
+          onChange={(id) => {
+            setOfferingId(id);
             setChoices(EMPTY_SELECTION);
-          })
-          .catch(() => undefined);
-      }}
-    >
-      <h4>Add a participant and offering</h4>
-      <div className="rf-grid">
-        <PersonReferenceField
-          label="Participant"
-          required
-          value={participant}
-          onChange={setParticipant}
-          error={local.participantPersonId ?? server.participantPersonId}
+          }}
         />
-        <SelectField
-          label="Registration intent"
-          required
-          value={intent}
-          placeholder="Choose an intent"
-          onChange={(v) => setIntent(v as Intent | '')}
-          options={intentChoices}
-          error={local.intent ?? server.intent ?? intentError}
+        {local.offeringId ? <p className="rf-error">{local.offeringId}</p> : null}
+        <PurchaseChoices
+          offeringId={offeringId}
+          options={purchase.data}
+          value={choices}
+          onChange={setChoices}
+          errors={{
+            priceTierId: local.priceTierId ?? server.priceTierId,
+            selectedSessionIds: local.selectedSessionIds ?? server.selectedSessionIds,
+            addons: server.addons,
+            uniform: local.uniform ?? server.uniform,
+          }}
         />
-      </div>
-      <OfferingPicker
-        label="Offering"
-        value={offeringId}
-        onChange={(id) => {
-          setOfferingId(id);
-          setChoices(EMPTY_SELECTION);
-        }}
-      />
-      {local.offeringId ? <p className="rf-error">{local.offeringId}</p> : null}
-      <PurchaseChoices
-        offeringId={offeringId}
-        options={purchase.data}
-        value={choices}
-        onChange={setChoices}
-        errors={{
-          priceTierId: local.priceTierId ?? server.priceTierId,
-          selectedSessionIds: local.selectedSessionIds ?? server.selectedSessionIds,
-          addons: server.addons,
-          uniform: local.uniform ?? server.uniform,
-        }}
-      />
-      {offeringId && options.error ? (
-        <p className="caption">
-          The intents this offering accepts could not be read ({options.error.code}); the API checks
-          the intent when the line is added.
-        </p>
-      ) : null}
-      {available ? (
-        <p className="caption">
-          {available.length > 0
-            ? `This offering accepts: ${available.map((i) => REGISTRATION_INTENT[i]).join(', ')}.`
-            : 'This offering takes no intent that can be added now.'}
-        </p>
-      ) : null}
-      {offeredOff.length > 0 ? (
-        <p className="caption" data-testid="intents-turned-off">
-          Turned off, not offered:{' '}
-          {offeredOff.map(([value, capability]) => turnedOffIntent(value, capability)).join('; ')}.
-        </p>
-      ) : null}
-      {preview ? (
-        <EligibilityView result={preview} label="Eligibility before adding (read only)" />
-      ) : null}
-      <div className="rf-actions">
-        <Button type="submit" busy={add.isProcessing} disabled={!online}>
-          Add to basket
-        </Button>
-      </div>
-      <OfflineCaption action="adding a line" />
-      <CommandError error={add.error} onReload={reloadAfterAdd} />
-    </form>
+        {offeringId && options.error ? (
+          <p className="caption">
+            The intents this offering accepts could not be read ({options.error.code}); the system
+            checks the intent when the line is added.
+          </p>
+        ) : null}
+        {addable ? (
+          <p className="caption">
+            {addable.length > 0
+              ? `This offering accepts: ${addable.map((i) => REGISTRATION_INTENT[i]).join(', ')}.`
+              : 'This offering takes no intent that can be added now.'}
+          </p>
+        ) : null}
+        {takesTeams ? (
+          <p className="caption">
+            A new team is not added here. Open Leagues, the season, then &ldquo;Add a team&rdquo;.
+          </p>
+        ) : null}
+        {offeredOff.length > 0 ? (
+          <p
+            className="caption"
+            data-testid="intents-turned-off"
+            data-decisions={offeredOff
+              .flatMap(([, capability]) => CAPABILITY_PRESENTATION[capability].decisions)
+              .join(' ')}
+          >
+            Turned off, not offered:{' '}
+            {offeredOff.map(([value, capability]) => turnedOffIntent(value, capability)).join('; ')}
+            .
+          </p>
+        ) : null}
+        {preview ? (
+          <EligibilityView result={preview} label="Eligibility before adding (read only)" />
+        ) : null}
+        <div className="rf-actions">
+          <Button type="submit" busy={add.isProcessing} disabled={!online}>
+            Add to basket
+          </Button>
+        </div>
+        <OfflineCaption action="adding a line" />
+        <CommandError error={add.error} onReload={reloadAfterAdd} />
+      </form>
+    </>
   );
 }
 
 function QuoteView({ quote }: { quote: Quote }) {
+  const instant = useInstant();
   const now = useNow();
   const expired = quote.status === 'expired' || new Date(quote.expiresAt) <= now;
   return (
     <div role="group" aria-label="Quote">
       <p>
         <StatusBadge {...QUOTE_STATUS[expired ? 'expired' : quote.status]} />{' '}
-        <span className="caption">
-          Quote {shortRef(quote.id)} valid until {formatInstant(quote.expiresAt)} (server-owned)
+        <span className="caption" data-quote-id={quote.id}>
+          Prices held until {instant(quote.expiresAt)}
         </span>
       </p>
       <div className="rf-table-wrap">
@@ -556,32 +655,33 @@ function QuoteView({ quote }: { quote: Quote }) {
               ? 'None'
               : quote.futureObligations
                   .map(
-                    (o) =>
-                      `${formatMoney(o.amountMinor, quote.currency)} due ${formatInstant(o.dueAt)}`,
+                    (o) => `${formatMoney(o.amountMinor, quote.currency)} due ${instant(o.dueAt)}`,
                   )
                   .join('; '),
           ],
         ]}
       />
-      <p className="caption">
-        Policies: refund{' '}
-        {quote.policies.refundPolicyVersionId
-          ? shortRef(quote.policies.refundPolicyVersionId)
-          : 'none'}
-        , overpayment{' '}
-        {quote.policies.overpaymentPolicyVersionId
-          ? shortRef(quote.policies.overpaymentPolicyVersionId)
-          : 'none'}
-        .
-        {quote.policies.defaults.length > 0
-          ? ` Engineering defaults applied where no approved policy exists: ${quote.policies.defaults.map(humanize).join(', ')}.`
-          : ''}
+      <p
+        className="caption"
+        data-refund-policy-version-id={quote.policies.refundPolicyVersionId ?? undefined}
+        data-overpayment-policy-version-id={quote.policies.overpaymentPolicyVersionId ?? undefined}
+      >
+        Refunds: {quote.policies.refundPolicyVersionId ? 'the approved terms' : 'standard terms'}.
+        Overpayments:{' '}
+        {quote.policies.overpaymentPolicyVersionId ? 'the approved terms' : 'standard terms'}.
+        Paying in parts: {installmentTerms(quote.policies)}.
       </p>
     </div>
   );
 }
 
-function CheckoutResult({ checkout }: { checkout: Checkout }) {
+function CheckoutResult({
+  checkout,
+  ownerPersonId,
+}: {
+  checkout: Checkout;
+  ownerPersonId: string;
+}) {
   return (
     <section className="rf-panel" aria-labelledby="checkout-result-title" aria-live="polite">
       <h4 id="checkout-result-title">Checkout</h4>
@@ -597,14 +697,19 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
       {checkout.status === 'completed' ? (
         <>
           <p>
-            Registered. The enrollments are linked to the household; if a participant was created by
-            staff, issue a claim from <Link to="/people">People and families</Link> so the customer
-            can claim it in the app.
+            Registered. The enrollments are linked to the household. A customer who has no account
+            yet sees them in the app with a claim code:{' '}
+            <Link to={`/people/${ownerPersonId}`}>open their record</Link> and choose “Give a claim
+            code”.
           </p>
           <ul aria-label="Enrollments created">
             {checkout.enrollmentIds.map((id) => (
               <li key={id}>
-                <Link to={`/registrations/enrollments/${id}`}>Enrollment {shortRef(id)}</Link>
+                <Link to={`/registrations/enrollments/${id}`} data-enrollment-id={id}>
+                  {checkout.enrollmentIds.length === 1
+                    ? 'Open the enrollment'
+                    : `Open enrollment ${checkout.enrollmentIds.indexOf(id) + 1}`}
+                </Link>
               </li>
             ))}
           </ul>
@@ -614,12 +719,9 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
         <div data-testid="state-recovery">
           <StatusBadge tone="warning" label="Recovery required: payment outcome unknown" />
           <p>
-            Do not take payment again. The attempt must be reconciled from provider evidence first
-            (SPK-PAY-007).
+            Do not take payment again. The attempt must be reconciled from provider evidence first.
           </p>
-          <Link to={`/finance/payments/${checkout.payment.id}`}>
-            Reconcile the payment attempt (SCR-S-36)
-          </Link>
+          <Link to={`/finance/payments/${checkout.payment.id}`}>Reconcile the payment attempt</Link>
         </div>
       ) : null}
       {checkout.status === 'recovery_required' ? (
@@ -642,14 +744,20 @@ function CheckoutResult({ checkout }: { checkout: Checkout }) {
   );
 }
 
-function CheckoutById({ checkoutId }: { checkoutId: string }) {
+function CheckoutById({
+  checkoutId,
+  ownerPersonId,
+}: {
+  checkoutId: string;
+  ownerPersonId: string;
+}) {
   const checkout = useApiQuery({
     path: '/registration-checkouts/{id}',
     request: { path: { id: checkoutId } },
   });
   return (
     <QueryBoundary query={checkout} label="the checkout" empty={{ title: '', description: '' }}>
-      {(data) => <CheckoutResult checkout={data} />}
+      {(data) => <CheckoutResult checkout={data} ownerPersonId={ownerPersonId} />}
     </QueryBoundary>
   );
 }
@@ -657,9 +765,10 @@ function CheckoutById({ checkoutId }: { checkoutId: string }) {
 /**
  * FIN-04, ENR-06 (SPK-UX-001): the checkout a basket started, from the basket's own references:
  * the checkout operation's state and outcome, the checkout it names once known, and the order's
- * payment attempts. Nothing here retries a payment.
+ * payment attempts. Nothing here retries a payment. A checkout whose card did not go through keeps
+ * its operation running while it waits for money, so nothing here warns against taking it.
  */
-function CheckoutTrace({ basket }: { basket: Basket }) {
+function CheckoutTrace({ basket, waitsForMoney }: { basket: Basket; waitsForMoney: boolean }) {
   const orderId = basket.orderRef && UUID.test(basket.orderRef) ? basket.orderRef : null;
   const operation = useOperation(basket.lastOperationId);
   const op = operation.data;
@@ -675,8 +784,8 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
           [
             'Order',
             orderId ? (
-              <Link key="order" to={`/finance/orders/${orderId}`}>
-                Order {shortRef(orderId)}
+              <Link key="order" to={`/finance/orders/${orderId}`} data-order-id={orderId}>
+                Open the order
               </Link>
             ) : (
               'No order yet'
@@ -698,7 +807,7 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
           ],
         ]}
       />
-      {op && (op.status === 'pending' || op.status === 'running') ? (
+      {op && (op.status === 'pending' || op.status === 'running') && !waitsForMoney ? (
         <p role="status">
           The checkout is still running; this updates when it finishes. Do not take payment again.
         </p>
@@ -713,7 +822,9 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
           </span>
         </p>
       ) : null}
-      {checkoutId ? <CheckoutById checkoutId={checkoutId} /> : null}
+      {checkoutId ? (
+        <CheckoutById checkoutId={checkoutId} ownerPersonId={basket.ownerPersonId} />
+      ) : null}
       {orderId ? (
         <PaymentAttemptList
           filter={{ orderId }}
@@ -725,16 +836,39 @@ function CheckoutTrace({ basket }: { basket: Basket }) {
   );
 }
 
+/**
+ * SPK-PAY-012: the checkout of a basket that is checking out, found through its payment attempts
+ * (its operation names it only once it ended), so a failed card can be finished at the desk.
+ */
+function useStartedCheckout(basket: Basket, refusedFor: string | null) {
+  const orderId = basket.orderRef && UUID.test(basket.orderRef) ? basket.orderRef : null;
+  const attempts = useApiQuery({
+    path: '/payments',
+    request: { query: { limit: 50, orderId: orderId ?? '' } },
+    enabled: refusedFor === null && orderId !== null && basket.status === 'checking_out',
+  });
+  const checkoutId =
+    refusedFor ?? attempts.data?.items.find((a) => a.checkoutId !== null)?.checkoutId ?? null;
+  const checkout = useApiQuery({
+    path: '/registration-checkouts/{id}',
+    request: { path: { id: checkoutId ?? '' } },
+    enabled: checkoutId !== null,
+  });
+  return checkout.data ?? null;
+}
+
 function PriceAndPay({ basket }: { basket: Basket }) {
   const online = useOnline();
-  const { facilities } = useFacilities();
   const [codes, setCodes] = useState('');
-  const [method, setMethod] = useState<'cash' | 'provider' | ''>('');
-  const [tenderKind, setTenderKind] = useState<Schema<'CashTenderKind'>>('cash');
-  const [facilityId, setFacilityId] = useState('');
-  const [reference, setReference] = useState('');
-  const [notes, setNotes] = useState('');
-  const [local, setLocal] = useState<Record<string, string>>({});
+  // SPK-PAY-009: the family's credit is used unless staff say otherwise.
+  const [useCredit, setUseCredit] = useState(true);
+  const { credits, ready: creditsReady } = useRegistrationCredits(
+    basket.payerPersonId ?? basket.ownerPersonId,
+    basket.currency,
+    basket.status === 'held',
+  );
+  // A reserved place is paid where the family was told to come.
+  const tender = useTender(basket.deskReservation?.facility.id);
   const quote = useApiCommand('post', '/registration-quotes');
   const checkout = useApiCommand('post', '/registration-checkouts', { invalidate: [BASKET_KEY] });
   const current = quote.data ?? null;
@@ -743,8 +877,12 @@ function PriceAndPay({ basket }: { basket: Basket }) {
   // new price or payment is offered until the attempt is reconciled; only the same request may be
   // retried, and the intent is never reset from here.
   const unresolved = outcomePending(checkout.error);
+  // SPK-PAY-012: the family started paying by card; what was handed over was not recorded.
+  const refusedFor = existingCheckoutOf(checkout.error);
+  const started = useStartedCheckout(basket, refusedFor);
+  const finishAtDesk = started !== null && canFinishAtDesk(started);
 
-  const requestQuote = () => {
+  const requestQuote = (withCredit = useCredit) => {
     if (unresolved) return;
     checkout.reset();
     same.forget();
@@ -754,7 +892,12 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       .filter(Boolean);
     quote
       .submit({
-        body: { basketId: basket.id, discountCodes, creditIds: [], paymentPlan: { kind: 'full' } },
+        body: {
+          basketId: basket.id,
+          discountCodes,
+          creditIds: withCredit ? credits.map((c) => c.id) : [],
+          paymentPlan: { kind: 'full' },
+        },
       })
       .catch(() => undefined);
   };
@@ -767,33 +910,14 @@ function PriceAndPay({ basket }: { basket: Basket }) {
   };
   const pay = () => {
     if (!current) return;
-    const errors: Record<string, string> = {};
-    const owes = current.dueNowMinor > 0;
-    if (owes && method !== 'cash') errors.method = 'Choose how the payment is taken.';
-    if (owes && method === 'cash') {
-      if (!facilityId.trim()) errors.facilityId = 'Choose the facility where it was received.';
-      if (!reference.trim()) errors.reference = 'Enter the receipt or slip reference.';
-    }
-    setLocal(errors);
-    if (Object.keys(errors).length > 0) return;
+    const taken = current.dueNowMinor > 0 ? tender.check() : null;
+    if (current.dueNowMinor > 0 && !taken) return;
     same
       .send({
         body: {
           quoteId: current.id,
           authorizeFutureInstallments: false,
-          ...(owes
-            ? {
-                payment: {
-                  method: 'cash' as const,
-                  tenderKind,
-                  facilityId: facilityId.trim(),
-                  evidence: {
-                    reference: reference.trim(),
-                    ...(notes.trim() ? { notes: notes.trim() } : {}),
-                  },
-                },
-              }
-            : {}),
+          ...(taken ? { payment: { method: 'cash' as const, ...taken } } : {}),
         },
       })
       .catch(() => undefined);
@@ -804,26 +928,43 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       <h3 id="price-pay-title">Price and payment</h3>
       {basket.approvalPending ? (
         <p>
-          A line needs approval before payment is captured (SPK-REG-007). It is in the{' '}
+          A line needs approval before payment is captured. It is in the{' '}
           <Link to="/registrations/queue">approval queue</Link>.
         </p>
       ) : null}
-      {basket.status === 'held' && !checkout.data && !unresolved ? (
+      {basket.status === 'held' && !checkout.data && !unresolved && !refusedFor ? (
         <>
           <TextField label="Discount codes (comma separated)" value={codes} onChange={setCodes} />
+          <UseCreditField
+            credits={credits}
+            checked={useCredit}
+            onChange={(use) => {
+              setUseCredit(use);
+              // A price already shown is worked out again, so what is due is never the old amount.
+              if (current) requestQuote(use);
+            }}
+          />
           <div className="rf-actions">
-            <Button busy={quote.isProcessing} disabled={!online} onClick={requestQuote}>
+            <Button
+              busy={quote.isProcessing}
+              disabled={!online || !creditsReady}
+              onClick={() => requestQuote()}
+            >
               {current ? 'Price again' : 'Price the basket'}
             </Button>
           </div>
           <p className="caption">
-            Prices come from the server&apos;s price rules, never from this screen (SPK-PAY-001).
-            Installment plans are pending {PENDING.installments.ids.join(', ')} (owner:{' '}
-            {PENDING.installments.owner}).
+            Prices come from the price rules of each offering, never from this screen.
           </p>
         </>
       ) : null}
-      {basket.status === 'checking_out' && !checkout.data && !checkout.error ? (
+      {finishAtDesk && !checkout.data ? (
+        <FinishCheckoutAtDesk
+          checkout={started}
+          facilityId={basket.deskReservation?.facility.id}
+          heldUntil={basket.holdExpiresAt}
+        />
+      ) : basket.status === 'checking_out' && !checkout.data && !checkout.error ? (
         // SPK-PAY-007 recovery: a checkout in flight (for example after a reload) is never a
         // reason to take payment again.
         <section className="state" data-testid="checkout-in-progress" aria-live="polite">
@@ -842,11 +983,11 @@ function PriceAndPay({ basket }: { basket: Basket }) {
       ) : null}
       {basket.status !== 'held' && !checkout.data && basket.orderRef ? (
         // The checkout sets the order reference and its operation together (FIN-04).
-        <CheckoutTrace basket={basket} />
+        <CheckoutTrace basket={basket} waitsForMoney={finishAtDesk} />
       ) : null}
       <CommandError error={quote.error} onRequote={requote} />
       {current && !unresolved ? <QuoteView quote={current} /> : null}
-      {current && !checkout.data && basket.status === 'held' && !unresolved ? (
+      {current && !checkout.data && basket.status === 'held' && !unresolved && !refusedFor ? (
         <form
           noValidate
           aria-label="Take payment"
@@ -857,89 +998,22 @@ function PriceAndPay({ basket }: { basket: Basket }) {
         >
           {current.dueNowMinor > 0 ? (
             <>
-              <SelectField
-                label="Payment method"
-                required
-                value={method}
-                placeholder="Choose a method"
-                onChange={(v) => setMethod(v as 'cash' | 'provider' | '')}
-                options={[
-                  { value: 'cash', label: 'Cash or external tender with evidence' },
-                  { value: 'provider', label: 'Card through the payment provider' },
-                ]}
-                error={local.method}
-              />
-              {method === 'provider' ? (
-                <StateView
-                  variant="pending-decision"
-                  subject="Card payment at the desk"
-                  decisions={PENDING.paymentProvider.ids}
-                  owner={PENDING.paymentProvider.owner}
-                />
-              ) : null}
-              {method === 'cash' ? (
-                <>
-                  <div className="rf-grid">
-                    <SelectField
-                      label="Tender"
-                      value={tenderKind}
-                      onChange={(v) => setTenderKind(v as Schema<'CashTenderKind'>)}
-                      options={Object.entries(TENDER_KIND).map(([value, label]) => ({
-                        value,
-                        label,
-                      }))}
-                    />
-                    {facilities.length > 0 ? (
-                      <SelectField
-                        label="Facility"
-                        required
-                        value={facilityId}
-                        placeholder="Choose a facility"
-                        onChange={setFacilityId}
-                        options={facilities.map((f) => ({ value: f.id, label: f.name }))}
-                        error={local.facilityId}
-                      />
-                    ) : (
-                      <TextField
-                        label="Facility reference"
-                        required
-                        value={facilityId}
-                        onChange={setFacilityId}
-                        error={local.facilityId}
-                      />
-                    )}
-                    <TextField
-                      label="Evidence reference"
-                      required
-                      hint="Receipt, slip or terminal reference."
-                      value={reference}
-                      onChange={setReference}
-                      error={local.reference}
-                    />
-                  </div>
-                  <TextArea label="Evidence notes" value={notes} onChange={setNotes} />
-                  <StateView
-                    variant="pending-decision"
-                    subject="The approved cash and external tender procedure"
-                    decisions={PENDING.refundsCreditsCash.ids.slice(0, 1)}
-                    owner={PENDING.refundsCreditsCash.owner}
-                  />
-                  <p className="caption">
-                    Recording a tender never bypasses eligibility, approval or capacity checks
-                    (SPK-PAY-012); the API checks your tender permissions.
-                  </p>
-                </>
-              ) : null}
+              <TenderFields tender={tender} />
+              <p className="caption">
+                Recording the payment confirms the registration; eligibility, approval and places
+                are still checked.
+              </p>
             </>
           ) : (
-            <p>Nothing is due now. Completing the checkout confirms the registration.</p>
+            <p>
+              {current.creditsAppliedMinor > 0
+                ? 'The credit covers it: nothing is left to pay.'
+                : 'Nothing is due now.'}{' '}
+              Completing the checkout confirms the registration.
+            </p>
           )}
           <div className="rf-actions">
-            <Button
-              type="submit"
-              busy={checkout.isProcessing}
-              disabled={!online || (current.dueNowMinor > 0 && method !== 'cash')}
-            >
+            <Button type="submit" busy={checkout.isProcessing} disabled={!online}>
               {current.dueNowMinor > 0 ? 'Record payment and check out' : 'Complete registration'}
             </Button>
           </div>
@@ -947,18 +1021,95 @@ function PriceAndPay({ basket }: { basket: Basket }) {
           {checkout.isProcessing ? <p role="status">Processing the checkout…</p> : null}
         </form>
       ) : null}
-      <CommandError
-        error={checkout.error}
-        onRequote={unresolved ? undefined : requote}
-        currency={current?.currency}
-        onRetry={same.retry}
-      />
-      {checkout.data ? <CheckoutResult checkout={checkout.data} /> : null}
+      {refusedFor ? (
+        <>
+          <p role="alert">
+            This payment was not recorded: the family had already started to pay by card.
+          </p>
+          {started && !finishAtDesk ? (
+            <CheckoutResult checkout={started} ownerPersonId={basket.ownerPersonId} />
+          ) : null}
+        </>
+      ) : (
+        <CommandError
+          error={checkout.error}
+          onRequote={unresolved ? undefined : requote}
+          currency={current?.currency}
+          onRetry={same.retry}
+        />
+      )}
+      {checkout.data ? (
+        <CheckoutResult checkout={checkout.data} ownerPersonId={basket.ownerPersonId} />
+      ) : null}
     </section>
   );
 }
 
-function BasketView({ basket }: { basket: Basket }) {
+/**
+ * SPK-REG-009: a line that still lacks something may be settled on the parent's own phone while
+ * staff wait. The page reads the basket again when it is opened again; this does it on request.
+ */
+function CheckAgain({
+  waivers,
+  checking,
+  onCheck,
+}: {
+  /** The participants whose waiver is missing: the desk can take it on their record. */
+  waivers: readonly string[];
+  checking: boolean;
+  onCheck: () => void;
+}) {
+  return (
+    <div className="rf-actions">
+      <CommandButton variant="secondary" busy={checking} onClick={onCheck}>
+        Check again
+      </CommandButton>
+      <span className="caption">
+        When the parent signs a form or accepts a waiver in the app, it shows here when you come
+        back to this page or check again.
+        {waivers.length > 0 ? (
+          <>
+            {' '}
+            No app? Let them accept the waiver on your screen, or record the signed paper, on the
+            record of{' '}
+            {waivers.map((id, index) => (
+              <Fragment key={id}>
+                {index > 0 ? ', ' : null}
+                <Link to={`/people/${id}`}>
+                  <PersonName id={id} fallback="the participant" />
+                </Link>
+              </Fragment>
+            ))}
+            .
+          </>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+/** What the family settles in the app while staff have the basket: a form or a waiver to sign. */
+const SIGNED_IN_THE_APP: readonly string[] = ['complete_acknowledgment', 'accept_waiver'];
+
+/** The participants one of these is still to be done for, while the basket is being worked on. */
+function waitingOn(basket: Basket, actions: readonly string[]): string[] {
+  if (!['open', 'held', 'checking_out'].includes(basket.status)) return [];
+  const lines = basket.lines.filter((line) =>
+    line.eligibility?.reasons.some((r) => actions.includes(r.requiredAction)),
+  );
+  return [...new Set(lines.map((line) => line.participantPersonId))];
+}
+
+function BasketView({
+  basket,
+  checking,
+  onCheck,
+}: {
+  basket: Basket;
+  checking: boolean;
+  onCheck: () => void;
+}) {
+  const instant = useInstant();
   const online = useOnline();
   const now = useNow();
   const queryClient = useQueryClient();
@@ -981,7 +1132,7 @@ function BasketView({ basket }: { basket: Basket }) {
         items={[
           ['Household adult', <PersonName key="owner" id={basket.ownerPersonId} />],
           ['Payer', <PersonName key="payer" id={basket.payerPersonId ?? basket.ownerPersonId} />],
-          ['Recorded by', `${basket.createdBy.actorLabel} (${basket.createdBy.kind})`],
+          ['Recorded by', <ActorName key="by" actor={basket.createdBy} />],
           [
             'Fulfillment',
             basket.fulfillmentMode === 'all_or_nothing'
@@ -992,7 +1143,7 @@ function BasketView({ basket }: { basket: Basket }) {
           [
             'Hold expires',
             basket.holdExpiresAt
-              ? `${formatInstant(basket.holdExpiresAt)} (server-owned; any countdown is informational)`
+              ? `${instant(basket.holdExpiresAt)} (the places are released then)`
               : 'No hold',
           ],
         ]}
@@ -1008,6 +1159,13 @@ function BasketView({ basket }: { basket: Basket }) {
             ))}
           </ul>
         )}
+        {waitingOn(basket, SIGNED_IN_THE_APP).length > 0 ? (
+          <CheckAgain
+            waivers={waitingOn(basket, ['accept_waiver'])}
+            checking={checking}
+            onCheck={onCheck}
+          />
+        ) : null}
         {basket.status === 'open' ? <AddLine basket={basket} /> : null}
       </section>
       {basket.holds.length > 0 ? (
@@ -1018,9 +1176,9 @@ function BasketView({ basket }: { basket: Basket }) {
               <li key={h.id}>
                 <div className="row-text">
                   <StatusBadge {...HOLD_STATUS[h.status]} />
-                  <span className="caption">
-                    Pool {shortRef(h.poolId)} · quantity {h.quantity} · expires{' '}
-                    {formatInstant(h.expiresAt)}
+                  <span className="caption" data-pool-id={h.poolId}>
+                    {h.quantity === 1 ? '1 place' : `${h.quantity} places`} held · expires{' '}
+                    {instant(h.expiresAt)}
                     {h.status === 'active' && new Date(h.expiresAt) <= now
                       ? ' (expiry reached; the server decides)'
                       : ''}
@@ -1033,7 +1191,17 @@ function BasketView({ basket }: { basket: Basket }) {
       ) : null}
       {basket.status === 'open' && basket.lines.length > 0 ? (
         <div className="rf-actions">
+          {basket.approvalPending ? (
+            // SPK-REG-007: held places run out in minutes, an approval may take days.
+            <p>
+              A registration here still needs approval, and it cannot be paid before that. Held
+              places are released after a few minutes, so wait for the{' '}
+              <Link to="/registrations/queue">approval</Link> first, then hold the places and take
+              the payment. The approval is kept if the places run out.
+            </p>
+          ) : null}
           <Button
+            variant={basket.approvalPending ? 'secondary' : 'primary'}
             busy={hold.isProcessing}
             disabled={!online}
             onClick={() =>
@@ -1047,6 +1215,7 @@ function BasketView({ basket }: { basket: Basket }) {
         </div>
       ) : null}
       <CommandError error={hold.error} onReload={reload} />
+      <DeskReservationPanel basket={basket} />
       {PRICED_STATUSES.includes(basket.status) ? <PriceAndPay basket={basket} /> : null}
       {live ? (
         <details className="rf-panel">
@@ -1094,6 +1263,7 @@ export function AssistedRegistrationScreen() {
     path: '/baskets/{id}',
     request: { path: { id: basketId ?? '' } },
     enabled: basketId !== undefined,
+    refetchOnWindowFocus: 'always',
   });
   if (basketId === undefined) {
     return (
@@ -1117,7 +1287,13 @@ export function AssistedRegistrationScreen() {
         empty={{ title: '', description: '' }}
         unavailableOffline={['adding lines', 'holding places', 'pricing', 'checking out']}
       >
-        {(data) => <BasketView basket={data} />}
+        {(data) => (
+          <BasketView
+            basket={data}
+            checking={basket.isFetching}
+            onCheck={() => void basket.refetch()}
+          />
+        )}
       </QueryBoundary>
     </section>
   );

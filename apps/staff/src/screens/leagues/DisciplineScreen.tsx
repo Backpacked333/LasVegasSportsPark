@@ -14,10 +14,11 @@ import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
+import { useMayList } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { CommandButton } from '../../features/competition/CommandButton';
 import { CommandError, fieldErrorsOf } from '../../features/competition/CommandError';
-import { keys, PendingNote, SuccessNote, useRefetch } from '../../features/competition/feedback';
+import { keys, SuccessNote, useRefetch } from '../../features/competition/feedback';
 import {
   CheckboxField,
   NumberField,
@@ -38,12 +39,13 @@ import {
 import { LeaguesNav } from '../../features/competition/nav';
 import { PersonName, usePersonNames } from '../../features/competition/names';
 import { PersonSearchField } from '../../features/competition/PersonSearchField';
-import { PENDING } from '../../features/competition/pending';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StateView } from '../../ui/StateView';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { inputZoneHint } from '../../ui/time';
 import { Appeals, Decisions } from './DisciplineRecords';
+import { actorWords } from '../../ui/codes';
 
 type Suspension = Schema<'Suspension'>;
 type IncidentStatus = Schema<'IncidentStatus'>;
@@ -93,7 +95,7 @@ function Incidents() {
                     </Link>
                     <span className="caption">
                       Severity {incident.severity} · {formatInstant(incident.occurredAt)} · reported
-                      by {incident.reportedBy.actorLabel}
+                      by {actorWords(incident.reportedBy.actorLabel)}
                     </span>
                   </div>
                   <StatusBadge tone={badge.tone} label={`Incident ${badge.label}`} />
@@ -191,7 +193,7 @@ function SuspensionActions({ suspension }: { suspension: Suspension }) {
         </form>
       ) : null}
       {update.status === 'success' && update.data ? (
-        <SuccessNote>{`Suspension ${update.data.status}`}</SuccessNote>
+        <SuccessNote>{`Suspension ${plainWords(update.data.status)}`}</SuccessNote>
       ) : null}
       <CommandError
         error={update.error}
@@ -362,7 +364,7 @@ function ProposeSuspensionForm() {
         Propose the suspension
       </CommandButton>
       {create.status === 'success' && create.data ? (
-        <SuccessNote>{`Suspension ${create.data.status}: awaiting approval`}</SuccessNote>
+        <SuccessNote>{`Suspension ${plainWords(create.data.status)}: awaiting approval`}</SuccessNote>
       ) : null}
       <CommandError error={create.error} onRetry={submit} />
     </form>
@@ -449,7 +451,7 @@ function Suspensions() {
                         <dt>Approval</dt>
                         <dd>
                           {s.approvedBy
-                            ? `${s.approvedBy.actorLabel} ${formatInstant(s.approvedAt)}`
+                            ? `${actorWords(s.approvedBy.actorLabel)} ${formatInstant(s.approvedAt)}`
                             : 'Not approved'}
                         </dd>
                       </div>
@@ -475,6 +477,29 @@ function Suspensions() {
   );
 }
 
+/** The four restricted lists, only asked for by a role that reads them (SPK-DISC-004). */
+function DisciplineLists() {
+  const reads = useMayList('competition.read_discipline');
+  if (reads === undefined) return <StateView variant="loading" label="discipline records" />;
+  if (!reads) {
+    return (
+      <StateView
+        variant="unavailable"
+        title="Not available to you"
+        description="Discipline records are not available to your role. Ask a league manager if you need one."
+      />
+    );
+  }
+  return (
+    <>
+      <Incidents />
+      <Suspensions />
+      <Decisions />
+      <Appeals />
+    </>
+  );
+}
+
 export function DisciplineScreen() {
   return (
     <section aria-labelledby="discipline-title" className="compete">
@@ -485,11 +510,7 @@ export function DisciplineScreen() {
         Restricted records: narratives never appear in public results, team views or customer
         exports. Disputes are reviewed under Disputes or from each fixture.
       </p>
-      <PendingNote decision={PENDING.discipline} />
-      <Incidents />
-      <Suspensions />
-      <Decisions />
-      <Appeals />
+      <DisciplineLists />
     </section>
   );
 }

@@ -178,7 +178,8 @@ describe('cross-module readiness and arrival ports in the assembled application'
     expect(r.status).toBe('unknown');
     const issue = r.issues.find((i) => i.code === 'team_balance_policy_pending');
     expect(issue).toMatchObject({ severity: 'unknown' });
-    expect(issue?.message).toContain('POL-017');
+    expect(issue?.message).toContain('No rule is set yet');
+    expect(issue?.message).not.toMatch(/POL-|DEC-/);
   });
 
   it('SPK-READY-001 / SPK-AT-009: after a reschedule the change-notice check is unknown until the notice is accepted', async () => {

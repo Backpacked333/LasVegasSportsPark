@@ -531,7 +531,9 @@
   margin-top: 2px;
 }
 
-/* Game readiness rows. */
+/* Game readiness rows. The match column keeps at least 12rem: an `auto` column of wrapping
+   check badges otherwise takes every pixel at its one-line width and leaves the game's name none
+   (walkthrough issue 3). */
 .ready-list {
   list-style: none;
   margin: 0;
@@ -539,7 +541,7 @@
 }
 .ready-list > li {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-columns: 64px minmax(12rem, 1fr) minmax(0, auto);
   gap: 12px;
   align-items: center;
   padding: 10px 18px;
@@ -575,6 +577,7 @@
   flex-wrap: wrap;
   gap: 5px;
   justify-content: flex-end;
+  min-width: 0;
 }
 @media (max-width: 640px) {
   .ready-list > li {

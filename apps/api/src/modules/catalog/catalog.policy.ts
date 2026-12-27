@@ -19,7 +19,8 @@ import { CatalogActions } from './catalog.actions';
  * league_manager | finance_operator per kind"). Participation kinds are approved by program and
  * league managers (DEC-003 youth eligibility, DEC-006 waitlist/holds/approvals); financial kinds
  * by the finance operator (DEC-007 prices and discounts, DEC-008 installments and overpayments,
- * DEC-009 refunds and cancellation consequences).
+ * DEC-009 refunds and cancellation consequences). The general manager and the system administrator
+ * may approve every kind (`EVERY_POLICY_APPROVERS`).
  */
 export const POLICY_APPROVAL_ACTION: Record<PolicyKind, ActionDefinition> = {
   eligibility: CatalogActions.approveParticipationPolicy,

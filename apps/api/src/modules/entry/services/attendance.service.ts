@@ -7,6 +7,7 @@ import {
   type AttendanceQuery,
   type CorrectAttendanceObservationBody,
   type ExpectedParticipant,
+  type LatestRelease,
   type ObservedState,
   type PersonAttendance,
   type Principal,
@@ -17,7 +18,6 @@ import { isUniqueViolation, json, type Db, type ObservationFlag } from '@sportsp
 import {
   AuditWriter,
   AuthorizationService,
-  CapabilityService,
   CLOCK,
   OperationalExceptions,
   Outbox,
@@ -29,6 +29,8 @@ import {
 import { SESSION_ROSTER_PORT, type SessionRosterPort } from '../../enrollment';
 import {
   PERSON_DIRECTORY_PORT,
+  personRecordIds,
+  survivingPersonIds,
   type PersonDirectoryPort,
   type PersonDisplayName,
 } from '../../identity';
@@ -45,6 +47,7 @@ import {
   currentHeads,
   effectiveState,
   headsConflict,
+  localDayWindow,
   observationLike,
   organizationOf,
   toObservation,
@@ -52,7 +55,10 @@ import {
   type ReadAudience,
 } from '../entry.shared';
 import { ActivityResolver, refOf, type ResolvedActivity } from './activity-resolver';
+import { ExpectedAbsencesService } from './expected-absences.service';
+import { GamePlayers } from './game-players';
 import { StaffScope } from './staff-scope';
+import { standingReleases } from './standing-releases';
 import { attendanceLockKey, lockEntrySubjects } from './subject-locks';
 
 export interface NewObservation {
@@ -143,7 +149,8 @@ export class AttendanceService implements AttendancePort {
     private readonly resolver: ActivityResolver,
     private readonly scope: StaffScope,
     @Inject(SESSION_ROSTER_PORT) private readonly roster: SessionRosterPort,
-    private readonly capabilities: CapabilityService,
+    private readonly expectedAbsences: ExpectedAbsencesService,
+    private readonly gamePlayers: GamePlayers,
   ) {}
 
   async record(
@@ -333,15 +340,21 @@ export class AttendanceService implements AttendancePort {
       .orderBy('id');
     // ENT-04, SPK-IAM-007: a person's attendance includes what was recorded under the people
     // merged into them (rows keep their original person id); only the surviving (canonical) person
-    // is expanded, so asking about a merged id never reveals the survivor's history.
+    // is expanded, so asking about a merged id never reveals the survivor's history. On the whole
+    // list each person is one line, the surviving record, as among those expected.
     if (personFilter) {
       const resolving = await this.people.personIdsResolvingTo(organizationId, personFilter);
       q = q.where('person_id', 'in', resolving[0] === personFilter ? resolving : [personFilter]);
     }
     const rows = await q.execute();
+    const surviving = await survivingPersonIds(
+      this.people,
+      organizationId,
+      personFilter ? [] : rows.map((row) => row.person_id),
+    );
     const byPerson = new Map<string, ObservationRow[]>();
     for (const row of rows) {
-      const key = personFilter ?? row.person_id;
+      const key = personFilter ?? surviving(row.person_id);
       const list = byPerson.get(key) ?? [];
       list.push(row);
       byPerson.set(key, list);
@@ -349,34 +362,99 @@ export class AttendanceService implements AttendancePort {
     // ENT-01, SPK-UX-002/007: names are read only after the read above was authorized, and only
     // the names (never date of birth or contacts, §4.14).
     const names = await this.people.displayNames(organizationId, [...byPerson.keys()]);
+    // SPK-ENTRY-007: staff and the assigned coach see who has already left and with whom, so one
+    // screen never offers a child another has released. A family reads its own release records.
+    const left =
+      audience === 'staff'
+        ? await this.latestReleases(organizationId, activity, [...byPerson.keys()])
+        : null;
     const people: PersonAttendance[] = [...byPerson.entries()].map(([personId, list]) => ({
       ...summarize(personId, list, audience),
       ...nameFields(names.get(personId)),
+      ...(left ? { latestRelease: left.get(personId) ?? null } : {}),
     }));
     return {
       activity: activity.detail,
       people,
-      expected: await this.expected(organizationId, activity.detail, audience, personFilter),
+      // PA-19 (SPK-ENTRY-009): staff and the assigned coach see who is noted not coming.
+      notComing:
+        audience === 'staff' && personFilter === null
+          ? await this.expectedAbsences.notComing(organizationId, activity.detail)
+          : null,
+      expected: await this.expected(organizationId, activity, audience, personFilter),
     };
   }
 
+  /** The release each of these people left with and has not come back from (names for staff only). */
+  private async latestReleases(
+    organizationId: string,
+    activity: ResolvedActivity,
+    personIds: readonly string[],
+  ): Promise<Map<string, LatestRelease>> {
+    const standing = await standingReleases(
+      this.uow.reader(),
+      organizationId,
+      activity.facilityId,
+      personIds,
+      await personRecordIds(this.people, organizationId, personIds),
+      {
+        activityId: activity.detail.id,
+        ...localDayWindow(activity.timezone, activity.start),
+      },
+    );
+    const names = await this.people.displayNames(
+      organizationId,
+      [...standing.values()]
+        .flatMap((r) => [r.collectorPersonId, r.staffPersonId])
+        .filter((id): id is string => id !== null),
+    );
+    return new Map(
+      [...standing.values()].map((release) => [
+        release.childPersonId,
+        {
+          releasedAt: release.releasedAt.toISOString(),
+          collectorDisplayName:
+            (release.collectorPersonId && names.get(release.collectorPersonId)?.displayName) ||
+            release.collectorDescription,
+          staffDisplayName: release.staffPersonId
+            ? (names.get(release.staffPersonId)?.displayName ?? null)
+            : null,
+        },
+      ]),
+    );
+  }
+
   /**
-   * SPK-PAY-014 (proposed amendment PA-03): who a session expects, for staff and the assigned
-   * coach reading the whole activity while `price_tiers_addons` is on: only the participants
-   * whose day selection includes this session (enrollment's SESSION_ROSTER_PORT), each with the
-   * add-ons bought for the day. Null for an event, for a read of one person and while the
-   * capability is off, where the read answers exactly as before. Names are read only after the
-   * attendance read was authorized (§4.14).
+   * SPK-ENTRY-001, SPK-UX-007: who a session expects, for staff and the assigned coach reading the
+   * whole activity (enrollment's SESSION_ROSTER_PORT): everyone registered whose days include it
+   * and everyone with a booking of it, whatever optional capabilities are on (add-ons for the day
+   * come only with `price_tiers_addons`, SPK-PAY-014, proposed amendment PA-03). For a league
+   * game, the players of both teams (`GamePlayers`). Null for any other event and for a read of
+   * one person. Names are read only after the attendance read was authorized,
+   * and never a date of birth or a contact (§4.14).
    */
   private async expected(
     organizationId: string,
-    activity: ActivityAttendance['activity'],
+    resolved: ResolvedActivity,
     audience: ReadAudience,
     personFilter: string | null,
   ): Promise<ExpectedParticipant[] | null> {
-    if (activity.type !== 'session' || audience !== 'staff' || personFilter !== null) return null;
+    if (audience !== 'staff' || personFilter !== null) return null;
+    const activity = resolved.detail;
+    if (activity.type !== 'session') {
+      const players = await this.gamePlayers.expectedAt(organizationId, resolved);
+      if (!players) return null;
+      const known = await this.people.displayNames(organizationId, [...players.keys()]);
+      return [...players].map(([personId, player]) => ({
+        personId,
+        ...nameFields(known.get(personId)),
+        via: 'roster' as const,
+        enrollmentId: null,
+        addons: [],
+        player,
+      }));
+    }
     if (!activity.offeringId || !activity.sessionId) return null;
-    if (!(await this.capabilities.isEnabled(organizationId, 'price_tiers_addons'))) return null;
     const rows = await this.roster.expectedAtSession(
       organizationId,
       activity.offeringId,
@@ -389,6 +467,7 @@ export class AttendanceService implements AttendancePort {
     return rows.map((row) => ({
       personId: row.participantPersonId,
       ...nameFields(names.get(row.participantPersonId)),
+      via: row.via,
       enrollmentId: row.enrollmentId,
       addons: row.addons,
     }));
@@ -464,6 +543,10 @@ export class AttendanceService implements AttendancePort {
       );
       if (existing) return { row: existing, duplicate: true, conflict: null };
     }
+    // SPK-IAM-007: a correction keeps the id of the observation it corrects, which may be a record
+    // merged into this child since; what was seen under either id is about one child.
+    const recordsOf = await personRecordIds(this.people, organizationId, [input.personId], trx);
+    const [survivor = input.personId, ...mergedInto] = recordsOf(input.personId);
     // §4.15 / SPK-AT-018: serialize writes about this person in this activity, so two devices (or
     // two staff) recording contradicting states at once cannot both miss the other's head; the
     // waiting writer's next read sees the committed contradiction and raises it for review.
@@ -472,7 +555,7 @@ export class AttendanceService implements AttendancePort {
         organizationId,
         input.activity.detail.type,
         input.activity.detail.id,
-        input.personId,
+        survivor,
       ),
     ]);
     const prior = await trx
@@ -481,7 +564,7 @@ export class AttendanceService implements AttendancePort {
       .where('organization_id', '=', organizationId)
       .where('activity_type', '=', input.activity.detail.type)
       .where('activity_id', '=', input.activity.detail.id)
-      .where('person_id', '=', input.personId)
+      .where('person_id', 'in', [survivor, ...mergedInto])
       .execute();
     const contradicted = contradictedHeads(
       prior.map(observationLike),
@@ -543,7 +626,9 @@ export class AttendanceService implements AttendancePort {
       // open review exception it answered; the exception's history keeps who and when (system).
       const heads = currentHeads([...prior, row].map(observationLike));
       if (!headsConflict(heads)) {
-        await this.resolveConflictReview(trx, organizationId, activity, input.personId, row);
+        for (const personId of [survivor, ...mergedInto]) {
+          await this.resolveConflictReview(trx, organizationId, activity, personId, row);
+        }
       }
     }
     if (contradicted.length > 0) {
@@ -556,13 +641,13 @@ export class AttendanceService implements AttendancePort {
         severity: 'warning',
         title: 'Conflicting attendance observations need review',
         affectedType: 'attendance',
-        affectedId: conflictSubject(activity.detail.type, activity.detail.id, input.personId),
+        affectedId: conflictSubject(activity.detail.type, activity.detail.id, survivor),
         ownerQueue: policy.attendanceReviewQueue,
-        dedupeKey: `entry.attendance_conflict:${activity.detail.id}:${input.personId}`,
+        dedupeKey: `entry.attendance_conflict:${activity.detail.id}:${survivor}`,
         details: {
           activityType: activity.detail.type,
           activityId: activity.detail.id,
-          personId: input.personId,
+          personId: survivor,
           observationIds: ids,
           nextAction: 'record_a_correction_naming_the_effective_state',
         },
@@ -668,11 +753,13 @@ export class AttendanceService implements AttendancePort {
 
 function nameFields(
   name: PersonDisplayName | undefined,
-): Pick<PersonAttendance, 'givenName' | 'familyName' | 'displayName'> {
+): Pick<PersonAttendance, 'givenName' | 'familyName' | 'displayName' | 'colour'> {
   return {
     givenName: name?.givenName ?? null,
     familyName: name?.familyName ?? null,
     displayName: name?.displayName ?? null,
+    // The family's colour travels with the name (SPK-IAM-008, Proposed; PA-21).
+    colour: name?.colour ?? null,
   };
 }
 

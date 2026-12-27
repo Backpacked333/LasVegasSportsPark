@@ -75,9 +75,6 @@
   flex-direction: column;
   gap: 6px;
 }
-.ia-token {
-  word-break: break-all;
-}
 .adm-people .row-text {
   flex: none;
 }

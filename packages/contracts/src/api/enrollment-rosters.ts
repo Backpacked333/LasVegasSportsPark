@@ -2,6 +2,7 @@ import { z } from '../zod';
 import { Revision, withCommandMeta } from '../commands';
 import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { Instant } from '../time';
+import { CodeEmailSchema } from './identity';
 
 /**
  * Rental-group rosters (SPK-COND-005, proposed amendment PA-09; capability `rental_rosters`,
@@ -76,6 +77,7 @@ export type BookingRosterInvitation = z.infer<typeof BookingRosterInvitationSche
  */
 export const BookingRosterInvitationIssuedSchema = BookingRosterInvitationSchema.extend({
   token: z.string(),
+  ...CodeEmailSchema.shape,
 }).openapi('BookingRosterInvitationIssued');
 export type BookingRosterInvitationIssued = z.infer<typeof BookingRosterInvitationIssuedSchema>;
 
@@ -222,6 +224,7 @@ export const BookingRosterInvitationViewSchema = BookingRosterInvitationSchema.e
     lastEnd: Instant,
     occurrenceCount: z.number().int(),
   }),
+  /** Who sent it: the person, or "The front desk" when staff sent it on the renter's behalf. */
   invitedByName: z.string().nullable(),
   /** The waiver families the rental requires (empty when none or liability waivers are off). */
   requiredWaiverKeys: z.array(z.string()),

@@ -11,7 +11,8 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { askedFor } from '../../../testing/asked';
+import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   ADULT_ID,
   CHECKOUT_ID,
@@ -28,6 +29,7 @@ import {
   personMatch,
   providerEvent,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const UNKNOWN = paymentAttempt({
   status: 'unknown',
@@ -91,7 +93,7 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     expect(
       within(unmatched).getByRole('link', { name: 'Open the provider events' }),
     ).toHaveAttribute('href', '/finance/payments?view=events');
-    expect(screen.getByText(/depends on DEC-039/)).toBeInTheDocument();
+    expectNothingUndecided();
     // SCR-S-36: the default is the API's active set (open and acknowledged), so no status.
     const query = app.fake.requests.find((r) => r.route === '/exceptions')?.query;
     expect(query).toMatchObject({ queue: 'finance_operator' });
@@ -121,6 +123,32 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     expect(within(other).getByText(/A refund needs review/)).toBeInTheDocument();
   });
 
+  it('SPK-PAY-004: the fee of a team that left the season is listed with a link to the fee, where money is returned or canceled', async () => {
+    const feeId = '0192f1a0-0000-7000-8000-00000000fee1';
+    const app = createTestApp({
+      routes: routes({
+        'GET /exceptions': ok({
+          items: [
+            exception({
+              id: '0192f1a0-0000-7000-8000-00000000e9ea',
+              category: 'finance.withdrawn_team_money',
+              title: 'Delta FC was withdrawn from Adult league, Winter. $600.00 was paid',
+              affected: { type: 'obligation', id: feeId },
+            }),
+          ],
+          nextCursor: null,
+        }),
+      }),
+    });
+    render(app.at('/finance/payments'));
+    const left = await screen.findByRole('region', { name: 'Fees of teams that left a season' });
+    expect(within(left).getByText(/Delta FC was withdrawn/)).toBeInTheDocument();
+    expect(within(left).getByRole('link', { name: /Open the fee/ })).toHaveAttribute(
+      'href',
+      `/finance/obligations/${feeId}`,
+    );
+  });
+
   it('says plainly when there are no unknown outcomes', async () => {
     const app = createTestApp({
       routes: routes({ 'GET /exceptions': ok({ items: [], nextCursor: null }) }),
@@ -146,7 +174,7 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     expect(screen.getByText(/Do\s+not charge the customer again/)).toBeInTheDocument();
     expect(screen.getByText(/2 hours ago/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /retry|pay again/i })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Provider events from fake' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Events from the test provider' })).toHaveAttribute(
       'href',
       '/finance/payments?view=events&provider=fake',
     );
@@ -230,10 +258,9 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     const list = await screen.findByRole('list', { name: 'Payment attempts' });
     expect(within(list).getByText('Attempt unknown: reconcile before any retry')).toBeVisible();
     expect(within(list).getByText(/2 hours ago\): reconcile before anything else/)).toBeVisible();
-    expect(within(list).getByRole('link', { name: /^\$125\.00 · checkout/ })).toHaveAttribute(
-      'href',
-      `/finance/payments/${PAYMENT_ID}`,
-    );
+    expect(
+      within(list).getByRole('link', { name: /^\$125\.00 · online checkout/ }),
+    ).toHaveAttribute('href', `/finance/payments/${PAYMENT_ID}`);
     expect(await within(list).findByText('Sam Rivera')).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/payments')?.query).toMatchObject({
       status: 'unknown',
@@ -310,6 +337,26 @@ describe('SCR-S-36 PaymentExceptionsScreen', () => {
     expect(await within(list).findByText('Signature not verified')).toBeInTheDocument();
     expect(within(list).getByText('Event failed')).toBeInTheDocument();
     expect(within(list).getByText('Last error: No matching attempt')).toBeInTheDocument();
+  });
+
+  it('SPK-UX-005: the front desk is offered the payment attempts only, and no other request is sent', async () => {
+    const app = createTestApp({
+      routes: routes({
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['front_desk'],
+          actions: ['finance.read_checkout'],
+        }),
+        'GET /payments': ok({ items: [], nextCursor: null }),
+      }),
+    });
+    render(app.at('/finance/payments'));
+    expect(await screen.findByRole('form', { name: 'Open a payment attempt' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Provider events' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unknown outcomes and exceptions' })).toBeNull();
+    expect(screen.queryByText('Not available')).toBeNull();
+    const asked = askedFor(app.fake);
+    expect(asked).not.toContain('/exceptions');
+    expect(asked).not.toContain('/provider-events');
   });
 
   it('shows provider events the viewer may not read as not available', async () => {
@@ -501,9 +548,9 @@ describe('SCR-S-36 CheckoutRecoveryScreen', () => {
     await user.click(
       await within(finder).findByRole('button', { name: 'Use Sam Rivera as the payer' }),
     );
-    expect(screen.getByLabelText(/^Payer reference/)).toHaveValue(ADULT_ID);
+    expect(screen.getByLabelText(/^Payer reference/)).toHaveAttribute('data-person-id', ADULT_ID);
     // The reference shows whose record it is.
-    const field = screen.getByLabelText(/^Payer reference/).closest('.rf-field')!.parentElement!;
+    const field = screen.getByLabelText(/^Payer reference/);
     await waitFor(() => expect(field).toHaveTextContent('Payer: Sam Rivera'));
     await waitFor(() =>
       expect(app.fake.requests.filter((r) => r.route === '/payments').at(-1)?.query).toMatchObject({
@@ -512,7 +559,8 @@ describe('SCR-S-36 CheckoutRecoveryScreen', () => {
     );
     // Without the lookup permission the search says so and the reference stays usable.
     allowed = false;
-    await user.clear(screen.getByLabelText(/^Payer reference/));
+    await user.click(screen.getByRole('button', { name: 'Change payer' }));
+    expect(screen.getByLabelText(/^Payer reference/)).toHaveValue('');
     const again = await screen.findByRole('group', { name: 'Find the payer' });
     await user.type(within(again).getByLabelText(/^Find the payer/), 'Lee{Enter}');
     expect(await within(again).findByText(/Person search is not available to you/)).toBeVisible();

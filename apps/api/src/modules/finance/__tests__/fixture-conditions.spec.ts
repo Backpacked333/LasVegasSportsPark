@@ -226,7 +226,9 @@ describe('fixture readiness never shows a team balance amount, count or due date
         deadline: '2027-01-20T18:00:00.000Z',
       });
       expect(issue.message).toContain('$600.00');
-      expect(issue.message).toContain('POL-017');
+      // Plain words on every screen, never the number of a decision.
+      expect(issue.message).toContain('No rule is set yet');
+      expect(issue.message).not.toMatch(/POL-|DEC-/);
     }
     // The league manager reads both entries' obligations, so no fixture-level finding is added.
     expect(await balanceIssues(leagueManager)).toHaveLength(1);

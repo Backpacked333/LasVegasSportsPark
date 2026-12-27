@@ -192,6 +192,7 @@ export function hostAssignment(
     createdAt: '2026-10-21T17:00:00.000Z',
     updatedAt: '2026-10-21T18:00:00.000Z',
     availableActions: [],
+    safeguarding: null,
     ...overrides,
   };
 }

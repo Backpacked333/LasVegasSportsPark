@@ -54,6 +54,7 @@ import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { ACCESS_PATHS, DEVICES_QUERY_PREFIX } from './paths';
+import { permissionPhrase, providerLabel } from '../../../ui/codes';
 
 type Device = Schema<'AccessDevice'>;
 
@@ -250,9 +251,9 @@ function ingestionText(status: Schema<'ProviderEventStatus'>): string | null {
     case 'failed':
       return 'Not ingested yet: the inbox retries it.';
     case 'dead':
-      return 'Not ingested: retries are exhausted and the API opened an exception for its owner.';
+      return 'Not ingested: retries are exhausted and the system opened an exception for its owner.';
     case 'ignored':
-      return 'Not ingested: the API did not apply it.';
+      return 'Not ingested: the system did not apply it.';
     case 'received':
       return 'Not processed yet.';
     default:
@@ -286,7 +287,7 @@ function EventIngestion({ zone }: { zone: string | null }) {
   if (!allowed) {
     return (
       <p className="caption">
-        Reading the events devices send needs the permission {CORE_ACTIONS.viewProviderEvents}.
+        Reading the events devices send needs {permissionPhrase(CORE_ACTIONS.viewProviderEvents)}.
       </p>
     );
   }
@@ -336,7 +337,7 @@ function EventIngestion({ zone }: { zone: string | null }) {
                       </span>
                       <StatusBadge {...PROVIDER_EVENT_STATUS[e.status]} />
                       <span className="caption">
-                        {e.provider} event {e.providerEventId} received{' '}
+                        {providerLabel(e.provider)} event received{' '}
                         {formatInstant(e.receivedAt, zone)}
                         {e.signatureVerified ? '' : ' (signature not verified)'} · attempts{' '}
                         {e.attempts}
@@ -379,7 +380,7 @@ function RegisterDevice({
   if (!offer.allowed(ACCESS_ACTIONS.registerDevice, facilityId)) {
     return (
       <p className="caption">
-        Registering devices needs the permission {ACCESS_ACTIONS.registerDevice}.
+        Registering devices needs {permissionPhrase(ACCESS_ACTIONS.registerDevice)}.
       </p>
     );
   }

@@ -64,7 +64,7 @@ import {
   exactInstantOf,
   KeysetInstant,
 } from '../../../kernel';
-import { PeopleService } from '../../identity';
+import { CodeMailsService, PeopleService, survivingPersonIds } from '../../identity';
 import { MERGED_ROSTER_DUPLICATE } from '../competition-matches.policy';
 import { CompetitionActions } from '../competition.actions';
 import { CompetitionEvents } from '../competition.events';
@@ -77,6 +77,7 @@ import {
   rolesByPerson,
   rosterRowsEffectiveAt,
   statusAt,
+  teamNamesOf,
   type EntryContext,
   type Reader,
   type RosterRow,
@@ -95,9 +96,9 @@ import {
   toTeamRole,
 } from '../competition.shared';
 import { JoinRequestMachine, TeamInvitationMachine } from '../competition.state-machines';
-import type { EffectiveRosterMember, RosterPort } from '../ports';
-import { EligibilityService } from './eligibility.service';
-import { TeamEntriesService, indicatorOf, teammateView } from './team-entries.service';
+import type { EffectiveRosterMember, GamePlayer, RosterPort } from '../ports';
+import { EligibilityService, playerMayPlay } from './eligibility.service';
+import { TeamEntriesService, indicatorOf } from './team-entries.service';
 
 /**
  * Rosters, invitations and join requests (SPK-COMP-005, SPK-CAP-001/002/004, SPK-AT-002/013).
@@ -119,6 +120,7 @@ export class RosterService implements RosterPort {
     private readonly eligibility: EligibilityService,
     private readonly entries: TeamEntriesService,
     private readonly exceptions: OperationalExceptions,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -249,7 +251,8 @@ export class RosterService implements RosterPort {
     const view = await this.rosterView(this.db, context, at, query.includeHistory);
     if (viewer.canManage) return view;
     // SPK-CAP-002 / SPK-DISC-004: ordinary viewers get no removal reasons or other players' codes
-    return { ...view, members: view.members.map((m) => teammateView(m, principal.personId)) };
+    const members = await this.entries.asTeammateSees(this.db, principal, view.members);
+    return { ...view, members };
   }
 
   /** Explain a player's eligibility for the entry (captain or staff only, SPK-CAP-004). */
@@ -440,7 +443,20 @@ export class RosterService implements RosterPort {
         .selectAll()
         .where('id', '=', id)
         .executeTakeFirstOrThrow();
-      return { ...toTeamInvitation(row), token, eligibilityPreview: preview };
+      const email = await this.codeMails.queueInvitation(
+        trx,
+        principal,
+        {
+          purpose: 'team_invitation',
+          organizationId,
+          id,
+          contact,
+          expiresAt,
+          teamName: context.team.name,
+        },
+        correlationId,
+      );
+      return { ...toTeamInvitation(row), token, ...email, eligibilityPreview: preview };
     });
   }
 
@@ -452,14 +468,16 @@ export class RosterService implements RosterPort {
   ): Promise<TeamInvitationAccepted> {
     const organizationId = organizationOf(principal);
     const now = this.clock.now();
-    await this.expireIfDue(
-      principal,
-      organizationId,
-      invitationId,
-      input.token,
-      now,
-      correlationId,
-    );
+    if (input.token !== undefined) {
+      await this.expireIfDue(
+        principal,
+        organizationId,
+        invitationId,
+        input.token,
+        now,
+        correlationId,
+      );
+    }
     return this.uow.run(async ({ trx }) => {
       const invitation = await trx
         .selectFrom('team_invitations')
@@ -469,9 +487,20 @@ export class RosterService implements RosterPort {
         .forUpdate()
         .executeTakeFirst();
       if (!invitation) throw errors.protectedNotFound('team_invitation');
-      // The token is the secret only the recipient holds: without it nothing is revealed (§4.10).
-      if (hashToken(input.token) !== invitation.token_hash) {
-        throw errors.protectedNotFound('team_invitation');
+      if (input.token !== undefined) {
+        // The token is the secret only the recipient holds: without it nothing is revealed (§4.10).
+        if (hashToken(input.token) !== invitation.token_hash) {
+          throw errors.protectedNotFound('team_invitation');
+        }
+      } else {
+        // CMP-03 (redesign handoff 3c "Join" from Home's To do): the signed-in recipient accepts
+        // from their own invitation list without the link, exactly as they may decline: the
+        // invitation names them, or one of their verified contact points (`recipientSubject`).
+        // Anyone else learns nothing (§4.10).
+        const subject = await this.recipientSubject(trx, principal, invitation);
+        if (!subject || subject !== (input.personId ?? principal.personId)) {
+          throw errors.protectedNotFound('team_invitation');
+        }
       }
       if (invitation.status === 'pending' && new Date(invitation.expires_at) <= now) {
         // Expired between the pre-check and this lock; the next attempt records the expiry.
@@ -546,6 +575,31 @@ export class RosterService implements RosterPort {
     });
   }
 
+  /**
+   * Who an invitation to a contact is for, for its notice (SPK-CAP-001): the adults who proved that
+   * address or number, as `GET /v1/me/team-invitations` finds them. Never part of an answer to the
+   * inviter, who must not learn whether anybody here holds the contact (§4.10).
+   */
+  async contactRecipients(
+    trx: Trx,
+    organizationId: string,
+    invitationId: string,
+  ): Promise<string[]> {
+    const row = await trx
+      .selectFrom('team_invitations')
+      .select(['recipient_contact_kind', 'recipient_contact_value', 'status'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', invitationId)
+      .executeTakeFirst();
+    if (row?.status !== 'pending' || !row.recipient_contact_kind || !row.recipient_contact_value) {
+      return [];
+    }
+    return this.people.adultsWithVerifiedContact(trx, organizationId, {
+      kind: row.recipient_contact_kind,
+      value: row.recipient_contact_value,
+    });
+  }
+
   async revoke(
     principal: Principal,
     invitationId: string,
@@ -571,6 +625,7 @@ export class RosterService implements RosterPort {
         protected: true,
       });
       TeamInvitationMachine.next(invitation.status, 'revoke');
+      await this.codeMails.withdraw(trx, organizationId, 'team_invitation', invitation.id);
       await this.resolveInvitation(
         trx,
         principal,
@@ -1550,6 +1605,57 @@ export class RosterService implements RosterPort {
         effectiveTo: row.effective_to ? new Date(row.effective_to) : null,
         roles: roles.get(row.person_id) ?? [],
       });
+    }
+    return out;
+  }
+
+  async playersOfGame(
+    organizationId: string,
+    fixtureId: string,
+    at: Date,
+    trx?: Trx,
+  ): Promise<GamePlayer[]> {
+    const db = trx ?? executorFor(this.db);
+    const fixture = await db
+      .selectFrom('fixtures')
+      .select(['home_entry_id', 'away_entry_id'])
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', fixtureId)
+      .executeTakeFirst();
+    const sides = [fixture?.home_entry_id, fixture?.away_entry_id].filter(
+      (id): id is string => !!id,
+    );
+    const names = await teamNamesOf(db, organizationId, sides);
+    const out: GamePlayer[] = [];
+    const listed = new Set<string>();
+    for (const entryId of sides) {
+      const rows = await this.effectiveRoster(organizationId, entryId, at, trx);
+      // SPK-IAM-007: a roster row keeps the id of a person merged since; the player is the survivor.
+      const surviving = await survivingPersonIds(
+        this.people,
+        organizationId,
+        rows.map((m) => m.personId),
+        trx,
+      );
+      const members = rows
+        .map((m) => ({ ...m, personId: surviving(m.personId) }))
+        .filter((m) => !listed.has(m.personId) && listed.add(m.personId));
+      const evaluations = await this.eligibility.evaluateRoster(
+        organizationId,
+        entryId,
+        members.map((m) => ({ personId: m.personId, membershipStatus: m.status })),
+        at,
+        { existingMembership: true, fixtureId },
+        trx,
+      );
+      for (const [index, member] of members.entries()) {
+        out.push({
+          personId: member.personId,
+          teamName: names.get(entryId) ?? 'Unknown team',
+          jerseyNumber: member.jerseyNumber,
+          mayPlay: playerMayPlay(evaluations[index]?.reasons ?? []),
+        });
+      }
     }
     return out;
   }

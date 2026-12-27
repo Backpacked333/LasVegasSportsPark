@@ -75,6 +75,10 @@ export const LedgerAccountSchema = z
     'pos_revenue',
     'taxes_payable',
     'fees_payable',
+    // SPK-PAY-010/011: money a bank holds while a card payment is disputed, and what lost
+    // disputes cost.
+    'disputed_funds',
+    'dispute_losses',
   ])
   .openapi('LedgerAccount');
 export type LedgerAccount = z.infer<typeof LedgerAccountSchema>;
@@ -395,6 +399,21 @@ export const PaymentAttemptPurposeSchema = z
   .openapi('PaymentAttemptPurpose');
 export type PaymentAttemptPurposeValue = z.infer<typeof PaymentAttemptPurposeSchema>;
 
+/**
+ * SPK-PAY-007: what a payer must do next at the payment provider. `hosted_page`: enter the card on
+ * the provider's own page. `authenticate` / `challenge`: confirm the payment with their bank.
+ */
+export const PaymentActionSchema = z
+  .object({
+    type: z.enum(['hosted_page', 'authenticate', 'challenge']),
+    /** Opened in the system browser. It is a key to this payment: never log, store or share it. */
+    url: z.string(),
+    /** When the page stops taking the payment. */
+    expiresAt: Instant.optional(),
+  })
+  .openapi('PaymentAction');
+export type PaymentAction = z.infer<typeof PaymentActionSchema>;
+
 export const PaymentAttemptSchema = z
   .object({
     id: z.uuid(),
@@ -404,8 +423,13 @@ export const PaymentAttemptSchema = z
     currency: CurrencyCode,
     provider: z.string(),
     providerReference: z.string().nullable(),
-    /** Customer action required by the provider (for example a challenge); never card data. */
-    actionRequired: z.record(z.string(), z.unknown()).nullable(),
+    /**
+     * What the payer must do next at the provider; never card data. Only the payer receives it:
+     * staff and other guardians read null, and `waitingFor` instead.
+     */
+    actionRequired: PaymentActionSchema.nullable(),
+    /** What an `action_required` payment waits for, for everyone who may read the payment. */
+    waitingFor: z.enum(['card_page', 'bank']).nullable(),
     failureReason: z.string().nullable(),
     evidenceSource: z.enum(['sync_response', 'webhook', 'reconciliation']).nullable(),
     payerPersonId: z.uuid(),
@@ -416,6 +440,12 @@ export const PaymentAttemptSchema = z
     installmentId: z.uuid().nullable(),
     /** FIN-06: the point-of-sale sale a card tender pays. */
     posSaleId: z.uuid().nullable(),
+    /**
+     * SPK-PAY-017 (Proposed, PA-16): the payer's saved method this attempt charged; null for a
+     * one-time token. Always sent; optional only so clients built on the earlier contract keep
+     * compiling.
+     */
+    paymentMethodId: z.uuid().nullable().optional(),
     unknownSince: Instant.nullable(),
     resolvedAt: Instant.nullable(),
     createdAt: Instant,
@@ -463,8 +493,8 @@ export type PaymentRefundSummary = z.infer<typeof PaymentRefundSummarySchema>;
 
 /**
  * GET /v1/payments/{id} (FIN-02, SPK-PAY-008, SCR-S-37): the attempt with what can still be
- * refunded (captured minus refunded minus reserved minus what a compensation credit took; 0 when
- * nothing was captured) and its refunds.
+ * refunded (captured minus refunded minus reserved minus what a compensation credit or a lost
+ * dispute took; 0 when nothing was captured or the customer's bank holds the money) and its refunds.
  */
 export const PaymentDetailSchema = PaymentAttemptSchema.extend({
   refundableMinor: z.number().int(),
@@ -490,22 +520,48 @@ export const ReceiptSchema = z
     excessMinor: z.number().int(),
     currency: CurrencyCode,
     receivedAt: Instant,
+    /**
+     * SPK-PAY-012: what a void or a returned check took back (the payment no longer counts) and
+     * what was handed back at the desk. Sent where the receipt is read on its own; absent on the
+     * receipt of a payment that has just been recorded.
+     */
+    reversedMinor: z.number().int().optional(),
+    returnedMinor: z.number().int().optional(),
+    /** When money was last handed back at the desk; null while none was. */
+    returnedAt: Instant.nullable().optional(),
+    /** SPK-PAY-002: what the money was for. Sent in the payer's own list (`GET /v1/me/receipts`). */
+    orderId: z.uuid().nullable().optional(),
+    obligationId: z.uuid().nullable().optional(),
   })
   .openapi('Receipt');
 export type Receipt = z.infer<typeof ReceiptSchema>;
 
+/** SPK-PAY-012: what staff write down for a payment taken at the desk (never card details). */
+export const TenderEvidenceSchema = z
+  .object({ reference: z.string().trim().min(1).max(200), notes: z.string().max(2000) })
+  .partial({ notes: true })
+  .strict();
+export type TenderEvidence = z.infer<typeof TenderEvidenceSchema>;
+
 export const CheckoutPaymentSchema = z
   .discriminatedUnion('method', [
     z.object({ method: z.literal('provider'), paymentMethodToken: PaymentMethodToken }).strict(),
+    /**
+     * SPK-PAY-017 (Proposed, PA-16; capability `saved_payment_methods`): one of the payer's own
+     * saved methods, named by its id. Only the payer may name it; staff never can.
+     */
+    z.object({ method: z.literal('saved'), paymentMethodId: z.uuid() }).strict(),
+    /**
+     * SPK-PAY-007: the payer enters a card on the payment provider's own page
+     * (`payment.actionRequired`). Offered while GET /payment-configuration says so.
+     */
+    z.object({ method: z.literal('card_page') }).strict(),
     z
       .object({
         method: z.literal('cash'),
         tenderKind: CashTenderKindSchema,
         facilityId: z.uuid(),
-        evidence: z
-          .object({ reference: z.string().trim().min(1).max(200), notes: z.string().max(2000) })
-          .partial({ notes: true })
-          .strict(),
+        evidence: TenderEvidenceSchema,
       })
       .strict(),
   ])
@@ -522,8 +578,52 @@ export const CreateCheckoutBody = withCommandMeta({
   .openapi('CreateCheckoutRequest');
 export type CreateCheckoutInput = z.infer<typeof CreateCheckoutBody>;
 
-export const RetryCheckoutPaymentBody = withCommandMeta({ paymentMethodToken: PaymentMethodToken })
+/** SPK-PAY-007: the payer enters a card on the payment provider's own page. */
+const CardPage = z.literal(true).optional();
+
+/**
+ * Exactly one of a one-time provider token, one of the payer's own saved methods (SPK-PAY-017) and
+ * the provider's own card page.
+ */
+const oneMethod = (v: {
+  paymentMethodToken?: string;
+  paymentMethodId?: string;
+  cardPage?: true;
+}): boolean =>
+  [v.paymentMethodToken, v.paymentMethodId, v.cardPage].filter((m) => m !== undefined).length === 1;
+const ONE_METHOD = {
+  message: 'name exactly one of paymentMethodToken, paymentMethodId and cardPage',
+  path: ['paymentMethodToken'],
+};
+
+export const RetryCheckoutPaymentBody = withCommandMeta({
+  paymentMethodToken: PaymentMethodToken.optional(),
+  /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
+  paymentMethodId: z.uuid().optional(),
+  cardPage: CardPage,
+  /**
+   * SPK-PAY-012: permitted staff finish the same checkout with cash, a check or the complex's own
+   * card terminal after a card payment failed.
+   */
+  tender: z
+    .object({
+      tenderKind: CashTenderKindSchema,
+      facilityId: z.uuid(),
+      evidence: TenderEvidenceSchema,
+    })
+    .strict()
+    .optional(),
+})
   .strict()
+  .refine(
+    (v) =>
+      [v.paymentMethodToken, v.paymentMethodId, v.cardPage, v.tender].filter((m) => m !== undefined)
+        .length === 1,
+    {
+      message: 'name exactly one of paymentMethodToken, paymentMethodId, cardPage and tender',
+      path: ['paymentMethodToken'],
+    },
+  )
   .openapi('RetryCheckoutPaymentRequest');
 export type RetryCheckoutPaymentInput = z.infer<typeof RetryCheckoutPaymentBody>;
 
@@ -629,6 +729,11 @@ export const OrderSchema = z
     lines: z.array(OrderLineSchema),
     obligationIds: z.array(z.uuid()),
     installmentPlanId: z.uuid().nullable(),
+    /**
+     * What is owed again although the order was paid: a payment taken at the desk was entered by
+     * mistake or its check came back (SPK-PAY-012), and nobody paid it since. Absent when nothing is.
+     */
+    owedAgainMinor: z.number().int().positive().optional(),
     paidAt: Instant.nullable(),
     fulfilledAt: Instant.nullable(),
     canceledAt: Instant.nullable(),
@@ -737,9 +842,24 @@ export const CreateObligationBody = withCommandMeta({
   .openapi('CreateObligationRequest');
 export type CreateObligationInput = z.infer<typeof CreateObligationBody>;
 
+/**
+ * A fee staff recorded is no longer asked for (SPK-PAY-004, SPK-PAY-010): it was entered wrong, or
+ * the team left. What was paid stays paid; only the rest is canceled.
+ */
+export const CancelObligationBody = withCommandMeta({})
+  .extend({ reason: Reason, expectedRevision: Revision })
+  .strict()
+  .openapi('CancelObligationRequest');
+export type CancelObligationInput = z.infer<typeof CancelObligationBody>;
+
 export const ListObligationsQuery = PageRequestSchema.extend({
   debtorPersonId: z.uuid().optional(),
   teamEntryId: z.uuid().optional(),
+  /**
+   * Staff at the desk (SPK-PAY-004, SPK-PAY-012): what this person may pay for: their own debts,
+   * the team fees they are responsible for or captain, and the ones with a share asked of them.
+   */
+  payablePersonId: z.uuid().optional(),
   status: ObligationStatusSchema.optional(),
 });
 export type ListObligationsQuery = z.infer<typeof ListObligationsQuery>;
@@ -775,17 +895,27 @@ export const CreateContributionRequestBody = withCommandMeta({
   .openapi('CreateContributionRequestRequest');
 export type CreateContributionRequestInput = z.infer<typeof CreateContributionRequestBody>;
 
-export const PayContributionBody = withCommandMeta({ paymentMethodToken: PaymentMethodToken })
+export const PayContributionBody = withCommandMeta({
+  paymentMethodToken: PaymentMethodToken.optional(),
+  /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
+  paymentMethodId: z.uuid().optional(),
+  cardPage: CardPage,
+})
   .strict()
+  .refine(oneMethod, ONE_METHOD)
   .openapi('PayContributionRequest');
 export type PayContributionInput = z.infer<typeof PayContributionBody>;
 
 export const PayObligationBody = withCommandMeta({
-  paymentMethodToken: PaymentMethodToken,
+  paymentMethodToken: PaymentMethodToken.optional(),
+  /** SPK-PAY-017 (Proposed, PA-16): one of the payer's own saved methods instead of a token. */
+  paymentMethodId: z.uuid().optional(),
+  cardPage: CardPage,
   /** Defaults to the remaining balance; the server bounds and records any excess (SPK-PAY-005). */
   amountMinor: PositiveMinor.optional(),
 })
   .strict()
+  .refine(oneMethod, ONE_METHOD)
   .openapi('PayObligationRequest');
 export type PayObligationInput = z.infer<typeof PayObligationBody>;
 
@@ -1025,7 +1155,20 @@ export type Installment = z.infer<typeof InstallmentSchema>;
 export const InstallmentPlanSchema = z
   .object({
     id: z.uuid(),
-    orderId: z.uuid(),
+    /**
+     * The order whose checkout created the plan. Null for a plan the payer chose for a fee of
+     * their own when paying it (SPK-PAY-018, Proposed PA-16): that plan names
+     * `sourceObligationId`, the fee it replaced.
+     */
+    orderId: z.uuid().nullable(),
+    /** Always sent; optional only so clients built on the earlier contract keep compiling. */
+    sourceObligationId: z.uuid().nullable().optional(),
+    /**
+     * SPK-PAY-017 (Proposed, PA-16): the payer's saved method the plan is authorized to charge;
+     * null for a plan that keeps the one-time token of its checkout. Always sent; optional only so
+     * clients built on the earlier contract keep compiling.
+     */
+    paymentMethodId: z.uuid().nullable().optional(),
     payerPersonId: z.uuid(),
     currency: CurrencyCode,
     totalMinor: z.number().int(),
@@ -1067,6 +1210,34 @@ export type ExtendInstallmentInput = z.infer<typeof ExtendInstallmentBody>;
 // Cash and external tenders (SPK-PAY-012), reconciliation (SPK-PAY-011)
 // ---------------------------------------------------------------------------------------------
 
+export const CashTenderReversalKindSchema = z
+  .enum(['void', 'returned_check', 'refund'])
+  .openapi('CashTenderReversalKind');
+
+/**
+ * A desk payment taken back (SPK-PAY-012, SPK-PAY-010), never edited: `void` (recorded by
+ * mistake) and `returned_check` take the whole payment back and the balance is owed again;
+ * `refund` hands money back and leaves the balance paid.
+ */
+export const CashTenderReversalSchema = z
+  .object({
+    id: z.uuid(),
+    kind: CashTenderReversalKindSchema,
+    amountMinor: z.number().int(),
+    /** What became owed again on the obligation. */
+    reopenedMinor: z.number().int(),
+    /** What was taken back from the credit the extra of the payment was kept as (SPK-PAY-005). */
+    creditMinor: z.number().int(),
+    currency: CurrencyCode,
+    facilityId: z.uuid(),
+    reference: z.string().nullable(),
+    reason: z.string(),
+    reversedByPersonId: z.uuid(),
+    reversedAt: Instant,
+  })
+  .openapi('CashTenderReversal');
+export type CashTenderReversal = z.infer<typeof CashTenderReversalSchema>;
+
 export const CashTenderSchema = z
   .object({
     id: z.uuid(),
@@ -1084,6 +1255,16 @@ export const CashTenderSchema = z
     reconciliationId: z.uuid().nullable(),
     receipt: ReceiptSchema.nullable(),
     overpaymentCreditId: z.uuid().nullable(),
+    /**
+     * What was taken back so far, and what still can be: a void (or a returned check) of the
+     * whole payment, a refund up to `refundableMinor`, and the extra still held as a credit
+     * (`heldCreditMinor`, handed back whole). Always sent; optional only so clients built on the
+     * earlier contract keep compiling.
+     */
+    reversals: z.array(CashTenderReversalSchema).optional(),
+    refundableMinor: z.number().int().optional(),
+    heldCreditMinor: z.number().int().optional(),
+    canVoid: z.boolean().optional(),
   })
   .openapi('CashTender');
 export type CashTender = z.infer<typeof CashTenderSchema>;
@@ -1095,14 +1276,70 @@ export const RecordCashTenderBody = withCommandMeta({
   amountMinor: PositiveMinor,
   currency: CurrencyCode,
   payerPersonId: z.uuid().optional(),
-  evidence: z
-    .object({ reference: z.string().trim().min(1).max(200), notes: z.string().max(2000) })
-    .partial({ notes: true })
-    .strict(),
+  evidence: TenderEvidenceSchema,
+  /** SPK-PAY-004: the player's share this payment is for; the player is recorded as the payer. */
+  contributionRequestId: z.uuid().optional(),
+  /**
+   * SPK-PAY-005: a payment larger than the balance is refused (TENDER_EXCEEDS_BALANCE) unless the
+   * person at the desk confirms the extra was really taken; it is then held as a credit.
+   */
+  acceptExcess: z.boolean().default(false),
 })
   .strict()
   .openapi('RecordCashTenderRequest');
 export type RecordCashTenderInput = z.infer<typeof RecordCashTenderBody>;
+
+export const ListCashTendersQuery = PageRequestSchema.extend({
+  obligationId: z.uuid().optional(),
+  orderId: z.uuid().optional(),
+  payerPersonId: z.uuid().optional(),
+  facilityId: z.uuid().optional(),
+  tenderKind: CashTenderKindSchema.optional(),
+  /** Recorded at or after / before these instants (a facility's day). */
+  from: Instant.optional(),
+  to: Instant.optional(),
+});
+export type ListCashTendersQuery = z.infer<typeof ListCashTendersQuery>;
+
+export const VoidCashTenderBody = withCommandMeta({
+  kind: z.enum(['void', 'returned_check']).default('void'),
+})
+  .extend({ reason: Reason })
+  .strict()
+  .openapi('VoidCashTenderRequest');
+export type VoidCashTenderInput = z.infer<typeof VoidCashTenderBody>;
+
+export const RefundCashTenderBody = withCommandMeta({
+  amountMinor: PositiveMinor,
+  /** `held_credit`: the extra of an overpayment that is still held as a credit, handed back whole. */
+  from: z.enum(['payment', 'held_credit']).default('payment'),
+  /** Where the money is handed back; the facility that took the payment when left out. */
+  facilityId: z.uuid().optional(),
+  evidence: TenderEvidenceSchema,
+  /**
+   * The canceled registration this refund settles: finance's open follow-up of its cancellation
+   * is resolved with it. It must be on the order the payment paid.
+   */
+  settlesEnrollmentId: z.uuid().optional(),
+})
+  .extend({ reason: Reason })
+  .strict()
+  .openapi('RefundCashTenderRequest');
+export type RefundCashTenderInput = z.infer<typeof RefundCashTenderBody>;
+
+/** SPK-PAY-011: one kind of tender in a desk count; kinds are never netted against each other. */
+export const DrawerCountKindSchema = z
+  .object({
+    tenderKind: CashTenderKindSchema,
+    tenderCount: z.number().int(),
+    /** What was taken, less what was taken back or handed back. */
+    expectedMinor: z.number().int(),
+    takenBackMinor: z.number().int(),
+    countedMinor: z.number().int(),
+    differenceMinor: z.number().int(),
+  })
+  .openapi('DrawerCountKind');
+export type DrawerCountKind = z.infer<typeof DrawerCountKindSchema>;
 
 export const SettlementReconciliationSchema = z
   .object({
@@ -1120,6 +1357,26 @@ export const SettlementReconciliationSchema = z
     breakdown: z.record(z.string(), z.unknown()),
     externalReference: z.string().nullable(),
     performedAt: Instant,
+    /**
+     * A desk count by kind of tender; null for a processor settlement and for a count made before
+     * counts were kept by kind. `supersedesId`: the wrong count this recount replaces.
+     * `acceptedReason`: why a difference was accepted; without it a count that does not match
+     * holds no payments and is counted again. Always sent; optional only so clients built on the
+     * earlier contract keep compiling.
+     */
+    kinds: z.array(DrawerCountKindSchema).nullable().optional(),
+    supersedesId: z.uuid().nullable().optional(),
+    acceptedReason: z.string().nullable().optional(),
+    /** The recount that replaced this one (the reconciliation report). */
+    supersededById: z.uuid().nullable().optional(),
+    /**
+     * Only in the answer to a desk count: the last count that already holds payments of these
+     * days, which this one therefore does not expect again.
+     */
+    countedBefore: z
+      .object({ countedAt: Instant, countedByPersonId: z.uuid().nullable() })
+      .nullable()
+      .optional(),
   })
   .openapi('SettlementReconciliation');
 export type SettlementReconciliation = z.infer<typeof SettlementReconciliationSchema>;
@@ -1131,7 +1388,19 @@ export const CreateSettlementReconciliationBody = withCommandMeta({
   periodStart: Instant,
   periodEnd: Instant,
   currency: CurrencyCode,
-  reportedMinor: z.number().int().safe(),
+  /** What the processor reports; a desk count sends `counted` instead. */
+  reportedMinor: z.number().int().safe().optional(),
+  /** A desk count: what was counted of each kind (0 when there is none). */
+  counted: z
+    .object({
+      cash: z.number().int().safe(),
+      check: z.number().int().safe(),
+      external_terminal: z.number().int().safe(),
+    })
+    .strict()
+    .optional(),
+  /** Accept a desk count that does not match, with a `reason`; it then holds its payments. */
+  acceptDifference: z.boolean().default(false),
   externalReference: z.string().trim().min(1).max(200).optional(),
   notes: z.string().trim().max(2000).optional(),
 })
@@ -1143,6 +1412,21 @@ export const CreateSettlementReconciliationBody = withCommandMeta({
   .refine((v) => (v.kind === 'processor_settlement' ? !!v.provider : !!v.facilityId), {
     message: 'a processor settlement names its provider; a cash drawer names its facility',
     path: ['kind'],
+  })
+  .refine(
+    (v) =>
+      v.kind === 'processor_settlement'
+        ? v.reportedMinor !== undefined && v.counted === undefined
+        : v.counted !== undefined && v.reportedMinor === undefined,
+    {
+      message:
+        'a processor settlement sends reportedMinor; a cash drawer sends what was counted of each kind',
+      path: ['counted'],
+    },
+  )
+  .refine((v) => !v.acceptDifference || (v.kind === 'cash_drawer' && !!v.reason?.trim()), {
+    message: 'accepting the difference of a desk count needs a reason',
+    path: ['reason'],
   })
   .openapi('CreateSettlementReconciliationRequest');
 export type CreateSettlementReconciliationInput = z.infer<
@@ -1199,11 +1483,45 @@ export const ReconciliationReportSchema = z
       redeemedMinor: z.number().int(),
       pendingApprovalMinor: z.number().int(),
     }),
-    /** Every processor fee of the period: receipts' and point-of-sale card tenders'. */
+    /**
+     * Every processor fee of the period: receipts' and point-of-sale card tenders', fees the
+     * processor reported after the payment, and dispute fees.
+     */
     processorFeesMinor: z.number().int(),
-    disputes: z.object({ count: z.number().int(), note: z.string() }),
+    /** Card payments a customer's bank questioned, as the payment provider reported them. */
+    disputes: z.object({
+      /** Opened in the period. */
+      count: z.number().int(),
+      /** Still undecided now, whenever they were opened. */
+      openCount: z.number().int(),
+      /** Held by banks now for undecided disputes. */
+      withheldMinor: z.number().int(),
+      /** Written off in the period (less what an appeal gave back). */
+      lostMinor: z.number().int(),
+      /** Dispute fees of the period (also part of `processorFeesMinor`). */
+      feesMinor: z.number().int(),
+      /** The first date by which an undecided dispute needs an answer. */
+      nextReplyBy: Instant.nullable(),
+    }),
     settlements: z.array(SettlementReconciliationSchema),
-    cash: z.object({ recordedMinor: z.number().int(), unreconciledMinor: z.number().int() }),
+    cash: z.object({
+      recordedMinor: z.number().int(),
+      /** Taken in the period and in no settled count yet, less what was taken back. */
+      unreconciledMinor: z.number().int(),
+      /** Voids, returned checks and money handed back in the period. */
+      takenBackMinor: z.number().int().optional(),
+      /** The same by kind of tender (SPK-PAY-011: kinds are never netted). */
+      kinds: z
+        .array(
+          z.object({
+            tenderKind: CashTenderKindSchema,
+            recordedMinor: z.number().int(),
+            takenBackMinor: z.number().int(),
+            unreconciledMinor: z.number().int(),
+          }),
+        )
+        .optional(),
+    }),
     /**
      * Point-of-sale money of the period (FIN-06, SPK-PAY-011), kept apart from receipts and cash
      * tenders: card tenders the processor captured (a capture reported after its tender failed
@@ -1232,33 +1550,10 @@ export type ReconciliationReport = z.infer<typeof ReconciliationReportSchema>;
 // Provider webhooks (§4.11): authenticated, durably recorded, duplicate- and order-tolerant
 // ---------------------------------------------------------------------------------------------
 
+/** Each provider signs its own envelope over the exact bytes; the selected adapter reads it. */
 export const PaymentWebhookBody = z
-  .object({
-    id: z.string().min(1).max(200),
-    type: z.enum([
-      'payment.succeeded',
-      'payment.failed',
-      'payment.canceled',
-      'payment.processing',
-      'payment.requires_action',
-      'refund.succeeded',
-      'refund.failed',
-    ]),
-    /** Provider-side ordering of events for one object; older events never override newer facts. */
-    sequence: z.number().int().min(0),
-    data: z.object({
-      organizationId: z.uuid(),
-      providerReference: z.string().min(1).max(200),
-      paymentAttemptId: z.uuid().optional(),
-      refundAttemptId: z.uuid().optional(),
-      amountMinor: z.number().int().optional(),
-      currency: CurrencyCode.optional(),
-      feeMinor: z.number().int().min(0).optional(),
-      failureReason: z.string().max(500).optional(),
-    }),
-  })
-  .openapi('PaymentWebhook');
-export type PaymentWebhookInput = z.infer<typeof PaymentWebhookBody>;
+  .record(z.string(), z.unknown())
+  .openapi('PaymentWebhookRequest');
 
 // ---------------------------------------------------------------------------------------------
 // OpenAPI registration
@@ -1275,7 +1570,13 @@ const ok = (description: string, schema: z.ZodType) => ({
 });
 const idempotencyHeader = z.object({ 'Idempotency-Key': z.string().min(8).max(128) });
 
-function command(path: string, summary: string, body: z.ZodType | null, response: z.ZodType) {
+function command(
+  path: string,
+  summary: string,
+  body: z.ZodType | null,
+  response: z.ZodType,
+  tooMany?: string,
+) {
   openApiRegistry.registerPath({
     method: 'post',
     path,
@@ -1294,6 +1595,7 @@ function command(path: string, summary: string, body: z.ZodType | null, response
       409: err(
         'Conflict (QUOTE_EXPIRED, PAYMENT_OUTCOME_UNKNOWN, REFUND_PENDING, CAPACITY_UNAVAILABLE, DUPLICATE_ENTITLEMENT, RESOURCE_CONFLICT, STALE_REVISION, INVALID_TRANSITION, IDEMPOTENCY_*)',
       ),
+      ...(tooMany ? { 429: err(tooMany) } : {}),
       503: err('Integration unavailable'),
     },
   });
@@ -1327,6 +1629,7 @@ command(
   'Evaluate an authorized basket and price it from server-side price rules (SPK-PAY-001/002/003)',
   CreateQuoteBody,
   QuoteSchema,
+  'Too many promo codes tried by this login (RATE_LIMITED)',
 );
 query('/registration-quotes/{id}', 'Read a quote', null, QuoteSchema);
 command(
@@ -1445,6 +1748,12 @@ command(
   CreateObligationBody,
   ObligationSchema,
 );
+command(
+  '/obligations/{id}/cancel',
+  'Stop asking for a fee that staff recorded: what is still open is canceled, what was paid stays paid (SPK-PAY-004, SPK-PAY-010)',
+  CancelObligationBody,
+  ObligationSchema,
+);
 query('/obligations', 'List obligations', ListObligationsQuery, pageSchema(ObligationSchema));
 query('/obligations/{id}', 'Read an obligation with consistent totals', null, ObligationSchema);
 command(
@@ -1505,9 +1814,28 @@ command(
   RecordCashTenderBody,
   CashTenderSchema,
 );
+query(
+  '/cash-tenders',
+  'Payments taken at the desk with what was taken back (desk and finance staff, SPK-PAY-012)',
+  ListCashTendersQuery,
+  pageSchema(CashTenderSchema),
+);
+query('/cash-tenders/{id}', 'Read a payment taken at the desk', null, CashTenderSchema);
+command(
+  '/cash-tenders/{id}/void',
+  'Take back a desk payment recorded by mistake, or a returned check: the balance is owed again (SPK-PAY-010, SPK-PAY-012)',
+  VoidCashTenderBody,
+  CashTenderSchema,
+);
+command(
+  '/cash-tenders/{id}/refunds',
+  'Hand back money of a desk payment the way it came (SPK-PAY-008, SPK-PAY-012)',
+  RefundCashTenderBody,
+  CashTenderSchema,
+);
 command(
   '/settlement-reconciliations',
-  'Reconcile a processor settlement or cash drawer (SPK-PAY-011)',
+  'Reconcile a processor settlement or count a desk drawer by kind of tender; days counted before with nothing new to count are refused with `details.code` DESK_ALREADY_COUNTED, when and by whom (SPK-PAY-011)',
   CreateSettlementReconciliationBody,
   SettlementReconciliationSchema,
 );
@@ -1532,13 +1860,12 @@ openApiRegistry.registerPath({
   security: [],
   request: {
     params: z.object({ provider: z.string() }),
-    headers: z.object({ 'x-payments-signature': z.string() }),
     body: { content: { 'application/json': { schema: PaymentWebhookBody } } },
   },
   responses: {
     202: ok(
-      'Recorded (duplicates are acknowledged without a second effect)',
-      z.object({ inboxEventId: z.uuid(), duplicate: z.boolean() }),
+      'Recorded (duplicates are acknowledged without a second effect), or signed but not about a payment here (inboxEventId is null)',
+      z.object({ inboxEventId: z.uuid().nullable(), duplicate: z.boolean() }),
     ),
     401: err('Signature invalid'),
   },

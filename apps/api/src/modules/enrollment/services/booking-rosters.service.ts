@@ -48,7 +48,7 @@ import {
   type OfferingLookupPort,
   type PolicyPort,
 } from '../../catalog';
-import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
+import { CodeMailsService, PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity';
 import { EnrollmentActions } from '../enrollment.actions';
 import { EnrollmentRosterEvents } from '../enrollment.events';
 import { actorSnapshot, iso, isoOrNull, organizationOf, type Reader } from '../enrollment.shared';
@@ -164,6 +164,7 @@ export class BookingRostersService {
     private readonly bookings: BookingsService,
     private readonly scope: EnrollmentFacilityScope,
     private readonly customers: CustomerScope,
+    private readonly codeMails: CodeMailsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -475,7 +476,13 @@ export class BookingRostersService {
         correlationId,
         details: { invitationId: id },
       });
-      return { ...this.toInvitation(invitation, now), token };
+      const email = await this.codeMails.queueInvitation(
+        trx,
+        principal,
+        { purpose: 'booking_roster_invitation', organizationId, id, contact, expiresAt },
+        correlationId,
+      );
+      return { ...this.toInvitation(invitation, now), token, ...email };
     });
   }
 
@@ -807,7 +814,18 @@ export class BookingRostersService {
     const selfIds = principal.personId ? await this.customers.selfIds(principal) : [];
     const named = invitation.recipient_person_id;
     if (named === null) {
-      if (!holdsToken(token, invitation.token_hash)) {
+      // The code the renter was shown, or the one that was emailed.
+      const holds =
+        holdsToken(token, invitation.token_hash) ||
+        (token !== undefined &&
+          (await this.codeMails.matches(
+            this.db,
+            invitation.organization_id,
+            'booking_roster_invitation',
+            invitation.id,
+            token,
+          )));
+      if (!holds) {
         throw errors.protectedNotFound('booking_roster_invitation');
       }
       return { invitation, selfIds, capacity: 'self' };
@@ -959,6 +977,7 @@ export class BookingRostersService {
     },
   ): Promise<BookingRosterInvitation> {
     const organizationId = invitation.organization_id;
+    await this.codeMails.withdraw(trx, organizationId, 'booking_roster_invitation', invitation.id);
     const closed = await trx
       .updateTable('booking_roster_invitations')
       .set({ ...input.set, status: next, revision: invitation.revision + 1 })
@@ -1142,9 +1161,7 @@ export class BookingRostersService {
         lastEnd: iso(booking.last_end),
         occurrenceCount: Array.isArray(booking.occurrences) ? booking.occurrences.length : 1,
       },
-      invitedByName: row.invited_by_person_id
-        ? (names.get(row.invited_by_person_id)?.displayName ?? null)
-        : null,
+      invitedByName: invitedByWords(row, booking, names),
       requiredWaiverKeys: waiversOn ? (snapshot?.requiredWaiverKeys ?? []) : [],
     };
   }
@@ -1292,4 +1309,22 @@ function inviteByContact(): Error {
     'You can name yourself or someone you register for. Invite anyone else by their email address or phone number, so they answer for themselves.',
     { path: 'recipientPersonId', code: 'ROSTER_INVITE_BY_CONTACT' },
   );
+}
+
+/**
+ * Who the invited person is told invited them (§4.14, SPK-COND-005): the person who sent it, or
+ * "The front desk" when staff sent it on the renter's behalf, so a customer never reads a staff
+ * member's name as the renter (family walkthrough issue 27: "Invited by Dev Desk").
+ */
+export function invitedByWords(
+  row: Pick<InvitationRow, 'invited_by' | 'invited_by_person_id'>,
+  booking: Pick<BookingRow, 'booker_person_id'>,
+  names: ReadonlyMap<string, { displayName: string }>,
+): string | null {
+  if (!row.invited_by_person_id) return null;
+  const actor = row.invited_by as { kind?: unknown } | null;
+  if (actor?.kind === 'staff' && row.invited_by_person_id !== booking.booker_person_id) {
+    return 'The front desk';
+  }
+  return names.get(row.invited_by_person_id)?.displayName ?? null;
 }

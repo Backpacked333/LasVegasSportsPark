@@ -9,9 +9,9 @@
  * API's default applies and the screen shows the `expiresAt` the API returns.
  *
  * No messaging provider is selected (§5.2), so the API returns the one-time token to the sender;
- * the screen offers it as a link through native sharing (SPK-UX-001). Whether supervised pickup is
- * used is DEC-075 (configuration `supervisedPickup`): while pending, the delegate option makes no
- * pickup claim and the pending state is shown; when decided "not used", pickup is not offered.
+ * the screen offers it as a link through native sharing (SPK-UX-001). A pickup delegate and the
+ * Collect permission are offered only while the organization checks who collects a child
+ * (`supervised_pickup`, DEC-075); otherwise nothing here speaks of pickup.
  * The link carries opaque ids
  * and the token only, no names (§4.14). The sender can withdraw the invitation
  * (`POST /v1/invitations/{id}/revoke`, with a reason and the expected revision) here or later
@@ -29,18 +29,20 @@
  * beside one nobody has a link for.
  *
  * The form opens in a `Sheet` titled "Invite an adult" from the person's card (FamilyScreen; PA-11,
- * ADR-008); "Cancel" and "Done" close it. The pending pickup and expiry states say what to do now
- * (`src/copy/pending.ts`), with their codes in "Details for support".
+ * ADR-008); "Cancel" and "Done" close it. The pending expiry state says what to do now
+ * (`src/copy/pending.ts`), with its code in "Details for support".
  */
 import type { Schema } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Share, View } from 'react-native';
 import { mustNotCreateAgain, tookEffectOutcomeLost } from '../../api/command-outcome';
+import { useSupervisedPickup } from '../../api/supervised-pickup';
 import { useApiCommand } from '../../api/useApiCommand';
 import { buildAppLink } from '../../links/link-targets';
+import { invitationMessage } from '../../links/share-text';
 import { useApp, useConnectivity } from '../../providers/AppProviders';
 import { LiveText, sentences } from '../../ui/announce';
-import { pendingMessage, pendingMessageFor } from '../../copy/pending';
+import { pendingMessage } from '../../copy/pending';
 import { Button } from '../../ui/Button';
 import { ChoiceCard, ChoiceList } from '../../ui/ChoiceList';
 import { TextField } from '../../ui/Field';
@@ -66,8 +68,8 @@ type ContactKind = 'email' | 'phone';
 type CreateInvitation = Schema<'CreateInvitationRequest'>;
 type InvitationIssued = Schema<'InvitationIssued'>;
 
-export const SHARE_MESSAGE =
-  'You have been invited to hold permissions in the Sportspark app. Open this link to review and accept:';
+/** Names nobody: the recipient reads who and what in the app (§4.14). */
+export const SHARE_LEAD = 'You are invited to help look after someone in the Sportspark app.';
 
 /** The audit reason of a revoke after the invitation's one-time link was lost (§4.14). */
 export const WITHHELD_REVOKE_REASON =
@@ -87,12 +89,8 @@ export function InviteAdultForm({
   const styles = useStyles();
   const { reachable } = useConnectivity();
   const offline = reachable === false;
-  // DEC-075 (Product owner): whether supervised pickup is used at all. While pending (null) the
-  // pickup wording is not presented as decided; when decided "not used", pickup is not offered.
-  const pickup = useApp().services.config.supervisedPickup ?? null;
-  const permissions = GRANT_PERMISSIONS.filter(
-    (g) => pickup !== false || g.permission !== 'collect',
-  );
+  const pickup = useSupervisedPickup();
+  const permissions = GRANT_PERMISSIONS.filter((g) => pickup || g.permission !== 'collect');
   const [kind, setKind] = useState<RelationshipKind>('guardian');
   const [contactKind, setContactKind] = useState<ContactKind>('email');
   const [contactValue, setContactValue] = useState('');
@@ -165,17 +163,17 @@ export function InviteAdultForm({
         disabled={invite.isProcessing}
         options={[
           { value: 'guardian', label: 'Guardian', description: 'Another parent or guardian' },
-          ...(pickup === false
-            ? []
-            : [
-                {
-                  value: 'delegate' as const,
-                  label: pickup ? 'Pickup delegate' : 'Delegate',
-                  description: pickup
-                    ? 'Someone who collects but is not a guardian'
-                    : 'Another adult who is not a guardian, with only the permissions you choose',
-                },
-              ]),
+          pickup
+            ? {
+                value: 'delegate',
+                label: 'Pickup delegate',
+                description: 'Someone who collects but is not a guardian',
+              }
+            : {
+                value: 'delegate',
+                label: 'Another adult',
+                description: 'Not a guardian, with only the permissions you choose',
+              },
         ]}
       />
       <ChoiceList<ContactKind>
@@ -210,8 +208,7 @@ export function InviteAdultForm({
         <Text variant="body">Permissions to pass on. Each one is separate.</Text>
         {permissions.map((g) => {
           const held = heldPermissions.includes(g.permission);
-          const detail =
-            g.permission === 'collect' && pickup === null ? 'Collect a child in person' : g.detail;
+          const { detail } = g;
           return (
             <PermissionChoice
               key={g.permission}
@@ -237,15 +234,6 @@ export function InviteAdultForm({
           </LiveText>
         ) : null}
       </View>
-      {pickup === null ? (
-        <StateView
-          variant="pending-decision"
-          subject="Supervised pickup"
-          decisions={['DEC-075', 'DEC-005']}
-          owner="Product owner (DEC-075); Operations (DEC-005)"
-          message={pendingMessageFor(['DEC-075', 'DEC-005'])}
-        />
-      ) : null}
       <StateView
         variant="pending-decision"
         subject="Choosing how long an invitation stays open"
@@ -253,10 +241,6 @@ export function InviteAdultForm({
         owner="Operator/privacy owner (DEC-004)"
         message={pendingMessage('POL-044')}
       />
-      <Text variant="body" tone="muted">
-        The app does not set an expiry. After you create the invitation, it shows the date the
-        facility's system gives it.
-      </Text>
       <View style={styles.actions}>
         <Button
           label="Create invitation"
@@ -354,7 +338,11 @@ function IssuedInvitation({
   const revoke = useApiCommand('post', '/invitations/{id}/revoke', {
     invalidate: [INVITATION_KEYS.familyList],
   });
-  const link = buildAppLink({ to: 'invitation', id: invitation.id, token: invitation.token });
+  const { linkHost } = useApp().services.config;
+  const link = buildAppLink(
+    { to: 'invitation', id: invitation.id, token: invitation.token },
+    linkHost,
+  );
   // STALE_REVISION or INVALID_TRANSITION on withdrawing: the invitation changed since it was
   // created (most likely accepted, or withdrawn on another device). The screen says it is no
   // longer open; its current state is listed under "Invitations you sent".
@@ -404,13 +392,18 @@ function IssuedInvitation({
       ) : (
         <>
           <Text variant="body">
-            Share the link now: it cannot be shown again later, and the app does not send
-            invitations by email or text yet.
+            {invitation.emailDelivery === 'not_sent'
+              ? 'Not sent: share the link yourself. It cannot be shown again later.'
+              : `An email is on its way to ${invitation.emailedTo ?? contact}. You can share the link too: it cannot be shown again later.`}
           </Text>
           <View style={styles.actions}>
             <Button
               label="Share invitation link"
-              onPress={() => void Share.share({ message: `${SHARE_MESSAGE} ${link}` })}
+              onPress={() =>
+                void Share.share({
+                  message: invitationMessage({ lead: SHARE_LEAD, link, contact }),
+                })
+              }
             />
           </View>
           <TextField

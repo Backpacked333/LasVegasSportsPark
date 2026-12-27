@@ -8,6 +8,7 @@ import {
 } from '@sportspark/contracts';
 import { CLOCK, type Clock } from '../../../kernel';
 import { NotificationsService } from '../../communications';
+import { TeamEntriesService } from '../../competition';
 import { ApplicationsService } from '../../enrollment';
 import { MoneyReadsService } from '../../finance';
 import { CasesService, ExceptionsService } from '../../support';
@@ -32,6 +33,8 @@ interface AreaSource {
  *
  * - today: operational exceptions still `open` (not yet acknowledged) in the viewer's queues;
  * - registrations: applications awaiting review;
+ * - teams: team applications waiting to be accepted or declined, for the staff who decide them
+ *   (SPK-COMP-004);
  * - finance: payment and refund attempts whose outcome is unknown (SPK-PAY-007);
  * - communications: composed notices not yet sent;
  * - admin: open support cases the viewer owns.
@@ -51,6 +54,7 @@ export class AttentionService {
     money: MoneyReadsService,
     notifications: NotificationsService,
     cases: CasesService,
+    teamEntries: TeamEntriesService,
   ) {
     this.sources = [
       {
@@ -64,6 +68,11 @@ export class AttentionService {
         read: async (p, limit) => [
           await applications.list(p, { limit, status: 'awaiting_review' }),
         ],
+      },
+      {
+        area: 'teams',
+        counts: 'team applications waiting for a decision',
+        read: async (p, limit) => [await teamEntries.listAwaitingDecision(p, { limit })],
       },
       {
         area: 'finance',

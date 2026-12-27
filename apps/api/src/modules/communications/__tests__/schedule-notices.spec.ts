@@ -630,7 +630,9 @@ describe('schedule notices (SPK-COMMS-002 "schedule publication or change", SPK-
       .where('subject_id', '=', publicationId)
       .executeTakeFirstOrThrow();
     expect(summary).toMatchObject({ kind: 'schedule_published', status: 'dispatched' });
-    expect(summary.body).toContain('REFEREE_ASSIGNMENT');
+    // The summary is read by people: the obligation in words and who does it, never its code.
+    expect(summary.body).toContain('Assign referees (League manager).');
+    expect(summary.body).not.toContain('REFEREE_ASSIGNMENT');
     const recipients = await recipientsOf(t.db, org, summary.id);
     expect(recipients.map((r) => r.person_id)).toContain(scheduler.personId);
     expect(recipients.map((r) => r.person_id)).toContain(people.staff.personId);

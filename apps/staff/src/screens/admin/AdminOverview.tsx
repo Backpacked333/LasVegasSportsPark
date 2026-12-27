@@ -22,6 +22,7 @@ import { gateTitle, roleLabel } from '../../features/insight-admin/labels';
 import { Icon, type IconName } from '../../ui/Icon';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StatusBadge } from '../../ui/StatusBadge';
+import { withoutCodes } from '../../ui/codes';
 import { useNow } from '../../providers/AppProviders';
 import './admin.css';
 import { DefaultCurrencyCard } from './DefaultCurrencyCard';
@@ -138,7 +139,7 @@ function CapabilitiesCard() {
           query={capabilities}
           label="capability switches"
           isEmpty={(data) => data.items.length === 0}
-          empty={{ title: 'No capabilities', description: 'The API reports no switches.' }}
+          empty={{ title: 'No capabilities', description: 'The system reports no switches.' }}
         >
           {(data) => (
             <ul className="adm-switches" aria-label="Capability switches">
@@ -146,7 +147,7 @@ function CapabilitiesCard() {
                 <li key={c.capability}>
                   <span className="row-text">
                     <span className="row-title">{capabilityLabel(c.capability)}</span>
-                    <span className="caption">{c.description}</span>
+                    <span className="caption">{withoutCodes(c.description)}</span>
                   </span>
                   <span className="adm-switch" data-on={c.enabled} aria-hidden="true">
                     <span />
@@ -196,8 +197,14 @@ function IntegrationsCard() {
                       {g.evidenceLevel ? ` · evidence ${g.evidenceLevel}` : ''}
                     </span>
                   </span>
-                  {/* The register's only status: the provider is not chosen (§5.2). */}
-                  <StatusBadge tone="pending" label={`Waiting on ${g.decisionRef}`} />
+                  {/* §5.2: the register says whether the provider of each gate is chosen. */}
+                  <span data-decisions={g.decisionRef}>
+                    {g.status === 'pending_decision' ? (
+                      <StatusBadge tone="neutral" label="No provider chosen" />
+                    ) : (
+                      <StatusBadge tone="info" label="Provider chosen" />
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -219,16 +226,41 @@ function InviteStaffLink() {
   );
 }
 
+/** The rules an administrator writes and approves live with the programs that use them. */
+function PoliciesCard() {
+  const permissions = usePermissions();
+  if (permissions.isPermitted('catalog.create_policy_version') !== true) return null;
+  return (
+    <section className="card adm-card" aria-labelledby="adm-policies-title">
+      <h3 id="adm-policies-title">Policies and waivers</h3>
+      <p className="caption">
+        Who may register, cancellation terms and the liability waiver. An offering needs approved
+        ones before it can be published.
+      </p>
+      <Link to="/programs/policies" className="adm-head-link">
+        Write and approve <Icon name="chevron_right" size={18} />
+      </Link>
+    </section>
+  );
+}
+
+/** Each preview shows only to a role that may read the screen it previews. */
 export function AdminOverview() {
+  const { mayRead } = usePermissions();
+  const accounts = mayRead('identity.read_staff_membership');
+  const integrations = mayRead('core.view_integrations');
+  const capabilities = mayRead('core.view_capabilities');
+  if (!accounts && !integrations && !capabilities) return null;
   return (
     <div className="split adm-overview">
       <div className="split-main">
         <InviteStaffLink />
-        <AccountsCard />
-        <IntegrationsCard />
+        {accounts ? <AccountsCard /> : null}
+        {integrations ? <IntegrationsCard /> : null}
       </div>
       <div className="split-side">
-        <CapabilitiesCard />
+        <PoliciesCard />
+        {capabilities ? <CapabilitiesCard /> : null}
         <DefaultCurrencyCard />
       </div>
     </div>

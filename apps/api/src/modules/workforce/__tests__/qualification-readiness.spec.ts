@@ -578,9 +578,10 @@ describe('required officials stay qualified after acceptance (SPK-READY-004, SPK
       const assignableSpy = vi
         .spyOn(assignments, 'assertAssignable')
         .mockImplementation(async (trx, input) => {
-          await assertAssignable(trx, input);
+          const warnings = await assertAssignable(trx, input);
           // the acceptance found no requirement and holds its locks, inside its open transaction
           if (input.personId === official.personId) await paused.pass();
+          return warnings;
         });
       pending.push({ restore: () => assignableSpy.mockRestore() });
       const creator = lockingReads(

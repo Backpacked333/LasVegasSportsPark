@@ -1,8 +1,8 @@
 /**
  * SCR-S-05 Publication review (SPK-SCHED-006, SPK-FIX-002, SPK-AT-008, §4.7 invariant 4,
  * `POST /v1/schedule-drafts/{id}/publish`). Shows the preflight (the draft's latest validation, or
- * "run it now"), exactly which events the publication changes with old and new details, and that one
- * schedule notice per changed event follows publication. Publishing sends the draft's
+ * "run it now"), exactly which events the publication changes with old and new details, and that
+ * each person is told once about the events they are in. Publishing sends the draft's
  * `expectedRevision` and an idempotency key per intent; a retry after no answer reuses it.
  *
  * Failures are shown honestly: the API publishes the whole group or nothing, so a stale draft
@@ -12,6 +12,7 @@
  * with owner and deadline (SPK-FIX-002). The publication's operation is read back
  * (`GET /v1/operations/{id}`); `recovery_required` is shown as needing attention (SPK-AT-023).
  */
+import { queueLabel } from '../../ui/codes';
 import type { ApiError, Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -22,7 +23,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { StatusBadge, plainWords } from '../../ui/StatusBadge';
 import { CommandError } from '../../features/schedule-facilities/CommandError';
 import {
   blockingObligations,
@@ -36,7 +37,7 @@ import {
 import { NotAvailableToYou, useActionAllowed } from '../../features/schedule-facilities/permission';
 import { resourceNames } from '../../features/schedule-facilities/inventory';
 import { OPERATION_BADGE, draftBadge } from '../../features/schedule-facilities/labels';
-import { formatInstant, localTimeOf } from '../../features/schedule-facilities/time';
+import { clockOf, formatInstant } from '../../features/schedule-facilities/time';
 import { describeChange, toInput, useTargetEvents } from './draft-changes';
 import { DRAFTS_KEY } from './ScheduleDraftsScreen';
 import { draftQueryKey } from './ScheduleDraftEditorScreen';
@@ -56,7 +57,7 @@ const STEPS = [
   'Recheck all physical conflicts, including setup and cleanup buffers',
   'Verify fixture obligations',
   'Commit the approved revision',
-  'Record the follow-up: one schedule notice per changed event',
+  'Record the follow-up: one message for each person with their changed events',
   'Update customer and staff views',
 ];
 
@@ -189,7 +190,8 @@ function PublishFailure({
             {conflicts.map((c, i) => (
               <li key={`${c.code}-${i}`}>
                 {c.changeSequence ? `Change ${c.changeSequence}: ` : ''}
-                {c.message} <span className="caption">({c.code})</span>
+                {/* The conflict's code stays on the element, not in the words (walkthrough issue 7). */}
+                <span data-code={c.code}>{c.message}</span>
               </li>
             ))}
           </ul>
@@ -200,13 +202,16 @@ function PublishFailure({
           <p>Fixture obligations that must be met before this group can publish:</p>
           <ul className="list" aria-label="Unmet fixture obligations">
             {obligations.map((o, i) => (
-              <li key={`${o.code}-${i}`}>
-                {o.message}{' '}
-                <span className="caption">
-                  ({o.code}
-                  {o.owner ? `, owner ${o.owner}` : ''}
-                  {o.deadline ? `, deadline ${formatInstant(o.deadline, facility.timezone)}` : ''})
-                </span>
+              <li key={`${o.code}-${i}`} data-code={o.code}>
+                {o.message}
+                {o.owner || o.deadline ? (
+                  <span className="caption">
+                    {' '}
+                    ({o.owner ? `owner ${queueLabel(o.owner)}` : ''}
+                    {o.owner && o.deadline ? ', ' : ''}
+                    {o.deadline ? `deadline ${formatInstant(o.deadline, facility.timezone)}` : ''})
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -314,7 +319,7 @@ function Review({ draft, facility }: { draft: ScheduleDraft; facility: FacilityC
   const errors = validation?.issues.filter((i) => i.severity === 'error') ?? [];
   const warnings = validation?.issues.filter((i) => i.severity === 'warning') ?? [];
   const canPublish = PUBLISHABLE.has(draft.status) && draft.changes.length > 0;
-  const badge = draftBadge(draft.status, localTimeOf(draft.lastSavedAt, tz));
+  const badge = draftBadge(draft.status, clockOf(draft.lastSavedAt, tz));
 
   return (
     <div>
@@ -396,16 +401,10 @@ function Review({ draft, facility }: { draft: ScheduleDraft; facility: FacilityC
           </ol>
         )}
         <p>
-          After publication, one schedule notice per changed event ({draft.changes.length}) is
-          queued with the old and new details. Who receives it, and on which channels, follows the
-          communication policy.
+          After publication, everyone who takes part gets one message in the app with the old and
+          new details of their events ({draft.changes.length}{' '}
+          {draft.changes.length === 1 ? 'change' : 'changes'} in this draft).
         </p>
-        <StateView
-          variant="pending-decision"
-          subject="The communication policy and channels for schedule notices"
-          decisions={['DEC-012', 'DEC-062']}
-          owner="Operator/privacy owner"
-        />
         <p className="caption">
           Fixture obligations are checked during publication: a blocking one stops the whole
           publication; others are recorded with an owner and deadline.
@@ -447,7 +446,7 @@ function Review({ draft, facility }: { draft: ScheduleDraft; facility: FacilityC
         )}
         {!online ? <p className="caption">Publishing needs a connection.</p> : null}
         {!PUBLISHABLE.has(draft.status) ? (
-          <p className="caption">A {draft.status} draft cannot be published.</p>
+          <p className="caption">A {plainWords(draft.status)} draft cannot be published.</p>
         ) : null}
         {publish.error ? (
           <PublishFailure

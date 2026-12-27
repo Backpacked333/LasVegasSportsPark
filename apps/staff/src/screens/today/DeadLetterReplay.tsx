@@ -22,6 +22,7 @@ import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { CommandError, CommandSuccess } from '../../ui/CommandFeedback';
 import { TextAreaField } from '../../ui/FormFields';
+import { plainWords } from '../../ui/StatusBadge';
 import { EXCEPTIONS_KEY, EXCEPTION_KEY, TODAY_KEY } from './TodayScreen';
 
 type OperationalException = Schema<'OperationalException'>;
@@ -100,7 +101,7 @@ export function DeadLetterReplay({ exception }: { exception: OperationalExceptio
       .submit({ path: { id: deadLetter.eventId }, body: { reason: trimmed } })
       .then((r) => {
         setSuccess(
-          `Event sent back to the worker (replay ${r.replayCount}). State: ${r.status}. The exception is resolved when it settles.`,
+          `Event sent back to the worker (replay ${r.replayCount}). Now ${plainWords(r.status)}. The exception is resolved when it settles.`,
         );
         setReason('');
       })

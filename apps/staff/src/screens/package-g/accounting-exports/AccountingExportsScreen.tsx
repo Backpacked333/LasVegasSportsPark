@@ -7,8 +7,8 @@
  * administrator turns it on). With the switch off the API keeps mappings and batches readable and
  * never gates retiring a mapping or canceling a prepared batch, so the gate shows its notice above
  * the pages and only proposing or approving a mapping and preparing or submitting a batch are not
- * offered. The accounting connection and its format are pending (DEC-022): only the API's fake
- * connection exists.
+ * offered. No accounting system is connected (DEC-022; the API has only its fake connection), so
+ * the screen says to enter the totals by hand.
  *
  * Pages (nested routes, record ids only, §4.14):
  * - index: batches by status and preparing one for a period (BatchesPage);
@@ -50,18 +50,18 @@ export function AccountingExportsScreen() {
         stillAvailable="Existing mappings and batches stay readable. Retiring a mapping and canceling a prepared batch stay available; nothing new is proposed, prepared or sent."
       >
         <SectionNav label="Accounting export" links={LINKS} />
+        <StateView
+          variant="not-set-up"
+          title="No accounting system is connected"
+          today="Nothing is sent to your bookkeeping. Use a batch as a worksheet: enter its totals in your accounting software by hand."
+          decisions={['DEC-022']}
+        />
         <Routes>
           <Route index element={<BatchesPage />} />
           <Route path="batches/:batchId" element={<BatchPage />} />
           <Route path="mappings" element={<MappingsPage />} />
           <Route path="*" element={<StateView variant="unavailable" />} />
         </Routes>
-        <StateView
-          variant="pending-decision"
-          subject={ACCOUNTING_EXPORTS.pending.subject}
-          decisions={[...ACCOUNTING_EXPORTS.pending.decisions]}
-          owner={ACCOUNTING_EXPORTS.pending.owner}
-        />
       </CapabilityGate>
     </section>
   );

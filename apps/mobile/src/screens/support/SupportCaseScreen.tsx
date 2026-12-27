@@ -7,11 +7,12 @@
  * that it exists (§4.10). The record re-reads on return to the app, so a status staff changed
  * meanwhile shows with its age (stale version, §4.15).
  *
- * Replying (SUP-06): while the request is not resolved, "Reply to the team" sends
- * `POST /v1/me/cases/{id}/replies`; a request "Waiting for you" goes back to the team. The
+ * Replying (SUP-06): until the request is closed, "Reply to the team" sends
+ * `POST /v1/me/cases/{id}/replies`; a request "Waiting for you" goes back to the team, and one
+ * that reads "Resolved" opens again. The team answers by phone or email, and the screen says so. The
  * person's own replies are listed from `GET /v1/me/cases/{id}/replies` (never staff notes). One
  * idempotency key per reply (§4.9): "Check again" resends the same text under the same key. A
- * request resolved meanwhile is refused (INVALID_TRANSITION) and "Reload" reads it again. The
+ * request closed meanwhile is refused (INVALID_TRANSITION) and "Reload" reads it again. The
  * draft is kept on every failure and offline (sending needs a connection, §4.15).
  */
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
@@ -35,6 +36,7 @@ import {
   CATEGORY_LABELS,
   caseStatus,
   caseStatusMeaning,
+  HOW_THE_ANSWER_ARRIVES,
   isUuid,
   type CustomerCase,
 } from './support-model';
@@ -48,16 +50,18 @@ const REPLY_NOT_FOUND: NotAvailableCopy = {
   description: 'This request is not available to you any more. Your requests are under Support.',
 };
 
-/** Statuses a reply is taken in (SUP-06): a resolved or closed request is reopened by staff. */
+/** Statuses a reply is taken in (SUP-06): a reply opens a resolved request again. */
 const REPLYABLE: readonly CustomerCase['status'][] = [
   'open',
   'waiting_customer',
   'waiting_internal',
+  'resolved',
 ];
 
 /**
- * SUP-06: the person's own replies and the reply form, while the request is not resolved. A reply
- * to a request "Waiting for you" returns it to the team; the status shown is the API's answer.
+ * SUP-06: the person's own replies and the reply form, until the request is closed. A reply to a
+ * request "Waiting for you" or "Resolved" returns it to the team; the status shown is the API's
+ * answer.
  */
 function CaseReplies({ request, onReload }: { request: CustomerCase; onReload: () => void }) {
   const zone = displayZone(null);
@@ -154,7 +158,11 @@ function CaseReplies({ request, onReload }: { request: CustomerCase; onReload: (
               setSent(null);
             }}
             error={error}
-            hint="Answer what the team asked, or add anything that helps."
+            hint={
+              request.status === 'resolved'
+                ? 'Still not settled? Say what is missing. Your reply opens the request again.'
+                : 'Answer what the team asked, or add anything that helps.'
+            }
             multiline
             testID="support-reply-text"
             errorGlyph="▲"
@@ -176,7 +184,7 @@ function CaseReplies({ request, onReload }: { request: CustomerCase; onReload: (
         </>
       ) : (
         <Text variant="caption" tone="muted">
-          This request is resolved and takes no more replies. If you still need help, send a new
+          This request is closed and takes no more replies. If you still need help, send a new
           request from Support.
         </Text>
       )}
@@ -211,6 +219,7 @@ function CaseContent({ caseId }: { caseId: string }) {
           <Section title={c.title}>
             <StatusBadge {...caseStatus(c.status)} testID="support-case-status" />
             <Text variant="body">{caseStatusMeaning(c.status)}</Text>
+            <Text variant="body">{HOW_THE_ANSWER_ARRIVES}</Text>
             <Field label="About" value={CATEGORY_LABELS[c.category]} />
             {c.subjectPersonId ? (
               <Field label="For" value={nameOf(names, c.subjectPersonId)} />

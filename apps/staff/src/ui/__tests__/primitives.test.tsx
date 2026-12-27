@@ -10,6 +10,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ReorderableList } from '../ReorderableList';
 import { STATUS_GLYPHS, StatusBadge } from '../StatusBadge';
 import { StateView } from '../StateView';
+import { expectDecisions } from '../../testing/decisions';
+import { getErrorCode } from '../../testing/error-code';
 
 const NOW = new Date('2026-10-24T12:00:00Z');
 const error = (code: string, nextAction: string) =>
@@ -56,7 +58,7 @@ describe('StateView (SPK-UX-008)', () => {
         onAction={onAction}
       />,
     );
-    expect(screen.getByText('Error code: STALE_REVISION. Reference: corr-7')).toBeInTheDocument();
+    expect(getErrorCode(document.body, 'STALE_REVISION')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
     expect(onAction).toHaveBeenCalledOnce();
   });
@@ -82,18 +84,20 @@ describe('StateView (SPK-UX-008)', () => {
     expect(text).not.toMatch(/permission|denied|exists/i);
   });
 
-  it('pending-decision names the decision and owner', () => {
+  it('SPK-UX-010: not-set-up says what is missing and what staff do today; the record stays on the element', () => {
     render(
       <StateView
-        variant="pending-decision"
-        subject="Staff sign-in"
-        decisions={['DEC-018']}
-        owner="Technical lead/account owners"
+        variant="not-set-up"
+        title="Card payments are not connected"
+        today="Take cash or a check."
+        decisions={['DEC-019']}
       />,
     );
-    expect(
-      screen.getByText(/Staff sign-in is not available yet: it depends on DEC-018/),
-    ).toBeInTheDocument();
+    const state = screen.getByTestId('state-not-set-up');
+    expect(within(state).getByText('Card payments are not connected')).toBeInTheDocument();
+    expect(within(state).getByText('Take cash or a check.')).toBeInTheDocument();
+    expect(state.textContent).not.toMatch(/decision|DEC-/u);
+    expectDecisions(state, 'DEC-019');
   });
 });
 

@@ -23,10 +23,17 @@ export interface PersonsTable {
   source: PersonSource;
   created_by: Json<Record<string, unknown>>;
   created_by_person_id: string | null;
+  /** Migration 0182 (SPK-IAM-008, PA-21): the colour the family chose; null = not chosen. */
+  colour: Generated<PersonColour | null>;
+  /** Migration 0133 (§4.14): set when the person was erased on request; the name is a placeholder. */
+  erased_at: NullableTimestamp;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
 }
+
+/** The handoff's five person colours, by name (each app's theme holds the values). */
+export type PersonColour = 'pink' | 'blue' | 'orange' | 'teal' | 'purple';
 
 export type ContactPointKind = 'email' | 'phone';
 export interface ContactPointsTable {
@@ -39,6 +46,29 @@ export interface ContactPointsTable {
   verified_at: NullableTimestamp;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
+}
+
+/** Migration 0146: the list a guardian keeps of who to phone about a child, with its revision. */
+export interface PersonEmergencyContactListsTable {
+  organization_id: string;
+  person_id: string;
+  revision: Generated<number>;
+  updated_by: Json<Record<string, unknown>>;
+  updated_by_person_id: string | null;
+  created_at: GeneratedTimestamp;
+  updated_at: Timestamp;
+}
+
+/** At most two per child (positions 1 and 2); never a permission to collect. */
+export interface PersonEmergencyContactsTable {
+  id: string;
+  organization_id: string;
+  person_id: string;
+  position: number;
+  name: string;
+  phone: string;
+  relationship: string;
+  created_at: GeneratedTimestamp;
 }
 
 export type AccountStatus = 'active' | 'disabled';
@@ -322,6 +352,8 @@ export interface PersonCareNotesTable {
   retired_at: NullableTimestamp;
   retired_by: Json<Record<string, unknown>> | null;
   retired_reason: string | null;
+  /** Migration 0182 (SPK-IAM-009, PA-21): shows on an arrival scan and as an attendance flag. */
+  flag_at_check_in: Generated<boolean>;
   revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
@@ -368,9 +400,48 @@ export interface StaffInvitationsTable {
   updated_at: GeneratedTimestamp;
 }
 
+/** Migration 0116 (SPK-IAM-002, SPK-IAM-004): emails that carry an invitation or claim code. */
+export type CodeMailPurpose =
+  | 'staff_invitation'
+  | 'claim'
+  | 'person_invitation'
+  | 'team_invitation'
+  | 'booking_roster_invitation'
+  | 'privacy_request';
+export type CodeMailStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'unknown' | 'withdrawn';
+export interface IdentityCodeMailsTable {
+  id: string;
+  organization_id: string;
+  purpose: CodeMailPurpose;
+  /** The invitation or claim, in the table its purpose names (no foreign key). */
+  reference_id: string;
+  recipient_email: string;
+  subject: string;
+  /** The text with `{{code}}` and `{{link}}` in place of the code, never the code. */
+  body: string;
+  link_template: string | null;
+  status: Generated<CodeMailStatus>;
+  /** The hash of the emailed code; null until the sender makes it. */
+  token_hash: string | null;
+  attempts: Generated<number>;
+  not_before: Timestamp;
+  lease_until: NullableTimestamp;
+  expires_at: Timestamp;
+  provider: string | null;
+  provider_message_id: string | null;
+  failure: string | null;
+  sent_at: NullableTimestamp;
+  requested_by: Json<Record<string, unknown>>;
+  correlation_id: string | null;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
 export interface IdentityTables {
   persons: PersonsTable;
   contact_points: ContactPointsTable;
+  person_emergency_contact_lists: PersonEmergencyContactListsTable;
+  person_emergency_contacts: PersonEmergencyContactsTable;
   accounts: AccountsTable;
   households: HouseholdsTable;
   household_memberships: HouseholdMembershipsTable;
@@ -388,4 +459,5 @@ export interface IdentityTables {
   person_care_notes: PersonCareNotesTable;
   staff_access_reviews: StaffAccessReviewsTable;
   staff_invitations: StaffInvitationsTable;
+  identity_code_mails: IdentityCodeMailsTable;
 }

@@ -34,6 +34,7 @@ import { LoadMore } from '../../../ui/LoadMore';
 import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { POS_PATHS } from './paths';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Register = Schema<'PosRegister'>;
 
@@ -302,7 +303,7 @@ function CreateRegister({
   if (!offer.allowed(POS_ACTIONS.manageRegisters, target)) {
     return (
       <p className="caption">
-        Creating registers needs the permission {POS_ACTIONS.manageRegisters}.
+        Creating registers needs {permissionPhrase(POS_ACTIONS.manageRegisters)}.
       </p>
     );
   }

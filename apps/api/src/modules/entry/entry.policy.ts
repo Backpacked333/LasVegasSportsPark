@@ -28,10 +28,17 @@ export interface EntryPolicy {
   childParticipantDepartureRequiresRelease: boolean;
   /** Every denied pickup is escalated (DEC-005 proposal: "denied or escalated under approved procedure"). */
   escalateDeniedPickups: boolean;
+  /**
+   * SPK-ENTRY-007: how long after a child's last activity they may still be on site before the
+   * front desk is told, while pickup is checked (DEC-075). Proposed default 15 minutes (DEC-005,
+   * Operations).
+   */
+  lateCollectionMinutes: number;
   /** Owner queues for the Today workspace (SPK-UX-006); engineering proposals pending DEC-015. */
   pickupEscalationQueue: string;
   attendanceReviewQueue: string;
   facilityOperationsQueue: string;
+  lateCollectionQueue: string;
 }
 
 export const DEFAULT_ENTRY_POLICY: EntryPolicy = {
@@ -41,9 +48,11 @@ export const DEFAULT_ENTRY_POLICY: EntryPolicy = {
   clockSkewToleranceMinutes: 5,
   childParticipantDepartureRequiresRelease: true,
   escalateDeniedPickups: false,
+  lateCollectionMinutes: 15,
   pickupEscalationQueue: 'general_manager',
   attendanceReviewQueue: 'program_manager',
   facilityOperationsQueue: 'front_desk',
+  lateCollectionQueue: 'front_desk',
 };
 
 export const ENTRY_POLICY = Symbol('ENTRY_POLICY');
@@ -56,6 +65,7 @@ const FacilityEntrySettings = z.object({
   clockSkewToleranceMinutes: z.number().int().min(0).max(120).optional(),
   childParticipantDepartureRequiresRelease: z.boolean().optional(),
   escalateDeniedPickups: z.boolean().optional(),
+  lateCollectionMinutes: z.number().int().min(0).max(240).optional(),
 });
 
 /**

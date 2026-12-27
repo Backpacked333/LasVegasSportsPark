@@ -4,7 +4,8 @@
  * permissions": the navigation lists the areas `GET /v1/me/permissions` marks visible for this
  * principal (`AreaNav`, K-05; the area mapping is the API's, Proposed), and every area's screens
  * still render the API's ACCESS_DENIED as "not available" when opened directly (the client never
- * decides authorization). The conditional Package G screens (SCR-S-51 to SCR-S-57) sit in the
+ * decides authorization). What each screen reads, and so who is offered it, is `screen-reads.ts`.
+ * The conditional Package G screens (SCR-S-51 to SCR-S-57) sit in the
  * areas the inventory assigns them, behind their capability switches (DEC-016).
  */
 import type { NavigationAreaId } from '@sportspark/api-client';
@@ -20,6 +21,11 @@ export interface StaffArea {
   /** The API's navigation area id (`MeNavigationArea.id`). */
   id: NavigationAreaId;
   title: string;
+  /**
+   * The shorter name the rail shows (redesign handoff S 1a: "Leagues", "Arrival"); the link's
+   * accessible name stays `title`, which contains it (WCAG 2.5.3 label in name).
+   */
+  railTitle?: string;
   path: string;
   icon: IconName;
   group: StaffAreaGroup;
@@ -28,13 +34,7 @@ export interface StaffArea {
   /** The area's screen group registers its own routes in App.tsx (no placeholder). */
   ownRoutes?: boolean;
   /** Built screens of an area that still shows its placeholder, linked from the area page. */
-  links?: readonly {
-    path: string;
-    title: string;
-    screenIds: string;
-    /** SPK-UX-005: the API permission required before the client offers this link. */
-    actionId?: string;
-  }[];
+  links?: readonly { path: string; title: string; screenIds: string }[];
   /** With `links`: the screens of the area not built yet, and why (shown as the placeholder). */
   pending?: { screenIds: string; purpose: string };
 }
@@ -44,11 +44,11 @@ export const STAFF_AREAS: readonly StaffArea[] = [
     id: 'today',
     title: 'Today',
     path: '/today',
-    icon: 'dashboard',
+    icon: 'today',
     group: 'Operate',
     screenIds: 'SCR-S-01, SCR-S-02, SCR-S-50',
     purpose:
-      'Operating home: current activities, field status, arrivals, readiness, coverage, exceptions (SPK-UX-006).',
+      'Operating home: current activities, field status, arrivals, readiness, coverage, exceptions.',
     ownRoutes: true,
   },
   {
@@ -63,6 +63,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'leagues',
+    railTitle: 'Leagues',
     title: 'Leagues and tournaments',
     path: '/leagues',
     icon: 'trophy',
@@ -73,6 +74,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'programs',
+    railTitle: 'Programs',
     title: 'Programs and camps',
     path: '/programs',
     icon: 'school',
@@ -83,6 +85,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'teams',
+    railTitle: 'Teams',
     title: 'Teams and placement',
     path: '/teams',
     icon: 'groups',
@@ -93,6 +96,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'people',
+    railTitle: 'People',
     title: 'People and families',
     path: '/people',
     icon: 'family_restroom',
@@ -103,6 +107,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'registrations',
+    railTitle: 'Registrations',
     title: 'Registrations and waitlists',
     path: '/registrations',
     icon: 'how_to_reg',
@@ -113,16 +118,18 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'arrival',
+    railTitle: 'Arrival',
     title: 'Arrival and attendance',
     path: '/arrival',
     icon: 'qr_code_scanner',
     group: 'Operate',
     screenIds: 'SCR-S-28 to SCR-S-31',
-    purpose: 'Arrival scanning, attendance, supervised release, offline queue review.',
+    purpose: 'Arrival scanning, attendance, printed day sheets, offline queue review.',
     ownRoutes: true,
   },
   {
     id: 'staff',
+    railTitle: 'Staff & officials',
     title: 'Staff and officials',
     path: '/staff',
     icon: 'sports',
@@ -154,9 +161,10 @@ export const STAFF_AREAS: readonly StaffArea[] = [
   },
   {
     id: 'facilities',
+    railTitle: 'Facilities',
     title: 'Facilities and maintenance',
     path: '/facilities',
-    icon: 'construction',
+    icon: 'stadium',
     group: 'Operate',
     screenIds: 'SCR-S-41, SCR-S-42',
     purpose: 'Assets and maintenance tasks, operating restrictions and release to service.',
@@ -191,6 +199,7 @@ export const STAFF_AREAS: readonly StaffArea[] = [
       },
       { path: '/admin/capabilities', title: 'Capability switches', screenIds: 'SCR-S-47' },
       { path: '/admin/provider-events', title: 'Provider events', screenIds: 'SCR-S-47' },
+      { path: '/admin/decisions', title: 'Open decisions', screenIds: 'SCR-S-47' },
       {
         path: '/admin/migration',
         title: 'Migration imports and reconciliation',
@@ -200,7 +209,6 @@ export const STAFF_AREAS: readonly StaffArea[] = [
         path: '/support/cases',
         title: 'Support cases',
         screenIds: 'SCR-S-49',
-        actionId: 'support.read_case',
       },
       {
         path: '/admin/access-hardware',

@@ -14,6 +14,7 @@
  * release. It shows nothing extra when the read fails: the restriction list below reports that.
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -22,6 +23,7 @@ import { CommandError } from '../../features/schedule-facilities/CommandError';
 import { useApp } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
+import { plainWords } from '../../ui/StatusBadge';
 import type { FacilityContext } from '../../features/schedule-facilities/facility-scope';
 import { useActionAllowed } from '../../features/schedule-facilities/permission';
 import { formatInstant } from '../../features/schedule-facilities/time';
@@ -80,8 +82,8 @@ function workCheck(task: Task | undefined, taskId: string | null, failed: boolea
   if (failed) return { key: 'work', state: 'warn', label: 'The linked task could not be read' };
   if (!task) return { key: 'work', state: 'loading', label: 'Work on the linked task' };
   return task.status === 'resolved' || task.status === 'closed'
-    ? { key: 'work', state: 'met', label: `Work finished (task ${task.status})` }
-    : { key: 'work', state: 'unmet', label: `Work not finished (task ${task.status})` };
+    ? { key: 'work', state: 'met', label: `Work finished (task ${plainWords(task.status)})` }
+    : { key: 'work', state: 'unmet', label: `Work not finished (task ${plainWords(task.status)})` };
 }
 
 function inspectionCheck(
@@ -249,7 +251,7 @@ export function ChecklistItemsEditor({
                 {item.completedAt ? (
                   <span className="caption">
                     {' '}
-                    confirmed by {item.completedBy?.actorLabel ?? 'staff'}
+                    confirmed by <ActorName actor={item.completedBy} />
                     {item.completionNote ? `: ${item.completionNote}` : ''}
                   </span>
                 ) : null}

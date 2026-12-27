@@ -5,7 +5,7 @@
  */
 import { presentationForError } from '@sportspark/api-client';
 import { useId, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useApiCommand } from '../api/useApiCommand';
 import { useApp } from '../providers/AppProviders';
 import { Button } from '../ui/Button';
@@ -16,6 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function DevSignIn() {
   const { signIn } = useApp();
   const navigate = useNavigate();
+  const from = (useLocation().state as { from?: string } | null)?.from;
   const inputId = useId();
   const passcodeId = useId();
   const [accountId, setAccountId] = useState('');
@@ -32,7 +33,7 @@ export function DevSignIn() {
         body: { accountId: trimmed, ...(passcode ? { passcode } : {}) },
       });
       await signIn({ token: token.token, expiresAt: token.expiresAt, accountId: token.accountId });
-      navigate('/today', { replace: true });
+      navigate(from ?? '/', { replace: true });
     } catch {
       // Rendered below from mint.error; the input is kept (SPK-UX-008).
     }

@@ -15,6 +15,7 @@
  * `GET /v1/person-names` (names only); a failed name read shows its code with "Try again".
  */
 import type { Schema } from '@sportspark/api-client';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -362,7 +363,7 @@ function Inspections({ task, facility }: { task: Task; facility: FacilityContext
                   />
                   <span className="caption">
                     {formatInstant(i.inspectedAt, facility.timezone)} by{' '}
-                    {i.inspector.actorLabel || 'staff'}
+                    <ActorName actor={i.inspector} />
                     {i.notes ? ` · ${i.notes}` : ''}
                   </span>
                 </li>
@@ -496,7 +497,7 @@ function TaskView({ task, facility }: { task: Task; facility: FacilityContext })
         <dd>{whereLabel(task, assetNames, resourceNames)}</dd>
         <dt>Reporter</dt>
         <dd>
-          {task.reporter.actorLabel || 'staff'}, {formatInstant(task.reportedAt, facility.timezone)}
+          <ActorName actor={task.reporter} />, {formatInstant(task.reportedAt, facility.timezone)}
         </dd>
         <dt>Owner</dt>
         <dd data-testid="task-owner">

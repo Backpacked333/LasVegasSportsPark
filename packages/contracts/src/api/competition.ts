@@ -1,10 +1,10 @@
 import { z } from '../zod';
-import { Revision, withCommandMeta } from '../commands';
+import { FamilyReason, Revision, withCommandMeta } from '../commands';
 import { ErrorResponseSchema, openApiRegistry } from '../openapi';
 import { PageRequestSchema, pageSchema } from '../pagination';
 import { StaffRole } from '../principal';
 import { Instant } from '../time';
-import { ContactPointKindSchema, DateOnly, PersonKindSchema } from './identity';
+import { CodeEmailSchema, ContactPointKindSchema, DateOnly, PersonKindSchema } from './identity';
 
 /**
  * Competition API contract, part 1 (specification §3.4 SPK-COMP-001..005, §3.5 SPK-CAP-001..005,
@@ -298,48 +298,52 @@ export const RuleSetContentSchema = z
   })
   .superRefine((c, ctx) => {
     if (c.rosterMin > c.rosterMax) {
-      ctx.addIssue({ code: 'custom', path: ['rosterMin'], message: 'rosterMin exceeds rosterMax' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['rosterMin'],
+        message: 'The roster minimum cannot be more than the roster maximum',
+      });
     }
     if (c.minimumPlayers > c.playersOnField) {
       ctx.addIssue({
         code: 'custom',
         path: ['minimumPlayers'],
-        message: 'minimumPlayers cannot exceed playersOnField',
+        message: 'The minimum to play cannot be more than the players on the field',
       });
     }
     if (c.rosterMin < c.minimumPlayers) {
       ctx.addIssue({
         code: 'custom',
         path: ['rosterMin'],
-        message: 'rosterMin cannot be below minimumPlayers',
+        message: 'The roster minimum cannot be less than the minimum players to play',
       });
     }
     if (c.forfeit.minimumPlayersToStart > c.playersOnField) {
       ctx.addIssue({
         code: 'custom',
         path: ['forfeit', 'minimumPlayersToStart'],
-        message: 'minimumPlayersToStart cannot exceed playersOnField',
+        message: 'The players needed to start cannot be more than the players on the field',
       });
     }
     if (!c.drawsAllowed && !c.overtime.enabled && !c.shootout.enabled) {
       ctx.addIssue({
         code: 'custom',
         path: ['drawsAllowed'],
-        message: 'when draws are not allowed, overtime or a shootout must decide the match',
+        message: 'When draws are not allowed, overtime or a shootout must decide the match',
       });
     }
     if (c.tiebreak?.playoff === 'shootout' && !c.shootout.enabled) {
       ctx.addIssue({
         code: 'custom',
         path: ['tiebreak', 'playoff'],
-        message: 'a shootout decides drawn playoff games only when shootouts are enabled',
+        message: 'A shootout decides drawn playoff games only when shootouts are allowed',
       });
     }
     if (new Set(c.tiebreakers).size !== c.tiebreakers.length) {
       ctx.addIssue({
         code: 'custom',
         path: ['tiebreakers'],
-        message: 'tiebreakers must be unique',
+        message: 'Each tiebreaker can be used once',
       });
     }
   })
@@ -455,6 +459,17 @@ export const CreateRuleSetBody = withCommandMeta({
   })
   .openapi('CreateRuleSetRequest');
 export type CreateRuleSetInput = z.infer<typeof CreateRuleSetBody>;
+
+/**
+ * The values a new rule set of a format may start from (SPK-COMP-002). They are not a rule set:
+ * nothing is stored or applied to a season until a league manager checks them and saves.
+ */
+export const RuleSetStartingValuesQuery = z.object({ format: SportFormatSchema });
+export type RuleSetStartingValuesQuery = z.infer<typeof RuleSetStartingValuesQuery>;
+export const RuleSetStartingValuesSchema = z
+  .object({ format: SportFormatSchema, content: RuleSetContentSchema })
+  .openapi('RuleSetStartingValues');
+export type RuleSetStartingValues = z.infer<typeof RuleSetStartingValuesSchema>;
 
 export const ListRuleSetsQuery = z.object({
   name: Name.optional(),
@@ -799,6 +814,15 @@ export const ApproveTeamEntryBody = withCommandMeta({
   .openapi('ApproveTeamEntryRequest');
 export type ApproveTeamEntryInput = z.infer<typeof ApproveTeamEntryBody>;
 
+/**
+ * `POST /v1/team-entries/{id}/division`: an approved team gets its division, or moves to another
+ * one (SPK-COMP-004). A move says why.
+ */
+export const PlaceTeamEntryBody = withCommandMeta({ divisionId: z.uuid() })
+  .extend({ expectedRevision: Revision })
+  .openapi('PlaceTeamEntryRequest');
+export type PlaceTeamEntryInput = z.infer<typeof PlaceTeamEntryBody>;
+
 export const RejectTeamEntryBody = withCommandMeta({})
   .extend({ expectedRevision: Revision, reason: Reason })
   .openapi('RejectTeamEntryRequest');
@@ -857,6 +881,12 @@ export const RosterMemberSchema = z
     removedAt: Instant.nullable(),
     removalReason: z.string().nullable(),
     eligibility: RosterEligibilityIndicatorSchema.nullable(),
+    /**
+     * Whether every liability waiver the season's registration offering requires is current for
+     * the player (SPK-REG-011): yes or no, never which one, who signed or why (SPK-CAP-002). Null
+     * when no waiver is required, and for a viewer who does not manage the roster.
+     */
+    waiversSigned: z.boolean().nullable(),
   })
   .openapi('RosterMember');
 export type RosterMember = z.infer<typeof RosterMemberSchema>;
@@ -952,14 +982,20 @@ export const CreateTeamInvitationBody = withCommandMeta({
 export type CreateTeamInvitationInput = z.infer<typeof CreateTeamInvitationBody>;
 
 export const TeamInvitationIssuedSchema = TeamInvitationSchema.extend({
-  /** Returned once to the inviter (no messaging provider is selected, §5.2). */
+  /** Returned once to the inviter, to pass on; the email, when one goes out, needs no token. */
   token: z.string(),
+  ...CodeEmailSchema.shape,
   eligibilityPreview: RosterEligibilityIndicatorSchema.nullable(),
 }).openapi('TeamInvitationIssued');
 export type TeamInvitationIssued = z.infer<typeof TeamInvitationIssuedSchema>;
 
 export const AcceptTeamInvitationBody = withCommandMeta({
-  token: z.string().min(16).max(512),
+  /**
+   * The link's secret. Optional for the signed-in recipient accepting from their own invitation
+   * list (`GET /v1/me/team-invitations`: the invitation names them, or one of their verified
+   * contact points), as for decline; anyone else without it gets NOT_FOUND (§4.10).
+   */
+  token: z.string().min(16).max(512).optional(),
   /** A guardian holding `register` accepts for the invited child; defaults to the acting person. */
   personId: z.uuid().optional(),
 }).openapi('AcceptTeamInvitationRequest');
@@ -1089,6 +1125,8 @@ export const FixtureSchema = z
     scheduledEnd: Instant.nullable(),
     status: FixtureStatusSchema,
     notes: z.string().nullable(),
+    /** SPK-RESULT-005: the game this one replays. Absent when it is no replay. */
+    replayOfFixtureId: z.uuid().optional(),
     revision: Revision,
     createdAt: Instant,
     updatedAt: Instant,
@@ -1131,6 +1169,12 @@ export const CreateFixtureBody = withCommandMeta({
   homeEntryId: z.uuid(),
   awayEntryId: z.uuid().optional(),
   notes: Note.optional(),
+  /**
+   * SPK-RESULT-005: this game replays that one: a played or forfeited game of the same season,
+   * division and teams. Standings then count the replay as soon as it has a result that counts,
+   * and the first game until then; never both.
+   */
+  replayOfFixtureId: z.uuid().optional(),
   schedule: FixtureScheduleSchema.optional(),
 })
   .refine((b) => b.awayEntryId === undefined || b.awayEntryId !== b.homeEntryId, {
@@ -1146,8 +1190,17 @@ export const UpdateFixtureBody = withCommandMeta({
   round: z.number().int().min(1).nullable().optional(),
   divisionId: z.uuid().nullable().optional(),
   notes: Note.nullable().optional(),
+  /**
+   * What the teams and families read about why the game is called off or postponed; `reason` then
+   * stays with staff (§4.14). Without it they read `reason`.
+   */
+  familyReason: FamilyReason.optional(),
 })
   .extend({ expectedRevision: Revision })
+  .refine((b) => !b.familyReason || b.action === 'cancel' || b.action === 'postpone', {
+    message: 'familyReason is for canceling or postponing',
+    path: ['familyReason'],
+  })
   .refine(
     (b) => !(b.action === 'schedule' || b.action === 'reschedule') || b.schedule !== undefined,
     { message: 'schedule is required for this action', path: ['schedule'] },
@@ -1173,7 +1226,13 @@ export const AvailabilitySummarySchema = z
     available: z.number().int(),
     unavailable: z.number().int(),
     tentative: z.number().int(),
+    /** Players without a current answer, the ones who answered for another time included. */
     noResponse: z.number().int(),
+    /**
+     * SPK-CAP-003: how many of `noResponse` did answer, but before the game's time changed. Absent
+     * when there are none.
+     */
+    outdated: z.number().int().optional(),
   })
   .openapi('AvailabilitySummary');
 export type AvailabilitySummary = z.infer<typeof AvailabilitySummarySchema>;
@@ -1211,11 +1270,35 @@ export const FixtureResponseSchema = z
     /** Null while no answer is recorded; send it as `expectedRevision` when changing an answer. */
     revision: z.number().int().nullable(),
     respondedAt: Instant.nullable(),
+    /**
+     * True when a suspension keeps the person out of this game (SPK-AT-013): an answer is saved,
+     * and does not count as available. Absent otherwise. Never the reason.
+     */
+    suspended: z.boolean().optional(),
+    /**
+     * SPK-CAP-003: true when the person answered before the game's time changed; `state` is then
+     * `no_response`, because that answer was about another time. Absent otherwise.
+     */
+    outdated: z.boolean().optional(),
   })
   .openapi('FixtureResponse');
 export type FixtureResponse = z.infer<typeof FixtureResponseSchema>;
 
+/** SPK-RESULT-005: the other game of a replayed pair, enough to name and open it. */
+export const LinkedFixtureSchema = z
+  .object({
+    id: z.uuid(),
+    status: FixtureStatusSchema,
+    scheduledStart: Instant.nullable(),
+  })
+  .openapi('LinkedFixture');
+export type LinkedFixture = z.infer<typeof LinkedFixtureSchema>;
+
 export const FixtureDetailSchema = FixtureSchema.extend({
+  /** SPK-RESULT-005: the game this one replays. Absent when it is no replay. */
+  replayOf: LinkedFixtureSchema.optional(),
+  /** SPK-RESULT-005: the game that replays this one (not canceled). Absent when there is none. */
+  replayedBy: LinkedFixtureSchema.optional(),
   home: FixtureSideSchema,
   away: FixtureSideSchema.nullable(),
   /** Deprecated (CMP-04): use `responses`. The acting person's own response when on a roster. */
@@ -1226,6 +1309,18 @@ export const FixtureDetailSchema = FixtureSchema.extend({
   rosterStatus: RosterPlayingStatusSchema.nullable(),
   /** CMP-04: answers of the viewer and of every rostered person they hold `register` over. */
   responses: z.array(FixtureResponseSchema),
+  /**
+   * SPK-CAP-006 (PA-15, Proposed): the players a side needs at kickoff for the game to start, read
+   * from the season's rule-set version (`forfeit.minimumPlayersToStart`, SPK-COMP-002). Null while
+   * the organization's `enough_to_play` capability is off. Compare with a side's `available`
+   * count; an answer is neither attendance nor eligibility (SPK-CAP-003).
+   */
+  playersNeeded: z.number().int().nullable(),
+  /**
+   * SPK-RESULT-002: the score a forfeit of this game is recorded with, from the season's rule-set
+   * version (`forfeit`): `scoreFor` for the side that showed up. Only on `GET /v1/fixtures/{id}`.
+   */
+  forfeitScore: z.object({ scoreFor: z.number().int(), scoreAgainst: z.number().int() }).optional(),
 }).openapi('FixtureDetail');
 export type FixtureDetail = z.infer<typeof FixtureDetailSchema>;
 
@@ -1233,6 +1328,8 @@ export type FixtureDetail = z.infer<typeof FixtureDetailSchema>;
 export const SeasonFixtureSchema = FixtureSchema.extend({
   homeTeamName: z.string(),
   awayTeamName: z.string().nullable(),
+  /** SPK-RESULT-005: the game that replays this one (not canceled). Absent when there is none. */
+  replayedByFixtureId: z.uuid().optional(),
 }).openapi('SeasonFixture');
 export type SeasonFixture = z.infer<typeof SeasonFixtureSchema>;
 
@@ -1273,6 +1370,11 @@ export const FixtureAvailabilityResponseSchema = z
     respondedAt: Instant.nullable(),
     note: z.string().nullable(),
     revision: Revision,
+    /**
+     * `suspended`: the answer is saved, but a suspension keeps the person out of this game, so the
+     * team does not count them as available (SPK-CAP-003, SPK-AT-013). Absent otherwise.
+     */
+    warning: z.enum(['suspended']).optional(),
   })
   .openapi('FixtureAvailabilityResponse');
 export type FixtureAvailabilityResponse = z.infer<typeof FixtureAvailabilityResponseSchema>;
@@ -1289,8 +1391,16 @@ export const ListSeasonFixturesQuery = PageRequestSchema.extend({
   divisionId: z.uuid().optional(),
   teamEntryId: z.uuid().optional(),
   status: FixtureStatusSchema.optional(),
+  /**
+   * SPK-FIX-002: only the games that still need a date: unscheduled or postponed, byes left out
+   * (the same games the incomplete-season follow-up counts). Without `status`.
+   */
+  needsDate: z.enum(['true']).optional(),
   from: Instant.optional(),
   to: Instant.optional(),
+}).refine((q) => !(q.needsDate && q.status), {
+  message: 'needsDate cannot be combined with status',
+  path: ['needsDate'],
 });
 export type ListSeasonFixturesQuery = z.infer<typeof ListSeasonFixturesQuery>;
 
@@ -1528,6 +1638,12 @@ command(
   RuleSetSchema,
 );
 query('/rule-sets', 'List rule sets', ListRuleSetsQuery, z.array(RuleSetSchema));
+query(
+  '/rule-sets/starting-values',
+  'Values a new rule set of this format may start from; nothing is stored (SPK-COMP-002)',
+  RuleSetStartingValuesQuery,
+  RuleSetStartingValuesSchema,
+);
 query('/rule-sets/{id}', 'Read a rule set version', null, RuleSetSchema);
 
 command('post', '/seasons', 'Create a season (SPK-COMP-001)', CreateSeasonBody, SeasonSchema);
@@ -1586,6 +1702,14 @@ command(
   '/team-entries/{id}/approve',
   'Approve an entry and place it (SPK-COMP-004)',
   ApproveTeamEntryBody,
+  TeamEntrySchema,
+  200,
+);
+command(
+  'post',
+  '/team-entries/{id}/division',
+  'Place an approved entry in a division, or move it to another one (SPK-COMP-004)',
+  PlaceTeamEntryBody,
   TeamEntrySchema,
   200,
 );

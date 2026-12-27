@@ -7,6 +7,7 @@
  * feed, which computes every operational source for every facility in scope (§4.5 bounded reads).
  */
 import type { Schema } from '@sportspark/api-client';
+import { useApp } from '../providers/AppProviders';
 import { useApiQuery } from './useApiQuery';
 
 export type FacilitySummary = Schema<'FacilitySummary'>;
@@ -54,4 +55,29 @@ export function useFacilitySummary(
     ? summary !== undefined || (singleEnabled && hasAnswered(single))
     : enabled && hasAnswered(directory);
   return { summary, settled };
+}
+
+/**
+ * The zone a record with no facility of its own is shown in (SPK-SCHED-008; tour issue 4): the
+ * facility the viewer works in when one is chosen, otherwise the zone every facility in their
+ * scope shares. Null when the facilities are in different zones and none is chosen (the caller
+ * then names the device's zone), or while the directory has not answered.
+ */
+export function homeTimeZone(
+  items: readonly Pick<FacilitySummary, 'id' | 'timezone' | 'inStaffScope'>[] | undefined,
+  selectedFacilityId: string | null,
+): string | null {
+  if (!items || items.length === 0) return null;
+  const chosen = selectedFacilityId ? items.find((f) => f.id === selectedFacilityId) : undefined;
+  if (chosen) return chosen.timezone;
+  const scoped = items.filter((f) => f.inStaffScope !== false);
+  const zones = new Set((scoped.length > 0 ? scoped : items).map((f) => f.timezone));
+  return zones.size === 1 ? ([...zones][0] ?? null) : null;
+}
+
+/** `homeTimeZone` for the signed-in viewer, from the shared directory read. */
+export function useHomeTimeZone(): string | null {
+  const { facilityId, session } = useApp();
+  const directory = useFacilityDirectory(session.status === 'signed_in');
+  return homeTimeZone(directory.data?.items, facilityId);
 }

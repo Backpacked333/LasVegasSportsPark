@@ -11,25 +11,32 @@ import {
   type Page,
   type Principal,
   type WithdrawDisputeInput,
+  systemPrincipal,
 } from '@sportspark/contracts';
-import { json, type Db, type DisputesTable } from '@sportspark/db';
+import { json, type Db, type DisputesTable, type FixturesTable } from '@sportspark/db';
 import type { Selectable } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
   CLOCK,
   DATABASE,
+  OperationalExceptions,
   Outbox,
   UnitOfWork,
   assertExpectedRevision,
   snapshotActor,
   type Clock,
+  type Trx,
   afterKeyset,
   KeysetInstant,
 } from '../../../kernel';
 import { MatchActions } from '../competition-matches.actions';
 import { MatchEvents } from '../competition-matches.events';
-import { DISPUTE_CAPTAIN_ROLE } from '../competition-matches.policy';
+import {
+  DISPUTE_CAPTAIN_ROLE,
+  DISPUTE_OPEN,
+  REPLAY_TO_SCHEDULE,
+} from '../competition-matches.policy';
 import { toDispute } from '../competition-matches.shared';
 import { DisputeMachine } from '../competition-matches.state-machines';
 import {
@@ -37,6 +44,7 @@ import {
   fixtureFacilityIdOf,
   loadRuleSetRow,
   loadSeasonRow,
+  teamNamesOf,
   type Reader,
 } from '../competition.queries';
 import {
@@ -58,6 +66,10 @@ type DisputeRow = Selectable<DisputesTable>;
  * reviewer, decision, publication consequence and appeal handling. A dispute never changes the
  * official result itself: a consequence of `correction_required` is carried out by a correction
  * revision that cites the dispute (SPK-RESULT-004).
+ *
+ * An open dispute is an item of the league manager's queue until it is decided or withdrawn, and
+ * a decision that orders a replay leaves one for the game to add (SPK-UX-006); communications
+ * tells the captains (`communications.notify_dispute_submitted`, `communications.notify_dispute_decided`).
  */
 @Injectable()
 export class DisputesService {
@@ -69,6 +81,7 @@ export class DisputesService {
     private readonly audit: AuditWriter,
     private readonly outbox: Outbox,
     private readonly discipline: DisciplineService,
+    private readonly exceptions: OperationalExceptions,
   ) {}
 
   async create(
@@ -233,6 +246,18 @@ export class DisputesService {
         },
         correlationId,
       });
+      await this.exceptions.raise(trx, {
+        organizationId,
+        facilityId: await fixtureFacilityId(trx, organizationId, fixture),
+        category: DISPUTE_OPEN.category,
+        severity: DISPUTE_OPEN.severity,
+        title: `Decide the dispute about ${await this.matchup(trx, fixture)}`,
+        affectedType: 'dispute',
+        affectedId: id,
+        ownerQueue: DISPUTE_OPEN.ownerQueue,
+        dedupeKey: `competition:dispute_open:${id}`,
+        details: { disputeId: id, fixtureId, seasonId: fixture.season_id },
+      });
       return toDispute(row, 'none');
     });
   }
@@ -303,6 +328,29 @@ export class DisputesService {
         },
         correlationId,
       });
+      if (next === 'decided') {
+        await this.settle(trx, organizationId, disputeId, 'The dispute was decided.');
+      }
+      if (updated.publication_consequence === 'replay_ordered') {
+        const fixture = await trx
+          .selectFrom('fixtures')
+          .selectAll()
+          .where('organization_id', '=', organizationId)
+          .where('id', '=', row.fixture_id)
+          .executeTakeFirstOrThrow();
+        await this.exceptions.raise(trx, {
+          organizationId,
+          facilityId: await fixtureFacilityId(trx, organizationId, fixture),
+          category: REPLAY_TO_SCHEDULE.category,
+          severity: REPLAY_TO_SCHEDULE.severity,
+          title: `Add the replay of ${await this.matchup(trx, fixture)}`,
+          affectedType: 'fixture',
+          affectedId: fixture.id,
+          ownerQueue: REPLAY_TO_SCHEDULE.ownerQueue,
+          dedupeKey: `competition:replay_to_schedule:${disputeId}`,
+          details: { disputeId, fixtureId: fixture.id, seasonId: fixture.season_id },
+        });
+      }
       return toDispute(updated, await this.appealStatus(trx, organizationId, disputeId));
     });
   }
@@ -365,8 +413,46 @@ export class DisputesService {
         },
         correlationId,
       });
+      await this.settle(trx, organizationId, disputeId, 'The dispute was withdrawn.');
       return toDispute(updated, await this.appealStatus(trx, organizationId, disputeId));
     });
+  }
+
+  /** "Red vs Blue": the game a dispute is about, for the league manager's queue. */
+  private async matchup(trx: Trx, fixture: Selectable<FixturesTable>): Promise<string> {
+    const ids = [fixture.home_entry_id, fixture.away_entry_id].filter(
+      (id): id is string => id !== null,
+    );
+    const names = await teamNamesOf(trx, fixture.organization_id, ids);
+    return ids.map((id) => names.get(id) ?? 'a team').join(' vs ');
+  }
+
+  /** Closes the queue item of a dispute that needs no decision any more. */
+  private async settle(
+    trx: Trx,
+    organizationId: string,
+    disputeId: string,
+    reason: string,
+  ): Promise<void> {
+    const open = await this.exceptions.list(
+      organizationId,
+      {
+        statuses: ['open', 'acknowledged'],
+        category: DISPUTE_OPEN.category,
+        affectedType: 'dispute',
+        affectedId: disputeId,
+      },
+      trx,
+    );
+    for (const item of open.items) {
+      await this.exceptions.transition(
+        trx,
+        systemPrincipal(organizationId, 'competition.disputes'),
+        item.id,
+        'resolved',
+        { reason, resolution: { disputeId } },
+      );
+    }
   }
 
   /**

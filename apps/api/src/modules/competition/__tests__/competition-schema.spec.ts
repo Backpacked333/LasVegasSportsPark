@@ -701,7 +701,11 @@ describe('competition schema invariants (migration 0400)', () => {
       homeEntryId: a.teamEntryId,
       awayEntryId: b.teamEntryId,
     });
-    const insert = (state: 'available' | 'no_response', respondedAt: Date | null) =>
+    const insert = (
+      state: 'available' | 'no_response',
+      respondedAt: Date | null,
+      about: { answered_for_start?: Date; answered_without_date?: boolean } = {},
+    ) =>
       db
         .insertInto('availability_responses')
         .values({
@@ -714,10 +718,18 @@ describe('competition schema invariants (migration 0400)', () => {
           responded_at: respondedAt,
           responded_by: actor,
           note: null,
+          ...about,
         })
         .execute();
     await expect(insert('no_response', clock.now())).rejects.toSatisfy(isCheckViolation);
     await expect(insert('available', null)).rejects.toSatisfy(isCheckViolation);
+    // migration 0476: an answer is about one time or about a game without a date, never both
+    await expect(
+      insert('available', clock.now(), {
+        answered_for_start: clock.now(),
+        answered_without_date: true,
+      }),
+    ).rejects.toSatisfy(isCheckViolation);
     await insert('available', clock.now());
     await expect(insert('available', clock.now())).rejects.toSatisfy(isUniqueViolation);
   });

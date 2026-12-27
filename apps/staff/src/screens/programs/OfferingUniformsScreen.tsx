@@ -25,7 +25,6 @@ import { CommandError, fieldErrorsOf } from '../../features/registration-finance
 import { SelectField, TextArea } from '../../features/registration-finance/fields';
 import { formatInstant, formatMoney } from '../../features/registration-finance/format';
 import { OfferingName } from '../../features/registration-finance/names';
-import { PENDING } from '../../features/registration-finance/pending';
 import { Button } from '../../ui/Button';
 import { CapabilityGate } from '../../ui/CapabilityGate';
 import { CommandButton } from '../../ui/CommandButton';
@@ -216,8 +215,7 @@ export function OfferingUniformsScreen() {
           <>
             <OfferingName id={offeringId} />
             {teamEntryId ? ', one team entry' : ''}: what was ordered, what is paid and what was
-            handed over. Proposed, pending {PENDING.uniforms.ids.join(', ')} (owner:{' '}
-            {PENDING.uniforms.owner}).
+            handed over.
           </>
         }
         actions={<Link to={`/programs/offerings/${offeringId}`}>Back to the offering</Link>}

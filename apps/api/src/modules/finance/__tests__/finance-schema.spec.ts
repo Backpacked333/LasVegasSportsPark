@@ -24,6 +24,7 @@ import {
   quoteFor,
   rejectsWith,
   type Actor,
+  savedCard,
 } from './support';
 
 const RESTRICT = '23001';
@@ -511,7 +512,7 @@ describe('finance database guarantees (§4.7 invariants 5, 6, 7; SPK-PAY-004/008
     });
     const res = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
       authorizeFutureInstallments: true,
     });
     expect(res.body.status).toBe('completed');
@@ -895,7 +896,7 @@ describe('finance database guarantees (§4.7 invariants 5, 6, 7; SPK-PAY-004/008
     });
     const res = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.processing },
+      payment: await savedCard(t, payer, FakePaymentTokens.processing),
       authorizeFutureInstallments: true,
     });
     expect(res.body).toMatchObject({

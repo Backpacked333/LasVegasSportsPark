@@ -36,6 +36,7 @@ import {
   quote,
 } from '../../../features/registration-finance/__tests__/fixtures';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
+import { expectNothingUndecided } from '../../../testing/decisions';
 
 const HELD = basket({ status: 'held', holds: [hold()], holdExpiresAt: '2026-10-24T12:10:00.000Z' });
 
@@ -103,9 +104,7 @@ describe('SCR-S-25 assisted registration: tier, days, add-ons and uniform', () =
     render(app.at(`/registrations/assisted/${BASKET_ID}`));
     const f = await chooseOffering(user);
     const tier = await f.findByLabelText(/^Price tier/);
-    // The proposed rules are named with their decision records.
-    expect(f.getByText(/pending DEC-097/)).toBeInTheDocument();
-    expect(f.getByText(/pending DEC-101/)).toBeInTheDocument();
+    expectNothingUndecided();
     expect(
       within(tier).getByRole('option', { name: 'Two days: $130.00, 2 days of your choice' }),
     ).toBeInTheDocument();

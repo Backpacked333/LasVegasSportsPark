@@ -17,6 +17,7 @@
  * Offline: read-only with the age of what is shown; reporting, evidence and edits need a connection
  * (no queued evidence upload is offered).
  */
+import { codeLabel } from '../../ui/codes';
 import type { Schema } from '@sportspark/api-client';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -29,7 +30,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { StateView } from '../../ui/StateView';
-import { StatusBadge } from '../../ui/StatusBadge';
+import { plainWords, StatusBadge } from '../../ui/StatusBadge';
 import { CommandError } from '../../features/schedule-facilities/CommandError';
 import { restrictionReleaseRequired } from '../../features/schedule-facilities/error-details';
 import { useCommandReload } from '../../features/schedule-facilities/reload';
@@ -63,6 +64,7 @@ import {
   ASSETS_KEY,
   EvidenceEditor,
   TASKS_KEY,
+  VIEW_MAINTENANCE,
   evidenceInput,
   useFacilityNames,
   useMyPersonId,
@@ -71,6 +73,7 @@ import {
 } from './maintenance-shared';
 import { ActiveRestrictions } from './ReleaseReadiness';
 import { Toolbar } from '../../ui/glass/GlassCard';
+import { ActorName } from '../../features/operations/ActorName';
 
 type Task = Schema<'MaintenanceTask'>;
 type Severity = Task['severity'];
@@ -204,7 +207,7 @@ function TaskList({ facility }: { facility: FacilityContext }) {
             <option value="">Any</option>
             {(Object.keys(TASK_BADGE) as TaskStatus[]).map((s) => (
               <option key={s} value={s}>
-                {s}
+                {plainWords(TASK_BADGE[s].label)}
               </option>
             ))}
           </select>
@@ -215,7 +218,7 @@ function TaskList({ facility }: { facility: FacilityContext }) {
             <option value="">Any</option>
             {SEVERITIES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {codeLabel(s)}
               </option>
             ))}
           </select>
@@ -264,7 +267,7 @@ function TaskList({ facility }: { facility: FacilityContext }) {
                         </Link>
                         <span className="caption">
                           {whereLabel(t, assetNames, resourceNames)} · Reported by{' '}
-                          {t.reporter.actorLabel || 'staff'}{' '}
+                          <ActorName actor={t.reporter} />{' '}
                           {formatInstant(t.reportedAt, facility.timezone)} · Owner:{' '}
                           {ownerLabel(t.assignedOwnerPersonId, me, ownerNames)}
                           {t.dueAt ? ` · Due ${formatInstant(t.dueAt, facility.timezone)}` : ''}
@@ -395,15 +398,9 @@ function ReportIssueForm({ facility }: { facility: FacilityContext }) {
       </fieldset>
       <LocalDateTimeField label="Due (optional)" value={due} onChange={setDue} timeZone={tz} />
       <p className="caption">
-        Leave the due date empty to use the proposed default for the severity; the confirmation
-        shows the due time the service chose.
+        Leave the due date empty and the system sets one from the severity. You see it once the task
+        is saved.
       </p>
-      <StateView
-        variant="pending-decision"
-        subject="Default due times per severity"
-        decisions={['DEC-001']}
-        owner="Operations"
-      />
       <label>
         <input
           type="checkbox"
@@ -433,7 +430,7 @@ function ReportIssueForm({ facility }: { facility: FacilityContext }) {
         <p role="status">
           Reported:{' '}
           <Link to={`/facilities/maintenance/tasks/${reported.id}`}>{reported.issue}</Link> (status{' '}
-          {reported.status}
+          {plainWords(reported.status)}
           {reported.dueAt ? `, due ${formatInstant(reported.dueAt, tz)}` : ''}).
         </p>
       ) : null}
@@ -1154,18 +1151,11 @@ function PreventiveForm({ facility }: { facility: FacilityContext }) {
         onChange={(e) => setRestrictionKind(e.target.value === 'limited' ? 'limited' : 'closed')}
       >
         <option value="closed">closed</option>
-        <option value="limited">limited (currently closes the area like closed)</option>
+        <option value="limited">limited (closes the area like closed)</option>
       </select>
       <p className="caption">
-        How far ahead occurrences are generated uses the proposed default lead time; each schedule
-        shows the lead time the service recorded.
+        The next tasks are made ahead of time; each schedule shows how far ahead.
       </p>
-      <StateView
-        variant="pending-decision"
-        subject="Preventive maintenance lead time"
-        decisions={['DEC-001']}
-        owner="Operations"
-      />
       {attempted && problems.length > 0 ? (
         <ul className="field-issues" aria-label="Problems to correct">
           {problems.map((p) => (
@@ -1231,43 +1221,63 @@ function Preventive({ facility }: { facility: FacilityContext }) {
   );
 }
 
+/**
+ * Every staff member may report a problem; the tasks, assets and schedules need the maintenance
+ * read. A viewer without it gets the report form alone, not a page of refusals (SPK-UX-005).
+ */
+function Maintenance({ facility }: { facility: FacilityContext }) {
+  const mayView = useActionAllowed(VIEW_MAINTENANCE, facility.id);
+  const report = (
+    <div className="card" id="report">
+      <ReportAnchor />
+      <ActionGate
+        action="facilities.report_issue"
+        facilityId={facility.id}
+        what="Reporting maintenance issues"
+      >
+        <ReportIssueForm facility={facility} />
+      </ActionGate>
+    </div>
+  );
+  if (!mayView) {
+    return (
+      <>
+        <ZoneCaption facility={facility} />
+        {report}
+      </>
+    );
+  }
+  return (
+    <>
+      <ZoneCaption facility={facility} />
+      <ActiveRestrictions facility={facility} />
+      <div className="split">
+        <div className="split-main">
+          <div className="card">
+            <TaskList facility={facility} />
+          </div>
+        </div>
+        <div className="split-side">
+          <AssetHealth facility={facility} />
+          {report}
+        </div>
+      </div>
+      <div className="card">
+        <Assets facility={facility} />
+      </div>
+      <div className="card">
+        <Preventive facility={facility} />
+      </div>
+    </>
+  );
+}
+
 export function MaintenanceScreen() {
   return (
     <section aria-labelledby="maintenance-title" className="facilities-screen">
       <h3 id="maintenance-title">Assets and maintenance tasks</h3>
       <FacilityGate purpose="see its assets and maintenance">
-        {(facility) => (
-          <>
-            <ZoneCaption facility={facility} />
-            <ActiveRestrictions facility={facility} />
-            <div className="split">
-              <div className="split-main">
-                <div className="card">
-                  <TaskList facility={facility} />
-                </div>
-              </div>
-              <div className="split-side">
-                <AssetHealth facility={facility} />
-                <div className="card" id="report">
-                  <ReportAnchor />
-                  <ActionGate
-                    action="facilities.report_issue"
-                    facilityId={facility.id}
-                    what="Reporting maintenance issues"
-                  >
-                    <ReportIssueForm facility={facility} />
-                  </ActionGate>
-                </div>
-              </div>
-            </div>
-            <div className="card">
-              <Assets facility={facility} />
-            </div>
-            <div className="card">
-              <Preventive facility={facility} />
-            </div>
-          </>
-        )}
+        {(facility) => <Maintenance facility={facility} />}
       </FacilityGate>
     </section>
   );

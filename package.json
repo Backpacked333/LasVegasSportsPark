@@ -2,7 +2,7 @@
   "name": "sportspark",
   "private": true,
   "version": "0.1.0",
-  "description": "Sportspark \u2014 soccer and indoor-soccer facility operating platform (modular monolith)",
+  "description": "Sportspark — soccer and indoor-soccer facility operating platform (modular monolith)",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22.12.0",
@@ -50,8 +50,21 @@
       "esbuild"
     ],
     "overrides": {
+      "cross-spawn@>=7.0.0 <7.1.1": "7.1.1",
+      "css-select@<7.0.0": "7.0.0",
+      "css-what@<8.1.0": "8.1.0",
+      "decode-uri-component@<0.5.1": "0.5.1",
+      "domutils@<4.1.0": "4.1.2",
       "multer@>=2.0.0 <2.5.0": "2.5.0",
-      "node-forge@<1.4.1": "1.4.3"
+      "node-forge@<1.4.4": "1.4.5",
+      "semver@>=6.0.0 <6.3.2": "6.3.2",
+      "semver@>=7.0.0 <7.8.6": "7.8.6",
+      "terser@>=5.0.0 <5.51.3": "5.51.4",
+      "ws@>=7.0.0 <7.5.14": "7.5.14",
+      "ws@>=8.0.0 <8.23.0": "8.23.0"
+    },
+    "patchedDependencies": {
+      "query-string@7.1.3": "patches/query-string@7.1.3.patch"
     }
   }
 }

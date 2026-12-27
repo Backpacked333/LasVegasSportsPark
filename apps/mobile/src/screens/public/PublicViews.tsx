@@ -18,6 +18,7 @@
  * Look (ADR-008 visual system v2): sections and rows of `src/ui`, a choice among several
  * facilities or competitions as chips.
  */
+import { countOf } from '../../copy/grammar';
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
@@ -65,7 +66,7 @@ export function entryDetail(entry: Entry, timeZone: string): string {
 }
 
 export function standingsRowText(row: StandingsRow): string {
-  return `Played ${row.played}, won ${row.won}, drawn ${row.drawn}, lost ${row.lost}, goals ${row.goalsFor} to ${row.goalsAgainst}, ${row.points} points`;
+  return `Played ${row.played}, won ${row.won}, drawn ${row.drawn}, lost ${row.lost}, goals ${row.goalsFor} to ${row.goalsAgainst}, ${countOf(row.points, 'point')}`;
 }
 
 function useSlug(): string | null {
@@ -167,6 +168,8 @@ function DaySchedule({ slug, code }: { slug: string; code: string }) {
     <QueryBoundary
       query={schedule}
       label="today's schedule"
+      // The page's boundary says how fresh it is, once (family walkthrough issue 11).
+      hideUpdated
       isEmpty={(data) => data.entries.length === 0}
       empty={{ title: 'Nothing is scheduled today', description: 'Check again later.' }}
     >
@@ -240,6 +243,7 @@ function SeasonStandings({ slug, code }: { slug: string; code: string }) {
     <QueryBoundary
       query={season}
       label="the standings"
+      hideUpdated
       isEmpty={(data) => data.divisions.every((division) => division.standings.length === 0)}
       empty={{ title: 'No standings yet', description: 'The table appears once teams are placed.' }}
     >
@@ -276,6 +280,7 @@ function CompetitionStandings({ slug, code }: { slug: string; code: string }) {
     <QueryBoundary
       query={competition}
       label="the competition"
+      hideUpdated
       isEmpty={(data) => data.seasons.length === 0}
       empty={{ title: 'No season yet', description: 'This competition has no open season.' }}
     >

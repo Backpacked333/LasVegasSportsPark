@@ -12,6 +12,7 @@ import { apiErrorBody, fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { askedFor } from '../../../testing/asked';
 import { createTestApp, mePermissions } from '../../../testing/test-app';
 import {
   CANDIDATE_ID,
@@ -24,6 +25,8 @@ import {
   duplicateSide,
   person,
 } from './fixtures';
+import { expectNothingUndecided } from '../../../testing/decisions';
+import { findErrorCode } from '../../../testing/error-code';
 
 const DETAIL = `/people/duplicates/${CANDIDATE_ID}`;
 const READER = mePermissions({ actions: ['identity.read_duplicates'] });
@@ -82,7 +85,7 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
       status: 'open',
       limit: '25',
     });
-    expect(screen.getByText(/depends on DEC-014, DEC-067, DEC-068/)).toBeInTheDocument();
+    expectNothingUndecided();
   });
 
   it('filters by status through the API and pages with its cursor; says when there are none', async () => {
@@ -114,12 +117,14 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
   });
 
   it('shows the queue as not available to roles without the read, and still allows flagging', async () => {
-    const app = createTestApp();
+    const app = createTestApp({
+      routes: { 'GET /me/permissions': mePermissions({ actions: [] }) },
+    });
     render(app.at('/people/duplicates'));
     expect(
       await screen.findByText(/The candidate list is not available to your role/),
     ).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/duplicate-candidates')).toBe(false);
+    expect(askedFor(app.fake)).not.toContain('/duplicate-candidates');
     expect(screen.getByRole('form', { name: 'Flag a possible duplicate' })).toBeInTheDocument();
   });
 
@@ -138,7 +143,9 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
     await user.click(within(form).getByRole('button', { name: 'Flag for review' }));
     expect(within(form).getByText('Choose two different records.')).toBeInTheDocument();
     expect(within(form).getByText('Give at least one reason, one per line.')).toBeInTheDocument();
-    expect(app.fake.requests.some((r) => r.route === '/duplicate-candidates')).toBe(false);
+    expect(
+      app.fake.requests.some((r) => r.method === 'POST' && r.route === '/duplicate-candidates'),
+    ).toBe(false);
   });
 
   it('flags a pair, leaves the score to the API and opens the candidate it returns', async () => {
@@ -157,7 +164,9 @@ describe('SCR-S-23 DuplicateReviewScreen (queue)', () => {
     await user.type(within(form).getByLabelText(/Why they may be the same person/), 'Same name');
     await user.click(within(form).getByRole('button', { name: 'Flag for review' }));
     expect(await screen.findByRole('region', { name: 'Candidate' })).toBeInTheDocument();
-    const flag = app.fake.requests.find((r) => r.route === '/duplicate-candidates');
+    const flag = app.fake.requests.find(
+      (r) => r.method === 'POST' && r.route === '/duplicate-candidates',
+    );
     expect(flag?.body).toEqual({
       personAId: PERSON_ID,
       personBId: OTHER_ID,
@@ -269,7 +278,7 @@ describe('SCR-S-23 DuplicateCandidateScreen', () => {
     await user.click(within(review).getByLabelText('Record B survives'));
     await user.type(within(review).getByLabelText(/^Reason/), 'Same family');
     await user.click(within(review).getByRole('button', { name: 'Merge records' }));
-    expect(await within(review).findByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(await findErrorCode(review, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(within(review).getByText('The survivor must be the adult record.')).toBeInTheDocument();
     expect(within(review).getByLabelText(/^Reason/)).toHaveValue('Same family');
     expect(within(review).getByLabelText('Record B survives')).toBeChecked();
@@ -315,7 +324,7 @@ describe('SCR-S-23 DuplicateCandidateScreen', () => {
     const review = await screen.findByRole('region', { name: 'Candidate' });
     await user.type(within(review).getByLabelText(/^Reason/), 'Twins');
     await user.click(within(review).getByRole('button', { name: 'Not the same person' }));
-    expect(await within(review).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(review, 'STALE_REVISION')).toBeInTheDocument();
     const before = candidateReads(app);
     await user.click(within(review).getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(candidateReads(app)).toBe(before + 1));

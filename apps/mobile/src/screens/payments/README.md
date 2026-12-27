@@ -24,10 +24,12 @@ The feature kits are gone: every screen uses `src/ui`.
 
 - **Payments** opens with the person's "Amount due" stat tile (and "Credits"), then "What's due",
   then "History"; the views are "Show" chips: What's due, Payments, Receipts, Orders, Your share.
-- **Paying** in a release build says "Paying in the app isn't available yet. Pay at the front desk
-  for now." with DEC-019 and its owner in the closed "Details for support" fold; the provider's
-  own step (`action_required`) says "Pay at the front desk for now." too. The development payment
-  method stays development-only (`features/money/dev`, `__DEV__`, release-bundle check).
+- **Paying** follows the API (`GET /v1/payment-configuration`): while it takes no card the screen says
+  "Paying in the app isn't available yet. Pay at the front desk for now." with DEC-019 and its owner
+  in the closed "Details for support" fold; otherwise a saved card or the provider's own card page
+  (`features/money/cards`). A payment that waits for its payer shows that step (`CardStep.tsx`). The
+  development payment method stays development-only (`features/money/dev`, `__DEV__`, release-bundle
+  check).
 - **Credits and makeups** opens with "Credit balance" (the API's `creditsAvailable`) and
   "Makeup sessions available" tiles; a credit without an expiry says "Ask the front desk when your
   credit expires." with DEC-058 in the fold.
@@ -74,13 +76,13 @@ sends no request. Route files under `app/` only re-export the screen's `*Route` 
   "Payment outcome being confirmed. Do not pay again." and `created` or `processing` reads
   "Payment processing" on every row, on the payment detail and on the balance or contribution it
   pays; neither is ever shown as received or failed. Only `action_required` reads "Payment needs
-  your action" (with the DEC-019 pending state for the provider's step), as the API's
+  your action" (with the payer's step: the card page or their bank), as the API's
   PaymentAttemptStatus states; a live attempt on a balance row and the same attempt on its detail
   read the same words (SPK-UX-010). "Check again" only reads; no test sees a command from it.
 - **A payment on its way blocks paying again** wherever it was started: a balance's `liveAttempt`
   (FIN-01) and, for a contribution, an unresolved attempt in `GET /me/payments?purpose=contribution`
   hide or disable paying until the API stops reporting it; in a release build the line still says
-  "Do not pay again" above the DEC-019 pending state. "Open the payment" is offered only for an
+  "Do not pay again" while no card is taken (DEC-019). "Open the payment" is offered only for an
   attempt the account's own payments list (`GET /me/payments?status=`): a co-guardian's payment on a
   shared balance says it may have been started by someone else, without a link that would end at
   "Not available". When the check for a contribution's payment fails, the list and the line say
@@ -136,9 +138,10 @@ sends no request. Route files under `app/` only re-export the screen's `*Route` 
 
 ## Values that are not the app's
 
-- Paying in the app: the payment provider is not selected (DEC-019, Technical lead/account
-  owners). Release builds say "Pay at the front desk for now." with the decision in the support
-  fold; development builds use the API's fake provider.
+- Paying in the app: the payment provider is not selected (**Pending decision** DEC-019, Technical
+  lead/account owners). Until the API says that it takes cards, the screens say "Pay at the front
+  desk for now." with the decision in the support fold; development builds use the API's fake
+  provider.
 - Retrying a failed installment or changing the payment method from the app: not built by the API
   (DEC-019 and a retry policy); the screen says the facility collects it.
 - Credit expiry and permitted uses (DEC-058, POL-010, POL-035), overpayment handling (DEC-008,

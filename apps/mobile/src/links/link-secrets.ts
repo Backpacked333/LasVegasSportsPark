@@ -66,6 +66,18 @@ export function forgetLinkSecret(kind: LinkSecretKind, id?: string): void {
 }
 
 /**
+ * Forgets the secret only while it is still `expectedToken`: a newer link opened while the command
+ * that made the old one unnecessary was running is kept.
+ */
+export function forgetLinkSecretIfUnchanged(
+  kind: LinkSecretKind,
+  expectedToken: string,
+  id?: string,
+): void {
+  if (readLinkSecret(kind, id) === expectedToken) forgetLinkSecret(kind, id);
+}
+
+/**
  * The session changed: `null` when nobody is signed in now (signed out, or no stored session),
  * otherwise the signed-in session. Secrets of any other account are dropped, including those kept
  * through an expiry for an account other than this one; secrets opened while nobody was signed in

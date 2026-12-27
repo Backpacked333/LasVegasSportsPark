@@ -11,6 +11,7 @@ const EMPTY: DeliverySummary = {
   unknown: 0,
   revoked: 0,
   skipped: 0,
+  postponed: 0,
 };
 
 /**

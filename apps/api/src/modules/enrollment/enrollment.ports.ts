@@ -47,7 +47,8 @@ export interface EnrollmentPort {
   /**
    * Active (pending or confirmed) enrollments and session bookings per participant, each person
    * separately so arrival for one child never implies another (entry, SPK-ENTRY, SPK-AT-015).
-   * Bookings are limited to the window when one is given.
+   * Bookings are limited to the window when one is given. What was registered under a record merged
+   * into the person since is theirs (SPK-IAM-007).
    */
   participationsOf(
     organizationId: string,
@@ -252,19 +253,25 @@ export interface MembershipPricingPort {
 }
 export const MEMBERSHIP_PRICING_PORT = Symbol('MEMBERSHIP_PRICING_PORT');
 
-/** A participant a session expects, with the add-ons bought for that day (SPK-PAY-014). */
+/** A participant a session expects (SPK-ENTRY-001), with the add-ons bought for that day (SPK-PAY-014). */
 export interface ExpectedAtSession {
   participantPersonId: string;
-  enrollmentId: string;
+  /** What brings them: the offering's registration, or a booking of this one session. */
+  via: 'enrollment' | 'booking';
+  /** The registration, when `via` is `enrollment`. */
+  enrollmentId: string | null;
+  /** The session booking (makeup, trial, pickup, package or membership), when `via` is `booking`. */
+  bookingId: string | null;
   addons: Array<{ addonId: string; code: string; name: string }>;
 }
 
 /**
- * Who a session of an offering expects (SPK-PAY-014, proposed amendment PA-03), for the entry
- * module's attendance read: the participants of confirmed registrations whose day selection
- * includes the session (a registration without a selection attends every session), each with the
- * add-ons for that day. Organization-scoped; unknown ids answer []. The caller decides whether
- * `price_tiers_addons` is on and who may read the answer.
+ * Who a session of an offering expects (SPK-ENTRY-001, SPK-PAY-014, proposed amendment PA-03), for
+ * the entry module's attendance read: the participants of confirmed registrations whose day
+ * selection includes the session (a registration without a selection attends every session), and
+ * those with a confirmed booking of this session, once per person. Add-ons for the day are named
+ * only while the organization has `price_tiers_addons` on. Organization-scoped; unknown ids answer
+ * []. The caller decides who may read the answer.
  */
 export interface SessionRosterPort {
   expectedAtSession(
@@ -273,6 +280,8 @@ export interface SessionRosterPort {
     sessionId: string,
     trx?: Trx,
   ): Promise<ExpectedAtSession[]>;
+  /** People with a confirmed booking of the one session (pickup, trial, makeup), in id order. */
+  bookedAtSession(organizationId: string, sessionId: string, trx?: Trx): Promise<string[]>;
 }
 export const SESSION_ROSTER_PORT = Symbol('SESSION_ROSTER_PORT');
 

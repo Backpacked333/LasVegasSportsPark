@@ -48,7 +48,14 @@ PGlite and PostgreSQL (`TEST_DATABASE_URL`). Statements below are **verified** u
   SPK-STAFF-005).
 - Outbox handlers (idempotent under replay, writes through `ctx.trx`):
   `workforce.follow_fixture` (`competition.fixture_changed`: rescheduled → assignments retimed;
-  canceled/postponed/unscheduled → live assignments withdrawn), `workforce.follow_event`
+  canceled/postponed/unscheduled → live assignments withdrawn),
+  `workforce.declare_fixture_officials` (`competition.fixture_changed`: a scheduled game whose
+  schedule plan names `officialsPerGame` gets one must-be-accepted `referee` requirement of that
+  count, 0 when the games need none (`required_count` 0: nothing to cover, so the game can be
+  ready); a game added by hand or a replay takes the number of its division's latest plan, else its
+  season's; one that exists, staff edits included, is never touched; a canceled game has the one this
+  handler made retired, `fixture-staffing-follow-up.ts`,
+  `__tests__/fixture-officials.spec.ts`), `workforce.follow_event`
   (`scheduling.event_changed` for event targets: the event's current state, read in the
   handler's transaction, decides — canceled → withdrawn, otherwise retimed to its current times —
   so a late or reordered delivery never retimes back to an older time, §4.12, §4.6),
@@ -120,6 +127,8 @@ Invariants enforced by the database (tests in `__tests__/workforce-schema.spec.t
   refuses inserting, or moving into, `proposed/offered/accepted` an assignment whose target and
   role have a retired requirement (it reads the requirement `FOR SHARE`, so a racing retirement
   either sees the assignment or refuses it). The delete guard stays.
+- Who made an offer (`0781_workforce_assignment_offered_by.sql`): `offered_by_person_id` is a
+  person of the organization and set only on an assignment that was offered.
 - Assignment identity (`0706_workforce_assignment_identity_immutable.sql`, WRK-02, R2-SCHEMA-06):
   trigger `assignments_zz_identity_immutable` (every `UPDATE`) refuses any change to the id,
   person, kind, target (type, id, fixture, offering session, offering), role, slot or replaced
@@ -309,13 +318,15 @@ carries its previous times), `workforce.assignment_uncovered`,
 `workforce.fee_decided`, `workforce.fees_exported`. Payloads carry identifiers and instants only.
 `workforce.requirement_changed` carries `retiredAt` (WRK-02; null while in force). Handlers this
 module registers on its own and identity's events: `workforce.assignment_offer_notice`
-(`workforce.assignment_changed`, WRK-04) and `workforce.follow_person_merge`
-(`identity.persons_merged`, WRK-05), both with failure owner `scheduler`.
+and `workforce.assignment_declined_notice` (`workforce.assignment_changed`, WRK-04) and
+`workforce.follow_person_merge` (`identity.persons_merged`, WRK-05), all with failure owner
+`scheduler`.
 
 ## Policy settings (WRK-06; values pending DEC-011 / POL-033, DEC-052)
 
 The mechanisms are **verified**; every value is **pending** operator decision DEC-011 / POL-033
-and has **no default** (rule K-00 (i)). Each is a module setting (`workforce.settings.ts`, IF-43),
+and has **no default** (rule K-00 (i)), except the safeguarding check of people who work with children, whose
+default warns. Each is a module setting (`workforce.settings.ts`, IF-43),
 read from the environment and validated at boot (a malformed value refuses boot); an absent value
 applies the conservative behaviour below (`__tests__/policy-settings.spec.ts`,
 `workforce.shared.spec.ts`). A facility may override the turnaround per kind and the escalation
@@ -329,6 +340,17 @@ window through `facilities.settings.workforce` (`turnaroundMinutes.<kind>`,
 | `WORKFORCE_UNCOVERED_ESCALATION_HOURS`       | a required slot left uncovered by a decline or withdrawal raises `workforce.uncovered_assignment` at once, however far away the start is                      | it is raised only when the activity starts within that many hours                                                                                                                        |
 | `WORKFORCE_ACCESS_TRAILING_HOURS`            | time-bounded access (temporary/substitute work) ends with the activity                                                                                        | access ends that many hours after the activity                                                                                                                                           |
 | `WORKFORCE_OFFICIAL_MAX_ASSIGNMENTS_PER_DAY` | unchecked                                                                                                                                                     | a further acceptance of an official assignment starting on the same facility-local day answers `VALIDATION_FAILED` with `details.code = OFFICIAL_DAILY_LIMIT`                            |
+| `WORKFORCE_SAFEGUARDING_QUALIFICATION_KIND`  | work at a children's session is checked for `background_check`                                                                                                | that qualification kind instead                                                                                                                                                          |
+| `WORKFORCE_SAFEGUARDING_ENFORCEMENT`         | `warn`: the assignment is made and says what is missing                                                                                                       | `block`: it is refused (`ELIGIBILITY_FAILED`)                                                                                                                                            |
+
+**People who work with children** (SPK-READY-004, SPK-STAFF-001; **Verified** `__tests__/safeguarding.spec.ts`). An
+assignment of any kind (coach, supervisor, organizer, official) at a session, or an event behind
+one, whose program is not for adults only is asked for the
+safeguarding qualification above, held, verified and valid at the start. `GET /v1/assignment-safeguarding`
+answers before assigning; the assignment's `warnings` and audit record say it when it is made; the
+list carries `safeguarding` per assignment, so a gap stays visible afterwards. Games and
+adult programs are not asked. Whether an unchecked person is refused is the owner's decision; until
+then the default warns.
 
 Supervisors and organizers have no turnaround setting (none is required). Still **proposed**
 (permission matrix C.8 proposal, pending POL-033): who approves fees (finance operator, general
@@ -414,6 +436,15 @@ timezone }` from the kernel `FacilityDirectory`, one directory read per response
     `assignment_offer` notice is not a superseded kind in the communications policy, so it is
     still delivered, before the cancellation that follows it.
 
+  Handler `workforce.assignment_declined_notice` on the same event tells **who made the offer**
+  that it was declined (kind `assignment_offer`, subject `declined_assignment`, a key of its own
+  derived from the event id): the activity, its time and whether the place is open, with a link to
+  the assignment's staff page, which offers the place to the next person. The reason stays on that
+  page. The offer's maker is `assignments.offered_by_person_id` (migration 0781; who created the
+  assignment for offers made before it) while that person has an active account and still holds a
+  role that assigns work at the facility; otherwise the league managers of the facility are told
+  (for a session or another event the program managers as well).
+
   The slot, facility and times are read from the assignment row in the handler's transaction,
   never from the payload, so a late delivery never states a time that no longer holds (§4.12).
   The status of earlier notices is read through `NotificationsService.load` (never the
@@ -421,7 +452,7 @@ timezone }` from the kernel `FacilityDirectory`, one directory read per response
   injected `COMMUNICATIONS_POLICY`. Limit (verified by reading, not tested): the status read is
   not locked, so a move notice dispatched in the instant between that read and the new notice's
   queueing is pointed at the new notice, which then names the time told before it. The text
-  names the role, slot, activity, facility and the facility-local time with its zone;
+  names the role, activity, facility and the facility-local time as people write it, with PST or PDT;
   `detailsBefore`/`detailsAfter` carry the fields clients read for schedule notices (`title`,
   `status`, `scheduledStart`, `scheduledEnd`, `timezone`, `facilityId`, `resources: []`) plus a
   facility-local `summary`, `role` and `slot`, so a client's "over already" expiry applies to
@@ -505,7 +536,30 @@ Verified in `__tests__/open-slot-candidates.spec.ts`:
   `safeguarding_missing|unverified|expired` (warning; a requirement that names the kind still
   blocks), from the qualification kinds named by the settings
   `WORKFORCE_OFFICIAL_GRADE_QUALIFICATION_KIND` and `WORKFORCE_SAFEGUARDING_QUALIFICATION_KIND`.
-  Unset (the default, DEC-011 pending), candidates name neither.
+  Unset (DEC-011 pending), candidates name no grade, and safeguarding only for work with children
+  (see "Policy settings").
 - `GET /v1/assigned-staff?targetType=&targetIds=` (`workforce.view_assignments`) and the exported
   `AssignedStaffService.assignedTo`: accepted or completed assignments per activity with display
   names (the arrival screen's session coach); facilities the viewer may not see are left out.
+
+## The coaches of a published activity, for a customer (parent app M 3d) — verified 2026-12-12
+
+`GET /v1/offerings/{id}/coaches` (`OfferingCoachesService`, contract
+`packages/contracts/src/api/workforce-offering-coaches.ts`): who coaches a published activity,
+for the activity page's "Coach Ana Ruiz · Coaches Maya's team". A recorded fact, so no capability
+switch; no table changed.
+
+- **What is read:** the assignments of kind coach in `accepted` or `completed` on the offering's
+  scheduled sessions (`AssignedStaffService`), per person: the display name and how many of those
+  sessions they take. Proposed and offered assignments never count. Nothing else about the coach
+  leaves: no person id, no contact detail, no grade, no pay (§4.14).
+- **Who may read:** any signed-in person of the organization, for an offering the catalog shows
+  them (`OfferingsService.get`, so an unpublished offering is NOT_FOUND for a customer exactly as
+  on the activity page); signed out is refused. Staff reading a draft get an empty list: only
+  published activities name coaches.
+- **"Coaches <child>'s team":** `coachesTeamsOf` lists a team only when the coach is its captain or
+  co-captain _and_ a person the reader holds authority over (or the reader) is on it, read through
+  competition's `MyCompetitionService` and `TeamAuthority`. A team of somebody else's child is never
+  listed.
+
+**Verified:** `__tests__/offering-coaches.spec.ts` (4 tests).

@@ -58,6 +58,14 @@ export function fixtureEntry(fixture: FixtureDetail): TodayEntry | null {
   };
 }
 
+/**
+ * Whether the facility called it off (SPK-AT-009): a canceled session or game stays in the lists,
+ * marked "Canceled", but nobody has to be anywhere for it, so it is never "next" and never clashes.
+ */
+export function isCanceled(entry: TodayEntry): boolean {
+  return (entry.type === 'session' ? entry.item.status : entry.fixture.status) === 'canceled';
+}
+
 /** Milliseconds since the epoch of an ISO 8601 instant with offset (contracts `Instant`). */
 export function instant(iso: string): number {
   return Date.parse(iso);
@@ -81,13 +89,13 @@ export function mergeEntries(
   );
 }
 
-/** The first entry that has not ended (ongoing or upcoming); fixtures only while still to play. */
+/** The first entry that has not ended (ongoing or upcoming) and is still to take place. */
 export function nextEntry(entries: readonly TodayEntry[], now: Date): TodayEntry | null {
   return (
     entries.find(
       (e) =>
         new Date(e.end).getTime() > now.getTime() &&
-        (e.type === 'session' || UPCOMING_FIXTURE.has(e.fixture.status)),
+        (e.type === 'session' ? !isCanceled(e) : UPCOMING_FIXTURE.has(e.fixture.status)),
     ) ?? null
   );
 }
@@ -111,6 +119,38 @@ export function groupEntriesByDay(entries: readonly TodayEntry[]): EntryDay[] {
     day.entries.push(entry);
   }
   return [...days.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/**
+ * What makes two entries one happening: the same session (two children in Little Kickers get one
+ * calendar item each), or the same game. Pure.
+ */
+export function occurrenceKey(entry: TodayEntry): string {
+  if (entry.type === 'fixture') return entry.id;
+  const item = entry.item;
+  return item.sessionId
+    ? `session:${item.sessionId}`
+    : `offering:${item.offeringId}:${instant(item.start)}:${item.kind}`;
+}
+
+/**
+ * Entries of the same happening as one, in order, each with everyone it is for (family
+ * walkthrough issue 1: a class both children attend is one row naming both, never one row per
+ * child or one child only). The first entry of a happening stands for it.
+ */
+export function groupOccurrences(
+  entries: readonly TodayEntry[],
+  teams: readonly MyTeamEntry[] | undefined,
+): { entry: TodayEntry; personIds: string[] }[] {
+  const out = new Map<string, { entry: TodayEntry; personIds: string[] }>();
+  for (const entry of entries) {
+    const key = occurrenceKey(entry);
+    const ids = entryPersonIds(entry, teams);
+    const known = out.get(key);
+    if (known) known.personIds = [...new Set([...known.personIds, ...ids])];
+    else out.set(key, { entry, personIds: ids });
+  }
+  return [...out.values()];
 }
 
 /** The people an entry is for: the calendar's participant, or the viewer's members of the team. */
@@ -145,6 +185,7 @@ export function fixtureOverlaps(
     for (let j = i + 1; j < entries.length; j += 1) {
       const b = entries[j] as TodayEntry;
       if (a.type === 'session' && b.type === 'session') continue;
+      if (isCanceled(a) || isCanceled(b)) continue;
       if (!(instant(a.start) < instant(b.end) && instant(b.start) < instant(a.end))) continue;
       const people = entryPersonIds(b, teams);
       const shared = entryPersonIds(a, teams).filter((p) => people.includes(p));

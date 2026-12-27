@@ -1346,11 +1346,12 @@ export const METRICS: readonly MetricSpec[] = [
     businessQuestion: 'What does the facility sell, by product line?',
     grain: 'product line x currency',
     numerator:
-      'Line totals (approved taxes and fees included, as charged) of registration order lines of fulfilled orders, by offering kind, and of point-of-sale lines in effect of paid sales, by product kind',
+      'Line totals (approved taxes and fees included, as charged) of registration order lines of fulfilled orders, by offering kind, of team fees and other charges that belong to no order, by kind of charge, and of point-of-sale lines in effect of paid sales, by product kind',
     denominator: 'Sales of every product line in the same currency (share)',
-    timeBasis: `${PERIOD_LOCAL}; registration lines by fulfillment instant, point-of-sale lines by the instant the sale was paid`,
+    timeBasis: `${PERIOD_LOCAL}; registration lines by fulfillment instant, charges by the instant they were charged, point-of-sale lines by the instant the sale was paid`,
     exclusions: [
       'unfulfilled, pending or canceled orders; open or voided point-of-sale sales',
+      'what was not paid of a canceled charge; charges for which no facility is known; opening balances brought over by an import',
       'point-of-sale lines superseded by a quantity change or removed before payment',
       'refunds and returns are not netted (MET-110; registration refunds: payment reconciliation)',
       'receipts and payment volume are not sales (G6, SPK-PAY-011)',
@@ -1364,13 +1365,15 @@ export const METRICS: readonly MetricSpec[] = [
   },
   {
     key: 'MET-110',
-    name: 'Point-of-sale returns by product line',
+    name: 'Returns and money given back by product line',
     reports: ['sales_by_product_line'],
-    businessQuestion: 'How much of what was sold at the register was returned, by product line?',
+    businessQuestion:
+      'How much of what was sold at the register or charged without an order was returned or given back, by product line?',
     grain: 'product line x currency',
-    numerator: 'Amounts of returned point-of-sale lines, by the kind of the line returned',
+    numerator:
+      'Amounts of returned point-of-sale lines, by the kind of the line returned, and money given back of team fees and other charges, by kind of charge',
     denominator: 'none (adjustment shown beside MET-109, never netted)',
-    timeBasis: `${PERIOD_LOCAL}; by the instant of the return`,
+    timeBasis: `${PERIOD_LOCAL}; by the instant of the return or the refund`,
     exclusions: [
       'a card return whose refund is not final still counts here as returned goods; its refund state is in the payment reconciliation report',
     ],

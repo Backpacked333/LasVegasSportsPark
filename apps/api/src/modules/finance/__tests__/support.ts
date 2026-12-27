@@ -35,6 +35,8 @@ import {
   FAKE_PAYMENTS_PROVIDER,
   FAKE_PAYMENTS_SIGNATURE_HEADER,
   FakePaymentProvider,
+  type FakePaymentTokens,
+  FakeSetupTokens,
 } from '../providers/fake-payment.provider';
 import { withStage3Doubles } from './stage3-doubles';
 
@@ -225,6 +227,25 @@ export function provider(t: TestApp): FakePaymentProvider {
 
 export function worker(t: TestApp): FinanceWorker {
   return t.app.get(FinanceWorker);
+}
+
+/**
+ * How a payment plan is paid (SPK-PAY-006, SPK-PAY-017): with a card `actor` saved, because the
+ * later installments charge it. `next` is what the card's next charge does.
+ */
+export async function savedCard(
+  t: TestApp,
+  actor: Actor,
+  next?: (typeof FakePaymentTokens)[keyof typeof FakePaymentTokens],
+): Promise<{ method: 'saved'; paymentMethodId: string }> {
+  await t.enableCapability('saved_payment_methods');
+  const res = await post(t, '/v1/me/payment-methods', actor.header, {
+    setupToken: FakeSetupTokens.visa,
+  });
+  if (res.status !== 201 || res.body.status !== 'active')
+    throw new Error(`card ${res.status} ${JSON.stringify(res.body)}`);
+  if (next) provider(t).scriptPayments(next);
+  return { method: 'saved', paymentMethodId: res.body.id as string };
 }
 
 /** Posts a signed provider webhook as the provider would. */

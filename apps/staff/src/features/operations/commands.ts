@@ -136,6 +136,11 @@ export function useKeyedCommands(options: { invalidate?: readonly (readonly unkn
       resend,
       reset,
       outcome: (key: string): KeyedOutcome => outcomes[key] ?? IDLE,
+      /** Every key whose last answer was a failure, with it. */
+      failures: (): [string, ApiError][] =>
+        Object.entries(outcomes).flatMap(([key, o]): [string, ApiError][] =>
+          o.status === 'error' && o.error ? [[key, o.error]] : [],
+        ),
       anyPending: Object.values(outcomes).some((o) => o.status === 'pending'),
     }),
     [run, resend, reset, outcomes],

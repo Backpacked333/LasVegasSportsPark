@@ -5,7 +5,8 @@
  * The eligible replacements come from the entitlement: its eligible offerings
  * (`GET /v1/offerings/{id}`) and the published offerings of its eligible programs
  * (`GET /v1/offerings?programId=`). Choosing one lists its upcoming scheduled sessions
- * (`GET /v1/offerings/{id}/sessions`); "Book this session" sends
+ * (`GET /v1/offerings/{id}/sessions`) without those the participant is already registered for
+ * (`GET /v1/enrollments`; the API refuses them too); "Book this session" sends
  * `POST /v1/makeup-entitlements/{id}/redeem` with `expectedRevision` and one idempotency key per
  * intent. The database enforces the redemption limit, so two guardians booking at once can never
  * both use the last makeup: the loser reads "Not available: already redeemed" (SPK-AT-020).
@@ -52,8 +53,10 @@ import { SupportDetails } from '../../ui/SupportDetails';
 
 /** Why the API refused a redemption, in the customer's words (SPK-AT-020). */
 export function redemptionRefusal(error: ApiError): string | null {
-  if (error.code !== 'RESOURCE_CONFLICT') return null;
   const details = (error.details ?? {}) as { code?: unknown; status?: unknown };
+  if (error.code === 'CAPACITY_UNAVAILABLE') return 'This session is full: choose another one';
+  if (error.code === 'DUPLICATE_ENTITLEMENT') return 'Already booked: choose another session';
+  if (error.code !== 'RESOURCE_CONFLICT') return null;
   if (details.code === 'MAKEUP_REDEMPTION_LIMIT') return 'Not available: already redeemed';
   if (details.code === 'MAKEUP_NOT_REDEEMABLE') {
     if (details.status === 'exhausted') return 'Not available: already redeemed';
@@ -109,10 +112,22 @@ function RedeemForm({ makeup, reload }: { makeup: MakeupEntitlement; reload: () 
     enabled: offeringId !== null,
   });
 
+  const registrations = useApiQuery({
+    path: '/enrollments',
+    request: { query: { participantPersonId: makeup.participantPersonId, limit: 50 } },
+  });
+
   if (booking) return <Booked booking={booking} />;
 
-  const upcoming = (sessions.data ?? []).filter(
+  const scheduled = (sessions.data ?? []).filter(
     (s) => s.status === 'scheduled' && !hasPassed(s.scheduledStart, now),
+  );
+  // A makeup is for another session, never for one the participant comes to anyway.
+  const registered = (registrations.data?.items ?? []).filter(
+    (e) => e.offeringId === offeringId && (e.status === 'confirmed' || e.status === 'pending'),
+  );
+  const upcoming = scheduled.filter(
+    (s) => !registered.some((e) => !e.selectedSessionIds || e.selectedSessionIds.includes(s.id)),
   );
 
   const submit = async (body: {
@@ -214,10 +229,18 @@ function RedeemForm({ makeup, reload }: { makeup: MakeupEntitlement; reload: () 
                 query={sessions}
                 label="sessions"
                 isEmpty={() => upcoming.length === 0}
-                empty={{
-                  title: 'No upcoming sessions',
-                  description: 'This activity has no upcoming session to book. Choose another.',
-                }}
+                empty={
+                  scheduled.length > 0
+                    ? {
+                        title: 'No other session here',
+                        description: `${nameOf(makeup.participantPersonId)} is already registered for every session of this activity. Choose another activity, or ask the front desk where the makeup can be used.`,
+                      }
+                    : {
+                        title: 'No upcoming sessions',
+                        description:
+                          'This activity has no upcoming session to book. Choose another.',
+                      }
+                }
                 unavailableOffline={['booking a makeup session']}
               >
                 {() => (

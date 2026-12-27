@@ -443,7 +443,8 @@ export async function seedRegistrations(
     });
   };
   await optional(ctx, 'the declined card payment', () =>
-    troubled('grove', FakePaymentTokens.decline, catalog.perSessionClass),
+    // Mateo is 7: the class for ages 5 to 8 (the per-class one is for ages 8 to 12).
+    troubled('grove', FakePaymentTokens.decline, catalog.termClass),
   );
   await optional(ctx, 'the payment with an unknown outcome', () =>
     troubled('isle', FakePaymentTokens.timeout, catalog.termClass),

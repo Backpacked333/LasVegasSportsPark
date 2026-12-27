@@ -5,8 +5,8 @@ import {
   createOfferingFixture,
   createProgramFixture,
 } from '../../modules/catalog';
+import { savedCard } from '../../modules/finance/__tests__/support';
 import { BOOKING_LIFECYCLE_JOB } from '../../modules/enrollment/services/enrollment-jobs';
-import { FakePaymentTokens } from '../../modules/finance';
 import { EventsService, createScheduledEvent, seedResource } from '../../modules/scheduling';
 import {
   adult,
@@ -374,7 +374,8 @@ describe('SPK-COND-003: rentals in request mode and recurring with a deposit (as
     const checkout = await ok<{ status: string; orderId: string }>(
       post(t, '/v1/registration-checkouts', customer.header, {
         quoteId: quote.id,
-        payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+        // The balance is charged later, so the deposit is paid with a card the customer saved.
+        payment: await savedCard(t, customer),
         // SPK-PAY-006: the customer authorizes the scheduled balance explicitly
         authorizeFutureInstallments: true,
       }),

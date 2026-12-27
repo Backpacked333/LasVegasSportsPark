@@ -14,6 +14,7 @@ import {
   type WaiverOverrideActivityRef,
 } from '@sportspark/contracts';
 import { json, type Db } from '@sportspark/db';
+import { sql } from 'kysely';
 import {
   AuditWriter,
   AuthorizationService,
@@ -31,6 +32,11 @@ import { PERSON_DIRECTORY_PORT, type PersonDirectoryPort } from '../../identity'
 import { EVENT_SCHEDULING_PORT, type EventSchedulingPort } from '../../scheduling';
 import { CatalogActions } from '../catalog.actions';
 import { CatalogEvents } from '../catalog.events';
+import {
+  CURRENT_PARTICIPATION_PORT,
+  lastDayIsOver,
+  type CurrentParticipationPort,
+} from '../catalog.ports';
 import { organizationOf } from '../catalog.shared';
 import { judgeWaiver } from '../waivers/waiver-rule';
 import { AcknowledgmentsService } from './acknowledgments.service';
@@ -60,6 +66,7 @@ export class WaiversService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
     @Inject(EVENT_SCHEDULING_PORT) private readonly scheduling: EventSchedulingPort,
+    @Inject(CURRENT_PARTICIPATION_PORT) private readonly participation: CurrentParticipationPort,
     private readonly uow: UnitOfWork,
     private readonly authorization: AuthorizationService,
     private readonly audit: AuditWriter,
@@ -80,7 +87,8 @@ export class WaiversService {
   /**
    * A person's waivers (staff; the person; a guardian holding complete_forms). Anyone else gets
    * the answer an unknown person gets (§4.10). Every waiver family with a version in force is
-   * listed, and every family the person ever accepted, each judged now.
+   * listed, and every family the person ever accepted, each judged now; `needed` says whether
+   * something the person is in at the moment asks for it.
    */
   async personWaivers(principal: Principal, personId: string): Promise<PersonWaivers> {
     const organizationId = organizationOf(principal);
@@ -103,6 +111,7 @@ export class WaiversService {
     );
     const staff = principal.kind === 'staff' || principal.kind === 'system';
     const overrides = staff ? await this.overridesOf(organizationId, personId) : [];
+    const needed = await this.neededKeys(organizationId, personId, at);
     const waivers: PersonWaiver[] = [];
     for (const [policyKey, family] of families) {
       const history = (accepted ?? [])
@@ -113,6 +122,7 @@ export class WaiversService {
       waivers.push({
         ...judgeWaiver({ policyKey, at, inForce: family.inForce, acceptances: history }),
         title: family.title,
+        needed: needed === null ? null : needed.has(policyKey),
         history,
         overrides: overrides.filter((o) => o.policyKey === policyKey),
       });
@@ -367,6 +377,38 @@ export class WaiversService {
       }
       return this.describeRequired(organizationId, offeringId, trx);
     });
+  }
+
+  /**
+   * The waivers the person's current registrations, reservations and team places require
+   * (SPK-REG-011); null when nobody can say what the person takes part in.
+   */
+  private async neededKeys(
+    organizationId: string,
+    personId: string,
+    at: Date,
+  ): Promise<Set<string> | null> {
+    const now = await this.participation.offeringsOf(organizationId, personId, at);
+    if (!now) return null;
+    const ids = [...new Set([...now.registered, ...now.reserved])];
+    if (ids.length === 0) return new Set();
+    const rows = await this.db
+      .selectFrom('offering_required_waivers as w')
+      .innerJoin('offerings as o', (join) =>
+        join
+          .onRef('o.organization_id', '=', 'w.organization_id')
+          .onRef('o.id', '=', 'w.offering_id'),
+      )
+      .select(['w.policy_key', 'o.id', sql<string>`o.ends_on::text`.as('ends_on')])
+      .where('w.organization_id', '=', organizationId)
+      .where('w.offering_id', 'in', ids)
+      .execute();
+    const reserved = new Set(now.reserved);
+    return new Set(
+      rows
+        .filter((r) => reserved.has(r.id) || !lastDayIsOver(r.ends_on, at))
+        .map((r) => r.policy_key),
+    );
   }
 
   /** The waiver keys an offering requires, in key order (the offering snapshot's port field). */

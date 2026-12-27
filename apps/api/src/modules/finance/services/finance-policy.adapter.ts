@@ -187,15 +187,14 @@ export class FinancePolicyAdapter implements FinancePolicyPort {
           kind: 'charge',
           amountMinor: to - from,
           currency,
-          explanation: 'The new place costs more: the difference is charged (proposed, DEC-009).',
+          explanation: 'The new place costs more: the difference is charged.',
           policyVersionId: null,
         }
       : {
           kind: 'credit',
           amountMinor: from - to,
           currency,
-          explanation:
-            'The new place costs less: the difference becomes a credit (proposed, DEC-009).',
+          explanation: 'The new place costs less: the difference becomes a credit.',
           policyVersionId: null,
         };
   }
@@ -221,6 +220,15 @@ export class FinancePolicyAdapter implements FinancePolicyPort {
         : null;
     const uniformNote =
       extras.uniformMinor > 0 ? ' The uniform is not part of this amount; finance reviews it.' : '';
+    // What the share is taken of, stated so a screen shows the add-ons in it (tour issue 2-11).
+    const basis =
+      charged && charged.amountMinor > 0
+        ? {
+            placeMinor: place?.amountMinor ?? 0,
+            addonsMinor: extras.addonsMinor,
+            uniformMinor: extras.uniformMinor,
+          }
+        : null;
     if (!charged || charged.amountMinor === 0 || charged.currency === null) {
       if (extras.uniformMinor > 0) {
         return {
@@ -265,17 +273,22 @@ export class FinancePolicyAdapter implements FinancePolicyPort {
               extras.addonsMinor > 0 ? ', the add-ons included' : ''
             }.` + uniformNote,
           policyVersionId: policy?.id ?? null,
+          ...(basis ? { basis } : {}),
         };
       }
     }
+    // The words the family agreed to, so that they know what to expect before they cancel.
+    const rule = typeof content.text === 'string' ? content.text.trim().slice(0, 600) : '';
     return {
       kind: 'review_required',
       amountMinor: null,
       currency: charged.currency,
       explanation:
-        'The cancellation policy states no refund or credit share; finance reviews it.' +
-        uniformNote,
+        (rule
+          ? `The park decides the amount under its cancellation rule: “${rule}”`
+          : 'The cancellation policy sets no fixed amount; the park decides it.') + uniformNote,
       policyVersionId: policy?.id ?? input.cancellationPolicyVersionId,
+      ...(basis ? { basis } : {}),
     };
   }
 }

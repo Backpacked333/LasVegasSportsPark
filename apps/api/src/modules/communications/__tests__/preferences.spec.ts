@@ -65,7 +65,7 @@ describe('communication preferences (SPK-COMMS-007 essential vs promotional, SPK
       'operational.sms': false,
       'promotional.in_app': true,
       'promotional.push': false,
-      'promotional.email': true,
+      'promotional.email': false, // off until the person asks for it (SPK-COMMS-007)
       'promotional.sms': false,
     });
     const locked = res.body.preferences.find(
@@ -147,7 +147,7 @@ describe('communication preferences (SPK-COMMS-007 essential vs promotional, SPK
       body: 'Renew early for the returning-team discount.',
     });
     const promoAttempts = await attemptsOf(t.db, org, promotional.id);
-    expect(promoAttempts.map((a) => a.channel).sort()).toEqual(['in_app']); // email declined, push off by default
+    expect(promoAttempts.map((a) => a.channel).sort()).toEqual(['in_app']); // email and push off by default
 
     const essential = await composeAndDispatch(t.app, system, {
       kind: 'payment_attention',

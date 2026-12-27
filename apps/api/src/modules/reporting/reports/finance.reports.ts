@@ -44,6 +44,13 @@ function sumByCurrency<T>(
   return [...out.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
+/** Money taken at the desk that went back or was never there (MET-050), by what happened. */
+const DESK_TAKEN_BACK = {
+  void: 'Desk payments entered by mistake (not subtracted from receipts)',
+  returned_check: 'Checks returned by the bank (not subtracted from receipts)',
+  refund: 'Desk payments handed back (not subtracted from receipts)',
+} as const;
+
 /** The scope a reconciliation balances: its provider, or the facility whose cash drawer it counts. */
 function settlementScope(s: {
   kind: string;
@@ -296,6 +303,27 @@ export class FinanceReports {
         .orderBy('performed_at')
         .orderBy('settlement_id')
         .execute();
+      // SPK-PAY-011: a desk count that was counted again (finance 0693) stays listed, but its
+      // difference was put right, so it is in no total.
+      const recounted = new Set(
+        (
+          await ctx.db
+            .selectFrom('finance_recounted_counts_v')
+            .select('settlement_id')
+            .where('organization_id', '=', org)
+            .execute()
+        ).map((r) => r.settlement_id),
+      );
+      const standing = settlements.filter((s) => !recounted.has(s.settlement_id));
+      // SPK-PAY-012, MET-050: desk payments entered by mistake, returned checks and money handed
+      // back, by when it happened. Receipts are never edited, so this is a series beside them.
+      const takenBack = await ctx.db
+        .selectFrom('finance_desk_reversals_v')
+        .select(['kind', 'currency', 'amount_minor'])
+        .where('organization_id', '=', org)
+        .where('reversed_at', '>=', start)
+        .where('reversed_at', '<', end)
+        .execute();
       const receipts = await ctx.db
         .selectFrom('reporting_receipts_v')
         .select(['currency', 'amount_minor'])
@@ -387,7 +415,7 @@ export class FinanceReports {
       for (const s of settlements) {
         rows.push({
           section: 'settlements',
-          state: s.status,
+          state: recounted.has(s.settlement_id) ? 'recounted' : s.status,
           currency: s.currency,
           detail: settlementScope(s),
           count: 1,
@@ -524,7 +552,7 @@ export class FinanceReports {
           'MET-049',
           'Reconciliations with a discrepancy',
           'count',
-          settlements.filter((s) => s.status === 'discrepancy').length,
+          standing.filter((s) => s.status === 'discrepancy').length,
         ),
       );
       // Unnetted totals per currency, kind and scope (a provider, or a facility's cash drawer): a
@@ -533,7 +561,7 @@ export class FinanceReports {
         string,
         { currency: string; kind: string; scope: string; short: number; over: number; n: number }
       >();
-      for (const s of settlements) {
+      for (const s of standing) {
         const k = JSON.stringify([s.currency, s.kind, settlementScope(s)]);
         const g = scopes.get(k) ?? {
           currency: s.currency,
@@ -581,6 +609,20 @@ export class FinanceReports {
             dimensions: { series: 'receipts' },
           }),
         );
+      }
+      for (const kind of ['void', 'returned_check', 'refund'] as const) {
+        for (const [currency, c] of sumByCurrency(
+          takenBack.filter((r) => r.kind === kind),
+          (r) => r.currency,
+          (r) => Number(r.amount_minor),
+        )) {
+          values.push(
+            metricValue('MET-050', DESK_TAKEN_BACK[kind], 'minor_units', c.amount, {
+              currency,
+              dimensions: { series: 'desk_taken_back', kind },
+            }),
+          );
+        }
       }
       const posSeries = [
         {
@@ -695,6 +737,8 @@ export class FinanceReports {
         rows,
         disclosures: [
           'Receipts and sales are shown side by side and never combined; receipts are not revenue (SPK-PAY-011, rule G6).',
+          'Customer receipts count every payment as it was recorded. A desk payment entered by mistake, a returned check and money handed back at the desk are listed beside them by the day they happened, and are not subtracted from them (SPK-PAY-012).',
+          'A desk count that was counted again is listed as recounted and is in no total; the count that replaced it is (SPK-PAY-011).',
           'Point-of-sale money creates no receipt, so it is reported in its own series beside customer receipts and never added to them: card captures (settled card tenders by when they settled, and captures reported after a failed tender by when they were posted), drawer tenders (cash and external) and returns recorded, by when they were recorded (MET-050). A recorded return is not necessarily paid: cash and external returns are paid at the return, while a card return is paid back only when its refund attempt succeeds, so card returns are shown by the current state of that attempt (requested, processing, unknown, succeeded, failed or canceled, or reversed when the provider reported a succeeded refund failed: nothing went back) and an unknown refund stays unknown (SPK-PAY-007). Point-of-sale card payments are payment attempts (purpose pos_sale) shown separately inside MET-045; refunds of them (card returns, and late card captures given back) are refund attempts shown separately inside MET-047. Point-of-sale product sales are not order lines and are not in the sales series.',
           'An unknown outcome is never resolved by age (SPK-PAY-007).',
           'Payment attempts by state are those submitted to a provider in the period. Attempts never submitted have no submission instant: they are counted over all time at the request instant (section payment_attempts_never_submitted), not as part of the period (MET-045).',

@@ -18,18 +18,55 @@ import {
   SOLVER_STOPPED_BY,
   humanizeCode,
 } from '../../features/competition/labels';
+import { useApiQuery } from '../../api/useApiQuery';
 import { EntryName, RuleSetLabel } from '../../features/competition/names';
 import { OperationStatus } from '../../features/competition/OperationStatus';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 type SolverRun = Schema<'SolverRun'>;
 
+/**
+ * SPK-FIX-005: what became of the schedule draft the run made, read from the draft itself, since a
+ * run is opened again long after its draft was published or discarded.
+ */
+function RunDraft({ draftId }: { draftId: string }) {
+  const draft = useApiQuery({ path: '/schedule-drafts/{id}', request: { path: { id: draftId } } });
+  const status = draft.data?.status;
+  const link = (text: string) => <Link to={`/schedule/drafts/${draftId}`}>{text}</Link>;
+  if (status === 'published') {
+    return (
+      <p>
+        <StatusBadge tone="success" label="Published" /> The games were published from{' '}
+        {link('this schedule draft')}.
+      </p>
+    );
+  }
+  if (status === 'discarded') {
+    return (
+      <p>
+        <StatusBadge tone="neutral" label="Draft discarded" /> {link('The schedule draft')} of this
+        run was discarded; its games were not published from it.
+      </p>
+    );
+  }
+  return (
+    <p>
+      {status ? <StatusBadge tone="pending" label="Draft, not published" /> : null} The games are in
+      a schedule draft. {link('Review and publish the draft')}; current conflicts are checked again
+      there.
+    </p>
+  );
+}
+
 export function SolverRunView({
   run,
   entries,
+  timeZone,
 }: {
   run: SolverRun;
   entries: ReadonlyMap<string, { teamId: string }>;
+  /** The facility's zone: proposed games are shown in it (SPK-SCHED-008). */
+  timeZone: string | null;
 }) {
   const outcome = SOLVER_OUTCOME[run.outcome];
   const report = run.completenessReport;
@@ -62,6 +99,44 @@ export function SolverRunView({
           <dt>Candidates tried</dt>
           <dd>{explanation.candidatesTried}</dd>
         </div>
+        {explanation.occupiedStartTimes !== undefined ? (
+          <div>
+            <dt>Start times already taken</dt>
+            <dd>
+              {explanation.occupiedStartTimes === 0
+                ? 'None: the calendar was free'
+                : `${explanation.occupiedStartTimes} left out (other bookings, games or closures)`}
+            </dd>
+          </div>
+        ) : null}
+        {explanation.plannedElsewhere && explanation.plannedElsewhere.length > 0 ? (
+          <div>
+            <dt>Start times other divisions plan to use</dt>
+            <dd>
+              <ul>
+                {explanation.plannedElsewhere.map((d) => (
+                  <li key={`${d.scheduleDraftId}-${d.divisionId}`}>
+                    {d.divisionName}: {d.startTimes} left out for{' '}
+                    <Link to={`/schedule/drafts/${d.scheduleDraftId}`}>
+                      its unpublished schedule
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ) : null}
+        {explanation.teamRest ? (
+          <div>
+            <dt>Rest between a team&apos;s games</dt>
+            <dd>
+              {explanation.teamRest.applied} minutes
+              {explanation.teamRest.specified < explanation.teamRest.applied
+                ? ` (the plan asks for ${explanation.teamRest.specified}; the schedule accepts no less than ${explanation.teamRest.required})`
+                : ''}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>Rule-set version</dt>
           <dd>
@@ -71,7 +146,7 @@ export function SolverRunView({
         <div>
           <dt>Run</dt>
           <dd>
-            {formatInstant(run.startedAt)}
+            {formatInstant(run.startedAt, timeZone)}
             {run.dryRun ? ' (check only: no fixtures or draft created)' : ''}
           </dd>
         </div>
@@ -121,7 +196,9 @@ export function SolverRunView({
                     <span>{obligation.message}</span>
                     <span className="caption">
                       Owner: {humanizeCode(obligation.owner)} · Deadline:{' '}
-                      {obligation.deadline ? formatInstant(obligation.deadline) : 'none recorded'}
+                      {obligation.deadline
+                        ? formatInstant(obligation.deadline, timeZone)
+                        : 'none recorded'}
                     </span>
                   </div>
                 </li>
@@ -237,7 +314,9 @@ export function SolverRunView({
                     )}
                   </td>
                   <td>
-                    {game.scheduledStart ? formatInstant(game.scheduledStart) : 'No time found'}
+                    {game.scheduledStart
+                      ? formatInstant(game.scheduledStart, timeZone)
+                      : 'No time found'}
                   </td>
                 </tr>
               ))}
@@ -248,15 +327,12 @@ export function SolverRunView({
         <p>No proposal: nothing was created.</p>
       )}
 
-      {run.scheduleDraftId ? (
-        <p>
-          <StatusBadge tone="pending" label="Draft, not published" /> The proposal is open as
-          schedule draft {shortRef(run.scheduleDraftId)}. Review and publish it from{' '}
-          <Link to="/schedule">Schedule</Link>, where current conflicts are checked again.
-        </p>
-      ) : null}
+      {run.scheduleDraftId ? <RunDraft draftId={run.scheduleDraftId} /> : null}
       {run.fixtureIds.length > 0 ? (
-        <p>{run.fixtureIds.length} fixtures were created as obligations of this season.</p>
+        <p>
+          {run.fixtureIds.length === 1 ? '1 game was' : `${run.fixtureIds.length} games were`} added
+          to the season.
+        </p>
       ) : null}
       <OperationStatus operationId={run.operationId} />
     </section>

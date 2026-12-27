@@ -22,13 +22,16 @@ import type { RegistrationIntent } from './format';
  * - `team_invitation`: joining a known team needs the team's invitation (SCR-C-17).
  * - `session`: a trial or a pickup session is one participant in one session, with its own
  *   command (`POST /v1/trial-participations`, `POST /v1/session-bookings`; `SessionBooking.tsx`).
+ * - `team_entry`: a new team is entered with its own form (SCR-C-27, `POST /v1/team-entries`): a
+ *   basket line creates no team, so nobody is sent to pay for one.
  */
-export type IntentHandling = 'basket' | 'booking' | 'makeup' | 'team_invitation' | 'session';
+export type IntentHandling =
+  'basket' | 'booking' | 'makeup' | 'team_invitation' | 'session' | 'team_entry';
 
 export const INTENT_HANDLING: Record<RegistrationIntent, IntentHandling> = {
   individual_league: 'basket',
   youth: 'basket',
-  create_team_entry: 'basket',
+  create_team_entry: 'team_entry',
   membership: 'basket',
   package_purchase: 'basket',
   rental_request: 'booking',
@@ -83,4 +86,5 @@ export const HANDLING_NOTE: Record<Exclude<IntentHandling, 'basket'>, string> = 
   makeup: 'A makeup is booked from the makeup sessions you have (You, credits and makeups).',
   team_invitation: 'Joining a team uses the invitation the team sends you (You, invitations).',
   session: 'Choose the participant and the session on this screen.',
+  team_entry: 'Name the team on the next screen. No payment is taken then.',
 };

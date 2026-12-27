@@ -2,8 +2,17 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { ArrivalIssue, WaiverActivityRef } from '@sportspark/contracts';
 import { CLOCK, type Clock, type Trx } from '../../../kernel';
 import { POLICY_PORT, type PolicyPort } from '../../catalog';
-import { FIXTURE_PORT, ROSTER_PORT, type FixturePort, type RosterPort } from '../../competition';
+import {
+  ELIGIBILITY_PORT,
+  FIXTURE_PORT,
+  ROSTER_PORT,
+  playerMayPlay,
+  type EligibilityPort,
+  type FixturePort,
+  type RosterPort,
+} from '../../competition';
 import { ENROLLMENT_PORT, enrollmentAttendsSession, type EnrollmentPort } from '../../enrollment';
+import { PERSON_DIRECTORY_PORT, personRecordIds, type PersonDirectoryPort } from '../../identity';
 import type { EntryPolicy } from '../entry.policy';
 import { FINANCIAL_STANDING_PORT, type FinancialStandingPort } from '../entry.ports';
 import type { ResolvedActivity } from './activity-resolver';
@@ -28,12 +37,13 @@ const issue = (
 ): ArrivalIssue => ({ code, severity, message, nextAction, reference });
 
 /** The references a waiver override may have been recorded against for this activity. */
-function waiverActivities(activity: ResolvedActivity): WaiverActivityRef[] {
+export function waiverActivities(activity: ResolvedActivity): WaiverActivityRef[] {
   const refs: WaiverActivityRef[] = [];
   if (activity.detail.type === 'session' && activity.detail.sessionId) {
     refs.push({ type: 'offering_session', id: activity.detail.sessionId });
   }
-  if (activity.offeringId) refs.push({ type: 'offering', id: activity.offeringId });
+  const offeringId = activity.offeringId ?? activity.formsOfferingId;
+  if (offeringId) refs.push({ type: 'offering', id: offeringId });
   if (activity.schedulingEventId) {
     refs.push({ type: 'scheduling_event', id: activity.schedulingEventId });
   }
@@ -77,6 +87,8 @@ export function hasBlocking(issues: readonly ArrivalIssue[]): boolean {
  *     A participant registered for other days of the offering is `not_registered_for_session`,
  *     blocking, with the days they are registered for; the check-in is held like any other
  *     blocked arrival (there is no override: the day is registered or booked first).
+ *   - a player on a roster who may not play this game (a suspension, SPK-AT-013) is `may_not_play`,
+ *     blocking: the rule the referee's match sheet shows, and like it without the reason (§4.14).
  *   - required forms: each required policy version needs an active acknowledgment (catalog
  *     POLICY_PORT); a missing one blocks (MISSING_ACKNOWLEDGMENT category, §4.10).
  *   - required waivers (SPK-REG-011, proposed): each waiver family the offering requires is
@@ -97,7 +109,9 @@ export class ArrivalChecks {
     @Inject(POLICY_PORT) private readonly policies: PolicyPort,
     @Inject(FIXTURE_PORT) private readonly fixtures: FixturePort,
     @Inject(ROSTER_PORT) private readonly rosters: RosterPort,
+    @Inject(ELIGIBILITY_PORT) private readonly eligibility: EligibilityPort,
     @Inject(FINANCIAL_STANDING_PORT) private readonly finance: FinancialStandingPort,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly people: PersonDirectoryPort,
   ) {}
 
   async evaluate(
@@ -123,11 +137,19 @@ export class ArrivalChecks {
         trx,
       );
       if (!acknowledged) {
+        // A required form is a policy version this activity's offering asks for (SPK-REG-009): it
+        // is the activity's own, unlike a waiver family accepted once for every activity that
+        // requires it (SPK-REG-011). The message names the form and the activity, so staff and
+        // the family can tell the two apart (tour issue 4-1).
+        const form = await this.policies.getPolicyVersion(organizationId, formId, trx);
+        const activityName = activity.offeringName ?? activity.title;
         issues.push(
           issue(
             'missing_acknowledgment',
             'blocking',
-            'A required form has not been acknowledged for this participant.',
+            form
+              ? `"${form.title}", a form ${activityName} requires, has not been signed for this participant.`
+              : `A form ${activityName} requires has not been signed for this participant.`,
             'complete_acknowledgment',
             { type: 'policy_version', id: formId },
           ),
@@ -239,7 +261,8 @@ export class ArrivalChecks {
   /**
    * The person's participation basis for the activity (confirmed or pending), or null when they
    * take no part in it. Used to scope what an assigned coach may act on (SPK-ENTRY-007, §4.14);
-   * reads the same facts as `evaluate`, without forms or finance.
+   * reads the same facts as `evaluate`, without forms, finance or whether a player may play (a
+   * roster of a game is asked for person by person).
    */
   async participationBasis(
     trx: Trx,
@@ -247,10 +270,9 @@ export class ArrivalChecks {
     personId: string,
     activity: ResolvedActivity,
   ): Promise<ParticipationBasis | null> {
-    const scratch: ArrivalIssue[] = [];
     return activity.detail.type === 'session'
-      ? this.sessionBasis(trx, organizationId, personId, activity, scratch)
-      : this.eventBasis(trx, organizationId, personId, activity, scratch);
+      ? this.sessionBasis(trx, organizationId, personId, activity, [])
+      : this.eventBasis(trx, organizationId, personId, activity, null);
   }
 
   private async sessionBasis(
@@ -345,9 +367,13 @@ export class ArrivalChecks {
     organizationId: string,
     personId: string,
     activity: ResolvedActivity,
-    issues: ArrivalIssue[],
+    issues: ArrivalIssue[] | null,
   ): Promise<ParticipationBasis | null> {
-    if (activity.personCommitments.includes(personId)) return { kind: 'event_commitment' };
+    // SPK-IAM-007: a commitment or a roster row keeps the id of a person merged into this one.
+    const ids = (await personRecordIds(this.people, organizationId, [personId], trx))(personId);
+    if (activity.personCommitments.some((id) => ids.includes(id))) {
+      return { kind: 'event_commitment' };
+    }
     if (activity.fixtureId) {
       const fixture = await this.fixtures.findFixture(organizationId, activity.fixtureId, trx);
       const entries = fixture ? [fixture.homeEntryId, fixture.awayEntryId] : [];
@@ -359,11 +385,37 @@ export class ArrivalChecks {
           activity.start,
           trx,
         );
-        const member = roster.find((m) => m.personId === personId);
-        if (member) return { kind: 'roster_membership', membershipId: member.membershipId };
+        const member = roster.find((m) => ids.includes(m.personId));
+        if (!member) continue;
+        const basis = { kind: 'roster_membership' as const, membershipId: member.membershipId };
+        if (!issues) return basis;
+        const { reasons } = await this.eligibility.evaluatePlayer(
+          organizationId,
+          entryId,
+          personId,
+          activity.start,
+          {
+            membershipStatus: member.status,
+            existingMembership: true,
+            fixtureId: activity.fixtureId,
+            timezone: activity.timezone,
+          },
+          trx,
+        );
+        if (!playerMayPlay(reasons)) {
+          issues.push(
+            issue(
+              'may_not_play',
+              'blocking',
+              'This player may not play this game. The league office can tell them why.',
+              'ask_league_office',
+            ),
+          );
+        }
+        return basis;
       }
     }
-    issues.push(
+    issues?.push(
       issue(
         'no_participation',
         'blocking',

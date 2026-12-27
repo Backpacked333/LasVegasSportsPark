@@ -1,8 +1,8 @@
 /**
  * Browser smoke tests for the staff dashboard (spec §4.1, SPK-UX-006): the built API with its
  * worker loops on an in-memory database and the development seed (`dev:all`), and the Vite dev
- * server proxying `/v1` to it. A smoke run in a real browser, not staff acceptance on the actual
- * workstations (§6.3).
+ * server proxying `/v1` to it; and the built site, for what only a release does (`offline.spec.ts`).
+ * A smoke run in a real browser, not staff acceptance on the actual workstations (§6.3).
  *
  *   pnpm build                                   # the API's dist/ (dev:all runs it)
  *   pnpm --filter @sportspark/staff e2e
@@ -15,6 +15,8 @@ import { defineConfig, devices } from '@playwright/test';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const API_PORT = 3190;
 const WEB_PORT = 5190;
+export const BUILT_SITE = 'http://localhost:5191';
+const BUILT_DIR = path.join(tmpdir(), 'sportspark-e2e-staff-site');
 export const SEED_SUMMARY = path.join(tmpdir(), `sportspark-e2e-seed-${API_PORT}.json`);
 
 export default defineConfig({
@@ -49,6 +51,16 @@ export default defineConfig({
       timeout: 120_000,
       reuseExistingServer: false,
       env: { SPORTSPARK_API_ORIGIN: `http://localhost:${API_PORT}` },
+    },
+    {
+      command: `pnpm exec vite build --emptyOutDir --outDir ${BUILT_DIR} && pnpm exec vite preview --outDir ${BUILT_DIR} --port ${new URL(BUILT_SITE).port} --strictPort`,
+      url: BUILT_SITE,
+      timeout: 180_000,
+      reuseExistingServer: false,
+      env: {
+        SPORTSPARK_API_ORIGIN: `http://localhost:${API_PORT}`,
+        VITE_API_SAME_ORIGIN: 'true',
+      },
     },
   ],
 });

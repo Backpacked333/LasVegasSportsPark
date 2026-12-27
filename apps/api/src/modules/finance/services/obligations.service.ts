@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   errors,
   newId,
+  type CancelObligationInput,
   type ContributionRequest,
   type ContributionSummary,
   type CreateContributionRequestInput,
@@ -22,6 +23,7 @@ import {
   DATABASE,
   Outbox,
   UnitOfWork,
+  assertExpectedRevision,
   snapshotActor,
   type AuthorizationTargetInput,
   type Clock,
@@ -41,6 +43,7 @@ import {
   keysetAt,
   keysetPage,
   organizationOf,
+  outcomeUnknownDetails,
   staffAuthority,
   toLiveAttempt,
   toPaymentAttempt,
@@ -50,6 +53,7 @@ import {
 } from '../finance.shared';
 import { FinanceCustomerScope } from './customer-scope';
 import { MoneyFacts, type ObligationRow } from './money-facts.service';
+import { PaymentMethodsService } from './payment-methods.service';
 import { PaymentsService } from './payments.service';
 
 /**
@@ -75,6 +79,7 @@ export class ObligationsService {
     private readonly payments: PaymentsService,
     private readonly scope: FinanceCustomerScope,
     private readonly recovery: RecoveryMode,
+    private readonly methods: PaymentMethodsService,
   ) {}
 
   // -------------------------------------------------------------------------------------------
@@ -268,6 +273,18 @@ export class ObligationsService {
     ) {
       throw errors.validation('debtorPersonId or teamEntryId is required.');
     }
+    if (
+      query.payablePersonId &&
+      !(await staffAuthority(this.authorization, principal, FinanceActions.readObligation, {
+        type: 'obligation',
+        organizationId,
+      }))
+    ) {
+      // Whose fees a person could pay tells about their teams: desk and finance staff only.
+      throw errors.accessDenied('Only staff look up what a person may pay for.', {
+        action: FinanceActions.readObligation.id,
+      });
+    }
     // FIN-02 (§4.5): keyset pages in (due_at, id) order; the cursor names the last row, so rows
     // inserted meanwhile never shift a page.
     const cursor = decodeKeyset(query.cursor);
@@ -289,12 +306,53 @@ export class ObligationsService {
       );
     }
     if (query.teamEntryId) q = q.where('debtor_team_entry_id', '=', query.teamEntryId);
+    if (query.payablePersonId) {
+      q = q.where('id', 'in', await this.payableIds(organizationId, query.payablePersonId));
+    }
     if (query.status) q = q.where('status', '=', query.status);
     if (cursor) q = q.where(afterKeysetAsc('obligations', cursor, 'due_at'));
     const page = keysetPage(await q.execute(), query.limit);
     const items: Obligation[] = [];
     for (const row of page.rows) items.push(await this.view(this.db, principal, row));
     return { items, nextCursor: page.nextCursor };
+  }
+
+  /**
+   * What an adult at the desk may pay for (SPK-PAY-004): their own debts, a debt they are the
+   * responsible payer of, a team fee with a share asked of them, and the fees of a team they
+   * captain. A selection of ids, so the caller's own order, page and status filter apply.
+   */
+  private async payableIds(organizationId: string, personId: string) {
+    const ids = await this.scope.idsOf(organizationId, personId);
+    const captained = new Set<string>();
+    for (const id of ids) {
+      const entries = await this.teamEntries.entriesOfPerson(organizationId, id, this.clock.now());
+      for (const entry of entries) {
+        if (entry.roles.includes('captain') || entry.roles.includes('co_captain')) {
+          captained.add(entry.teamEntryId);
+        }
+      }
+    }
+    return this.db
+      .selectFrom('obligations as payable')
+      .select('payable.id')
+      .where('payable.organization_id', '=', organizationId)
+      .where((eb) =>
+        eb.or([
+          eb('payable.debtor_person_id', 'in', ids),
+          eb('payable.responsible_payer_person_id', 'in', ids),
+          ...(captained.size > 0 ? [eb('payable.debtor_team_entry_id', 'in', [...captained])] : []),
+          eb.exists(
+            eb
+              .selectFrom('contribution_requests')
+              .select('contribution_requests.id')
+              .where('contribution_requests.organization_id', '=', organizationId)
+              .whereRef('contribution_requests.obligation_id', '=', 'payable.id')
+              .where('contribution_requests.requested_person_id', 'in', ids)
+              .where('contribution_requests.status', '=', 'requested'),
+          ),
+        ]),
+      );
   }
 
   // -------------------------------------------------------------------------------------------
@@ -396,6 +454,99 @@ export class ObligationsService {
           policyReferences: input.policyReferences ?? [],
         },
       });
+      return this.view(trx, principal, row);
+    });
+  }
+
+  /**
+   * SPK-PAY-004, SPK-PAY-010: a fee staff recorded is no longer asked for, because it was entered
+   * wrong or the team left. What is open is canceled and nobody is asked for a share of it any
+   * more; what was paid stays paid (returning it is its own command). A corrected fee is a new
+   * obligation: the canceled one no longer holds its source.
+   */
+  async cancel(
+    principal: Principal,
+    id: string,
+    input: CancelObligationInput,
+    correlationId: string | null,
+  ): Promise<Obligation> {
+    const organizationId = organizationOf(principal);
+    return this.uow.run(async ({ trx }) => {
+      await this.authorization.require(principal, FinanceActions.manageObligations, {
+        type: 'obligation',
+        id,
+        organizationId,
+      });
+      await refuseDuringRecovery(this.recovery, organizationId, trx);
+      const obligation = await this.facts.loadObligation(trx, organizationId, id, true);
+      if (!obligation) throw errors.protectedNotFound('obligation');
+      if (obligation.source_kind !== 'team_fee' && obligation.source_kind !== 'manual') {
+        // A registration's or a payment plan's balance ends with the registration or the plan.
+        throw errors.resourceConflict(
+          'This balance belongs to a registration or a payment plan; cancel it there.',
+          { code: 'OBLIGATION_HAS_OWNER', sourceKind: obligation.source_kind },
+        );
+      }
+      if (obligation.status !== 'open') {
+        throw errors.resourceConflict('Nothing of this fee is open any more.', {
+          code: 'OBLIGATION_NOT_OPEN',
+          status: obligation.status,
+        });
+      }
+      assertExpectedRevision(input.expectedRevision, obligation.revision);
+      const live = await trx
+        .selectFrom('payment_attempts')
+        .select(['id', 'organization_id', 'status', 'purpose', 'payer_person_id'])
+        .where('organization_id', '=', organizationId)
+        .where('obligation_id', '=', obligation.id)
+        .where('status', 'in', [...LIVE_ATTEMPT_STATES])
+        .executeTakeFirst();
+      if (live) {
+        // SPK-PAY-007: money may be on its way; its outcome is known before the fee ends.
+        throw errors.paymentOutcomeUnknown(
+          await outcomeUnknownDetails(this.authorization, principal, live),
+        );
+      }
+      const paidMinor = Number(obligation.allocated_minor);
+      const canceledMinor = Number(obligation.amount_minor) - paidMinor;
+      await this.facts.cancelObligation(trx, obligation, input.reason, principal, correlationId, {
+        keepPaid: true,
+      });
+      await this.audit.record(trx, {
+        organizationId,
+        actor: principal,
+        action: FinanceActions.manageObligations.id,
+        targetType: 'obligation',
+        targetId: obligation.id,
+        beforeRevision: obligation.revision,
+        afterRevision: obligation.revision + 1,
+        reason: input.reason,
+        correlationId,
+        details: {
+          event: 'canceled',
+          canceledMinor,
+          paidMinor,
+          currency: obligation.currency,
+          policyReferences: input.policyReferences ?? [],
+        },
+      });
+      await this.outbox.enqueue(trx, FinanceEvents.obligationCanceled, {
+        organizationId,
+        aggregateType: 'obligation',
+        aggregateId: obligation.id,
+        correlationId,
+        payload: {
+          organizationId,
+          obligationId: obligation.id,
+          debtorKind: obligation.debtor_kind,
+          debtorId: (obligation.debtor_person_id ?? obligation.debtor_team_entry_id) as string,
+          canceledMinor,
+          paidMinor,
+          currency: obligation.currency,
+        },
+      });
+      const row = await this.facts.loadObligation(trx, organizationId, id);
+      if (!row) throw errors.internal('obligation vanished');
       return this.view(trx, principal, row);
     });
   }
@@ -568,7 +719,27 @@ export class ObligationsService {
     correlationId: string | null,
   ): Promise<PaymentOutcome> {
     const organizationId = organizationOf(principal);
+    await this.closeOwnOpenPage(
+      principal,
+      () => this.getContribution(principal, id).then((c) => c.obligationId),
+      correlationId,
+    );
     const attempt = await this.uow.run(async ({ trx }) => {
+      const asked = await trx
+        .selectFrom('contribution_requests')
+        .select('obligation_id')
+        .where('organization_id', '=', organizationId)
+        .where('id', '=', id)
+        .executeTakeFirst();
+      if (!asked) throw errors.protectedNotFound('contribution request');
+      // Lock order everywhere: the fee, then its shares (a capture, the desk). The other way round,
+      // money taken at the desk at this moment and this payment would each wait for the other.
+      const obligation = await this.facts.loadObligation(
+        trx,
+        organizationId,
+        asked.obligation_id,
+        true,
+      );
       const request = await trx
         .selectFrom('contribution_requests')
         .selectAll()
@@ -591,14 +762,8 @@ export class ObligationsService {
         throw errors.invalidTransition('ContributionRequest', request.status, 'pay');
       }
       // SPK-PAY-004/005: a contribution pays toward an open team obligation; once the balance is
-      // settled (or canceled, written off) nothing is charged. A plain read: capture locks the
-      // obligation before the request, and a capture racing the settlement is still handled as
-      // visible overpayment (SPK-AT-022).
-      const obligation = await this.facts.loadObligation(
-        trx,
-        organizationId,
-        request.obligation_id,
-      );
+      // settled (or canceled, written off) nothing is charged. A capture racing the settlement is
+      // still handled as visible overpayment (SPK-AT-022).
       if (!obligation || obligation.status !== 'open') {
         throw errors.invalidTransition(
           'Obligation',
@@ -607,6 +772,14 @@ export class ObligationsService {
         );
       }
       if (!principal.personId) throw errors.accessDenied();
+      // SPK-PAY-017 (PA-16): a one-time token, or the payer's own saved method.
+      const method = await this.methods.resolveForPayment(
+        trx,
+        principal,
+        organizationId,
+        principal.personId,
+        input,
+      );
       return this.payments.createAttemptInTrx(trx, {
         organizationId,
         purpose: 'contribution',
@@ -615,7 +788,8 @@ export class ObligationsService {
         payerPersonId: principal.personId,
         amountMinor: request.amount_minor,
         currency: request.currency,
-        paymentMethodRef: input.paymentMethodToken,
+        paymentMethodRef: method.paymentMethodRef,
+        paymentMethodId: method.paymentMethodId,
         actor: principal,
       });
     });
@@ -633,6 +807,7 @@ export class ObligationsService {
     correlationId: string | null,
   ): Promise<PaymentOutcome> {
     const organizationId = organizationOf(principal);
+    await this.closeOwnOpenPage(principal, async () => obligationId, correlationId);
     const attempt = await this.uow.run(async ({ trx }) => {
       const obligation = await this.facts.loadObligation(trx, organizationId, obligationId, true);
       if (!obligation) throw errors.protectedNotFound('obligation');
@@ -670,6 +845,14 @@ export class ObligationsService {
       // or unknown), and a checkout still awaiting payment is paid through its own retry.
       await this.facts.assertPayableOutsideCheckout(trx, obligation, principal);
       if (!principal.personId) throw errors.accessDenied();
+      // SPK-PAY-017 (PA-16): a one-time token, or the payer's own saved method.
+      const method = await this.methods.resolveForPayment(
+        trx,
+        principal,
+        organizationId,
+        principal.personId,
+        input,
+      );
       return this.payments.createAttemptInTrx(trx, {
         organizationId,
         purpose: 'obligation',
@@ -678,11 +861,32 @@ export class ObligationsService {
         payerPersonId: principal.personId,
         amountMinor: amount,
         currency: obligation.currency,
-        paymentMethodRef: input.paymentMethodToken,
+        paymentMethodRef: method.paymentMethodRef,
+        paymentMethodId: method.paymentMethodId,
         actor: principal,
       });
     });
     return this.executeAndDescribe(principal, attempt.id, correlationId);
+  }
+
+  /**
+   * SPK-PAY-007: a payer who starts again (another card, a saved card) first has their own open
+   * card page for the same fee closed. Only their own: another payer's payment in progress keeps
+   * refusing this one. Outside the transaction, which checks everything again.
+   */
+  async closeOwnOpenPage(
+    principal: Principal,
+    obligationId: () => Promise<string>,
+    correlationId: string | null,
+  ): Promise<void> {
+    const own = await this.scope.selfIds(principal);
+    if (own.length === 0) return;
+    await this.payments.closeForAnotherPayment(
+      organizationOf(principal),
+      { obligationId: await obligationId() },
+      own,
+      correlationId,
+    );
   }
 
   private async executeAndDescribe(
@@ -720,7 +924,7 @@ export class ObligationsService {
       attempt.obligation_id as string,
     )) as ObligationRow;
     return {
-      payment: toPaymentAttempt(attempt),
+      payment: toPaymentAttempt(attempt, await this.scope.selfIds(principal)),
       receipt: receipt ? toReceipt(receipt) : null,
       obligation: await this.view(this.db, principal, obligation),
       overpaymentCreditId: credit?.id ?? null,

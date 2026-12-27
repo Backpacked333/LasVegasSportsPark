@@ -11,6 +11,7 @@ import {
   isEffectiveAt,
   referenceDateFor,
   referenceDateZoneNote,
+  summarizeAnswers,
 } from './competition.shared';
 
 const FORMATS: SportFormat[] = ['outdoor', 'indoor_boarded', 'futsal', 'small_sided_other'];
@@ -162,5 +163,35 @@ describe('eligibility reference dates and ages (§4.5: never a stored age)', () 
     expect(isEffectiveAt({ ...row, effective_to: null }, new Date('2030-01-01T00:00:00Z'))).toBe(
       true,
     );
+  });
+});
+
+describe('answers of one side (SPK-CAP-003, SPK-AT-013)', () => {
+  const kickoff = '2026-11-14T18:00:00.000Z';
+  const answer = (person_id: string, answeredFor: string) => ({
+    person_id,
+    state: 'available' as const,
+    answered_for_start: new Date(answeredFor),
+    answered_without_date: false,
+  });
+
+  it('a suspended player who answered counts as not available, one asked again as not answered', () => {
+    const answers = [
+      answer('plays', kickoff),
+      answer('suspended', kickoff),
+      answer('moved', '2026-11-07T18:00:00.000Z'),
+      answer('suspended-and-moved', '2026-11-07T18:00:00.000Z'),
+    ];
+    const suspended = new Set(['suspended', 'suspended-and-moved']);
+    const { summary, mine } = summarizeAnswers(answers, kickoff, 5, 'suspended', suspended);
+    expect(summary).toEqual({
+      available: 1,
+      unavailable: 1,
+      tentative: 0,
+      noResponse: 3,
+      outdated: 2,
+    });
+    // The player keeps their own answer; only the count leaves it out.
+    expect(mine).toBe('available');
   });
 });

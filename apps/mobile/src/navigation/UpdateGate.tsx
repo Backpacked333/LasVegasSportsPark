@@ -29,7 +29,11 @@ export function UpdateGate({ children }: { children: ReactNode }) {
         {children}
       </View>
       {updateRequired ? (
-        <UpdateRequiredScreen error={updateRequired} appVersion={services.config.appVersion} />
+        <UpdateRequiredScreen
+          error={updateRequired}
+          appVersion={services.config.appVersion}
+          storeUrl={services.config.storeUrl ?? null}
+        />
       ) : null}
     </View>
   );

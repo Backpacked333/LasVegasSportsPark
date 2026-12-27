@@ -10,7 +10,9 @@ invitations, claims, staff memberships, disputed-access reviews, duplicate candi
 `0101_identity_invitation_subjects`, `0102_identity_suspension_window`,
 `0103_identity_grant_suspensions`, `0104_identity_invitation_decline`,
 `0105_identity_expiry_indexes`, `0180_identity_org_scoped_kernel_fks`,
-`0181_identity_care_notes_and_staff_access`)
+`0181_identity_care_notes_and_staff_access`, `0116_identity_code_mails`,
+`0131_identity_account_agreements`, `0132_identity_privacy_requests`,
+`0133_identity_personal_data_erasure`)
 
 **Status: implemented** (verified by `apps/api/src/modules/identity/__tests__` and the unit specs
 next to the code). Statements below are verified unless marked proposed or pending.
@@ -65,47 +67,49 @@ and `touch_updated_at`; append-only tables carry `forbid_mutation`.
 
 ## Endpoints (`/v1`)
 
-| Endpoint                                                     | Who                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /me`                                                    | any authenticated principal: principal, person, staff memberships, current authorities                                                                                                                                                                                                                                                                                                                                                                              |
-| `POST /people`                                               | front_desk, program_manager, league_manager, system_administrator; any other adult (a customer, or staff whose roles do not cover the command, such as a coach who is also a parent) may create a `child` record (self-service, no authority implied)                                                                                                                                                                                                               |
-| `GET /people/{id}`                                           | self, holders of `view`, staff (read roles); otherwise NOT_FOUND                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `PATCH /people/{id}`                                         | self, holders of `register`, staff; `expectedRevision` required. The answer is the `PersonDetail` only when the caller may also read the person (`identity.read_person`: self, `view`, read staff); a `register`-only holder gets `{ id, revision, detailWithheld: true }` (SPK-IAM-003, R3-TRACE-A-05). `status`: a staff role only; for a person with staff memberships not ended, a system administrator covering all their facilities (§4.14, see Staff logins) |
-| `POST /people/{id}/contact-points`                           | self, holders of `register`, staff (only a staff role that covers the command may mark verified; staff kind alone does not); the answer echoes only the contact point sent                                                                                                                                                                                                                                                                                          |
-| `POST /people/{id}/claims`                                   | staff: issue a self or guardian claim token; a guardian claim names the recipient's verified contact point, a self claim names none (identity-02)                                                                                                                                                                                                                                                                                                                   |
-| `POST /claims/accept`                                        | verified customer, token in the body (§4.14): links the account (self) or creates guardianship (guardian); a self claim stored with a recipient is refused (fails closed)                                                                                                                                                                                                                                                                                           |
-| `POST /claims/{token}/accept`                                | deprecated (token in the URL path); same behaviour, kept until clients move to `POST /claims/accept`                                                                                                                                                                                                                                                                                                                                                                |
-| `POST /claims/{id}/revoke`                                   | staff (`identity.revoke_claim`): revoke a pending claim with a reason; a revoked token is never accepted (SPK-IAM-002, SPK-IAM-006)                                                                                                                                                                                                                                                                                                                                 |
-| `POST /accounts`, `POST /accounts/{id}/relink`               | system_administrator, support_operator; relink never touches grants (SPK-AT-025)                                                                                                                                                                                                                                                                                                                                                                                    |
-| `POST /households`, `POST /households/{id}/members`          | staff role, or a household member holding `view` over the person added (a staff member without a covering role is held to the member rule)                                                                                                                                                                                                                                                                                                                          |
-| `POST /relationships`                                        | staff role; self-service only as guardian of a child the adult created; another household's record reads as NOT_FOUND whatever its state (§4.10)                                                                                                                                                                                                                                                                                                                    |
-| `POST /access-grants`                                        | staff role; self-service on the creator's own self-service relationship, refused while the actor is restricted, a review over the subject is open, or anyone but the holder revoked that permission                                                                                                                                                                                                                                                                 |
-| `POST /access-grants/{id}/revoke`                            | staff role; the grant holder for their own grant; the creator-guardian only for a delegate or caregiver they invited, and only while they hold effective authority over the child                                                                                                                                                                                                                                                                                   |
-| `POST /invitations`, `/{id}/accept`, `/{id}/revoke`          | staff role, or a guardian delegating only permissions held as guardian (proposed default, DEC-089); subjects fixed at issue; acceptance re-checks the inviter (staff role still held, or permissions still held as guardian) and drops the rest; recipient and scope errors never reveal another household's records                                                                                                                                                |
-| `POST /staff-memberships`, `PATCH /{id}`, `POST /{id}/end`   | system_administrator only, within its own facility scope (§2.1, §4.3, R3-SECURITY-01): the membership's requested facilities and current facilities must all be ones the administrator's `system_administrator` scope covers, and an organization-wide membership (`facilityIds: []`) needs an organization-wide administrator (403 `ACCESS_DENIED` otherwise)                                                                                                      |
-| `POST /access-reviews`, `GET /{id}`, `POST /{id}/decisions`  | open: holders of `view`/staff; read: deciders see everything, an opener who is not a decider sees a redacted projection (own reason, parties, evidence, status and dates; no decisions, outcome or owner, SPK-IAM-005); decide: general_manager, system_administrator, support_operator; a closed review still takes `lift`; `restrict`/`lift` record and end only this review's suspensions (a grant another review restricts stays suspended)                     |
-| `POST /duplicate-candidates`, `/{id}/merge`, `/{id}/dismiss` | flag: record staff; merge: system_administrator (never a child survivor of an adult; when either person holds staff memberships not ended (in force, scheduled or lapsed), only an administrator covering all their facilities); dismiss: GM/sysadmin/support                                                                                                                                                                                                       |
-| `POST /dev/tokens`                                           | public, exists only with `AUTH_MODE=local` outside production (NOT_FOUND otherwise)                                                                                                                                                                                                                                                                                                                                                                                 |
+| Endpoint                                                     | Who                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /me`                                                    | any authenticated principal: principal, person, staff memberships, current authorities                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `POST /people`                                               | front_desk, program_manager, league_manager, system_administrator; any other adult (a customer, or staff whose roles do not cover the command, such as a coach who is also a parent) may create a `child` record (self-service, no authority implied)                                                                                                                                                                                                                                                                                                          |
+| `GET /people/{id}`                                           | self, holders of `view`, staff (read roles); otherwise NOT_FOUND                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `PATCH /people/{id}`                                         | self, holders of `register`, staff; `expectedRevision` required. The answer is the `PersonDetail` only when the caller may also read the person (`identity.read_person`: self, `view`, read staff); a `register`-only holder gets `{ id, revision, detailWithheld: true }` (SPK-IAM-003, R3-TRACE-A-05). `status`: a staff role only; for a person with staff memberships not ended, a system administrator covering all their facilities (§4.14, see Staff logins)                                                                                            |
+| `POST /people/{id}/contact-points`                           | self, holders of `register`, staff (only a staff role that covers the command may mark verified; staff kind alone does not); the answer echoes only the contact point sent                                                                                                                                                                                                                                                                                                                                                                                     |
+| `POST /people/{id}/claims`                                   | staff: issue a self or guardian claim token; a guardian claim names the recipient's verified contact point, a self claim names none (identity-02)                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `POST /claims/accept`                                        | verified customer, token in the body (§4.14): links the account (self) or creates guardianship (guardian); a self claim stored with a recipient is refused (fails closed)                                                                                                                                                                                                                                                                                                                                                                                      |
+| `POST /claims/{token}/accept`                                | deprecated (token in the URL path); same behaviour, kept until clients move to `POST /claims/accept`                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `POST /claims/{id}/revoke`                                   | staff (`identity.revoke_claim`): revoke a pending claim with a reason; a revoked token is never accepted (SPK-IAM-002, SPK-IAM-006)                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `POST /accounts/register`                                    | the verified identity of the bearer token, before any account exists (public route, token required): a login account in the organization named by slug, with no person and no grant; a repeat answers the same account; rate limited (`account_registration`); a disabled account or one in another organization is answered AUTHENTICATION_REQUIRED                                                                                                                                                                                                           |
+| `POST /me/person`                                            | the holder of an account with no person: their own adult record, linked in the same transaction, with command metadata and an optional expected revision of the account (§4.9); contact points only from the provider's verified claims; a verified claim that already identifies another person answers RESOURCE_CONFLICT `resolution: claim_existing_record` and creates nothing (SPK-IAM-002); other likenesses become duplicate candidates (SPK-IAM-007)                                                                                                   |
+| `POST /accounts`, `POST /accounts/{id}/relink`               | system_administrator, support_operator; relink never touches grants (SPK-AT-025)                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `POST /households`, `POST /households/{id}/members`          | staff role, or a household member holding `view` over the person added (a staff member without a covering role is held to the member rule)                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `POST /relationships`                                        | staff role; self-service only as guardian of a child the adult created; another household's record reads as NOT_FOUND whatever its state (§4.10)                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `POST /access-grants`                                        | staff role; self-service on the creator's own self-service relationship, refused while the actor is restricted, a review over the subject is open, or anyone but the holder revoked that permission                                                                                                                                                                                                                                                                                                                                                            |
+| `POST /access-grants/{id}/revoke`                            | staff role; the grant holder for their own grant; the creator-guardian only for a delegate or caregiver they invited, and only while they hold effective authority over the child                                                                                                                                                                                                                                                                                                                                                                              |
+| `POST /invitations`, `/{id}/accept`, `/{id}/revoke`          | staff role, or a guardian delegating only permissions held as guardian (proposed default, DEC-089); subjects fixed at issue; acceptance re-checks the inviter (staff role still held, or permissions still held as guardian) and drops the rest; recipient and scope errors never reveal another household's records                                                                                                                                                                                                                                           |
+| `POST /staff-memberships`, `PATCH /{id}`, `POST /{id}/end`   | system_administrator only, within its own facility scope (§2.1, §4.3, R3-SECURITY-01): the membership's requested facilities and current facilities must all be ones the administrator's `system_administrator` scope covers, and an organization-wide membership (`facilityIds: []`) needs an organization-wide administrator (403 `ACCESS_DENIED` otherwise)                                                                                                                                                                                                 |
+| `POST /access-reviews`, `GET /{id}`, `POST /{id}/decisions`  | open: holders of `view`/staff; read: deciders see everything, an opener who is not a decider sees a redacted projection (own reason, parties, evidence, status and dates; no decisions, outcome or owner, SPK-IAM-005); decide: general_manager, system_administrator, support_operator; a closed review still takes `lift`; an opened one is an item on the general manager's Today (`identity.access_review_opened`) until it is decided; `restrict`/`lift` record and end only this review's suspensions (a grant another review restricts stays suspended) |
+| `POST /duplicate-candidates`, `/{id}/merge`, `/{id}/dismiss` | flag: record staff; merge: system_administrator (never a child survivor of an adult; when either person holds staff memberships not ended (in force, scheduled or lapsed), only an administrator covering all their facilities); dismiss: GM/sysadmin/support                                                                                                                                                                                                                                                                                                  |
+| `POST /dev/tokens`                                           | public, exists only with `AUTH_MODE=local` outside production (NOT_FOUND otherwise)                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### Stage 3 reads and commands (ID-02..ID-08) — verified
 
-| Endpoint                                                              | Who and what                                                                                                                                                                                                                                                                                                                                                         | Test                                                    |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `GET /person-names?ids=` (1..100)                                     | anyone; each id decided with `identity.read_person` as a protected record; people the caller may not view are omitted (never 404); names and `canonicalPersonId` only (SPK-IAM-002/003, §4.10, §4.14). In process `PeopleService.personNames` answers `[]` for an empty list or ids that are not uuids (Verified)                                                    | `person-reads.spec.ts`                                  |
-| `GET /people?query&kind&status&cursor`                                | `identity.lookup_person` (Proposed C.2: front_desk, league_manager, program_manager, finance_operator, general_manager, system_administrator, support_operator); name prefix or exact contact; merged only with `status=merged`; keyset; no DOB, contacts or households                                                                                              | `person-reads.spec.ts`                                  |
-| `POST /people/{id}/contact-points/{contactPointId}/make-primary`      | `identity.add_contact_point` (self, `register` holder, support staff); moves the primary flag in one unit of work; person revision checked and bumped; `identity.person_updated`; the contact point is answered only to a caller who may read the person, a `register`-only holder gets `{ id, personId, kind, personRevision, detailWithheld: true }` (SPK-IAM-003) | `contact-points.spec.ts`, `people.spec.ts`              |
-| `POST /people/{id}/contact-points/{contactPointId}/remove`            | same authority; deletes the row; audit keeps kind + masked value; the only verified contact of a person with an active account is refused (`LAST_VERIFIED_CONTACT`, conservative until DEC-018)                                                                                                                                                                      | `contact-points.spec.ts`                                |
-| `GET /me/invitations?direction=received\|sent&status&cursor`          | received: addressed to me or to one of my verified contacts; sent: issued by me; `status` filters the effective status                                                                                                                                                                                                                                               | `invitation-reads.spec.ts`                              |
-| `GET /me/invitations/{id}`                                            | recipient or inviter (else protected NOT_FOUND): inviter and subject names, permissions, relationship kind, expiry, `effectiveStatus`; never the token                                                                                                                                                                                                               | `invitation-reads.spec.ts`                              |
-| `POST /invitations/{id}/decline`                                      | the recipient, with the accept proof (token in the body); locked row; expiry recorded first; `identity.invitation_declined`                                                                                                                                                                                                                                          | `invitation-reads.spec.ts`, `identity.machines.spec.ts` |
-| `GET /invitations?scopePersonId&status&cursor`                        | `identity.read_invitations` (front_desk, program_manager, league_manager, support_operator, general_manager, system_administrator)                                                                                                                                                                                                                                   | `invitation-reads.spec.ts`                              |
-| `GET /me/access-grants?direction=held\|over_me`                       | the holder (or the subject): grant id, relationship, names, source, dates, `status` effective/scheduled/suspended/revoked/ended, `underReview`, revision; other adults' grants over a child are not shown (DEC-004 pending)                                                                                                                                          | `authority-reads.spec.ts`                               |
-| `GET /people/{id}/authority`                                          | `identity.read_authority` (same staff set as invitations): relationships, grants, households with member counts, pending invitations, `accountLinked`, claims with masked `recipientHint` (never the token) for SCR-S-20/21                                                                                                                                          | `authority-reads.spec.ts`                               |
-| `GET /me/households`                                                  | members limited to myself and people I hold `view` over; the rest only counted (`otherMemberCount`)                                                                                                                                                                                                                                                                  | `authority-reads.spec.ts`                               |
-| `GET /staff-memberships?personId&role&facilityId&status`, `GET /{id}` | `identity.read_staff_membership` (general_manager, system_administrator); keyset (created_at desc, id desc)                                                                                                                                                                                                                                                          | `staff-reads.spec.ts`                                   |
-| `GET /staff-directory?role&facilityId&query&personIds`                | `identity.read_staff_directory`; memberships in effect at the clock with per-role facility scopes; coach and official roles only with `identity.read_workforce_directory` (scheduler, league_manager, program_manager, general_manager, system_administrator)                                                                                                        | `staff-reads.spec.ts`                                   |
-| `GET /access-reviews?status&ownerRole&subjectPersonId`                | review deciders; default every review not closed; `allowedDecisions` from `allowedReviewDecisions` (AccessReviewMachine; also on `GET /access-reviews/{id}`), `restrictedGrantCount`                                                                                                                                                                                 | `staff-reads.spec.ts`                                   |
-| `GET /duplicate-candidates?status`, `GET /{id}`                       | `identity.read_duplicates`; default `open`; both names and the signals; dates of birth only on the single read                                                                                                                                                                                                                                                       | `staff-reads.spec.ts`                                   |
+| Endpoint                                                              | Who and what                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Test                                                    |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `GET /person-names?ids=` (1..100)                                     | anyone; each id decided with `identity.read_person` as a protected record; people the caller may not view are omitted (never 404); names and `canonicalPersonId` only (SPK-IAM-002/003, §4.10, §4.14). In process `PeopleService.personNames` answers `[]` for an empty list or ids that are not uuids (Verified)                                                                                                                                                                                                                                    | `person-reads.spec.ts`                                  |
+| `GET /people?query&kind&status&cursor`                                | `identity.lookup_person` (Proposed C.2: front_desk, league_manager, program_manager, finance_operator, general_manager, system_administrator, support_operator); name prefix or exact contact; merged only with `status=merged`; keyset; no DOB, contacts or households                                                                                                                                                                                                                                                                              | `person-reads.spec.ts`                                  |
+| `POST /people/{id}/contact-points/{contactPointId}/make-primary`      | `identity.add_contact_point` (self, `register` holder, support staff); moves the primary flag in one unit of work; person revision checked and bumped; `identity.person_updated`; the contact point is answered only to a caller who may read the person, a `register`-only holder gets `{ id, personId, kind, personRevision, detailWithheld: true }` (SPK-IAM-003)                                                                                                                                                                                 | `contact-points.spec.ts`, `people.spec.ts`              |
+| `POST /people/{id}/contact-points/{contactPointId}/remove`            | same authority; deletes the row; audit keeps kind + masked value; the only verified contact of a person with an active account is refused (`LAST_VERIFIED_CONTACT`, conservative until DEC-018)                                                                                                                                                                                                                                                                                                                                                      | `contact-points.spec.ts`                                |
+| `GET /me/invitations?direction=received\|sent&status&cursor`          | received: addressed to me or to one of my verified contacts; sent: issued by me; `status` filters the effective status                                                                                                                                                                                                                                                                                                                                                                                                                               | `invitation-reads.spec.ts`                              |
+| `GET /me/invitations/{id}`                                            | recipient or inviter (else protected NOT_FOUND): inviter and subject names, permissions, relationship kind, expiry, `effectiveStatus`; never the token                                                                                                                                                                                                                                                                                                                                                                                               | `invitation-reads.spec.ts`                              |
+| `POST /invitations/{id}/decline`                                      | the recipient, with the accept proof (the token in the body, or being the recipient the invitation names); locked row; expiry recorded first; `identity.invitation_declined`                                                                                                                                                                                                                                                                                                                                                                         | `invitation-reads.spec.ts`, `identity.machines.spec.ts` |
+| `GET /invitations?scopePersonId&status&cursor`                        | `identity.read_invitations` (front_desk, program_manager, league_manager, support_operator, general_manager, system_administrator)                                                                                                                                                                                                                                                                                                                                                                                                                   | `invitation-reads.spec.ts`                              |
+| `GET /me/access-grants?direction=held\|over_me\|over_my_children`     | the holder (or the subject): grant id, relationship, names, source, dates, `status` effective/scheduled/suspended/revoked/ended, `underReview`, revision; `over_my_children`: what other adults may do now for the children the caller is a parent or guardian of (`guardians.ts`), with `invitedBy` (named only while that adult is a guardian of the child too) and `mayRevoke` (the creator-guardian rule of `invited-access.ts`, the same one the revoke command applies); a delegate, and a guardian whose own access a review paused, get none | `authority-reads.spec.ts`                               |
+| `GET /people/{id}/authority`                                          | `identity.read_authority` (same staff set as invitations): relationships, grants, households with member counts, pending invitations, `accountLinked`, claims with masked `recipientHint` (never the token) for SCR-S-20/21                                                                                                                                                                                                                                                                                                                          | `authority-reads.spec.ts`                               |
+| `GET /me/households`                                                  | members limited to myself and people I hold `view` over; the rest only counted (`otherMemberCount`)                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `authority-reads.spec.ts`                               |
+| `GET /staff-memberships?personId&role&facilityId&status`, `GET /{id}` | `identity.read_staff_membership` (general_manager, system_administrator); keyset (created_at desc, id desc)                                                                                                                                                                                                                                                                                                                                                                                                                                          | `staff-reads.spec.ts`                                   |
+| `GET /staff-directory?role&facilityId&query&personIds`                | `identity.read_staff_directory`; memberships in effect at the clock with per-role facility scopes; coach and official roles only with `identity.read_workforce_directory` (scheduler, league_manager, program_manager, general_manager, system_administrator)                                                                                                                                                                                                                                                                                        | `staff-reads.spec.ts`                                   |
+| `GET /access-reviews?status&ownerRole&subjectPersonId`                | review deciders; default every review not closed; `allowedDecisions` from `allowedReviewDecisions` (AccessReviewMachine; also on `GET /access-reviews/{id}`), `restrictedGrantCount`                                                                                                                                                                                                                                                                                                                                                                 | `staff-reads.spec.ts`                                   |
+| `GET /duplicate-candidates?status`, `GET /{id}`                       | `identity.read_duplicates`; default `open`; both names and the signals; dates of birth only on the single read                                                                                                                                                                                                                                                                                                                                                                                                                                       | `staff-reads.spec.ts`                                   |
 
 The new write routes carry `@RecordAuthority` (`person` for the contact-point commands,
 `relationship_evidence` for decline, scope `unproven`), like their siblings in the migration
@@ -295,7 +299,8 @@ ids in history; they read through `personIdsResolvingTo`, IF-21).
   the creator invited, while the creator holds effective authority; contested guardianship goes
   to an access review.
 - Invitation tokens default to 72 hours, claim tokens to 7 days; raw tokens are returned once to
-  the issuer because no messaging provider is selected (§5.2). Expiry durations stay POL-044
+  the issuer to hand over, and an email carries a code of its own (see "Emailed codes"). Expiry
+  durations stay POL-044
   (pending); the background sweep only records expiry that has already happened.
 - Invitation lifecycle with `declined` (DEC-093, Proposed): pending → accepted | declined | revoked
   | expired, all terminal. Claims keep pending → accepted | revoked | expired.
@@ -398,9 +403,34 @@ represent reads as the first page, never a server fault (`__tests__/keyset-pagin
   `StaffMembershipsService.createFromInvitationIn`), `POST /v1/staff-invitations/{id}/revoke`.
   One pending invitation per address (partial unique index); acceptance is refused when the
   inviter no longer administers the scope. Expiry is applied on read and recorded on an acceptance
-  attempt or a re-invitation (no sweep job yet). **Pending**: delivery. No messaging channel is
-  approved (DEC-012, DEC-062) and communications addresses people, not bare email addresses, so
-  issuing records `identity.staff_invitation_created` without the address or token.
+  attempt or a re-invitation (no sweep job yet). Issuing records
+  `identity.staff_invitation_created` without the address or token, returns the link once to hand
+  over, and emails a link with a code of its own when `IDENTITY_STAFF_SITE_URL` names the staff site
+  (see "Emailed codes").
+
+## A person's colour, and which care notes flag at check-in (proposed amendment PA-21, migration 0182)
+
+**Proposed** rules behind the capabilities `person_colours` (SPK-IAM-008, DEC-125) and
+`care_note_flags` (SPK-IAM-009, DEC-126), both off by default. **Verified** by
+`__tests__/person-colours-and-care-flags.spec.ts`, `__tests__/person-reads.spec.ts` and entry's
+`__tests__/scan-care-notes.spec.ts`, `__tests__/participant-care.spec.ts`:
+
+- **Colour.** `persons.colour` is one of `pink`, `blue`, `orange`, `teal`, `purple` or null (database
+  check). `POST /v1/people` and `PATCH /v1/people/{id}` accept `colour`; the update is the ordinary
+  revision-checked, audited person update, authorized as any other change of the person, and
+  `null` clears it. Choosing, changing or clearing is refused `CAPABILITY_DISABLED` while the
+  switch is off; an edit that names no colour is unaffected. The colour is returned on the person,
+  on `GET /v1/person-names` and by the `displayNames` port (so entry's attendance read carries it),
+  to exactly who may read the name.
+- **Flags.** `person_care_notes.flag_at_check_in` (default true). `POST /v1/people/{id}/care-notes`
+  accepts `flagAtCheckIn`; `POST /v1/care-notes/{id}/check-in-flag` (expected revision, optional
+  reason) changes it on an active note and nothing else; both are authorized as recording a note
+  (`identity.manage_care_notes`, protected) and audited with ids and the flag, never the text.
+  With the switch on, `readForArrivalIn(..., { flaggedOnly: true })` (the pass scan) and `kindsIn`
+  (the coach's flags) return flagged notes only; the audited reads return every active note with
+  `flagAtCheckIn`. With the switch off the stored flag is ignored and every note flags; leaving a
+  note off, or changing a flag, is refused `CAPABILITY_DISABLED`.
+- **Not built:** profile photos (DEC-128 is reserved and unused; no table, route or capability).
 
 ## Staff directory lookup by person id (ID-10, SCR-S-41) — verified
 
@@ -410,7 +440,162 @@ official roles only with `identity.read_workforce_directory`); an unknown id is 
 staff dashboard names maintenance task owners with it instead of paging the facility's directory.
 Test: `staff-reads.spec.ts` ("… a lookup by person id (ID-10)"), 2026-11-09.
 
+## Emergency contacts (SPK-IAM-001, §4.14; migration 0146) — verified
+
+**Verified** by `__tests__/emergency-contacts.spec.ts`:
+
+- `person_emergency_contact_lists` and `person_emergency_contacts` hold up to two people to phone
+  about a child, in order, as name, phone and relation. They need no account, no person record and
+  no relationship, and being named gives them no permission: collecting a child stays with
+  `access_grants` (SPK-ENTRY-007). The database refuses a third position, an empty name and a phone
+  without 7 to 20 digits.
+- `GET` and `PUT /v1/people/{id}/emergency-contacts`: an adult who may register the child, and the
+  staff who keep care notes; anyone else gets NOT_FOUND. The list is replaced as a whole under its
+  own revision (STALE_REVISION on a mismatch). A staff read is audited; no audit record, event or
+  log carries a name or a number.
+- `EmergencyContactsService.peopleToCallIn` (guardians, then the contacts), `childrenWithContactsIn`
+  and `forPaperIn` are for the entry module, which decides who may read them and when. The one
+  guardian on the printed list is somebody who may collect the child, when there is one.
+
+## A dispute about pickup (SPK-IAM-005, SPK-ENTRY-007) — verified
+
+**Verified** by `__tests__/pickup-hold.spec.ts`:
+
+- Opening a review raises `identity.access_review_opened` for the general manager. It closes when
+  the review is decided or closed. A review alone restricts nobody.
+- `POST /v1/access-reviews/{id}/pickup-hold` (front desk, program manager, review deciders; only
+  while `supervised_pickup` is on) suspends the `collect` grants of the named adults for the child
+  under review for at most `PICKUP_HOLD_MAX_HOURS` (24). It is recorded as a `restrict` decision of
+  the review, so `lift` and `decide` end it like any other. It is refused once a manager has
+  restricted, lifted or decided, and never touches the adults it does not name.
+- A restriction in force covers a grant created later for the same adult and child, whether by
+  staff, a claim or an invitation (`services/grant-suspensions.ts`): one on the whole adult covers
+  every permission, one on chosen grants or a hold covers the same permission.
+
+## Emailed codes (SPK-IAM-002, SPK-IAM-004, §4.11, §4.14; migration 0116) — verified
+
+**Verified** by `__tests__/people-desk.spec.ts`, communications'
+`__tests__/code-mail-sender.spec.ts` and `apps/api/src/__tests__/journeys/facility-access.spec.ts`,
+with the deterministic email service. No real email service has been used (DEC-012, DEC-062):
+
+- `identity_code_mails` holds the message a command queues in its own transaction: staff
+  invitations, guardian claims, person, team and booking-roster invitations addressed to an email
+  address, and a self claim when staff ask for it (only to a confirmed address of that person).
+  The text has a placeholder for the code. `CodeMailsService.take` makes the code immediately
+  before the hand-off and stores its hash first, so no table, event, log or audit record holds a
+  code that works. The code shown to staff and the emailed one both open the invitation; the first
+  acceptance spends both.
+- Communications' `CodeMailSenderWorker` sends outside any transaction and records what the
+  provider said: `sent`, `failed` or `unknown`; `postponed` waits and is handed over again.
+  Reads show it as `emailDelivery` (`queued`, `sent`, `failed`, `unknown`, `not_sent`) with the
+  masked address.
+- Sending again (`POST /v1/staff-invitations/{id}/email`, `POST /v1/claims/{id}/email`) stops the
+  earlier emailed code, not the one handed over; withdrawing the invitation stops both. At most one
+  email a minute and five per invitation; a customer's own invitations send at most 60 a day
+  (**Proposed** technical values in `services/code-mails.service.ts`).
+- `services/code-mail-gauges.ts` counts for `GET /v1/metrics` how long the oldest one has waited and
+  how many in a row the provider did not take (§5.11); never whose they are.
+- A child is never named in an email. A team invitation carries no code: whoever proves the address
+  by signing in finds it in the app. Phone numbers are not messaged.
+
+## Self-registration (SPK-IAM-001, SPK-IAM-002, SPK-UX-001) — verified
+
+**Verified** by `__tests__/self-registration.spec.ts`:
+
+- A person the identity provider verified registers their own login account
+  (`POST /v1/accounts/register`) and, when the front desk has no record of them, their own adult
+  record (`POST /v1/me/person`). Neither grants access to anyone else's record: no relationship,
+  grant, household or staff role is created.
+- The authentication guard keeps the verified identity on the request (`CurrentVerifiedIdentity`)
+  for these two commands. Contact points are recorded from the OpenID Connect claims `email` with
+  `email_verified` and `phone_number` with `phone_number_verified`; a claim the provider did not
+  mark verified is recorded unverified.
+- `POST /accounts/register` is not `@Idempotent()`: an idempotency key is scoped to a principal,
+  and none exists yet. `(issuer, subject)` is unique, so a repeat or a race answers one account.
+- Record authority (§5.6, §4.7 invariant 11): both routes are classified (`@RecordAuthority`,
+  `account` and `person`). A first registration has no principal for the route guard to act on,
+  so `registerAccount` asserts `RECORD_AUTHORITY_PORT` itself: while the legacy system is the
+  writer of accounts, none is created here. `createOwnPerson` writes both kinds of record, so it
+  asserts both.
+- A child's claim needs an adult to record as guardian: an account with no person is answered
+  ACCESS_DENIED `code: OWN_RECORD_REQUIRED`, and the claim stays open for it to accept afterwards.
+- The whole path (discovery, authorization with PKCE, tokens, the published keys, registration,
+  one's own record or a claim, renewal) runs with `AUTH_MODE=oidc` against a stand-in provider
+  (`testing/stand-in-provider.ts`) in `__tests__/managed-sign-in-path.spec.ts`. A facility running
+  its own access, from the first staff invitation to a parent who sees the child the desk added, runs
+  the same way in `apps/api/src/__tests__/journeys/facility-access.spec.ts`. No real provider has
+  been used (DEC-018).
+- **Proposed**, pending DEC-004 (Operator/privacy owner): anyone the identity provider verifies
+  may register, and an adult may create their own record. Matching a provider-verified contact to
+  a desk-made record automatically is not done; the person claims that record with a code.
+- **Verified**: the second step (§4.14, DEC-091; `kernel/auth/second-step.ts`,
+  `__tests__/second-step.spec.ts`). Which claims show it is `AUTH_SECOND_STEP_CLAIMS`, and which
+  staff roles need it is `AUTH_SECOND_STEP_ROLES` (**Proposed** default: system administrator,
+  finance operator, general manager). Without it the principal carries neither those roles nor
+  their facilities; they are kept apart in `withheldStaffRoles`, `GET /v1/me` says
+  `secondStepRequired`, and a refusal one of them would have settled is `SECOND_STEP_REQUIRED`.
+  Other roles of the same person and their family records are untouched.
+- **Verified** with the real software (`apps/staff/e2e/sign-in/run.mjs`): the proposed provider puts
+  `email_verified` only into `user_metadata`, which the person can write and which is never read;
+  `deploy/sign-in/access-token-hook.sql`, installed at the provider, puts it at the top level from
+  the provider's own confirmation columns. Another provider that does not emit the standard
+  verified-contact claims needs them mapped there in the same way.
+
+## What an account agreed to (SPK-IAM-001, §4.14; migration 0131) — verified
+
+**Verified** by `__tests__/agreements.spec.ts`:
+
+- `GET /v1/me/agreements` answers the documents in force (address and version from the settings
+  `IDENTITY_PRIVACY_NOTICE_URL`, `IDENTITY_TERMS_URL`, `IDENTITY_AGREEMENTS_VERSION`), which of them
+  this account still has to accept, and what it accepted. `POST /v1/me/agreements` records an
+  acceptance: the document, the version, the account, the person when there is one, the time and the
+  kind of app. The text itself is the owner's and is not in this repository (**Pending decision**,
+  DEC-060). While the settings are empty nothing is shown or asked, and `GET /v1/admin/settings`
+  lists them as not set.
+- A new version asks every account again; the earlier acceptance stays. `account_agreements` is
+  append-only and holds each acceptance once.
+- `guardian_statement` ("I am this child's parent or guardian", `GUARDIAN_STATEMENT`) is made about
+  one child by an account that is a guardian of that child. The app asks it before it adds a child.
+  It is a statement, not a check: how guardianship is verified stays DEC-004.
+- The API does not refuse other commands of an account that has not accepted; the app asks before it
+  opens.
+
+## Deleting an account and copying data (§4.13, §4.14, DEC-059; migrations 0132, 0133) — verified
+
+**Verified** by `__tests__/privacy-requests.spec.ts`, `src/__tests__/journeys/privacy-erasure.spec.ts`
+and `src/__tests__/personal-data-catalogue.spec.ts`. How staff work with it:
+`docs/runbooks/privacy-requests.md`.
+
+- `privacy_requests` (`PrivacyRequestMachine`: received → in_progress → completed | declined, or
+  withdrawn) holds what was asked, about whom, until when it is answered and the answer the person
+  reads. One open request per kind and subject; a repeat answers the open one.
+- `GET` and `POST /v1/me/privacy-requests`, `POST …/{id}/withdraw`: the caller's own. A child's record
+  can be asked about by a guardian; a deletion only while no other guardian looks after the child.
+  Deleting an account takes along the children nobody else looks after.
+- `/v1/privacy-requests` (general_manager, system_administrator; the front desk and support may write
+  one down): list, read with what has to be settled first, start, decline, complete, and
+  `GET …/{id}/data`, the copy, which is audited. A new request opens the general manager's Today item
+  `identity.privacy_request`; a started deletion opens `identity.privacy_erasure_due`
+  for the system administrator.
+- `POST /v1/privacy-requests/{id}/erase` (system_administrator) erases, in one transaction, for a
+  started request without blockers. Every module declares the personal data it keeps in its own
+  `personal-data.ts` (`PersonalDataRegistry`, kernel): the columns with free text or JSON, the rows
+  that are about a person, what blocks a deletion, and what has to end first. The registry runs those
+  declarations; no module writes another module's tables. A new text or JSON column that no module
+  declares fails `personal-data-catalogue.spec.ts`.
+- The database allows a change to an append-only or guarded table only inside
+  `privacy_erase_text`, only while the same transaction holds an unfinished `privacy_erasures` row for
+  a started deletion request, and only for the columns in `privacy_erasable_columns`. Every other
+  update or delete is refused as before. A person marked `erased_at` can never be changed again.
+- Kept: money and the ledger (without names), signed waivers and incident reports as they were
+  written. `identity.person_erased` tells other modules (no handler yet: every module's rows are gone
+  in the same transaction).
+
 ## Known gaps
+
+- Nothing erases the kept waivers and incident reports when their date passes, and nothing here
+  removes the login at the identity service or data in backups (`docs/runbooks/privacy-requests.md`
+  section 4).
 
 - Care notes are not shown to assigned coaches on activity days (the design's wish): that needs an
   assignment-scoped read through workforce and entry, not built.
@@ -424,9 +609,6 @@ Test: `staff-reads.spec.ts` ("… a lookup by person id (ID-10)"), 2026-11-09.
   (a new 0100s migration). Staff revoke a leaked or misdelivered claim with
   `POST /claims/{id}/revoke`.
 
-- Restrictions apply to the grant rows that exist when `restrict` runs; a grant created later
-  through staff, a claim or another guardian's invitation is not suspended automatically.
-  Enforcing restrictions per (actor, subject) is a follow-up.
 - A relationship past its `effective_to` confers nothing but keeps status `active`, so it still
   blocks a new relationship of the same kind for the same pair (RESOURCE_CONFLICT) and refuses
   further grants (INVALID_TRANSITION) until staff end it; there is no command to end one yet.

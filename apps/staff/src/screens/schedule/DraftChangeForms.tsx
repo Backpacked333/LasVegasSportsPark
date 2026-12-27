@@ -312,6 +312,109 @@ export function NewEventForm({
   );
 }
 
+/**
+ * SPK-SCHED-005, SPK-COMP-007: another time or space for a new event that is still in the draft,
+ * for example one generated game before the schedule is published. Everything else of the change
+ * stays as it is, the game it belongs to included; removing and adding it again would lose that.
+ */
+export function RetimeForm({
+  facility,
+  resources,
+  change,
+  title,
+  onSave,
+  onCancel,
+}: {
+  facility: FacilityContext;
+  resources: readonly Resource[];
+  change: DraftChangeInput;
+  title: string;
+  onSave: (change: DraftChangeInput) => void;
+  onCancel: () => void;
+}) {
+  const tz = facility.timezone;
+  const proposed = change.proposed ?? {};
+  const [start, setStart] = useState<LocalDateTime>(() =>
+    proposed.scheduledStart ? localFromInstant(proposed.scheduledStart, tz) : emptyLocal(),
+  );
+  const [end, setEnd] = useState<LocalDateTime>(() =>
+    proposed.scheduledEnd ? localFromInstant(proposed.scheduledEnd, tz) : emptyLocal(),
+  );
+  const [resourceIds, setResourceIds] = useState<string[]>(change.resourceIds ?? []);
+  const [attempted, setAttempted] = useState(false);
+  const startAt = toInstant(start, tz);
+  const endAt = toInstant(end, tz);
+  const order =
+    startAt.ok && endAt.ok && startAt.instant >= endAt.instant
+      ? 'The end must be after the start.'
+      : null;
+  const [length, setLength] = useState<number | null>(() =>
+    startAt.ok && endAt.ok && !order ? minutesBetween(startAt.instant, endAt.instant) : null,
+  );
+
+  /** The game keeps its length: a new start moves the end with it, after an emptied field too. */
+  const moveStart = (next: LocalDateTime) => {
+    setStart(next);
+    const at = toInstant(next, tz);
+    if (!at.ok || length === null) return;
+    setEnd(localFromInstant(new Date(Date.parse(at.instant) + length * 60_000).toISOString(), tz));
+  };
+  const moveEnd = (next: LocalDateTime) => {
+    setEnd(next);
+    const at = toInstant(next, tz);
+    if (at.ok && startAt.ok && at.instant > startAt.instant) {
+      setLength(minutesBetween(startAt.instant, at.instant));
+    }
+  };
+
+  return (
+    <form
+      className="form"
+      noValidate
+      aria-label={`Change time or space: ${title}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        setAttempted(true);
+        if (!startAt.ok || !endAt.ok || order || resourceIds.length === 0) return;
+        onSave({
+          ...change,
+          resourceIds,
+          proposed: { ...proposed, scheduledStart: startAt.instant, scheduledEnd: endAt.instant },
+        });
+      }}
+    >
+      <LocalDateTimeField
+        label="New start"
+        value={start}
+        onChange={moveStart}
+        timeZone={tz}
+        showErrors={attempted}
+      />
+      <LocalDateTimeField
+        label="New end"
+        value={end}
+        onChange={moveEnd}
+        timeZone={tz}
+        showErrors={attempted}
+      />
+      {order ? <span className="error-text">{order}</span> : null}
+      <ResourceChecklist
+        legend="On"
+        resources={resources}
+        value={resourceIds}
+        onChange={setResourceIds}
+        error={attempted && resourceIds.length === 0 ? 'Choose at least one space.' : null}
+      />
+      <div className="actions-row">
+        <Button type="submit">Save in the draft</Button>
+        <Button variant="secondary" onClick={onCancel}>
+          Keep as it was
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function eventOptionLabel(e: ScheduleEvent, names: ReadonlyMap<string, string>, tz: string) {
   return `${formatRange(e.scheduledStart, e.scheduledEnd, tz)} · ${e.title} · ${namesOf(e.resourceIds, names)}${e.seriesId ? ' · recurring' : ''}`;
 }

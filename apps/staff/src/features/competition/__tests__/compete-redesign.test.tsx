@@ -59,11 +59,49 @@ describe('Compete redesign: derived values', () => {
     expect(form.get(ID.entryBlue)).toEqual(['D', 'L']);
   });
 
+  it('SPK-RESULT-005: a replayed game is in the form until its replay has an official result, then only the replay is', () => {
+    const first = fixture({ id: ID.fixture, scheduledStart: '2026-10-01T18:00:00.000Z' });
+    const replay = fixture({
+      id: ID.fixture2,
+      scheduledStart: '2026-10-08T18:00:00.000Z',
+      replayOfFixtureId: ID.fixture,
+    });
+    const firstResult = revision(ID.fixture, 3, 0);
+    const before = deriveForm([firstResult] as never, [first, replay] as never);
+    expect(before.get(ID.entryRed)).toEqual(['W']);
+    const after = deriveForm(
+      [revision(ID.fixture2, 1, 1), firstResult] as never,
+      [first, replay] as never,
+    );
+    expect(after.get(ID.entryRed)).toEqual(['D']);
+    expect(after.get(ID.entryBlue)).toEqual(['D']);
+  });
+
+  it('SPK-RESULT-001: a replay without a score of its own leaves the first game in the form', () => {
+    const first = fixture({ id: ID.fixture, scheduledStart: '2026-10-01T18:00:00.000Z' });
+    const replay = fixture({
+      id: ID.fixture2,
+      scheduledStart: '2026-10-08T18:00:00.000Z',
+      replayOfFixtureId: ID.fixture,
+    });
+    // The replay was officially postponed: the table still counts the first game.
+    const form = deriveForm(
+      [
+        revision(ID.fixture2, null, null, { classification: 'postponed' }),
+        revision(ID.fixture, 3, 0),
+      ] as never,
+      [first, replay] as never,
+    );
+    expect(form.get(ID.entryRed)).toEqual(['W']);
+    expect(form.get(ID.entryBlue)).toEqual(['L']);
+  });
+
   it('derives season progress from the season dates only', () => {
     const s = { startsOn: '2026-11-01', endsOn: '2026-12-20' };
     expect(seasonProgress(s, '2026-10-30')?.label).toBe('Starts in 2 days');
     expect(seasonProgress(s, '2026-11-15')?.label).toBe('Week 3 of 8');
     expect(seasonProgress(s, '2026-12-21')).toEqual({ pct: 100, label: 'Finished' });
+    expect(seasonProgress({ ...s, status: 'completed' }, '2026-11-15')?.label).toBe('Finished');
     expect(seasonProgress({ startsOn: 'x', endsOn: '2026-12-20' }, '2026-11-15')).toBeNull();
   });
 
@@ -169,6 +207,49 @@ describe('Season home (SCR-S-08, SCR-S-10, SCR-S-13)', () => {
   });
 });
 
+describe('Season home: games already played (walkthrough issue 3)', () => {
+  it('SPK-READY-002: a game played in the last hours reads "Game played", never "Blocked", and its readiness is not read', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /seasons/{id}': ok(season({ status: 'active' })),
+        'GET /divisions': ok([division()]),
+        'GET /rule-sets/{id}': ok(ruleSet()),
+        'GET /seasons/{id}/standings': dividedStandings(() => standings()),
+        'GET /seasons/{id}/fixtures': ok(
+          page([fixture({ status: 'played', scheduledStart: '2026-10-24T10:00:00.000Z' })]),
+        ),
+        'GET /seasons/{id}/readiness': ok({
+          seasonId: ID.season,
+          evaluatedAt: '2026-10-24T11:59:00.000Z',
+          items: [
+            {
+              fixtureId: ID.fixture,
+              status: 'blocked',
+              blockingCount: 1,
+              unknownCount: 0,
+              warningCount: 0,
+              checks: [{ name: 'officials', status: 'blocked', issueCount: 1 }],
+            },
+          ],
+        }),
+        'GET /seasons/{id}/result-revisions': ok(page([])),
+        'GET /seasons/{id}/results-awaiting': ok({
+          seasonId: ID.season,
+          evaluatedAt: '2026-10-24T11:59:00.000Z',
+          truncated: false,
+          items: [],
+        }),
+        'GET /exceptions': ok(page([])),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    const games = await screen.findByRole('list', { name: 'Games in the next 24 hours' });
+    expect(await within(games).findByText('Game played')).toBeInTheDocument();
+    expect(within(games).queryByText('Blocked')).toBeNull();
+    expect(app.fake.requests.filter((r) => r.route === '/fixtures/{id}/readiness')).toHaveLength(0);
+  });
+});
+
 describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-002, SPK-UX-006)', () => {
   const T0 = '2026-10-24T11:59:00.000Z';
   const base = {
@@ -181,7 +262,7 @@ describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-0
     'GET /seasons/{id}/result-revisions': ok(page([])),
     'GET /exceptions': ok(page([])),
   };
-  const awaiting = (suggested: boolean) => ({
+  const awaiting = (suggested: boolean, acceptedOfficials = 1) => ({
     seasonId: ID.season,
     evaluatedAt: T0,
     truncated: false,
@@ -206,6 +287,7 @@ describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-0
           : null,
         reminderCount: 0,
         lastReminderAt: null,
+        acceptedOfficials,
       },
     ],
   });
@@ -251,32 +333,76 @@ describe('Needs your call: inline result decisions (SPK-RESULT-001, SPK-RESULT-0
     expect(posts[1]?.body).toEqual({ expectedRevision: 2 });
   });
 
-  it('nudges the captains of a game without a result', async () => {
+  const reminder = (recipientCount: number, officialCount: number) => ({
+    status: 201 as const,
+    body: {
+      id: ID.result2,
+      fixtureId: ID.fixture,
+      requestedBy: { kind: 'staff', accountId: null, personId: null, actorLabel: 'Lee' },
+      message: null,
+      requestedAt: T0,
+      recipientCount,
+      officialCount,
+    },
+  });
+
+  it('SPK-RESULT-001: reminds the referee and the captains of a game without a result', async () => {
     const user = userEvent.setup();
     const app = createTestApp({
       routes: {
         ...base,
         'GET /seasons/{id}/results-awaiting': ok(awaiting(false)),
-        'POST /fixtures/{id}/result-reminders': {
-          status: 201,
-          body: {
-            id: ID.result2,
-            fixtureId: ID.fixture,
-            requestedBy: { kind: 'staff', accountId: null, personId: null, actorLabel: 'Lee' },
-            message: null,
-            requestedAt: T0,
-            recipientCount: 2,
-          },
-        },
+        'POST /fixtures/{id}/result-reminders': reminder(3, 1),
       },
     });
     render(app.at(`/leagues/seasons/${ID.season}`));
     const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
     expect(await within(calls).findByText('Missing result')).toBeInTheDocument();
     expect(within(calls).getByText(/Blue not checked in/)).toBeInTheDocument();
-    await user.click(within(calls).getByRole('button', { name: 'Nudge captains: Red v Blue' }));
-    expect(await within(calls).findByText('Reminder recorded for 2 captains')).toBeInTheDocument();
+    expect(within(calls).queryByText(/No referee has accepted/)).toBeNull();
+    await user.click(
+      within(calls).getByRole('button', { name: 'Remind referee and captains: Red v Blue' }),
+    );
+    expect(await within(calls).findByText('Reminded 1 referee and 2 captains')).toBeInTheDocument();
     expect(within(calls).getByRole('link', { name: 'Enter result' })).toBeInTheDocument();
+  });
+
+  it('SPK-RESULT-001: says so when no referee has accepted the game', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...base,
+        'GET /seasons/{id}/results-awaiting': ok(awaiting(false, 0)),
+        'POST /fixtures/{id}/result-reminders': reminder(2, 0),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
+    expect(
+      await within(calls).findByText(
+        'No referee has accepted this game. Enter the result yourself.',
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(calls).getByRole('button', { name: 'Remind captains: Red v Blue' }));
+    expect(await within(calls).findByText('Reminded 2 captains')).toBeInTheDocument();
+  });
+
+  it('SPK-RESULT-001: a reminder that reached nobody is a warning, not a success', async () => {
+    const user = userEvent.setup();
+    const app = createTestApp({
+      routes: {
+        ...base,
+        'GET /seasons/{id}/results-awaiting': ok(awaiting(false, 0)),
+        'POST /fixtures/{id}/result-reminders': reminder(0, 0),
+      },
+    });
+    render(app.at(`/leagues/seasons/${ID.season}`));
+    const calls = await screen.findByRole('list', { name: 'Decisions waiting' });
+    await user.click(
+      await within(calls).findByRole('button', { name: 'Remind captains: Red v Blue' }),
+    );
+    const said = await within(calls).findByText('There was nobody to remind');
+    expect(said.closest('[data-tone]')).toHaveAttribute('data-tone', 'warning');
   });
 
   it('accepts a submitted referee report inline with its revision', async () => {

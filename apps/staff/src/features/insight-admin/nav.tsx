@@ -1,84 +1,69 @@
 /**
  * Sub-navigation of the Reports area (SCR-S-43 to SCR-S-45) and of the Administration screens built
  * here (SCR-S-46 to SCR-S-48, with the capability switches, audit records and provider events of
- * SCR-S-46 and SCR-S-47), SPK-UX-005. Every screen is listed: what a viewer may use is decided by
- * the API, and each screen renders ACCESS_DENIED as "not available". Links carry no personal data.
+ * SCR-S-46 and SCR-S-47), SPK-UX-005. A screen is listed when the viewer's role holds the read it
+ * opens with (`navigation/screen-reads.ts`). Links carry no personal data.
  */
 import { NavLink } from 'react-router';
+import { useMayOpen, useTabsHeld } from '../../navigation/screen-reads';
 import { TabTrack } from '../../ui/glass/GlassCard';
 
-export function ReportsNav() {
+type Screen = { to: string; label: string; end?: boolean };
+
+const REPORTS: readonly Screen[] = [
+  { to: '/reports/week', label: 'This week' },
+  { to: '/reports', label: 'Operating reports', end: true },
+  { to: '/reports/insight', label: 'Utilization, economics, demand and retention' },
+  { to: '/reports/exports', label: 'Stored runs and exports' },
+];
+
+const MIGRATION: readonly Screen[] = [
+  { to: '/admin/migration', label: 'Import batches', end: true },
+  { to: '/admin/migration/review', label: 'Review queue' },
+  { to: '/admin/migration/authority', label: 'Authority matrix' },
+  { to: '/admin/migration/mappings', label: 'External mappings' },
+];
+
+const ADMIN: readonly Screen[] = [
+  { to: '/admin/accounts', label: 'Accounts and roles' },
+  { to: '/admin/audit', label: 'Audit records' },
+  { to: '/admin/integrations', label: 'Integrations and settings' },
+  { to: '/admin/capabilities', label: 'Capability switches' },
+  { to: '/admin/provider-events', label: 'Provider events' },
+  { to: '/admin/decisions', label: 'Open decisions' },
+  { to: '/admin/migration', label: 'Migration' },
+];
+
+function AreaScreens({ label, screens }: { label: string; screens: readonly Screen[] }) {
+  const mayOpen = useMayOpen();
+  const held = useTabsHeld();
   return (
-    <nav aria-label="Reports screens" className="ia-subnav">
-      <TabTrack>
+    <nav aria-label={label} className="ia-subnav">
+      <TabTrack held={held}>
         <ul>
-          <li>
-            <NavLink to="/reports" end>
-              Operating reports
-            </NavLink>
-          </li>
-          <li>
-            <NavLink to="/reports/insight">Utilization, economics, demand and retention</NavLink>
-          </li>
-          <li>
-            <NavLink to="/reports/exports">Stored runs and exports</NavLink>
-          </li>
+          {screens
+            .filter((screen) => mayOpen(screen.to))
+            .map((screen) => (
+              <li key={screen.to}>
+                <NavLink to={screen.to} end={screen.end}>
+                  {screen.label}
+                </NavLink>
+              </li>
+            ))}
         </ul>
       </TabTrack>
     </nav>
   );
+}
+
+export function ReportsNav() {
+  return <AreaScreens label="Reports screens" screens={REPORTS} />;
 }
 
 export function MigrationNav() {
-  return (
-    <nav aria-label="Migration screens" className="ia-subnav">
-      <TabTrack>
-        <ul>
-          <li>
-            <NavLink to="/admin/migration" end>
-              Import batches
-            </NavLink>
-          </li>
-          <li>
-            <NavLink to="/admin/migration/review">Review queue</NavLink>
-          </li>
-          <li>
-            <NavLink to="/admin/migration/authority">Authority matrix</NavLink>
-          </li>
-          <li>
-            <NavLink to="/admin/migration/mappings">External mappings</NavLink>
-          </li>
-        </ul>
-      </TabTrack>
-    </nav>
-  );
+  return <AreaScreens label="Migration screens" screens={MIGRATION} />;
 }
 
 export function AdminNav() {
-  return (
-    <nav aria-label="Administration pages" className="ia-subnav">
-      <TabTrack>
-        <ul>
-          <li>
-            <NavLink to="/admin/accounts">Accounts and roles</NavLink>
-          </li>
-          <li>
-            <NavLink to="/admin/audit">Audit records</NavLink>
-          </li>
-          <li>
-            <NavLink to="/admin/integrations">Integrations and settings</NavLink>
-          </li>
-          <li>
-            <NavLink to="/admin/capabilities">Capability switches</NavLink>
-          </li>
-          <li>
-            <NavLink to="/admin/provider-events">Provider events</NavLink>
-          </li>
-          <li>
-            <NavLink to="/admin/migration">Migration</NavLink>
-          </li>
-        </ul>
-      </TabTrack>
-    </nav>
-  );
+  return <AreaScreens label="Administration pages" screens={ADMIN} />;
 }

@@ -36,7 +36,7 @@ import { CommandError } from '../../ui/CommandError';
 import { useMe, useParticipantNames } from '../../features/registration/participants';
 import { displayZone, formatRange } from '../../features/today/time';
 import { WaiverCard } from '../../features/waivers/WaiverCard';
-import { formatCalendarDate } from '../../features/waivers/waivers';
+import { formatCalendarDate, PERSON_WAIVERS_KEY } from '../../features/waivers/waivers';
 import { useApi, useConnectivity } from '../../providers/AppProviders';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
@@ -172,6 +172,7 @@ function InvitationBody({
     MY_INVITATIONS_KEY,
     ['api', '/booking-roster-invitations/{id}'],
     ['api', OPEN_PATH],
+    PERSON_WAIVERS_KEY,
   ] as const;
   const accept = useApiCommand('post', '/booking-roster-invitations/{id}/accept', {
     invalidate: [...invalidate],

@@ -16,6 +16,7 @@ import { LoadMore } from '../../ui/LoadMore';
 import { StateView } from '../../ui/StateView';
 import { SelectField, TextField } from './fields';
 import { humanize } from './format';
+import { ErrorReference } from '../../ui/ErrorReference';
 
 export type StaffEntry = Schema<'StaffDirectoryEntry'>;
 export type StaffRole = StaffEntry['roles'][number];
@@ -104,7 +105,7 @@ export function StaffPicker({
           title="Staff directory not available"
           description="The staff directory is not available to you, so a person cannot be chosen here. Ask an administrator for the directory permission."
         />
-        <p className="caption">Error code: {staff.error.code}</p>
+        <ErrorReference error={staff.error} />
       </div>
     );
   }

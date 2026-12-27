@@ -1,34 +1,29 @@
 /**
- * SCR-C-36 push on this device and the devices registered for push (SPK-UX-001 "Push notification
- * registration and preferences", SPK-COMMS-003, SPK-COMMS-007, SPK-IAM-006; DEC-061, DEC-020).
+ * SCR-C-36 notifications on this phone and the devices registered for them (SPK-UX-001 "Push
+ * notification registration and preferences", SPK-COMMS-003, SPK-COMMS-007, SPK-IAM-006; DEC-061).
  *
- * - This device: the operating system's permission (push-permission reader). When it is denied
- *   the screen explains it and that in-app notices continue. Registering this install
- *   (`POST /v1/me/push-devices` with the platform, the platform push token and the app version)
- *   needs a push module and its permission explanation, which wait on DEC-061 and the messaging
- *   provider DEC-020: this build has neither, so registration is shown as pending. A build whose
- *   reader supplies a token offers "Register this device"; re-registering the same token only
- *   refreshes it (the API keeps one registration per token).
+ * - This phone (`push/PushProvider`): off with an explanation and "Turn on notifications", which
+ *   asks the phone and registers this install; on, with "Turn off on this phone"; refused in the
+ *   phone's settings, with the way there. A build that cannot notify (no push project, the web)
+ *   says what to do instead.
  * - Devices registered: `GET /v1/me/push-devices` (token hints only, never a token) with platform,
- *   app version, dates and state; "Stop push to this device" revokes one
+ *   app version, dates and state; "Stop push to this device" revokes another one
  *   (`POST /v1/me/push-devices/{id}/revoke` with a reason and its revision; the API erases the
- *   token and sends nothing more). Revoking needs no push module, so it works in this build.
+ *   token and sends nothing more).
  *
  * Essential notices always appear in the in-app inbox whatever happens to push (SPK-COMMS-007).
- *
- * Plain words (PA-11, ADR-008): while this build cannot register for push, the section says only
- * what to do now ("You can carry on without them. Check your inbox in the app for notices.") with
- * DEC-061 and DEC-020 in "Details for support", and the device list is hidden unless the API
- * lists a device already registered (records already made stay readable and can be stopped).
+ * The device list is hidden while it is empty and this build cannot add to it.
  */
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { pendingMessageFor } from '../../copy/pending';
-import { useApp, useConnectivity } from '../../providers/AppProviders';
+import { useConnectivity } from '../../providers/AppProviders';
+import { PUSH_EXPLANATION } from '../../push/PushInvite';
+import { PUSH_DEVICES_KEY, usePush } from '../../push/PushProvider';
 import { Button } from '../../ui/Button';
 import { TextField } from '../../ui/Field';
 import { ListRow } from '../../ui/ListRow';
@@ -40,11 +35,8 @@ import { Text } from '../../ui/Text';
 import { spacing } from '../../ui/theme';
 import { formatDateTime } from '../account/components/account-data';
 import { CommandError } from '../../ui/CommandError';
-import { usePushPermissionReader, usePushPermissionStatus } from './push-permission';
 
 type PushDevice = Schema<'PushDevice'>;
-
-export const PUSH_DEVICES_KEY = ['api', '/me/push-devices'] as const;
 
 const PLATFORM_LABELS: Record<PushDevice['platform'], string> = {
   ios: 'iPhone or iPad',
@@ -70,118 +62,102 @@ export function deviceDetail(device: PushDevice): string {
 }
 
 export function PushDevicesSection() {
-  const [registeredId, setRegisteredId] = useState<string | null>(null);
-  // Push can be set up only when the build reads a permission that allows it.
-  const pushable = usePushPermissionStatus() === 'granted';
+  const push = usePush();
   return (
     <View>
-      <Section title="Push on this device" variant="plain">
-        <ThisDevice onRegistered={setRegisteredId} />
+      <Section title="Notifications on this phone" variant="plain">
+        <ThisPhone />
       </Section>
-      <RegisteredDevices thisDeviceId={registeredId} hideWhenEmpty={!pushable} />
+      <RegisteredDevices
+        thisDeviceId={push.device?.id ?? null}
+        hideWhenEmpty={push.status !== 'granted'}
+      />
     </View>
   );
 }
 
-function ThisDevice({ onRegistered }: { onRegistered: (id: string) => void }) {
-  const status = usePushPermissionStatus();
-  const reader = usePushPermissionReader();
-  const [token, setToken] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    let active = true;
-    if (status !== 'granted' || !reader.deviceToken) {
-      setToken(null);
-      return;
-    }
-    reader
-      .deviceToken()
-      .then((t) => {
-        if (active) setToken(t);
-      })
-      .catch(() => {
-        if (active) setToken(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [reader, status]);
+const STILL_IN_INBOX = "Essential notices always appear in the app's inbox.";
 
-  if (status === null || (status === 'granted' && reader.deviceToken && token === undefined)) {
-    return <StateView variant="loading" label="push settings" />;
-  }
-  if (status === 'denied') {
+function ThisPhone() {
+  const push = usePush();
+  const offline = useConnectivity().reachable === false;
+  const [stopFailed, setStopFailed] = useState(false);
+  if (push.status === null) return <StateView variant="loading" label="notification settings" />;
+  if (push.status === 'unavailable') {
     return (
       <StateView
-        variant="unavailable"
-        title="Push is turned off for this app"
-        description="Your device settings block notifications from this app. Essential notices still appear in the app's inbox. To get push, allow notifications for this app in your device settings."
+        variant="pending-decision"
+        subject="Push notifications"
+        decisions={['DEC-061']}
+        owner="Technical lead/operator"
+        message={pendingMessageFor(['DEC-061'])}
       />
     );
   }
-  if (status === 'granted' && token) {
-    return <RegisterThisDevice token={token} onRegistered={onRegistered} />;
+  if (push.status === 'denied') {
+    return (
+      <StateView
+        variant="unavailable"
+        title="Notifications are turned off for this app"
+        description={`Your phone's settings block them. To get them, allow notifications for this app there. ${STILL_IN_INBOX}`}
+        actionLabel="Open settings"
+        onAction={() => void Linking.openSettings()}
+      />
+    );
   }
-  return (
-    <StateView
-      variant="pending-decision"
-      subject="Push notifications"
-      decisions={['DEC-061', 'DEC-020']}
-      owner="Technical lead/operator (DEC-061); Technical lead/account owners (DEC-020)"
-      message={pendingMessageFor(['DEC-061', 'DEC-020'])}
-    />
-  );
-}
-
-function RegisterThisDevice({
-  token,
-  onRegistered,
-}: {
-  token: string;
-  onRegistered: (id: string) => void;
-}) {
-  const { services } = useApp();
-  const { reachable } = useConnectivity();
-  const offline = reachable === false;
-  const register = useApiCommand('post', '/me/push-devices', { invalidate: [PUSH_DEVICES_KEY] });
-  const submit = async () => {
-    try {
-      const device = await register.submit({
-        body: {
-          platform: services.config.platform,
-          token,
-          appVersion: services.config.appVersion,
-        },
-      });
-      onRegistered(device.id);
-    } catch {
-      // register.error is rendered below.
-    }
+  if (push.choice !== 'on' || push.status !== 'granted') {
+    return (
+      <View style={styles.box}>
+        <Text variant="body">{PUSH_EXPLANATION}</Text>
+        <Text variant="body" tone="muted">
+          {STILL_IN_INBOX}
+        </Text>
+        <Button
+          label="Turn on notifications"
+          onPress={() => void push.turnOn()}
+          busy={push.busy}
+          disabled={offline}
+          accessibilityHint={offline ? 'Needs a connection' : 'Your phone may ask you to allow it'}
+        />
+      </View>
+    );
+  }
+  const turnOff = () => {
+    setStopFailed(false);
+    push.turnOff().catch(() => setStopFailed(true));
   };
   return (
     <View style={styles.box}>
-      {register.data ? (
-        <StatusBadge tone="success" label="This device receives push" />
+      {push.device ? (
+        <StatusBadge tone="success" label="On for this phone" />
+      ) : push.failure?.error ? (
+        <CommandError error={push.failure.error} onRetry={push.retry} />
+      ) : push.failure ? (
+        <>
+          <Text variant="body">Your phone could not turn notifications on just now.</Text>
+          <Button label="Try again" onPress={push.retry} disabled={offline} />
+        </>
       ) : (
         <Text variant="body">
-          Notifications are allowed for this app. Register this device to get push notices too.
+          {offline
+            ? 'Notifications turn on when you are back online.'
+            : 'Turning on notifications for this phone…'}
         </Text>
       )}
+      {stopFailed ? (
+        <Text variant="body">
+          They could not be turned off just now. Try again, or turn them off for this app in your
+          phone's settings.
+        </Text>
+      ) : null}
       <Button
-        label={register.data ? 'Register again' : 'Register this device'}
-        variant={register.data ? 'secondary' : 'primary'}
-        onPress={() => void submit()}
-        busy={register.isProcessing}
+        label="Turn off on this phone"
+        variant="secondary"
+        onPress={turnOff}
+        busy={push.busy}
         disabled={offline}
         accessibilityHint={offline ? 'Needs a connection' : undefined}
       />
-      {offline ? (
-        <Text variant="body" tone="muted">
-          Registering needs a connection.
-        </Text>
-      ) : null}
-      {register.error ? (
-        <CommandError error={register.error} onRetry={() => void submit()} />
-      ) : null}
     </View>
   );
 }
@@ -191,7 +167,7 @@ function RegisteredDevices({
   hideWhenEmpty,
 }: {
   thisDeviceId: string | null;
-  /** This build cannot register for push: an empty list is not shown at all. */
+  /** Nothing can be added to the list from here: an empty one is not shown at all. */
   hideWhenEmpty: boolean;
 }) {
   const devices = useApiQuery({ path: '/me/push-devices' });
@@ -274,7 +250,8 @@ function DeviceRow({ device, thisDevice }: { device: PushDevice; thisDevice: boo
             : { tone: 'neutral', label: 'No longer receives push' }
         }
       />
-      {active && !stopping ? (
+      {/* This phone has its own control above; the others are stopped here. */}
+      {active && !stopping && !thisDevice ? (
         <View style={styles.inset}>
           <Button
             label={`Stop push to ${deviceTitle(device)}`}

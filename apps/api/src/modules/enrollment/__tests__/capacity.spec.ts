@@ -855,11 +855,15 @@ describe('capacity, holds, waitlists and transfers (SPK-REG-005/006/008/010, SPK
       .set({ quantity: 8 })
       .where('basket_id', '=', big.id)
       .execute();
-    expect((await post(t, `/v1/baskets/${big.id}/hold`, parent.header, {})).status).toBe(200);
+    // Held by staff: a family's own unpaid places are limited (`maxUnpaidPlacesPerAccount`), and
+    // this is about the staffing pool.
+    expect((await post(t, `/v1/baskets/${big.id}/hold`, programManager.header, {})).status).toBe(
+      200,
+    );
     const extra = await basketWith(t, parent, [
       { participantPersonId: kids[1]!, offeringId: setup.offeringId },
     ]);
-    const refused = await post(t, `/v1/baskets/${extra.id}/hold`, parent.header, {});
+    const refused = await post(t, `/v1/baskets/${extra.id}/hold`, programManager.header, {});
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({
       code: 'CAPACITY_UNAVAILABLE',
@@ -889,7 +893,9 @@ describe('capacity, holds, waitlists and transfers (SPK-REG-005/006/008/010, SPK
     );
     expect(raised.status).toBe(200);
     expect(raised.body).toMatchObject({ capacity: 12, staffCount: 3, available: 4 });
-    expect((await post(t, `/v1/baskets/${extra.id}/hold`, parent.header, {})).status).toBe(200);
+    expect((await post(t, `/v1/baskets/${extra.id}/hold`, programManager.header, {})).status).toBe(
+      200,
+    );
     const shrink = await post(
       t,
       `/v1/capacity-pools/${staffing.id}/adjust`,

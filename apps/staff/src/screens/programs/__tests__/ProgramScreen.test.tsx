@@ -8,7 +8,7 @@ import { fakeResponse, type FakeHandler } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { FACILITY_A, createTestApp } from '../../../testing/test-app';
+import { FACILITY_A, createTestApp, staffMe } from '../../../testing/test-app';
 import {
   ENTITLEMENT_ID,
   MANAGER_ID,
@@ -25,6 +25,7 @@ import {
   policy,
   program,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const policies: FakeHandler = (request) => {
   const all = [
@@ -124,7 +125,7 @@ describe('SCR-S-14 ProgramScreen', () => {
     const rows = () => within(list).getAllByRole('listitem');
     expect(rows()).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Load more offerings' }));
-    expect(await screen.findByText(/Error code: SERVICE_UNAVAILABLE/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'SERVICE_UNAVAILABLE')).toBeInTheDocument();
     expect(rows()).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Load more offerings' }));
     await waitFor(() => expect(rows()).toHaveLength(2));
@@ -140,6 +141,18 @@ describe('SCR-S-14 ProgramScreen', () => {
         app.fake.requests.filter((r) => r.route === '/programs/{id}/offerings').at(-1)?.query,
       ).toEqual({ limit: '50', publicationState: 'registration_open' }),
     );
+  });
+
+  it('SPK-SCHED-008 (walkthrough issue 13): with one facility in scope, a new offering starts there and its times read in that facility\'s zone, never "UTC"', async () => {
+    const app = createTestApp({ routes: routes({ 'GET /me': staffMe([FACILITY_A]) }) });
+    render(app.at(`/programs/${PROGRAM_ID}`));
+    const form = await screen.findByRole('form', { name: 'New offering' });
+    const f = within(form);
+    await waitFor(() => expect(f.getByLabelText(/^Facility/)).toHaveValue(FACILITY_A));
+    expect(
+      await f.findByLabelText(/^Registration opens \(facility time, America\/Los_Angeles\)/),
+    ).toBeInTheDocument();
+    expect(form).not.toHaveTextContent(/UTC/);
   });
 
   it('SPK-CAT-001: creates a draft offering with every required field and facility-local registration times', async () => {

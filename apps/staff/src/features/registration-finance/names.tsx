@@ -8,14 +8,14 @@
 import { presentationForError, type ApiError } from '@sportspark/api-client';
 import { usePersonName } from '../../api/person-names';
 import { useApiQuery } from '../../api/useApiQuery';
-import { shortRef } from './format';
 
 /** "not available" only for a protected NOT_FOUND or ACCESS_DENIED; offline is said so (SPK-UX-008). */
-function readFailure(error: ApiError, what: string, id: string): string {
+function readFailure(error: ApiError, what: string): string {
   const presentation = presentationForError(error);
   if (presentation === 'unavailable') return `${what} not available`;
-  if (presentation === 'offline') return `${what} ${shortRef(id)} (offline)`;
-  return `${what} ${shortRef(id)} (could not load: ${error.code})`;
+  // The id stays on the element (`data-id`), never in the words (walkthrough issue 4).
+  if (presentation === 'offline') return `${what} (offline)`;
+  return `${what} (could not load: ${error.code})`;
 }
 
 /** A person's name through the minimal name read: no child date of birth or contacts cached (§4.14). */
@@ -23,10 +23,10 @@ export function PersonName({ id, fallback = 'Person' }: { id: string | null; fal
   const person = usePersonName(id);
   if (id === null) return <span>{fallback}: none</span>;
   if (person.data) return <span>{`${person.data.givenName} ${person.data.familyName}`}</span>;
-  if (person.error) return <span>{readFailure(person.error, fallback, id)}</span>;
+  if (person.error) return <span data-id={id}>{readFailure(person.error, fallback)}</span>;
   return (
-    <span>
-      {fallback} {shortRef(id)}
+    <span aria-busy="true" data-id={id}>
+      {fallback} …
     </span>
   );
 }
@@ -40,8 +40,12 @@ export function OfferingName({ id }: { id: string | null }) {
   });
   if (id === null) return <span>No offering</span>;
   if (offering.data) return <span>{offering.data.name}</span>;
-  if (offering.error) return <span>{readFailure(offering.error, 'Offering', id)}</span>;
-  return <span>Offering {shortRef(id)}</span>;
+  if (offering.error) return <span data-id={id}>{readFailure(offering.error, 'Offering')}</span>;
+  return (
+    <span aria-busy="true" data-id={id}>
+      Offering …
+    </span>
+  );
 }
 
 export function TeamEntryName({ id }: { id: string | null }) {
@@ -53,6 +57,10 @@ export function TeamEntryName({ id }: { id: string | null }) {
   });
   if (id === null) return <span>No team entry</span>;
   if (entry.data) return <span>{entry.data.team.name}</span>;
-  if (entry.error) return <span>{readFailure(entry.error, 'Team entry', id)}</span>;
-  return <span>Team entry {shortRef(id)}</span>;
+  if (entry.error) return <span data-id={id}>{readFailure(entry.error, 'Team entry')}</span>;
+  return (
+    <span aria-busy="true" data-id={id}>
+      Team entry …
+    </span>
+  );
 }

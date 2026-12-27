@@ -107,6 +107,12 @@ export const EnrollmentActions = defineActions({
     subjectPermission: 'view',
     requirements: ['SPK-REG-004', '§4.14'],
   },
+  readDeskReservations: {
+    id: 'enrollment.read_desk_reservations',
+    description: 'List the families waiting to pay at the front desk, by name or code',
+    staffRoles: [...REGISTRATION_STAFF, 'finance_operator'],
+    requirements: ['SPK-REG-006', 'SPK-PAY-012', '§4.14'],
+  },
   readEnrollment: {
     id: 'enrollment.read_enrollment',
     description: 'Read an enrollment (staff, the participant, or a guardian holding view)',
@@ -159,6 +165,28 @@ export const EnrollmentActions = defineActions({
       'Offer a waitlist place, set priority, remove an entry and read the cross-offering queue (staff)',
     staffRoles: PROGRAM_ADMIN,
     requirements: ['SPK-REG-008'],
+  },
+  readWaitlistSettings: {
+    id: 'enrollment.read_waitlist_settings',
+    description:
+      'Read how waitlist offers behave: offering the next family by itself, the offer window and the extension limits (staff)',
+    staffRoles: READERS,
+    requirements: ['SPK-REG-013'],
+  },
+  extendWaitlistOffer: {
+    id: 'enrollment.extend_waitlist_offer',
+    description: 'Give a waitlist offer in flight more time, within the policy limits (staff)',
+    staffRoles: PROGRAM_ADMIN,
+    capability: 'waitlist_offer_rules',
+    requirements: ['SPK-REG-013'],
+  },
+  changeWaitlistSettings: {
+    id: 'enrollment.change_waitlist_settings',
+    description:
+      'Turn offering a freed place to the next family by itself on or off for the organization',
+    staffRoles: ['general_manager', 'system_administrator'],
+    capability: 'waitlist_offer_rules',
+    requirements: ['SPK-REG-013'],
   },
   requestPlacement: {
     id: 'enrollment.request_placement',

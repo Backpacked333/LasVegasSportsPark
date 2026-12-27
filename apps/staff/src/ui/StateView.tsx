@@ -6,18 +6,24 @@
  * - loading, empty, error (code, safe message, correlation reference, recovery action),
  * - offline-stale (age of what is shown, actions unavailable offline),
  * - unavailable (protected NOT_FOUND or ACCESS_DENIED: "not available", never "exists but denied"),
- * - pending-decision (names the DEC-### and owner; nothing invented),
- * - turned-off (a conditional capability the organization has switched off, K-12: names the
- *   decisions that may turn it on, DEC-016 and its own record). An `error` that is the API's
+ * - not-set-up (a control that is really missing here: what it is, and what staff do today),
+ * - turned-off (a conditional capability the organization has switched off, K-12: says who turns
+ *   it on). An `error` that is the API's
  *   ACCESS_DENIED `CAPABILITY_DISABLED` answer renders this state too, so every screen shows a
  *   turned-off capability the same way, never as "not available to you" or a failure.
+ *
+ * Staff screens say what to do today, never what the park has not settled (SPK-UX-011): a feature
+ * that works with what staff entered shows no notice at all, and the open questions are listed on
+ * one page for administrators (`/admin/decisions`). `src/ui/__tests__/staff-words.test.ts` keeps
+ * it so: it names the files that may use `not-set-up`. Decision codes stay on the element
+ * (`data-decisions`) for support and tests, never in the words.
  */
+import { withoutCodes } from './codes';
 import {
   formatAge,
   recoveryActionFor,
   turnedOffFromError,
   turnedOffLabel,
-  turnedOffMessage,
   type ApiError,
 } from '@sportspark/api-client';
 import type { ReactNode } from 'react';
@@ -25,6 +31,11 @@ import { Button } from './Button';
 import { CommandButton } from './CommandButton';
 import { Icon } from './Icon';
 import { StatusBadge } from './StatusBadge';
+import { ErrorReference } from './ErrorReference';
+
+/** The turned-off state in words: who turns it on, and that nothing else needs it (K-12). */
+export const TURNED_OFF_WORDS =
+  'This is turned off for your park. A system administrator can turn it on in Capability switches. Everything else works without it.';
 
 interface ActionProps {
   actionLabel?: string;
@@ -44,14 +55,21 @@ export type StateViewProps =
       onRetry?: () => void;
     }
   | ({ variant: 'unavailable'; title?: string; description?: string } & ActionProps)
-  | { variant: 'pending-decision'; subject: string; decisions: string[]; owner?: string }
+  | {
+      variant: 'not-set-up';
+      /** What is missing, e.g. "Card payments are not connected". */
+      title: string;
+      /** What staff do today instead, e.g. "Take cash or a check." */
+      today: string;
+      /** The records behind it, kept on the element for support. */
+      decisions?: readonly string[];
+    }
   | {
       variant: 'turned-off';
       /** What is turned off, e.g. "Rentals" (CAPABILITY_PRESENTATION labels). */
       subject: string;
       /** The decisions that may turn it on (DEC-016 and the capability's own record). */
       decisions: readonly string[];
-      owner?: string;
       /** For a screen of existing records the API keeps available while the switch is off. */
       stillAvailable?: string;
       /** The refused command, when this state answers one (code and reference for support). */
@@ -67,16 +85,20 @@ export function StateView(props: StateViewProps) {
           variant: 'turned-off',
           subject: turnedOff.label,
           decisions: turnedOff.decisions,
-          owner: turnedOff.owner,
           error: props.error,
         }
       : props;
+  const decisions =
+    shown.variant === 'not-set-up' || shown.variant === 'turned-off'
+      ? shown.decisions?.join(' ')
+      : undefined;
   return (
     <section
       className="state"
       aria-live="polite"
       data-variant={shown.variant}
       data-testid={`state-${shown.variant}`}
+      data-decisions={decisions}
     >
       {body(shown)}
     </section>
@@ -116,11 +138,8 @@ function body(props: StateViewProps): ReactNode {
       return (
         <>
           <StatusBadge tone="danger" label="Something went wrong" />
-          <p>{props.error.message}</p>
-          <p className="caption">
-            Error code: {props.error.code}
-            {props.error.correlationId ? `. Reference: ${props.error.correlationId}` : ''}
-          </p>
+          <p>{withoutCodes(props.error.message)}</p>
+          <ErrorReference error={props.error} />
           {onClick ? (
             <RecoveryButton onClick={onClick}>{recovery.label}</RecoveryButton>
           ) : (
@@ -168,29 +187,20 @@ function body(props: StateViewProps): ReactNode {
           ) : null}
         </>
       );
-    case 'pending-decision':
+    case 'not-set-up':
       return (
         <>
-          <StatusBadge tone="pending" label="Waiting on a decision" />
-          <p>
-            {props.subject} is not available yet: it depends on {props.decisions.join(', ')}, which
-            {props.decisions.length === 1 ? ' has' : ' have'} not been decided
-            {props.owner ? ` (owner: ${props.owner})` : ''}.
-          </p>
+          <StatusBadge tone="neutral" label={props.title} />
+          <p>{props.today}</p>
         </>
       );
     case 'turned-off':
       return (
         <>
           <StatusBadge tone="neutral" label={turnedOffLabel(props.subject)} />
-          <p>{turnedOffMessage(props.decisions, props.owner)}</p>
+          <p>{TURNED_OFF_WORDS}</p>
           {props.stillAvailable ? <p>{props.stillAvailable}</p> : null}
-          {props.error ? (
-            <p className="caption">
-              Error code: {props.error.code} (CAPABILITY_DISABLED)
-              {props.error.correlationId ? `. Reference: ${props.error.correlationId}` : ''}
-            </p>
-          ) : null}
+          {props.error ? <ErrorReference error={props.error} detail="CAPABILITY_DISABLED" /> : null}
         </>
       );
   }

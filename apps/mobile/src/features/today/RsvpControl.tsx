@@ -1,9 +1,9 @@
 /**
  * SCR-C-04 / SCR-C-20 RSVP (SPK-CAP-003, §4.8 `POST /v1/fixtures/{id}/availability`, §4.9).
  *
- * - States: "Available", "Unavailable", "No response". "Tentative" is offered only once DEC-064
- *   (Product and operations) enables it; until then the control says so and shows a recorded
- *   tentative answer without offering it.
+ * - States: "Available", "Unavailable", "No response". "Tentative" is offered while the
+ *   organization's `tentative_rsvp` capability is on (PA-14, DEC-064; `useTentativeOffered`); off,
+ *   the control says so and shows a recorded tentative answer without offering it.
  * - One idempotency key per choice: retrying the same answer reuses it, a different answer is a
  *   new intent (useApiCommand). Nothing is queued offline: the choices are disabled with the
  *   reason (§4.15 "never pretend a queued action is committed").
@@ -33,20 +33,34 @@ import { Pressable, Text, View } from 'react-native';
 import { useApiCommand, type CommandRequest } from '../../api/useApiCommand';
 import { pendingMessage } from '../../copy/pending';
 import { useConnectivity } from '../../providers/AppProviders';
+import { answeredBeforeChange } from '../home/answers';
 import { LiveText } from '../../ui/announce';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 import { SupportDetails } from '../../ui/SupportDetails';
 import { fonts, makeStyles, MIN_TOUCH_SIZE, radius, spacing, type } from '../../ui/theme';
 import { CommandError } from '../../ui/CommandError';
-import { fixtureAcceptsRsvp, rsvpStatus, type RsvpState } from './status';
+import { fixtureAcceptsRsvp, rsvpStatus, suspendedAnswerNote, type RsvpState } from './status';
+import { useTentativeOffered } from './tentative';
+import { a11yState } from '../../ui/a11y-state';
 
 type FixtureStatus = Schema<'FixtureStatus'>;
 
 type RsvpRequest = CommandRequest<'post', '/fixtures/{id}/availability'>;
 
-/** The answers this build offers; "tentative" waits on DEC-064. */
+/** The answers offered while "tentative" is turned off (PA-14, DEC-064). */
 export const OFFERED_RSVP_STATES: readonly RsvpState[] = ['available', 'unavailable'];
+/** The answers offered while the organization's `tentative_rsvp` capability is on. */
+export const OFFERED_RSVP_STATES_WITH_TENTATIVE: readonly RsvpState[] = [
+  'available',
+  'tentative',
+  'unavailable',
+];
+
+/** The answers to offer now (`useTentativeOffered`). */
+export function useOfferedRsvpStates(): readonly RsvpState[] {
+  return useTentativeOffered() ? OFFERED_RSVP_STATES_WITH_TENTATIVE : OFFERED_RSVP_STATES;
+}
 
 export interface RsvpControlProps {
   fixtureId: string;
@@ -55,8 +69,12 @@ export interface RsvpControlProps {
   myResponse: RsvpState | null;
   /** The revision of that answer (CMP-04); null or absent while none is recorded. */
   responseRevision?: number | null;
+  /** The person answered before the game's time changed (`outdated`): asked to answer again. */
+  outdated?: boolean;
   /** Whether the person is on a roster (`rosterStatus`); null or absent when the read did not say. */
   onRoster?: boolean | null;
+  /** A suspension keeps the person out of this game: said next to the answer (SPK-AT-013). */
+  suspended?: boolean;
   /** Called after a stale or closed answer so the screen reloads the fixture. */
   onReload?: () => void;
 }
@@ -126,6 +144,7 @@ export function useRsvpAnswer({
   fixtureStatus,
   myResponse,
   responseRevision,
+  outdated = false,
   onRoster,
 }: Omit<RsvpControlProps, 'onReload'>) {
   const { reachable } = useConnectivity();
@@ -139,7 +158,10 @@ export function useRsvpAnswer({
   });
   // The request last sent: "Check again" resends exactly it (same body, so the same key, §4.9).
   const [lastRequest, setLastRequest] = useState<RsvpRequest | null>(null);
-  const recorded = (rsvp.data?.state as RsvpState | undefined) ?? myResponse ?? null;
+  // The answer just given here, unless the read knows a newer time of the game than it was about.
+  const askedAgain =
+    outdated && (rsvp.data === undefined || (responseRevision ?? 0) >= rsvp.data.revision);
+  const recorded = (askedAgain ? null : (rsvp.data?.state as RsvpState)) ?? myResponse ?? null;
   const open = fixtureAcceptsRsvp(fixtureStatus) && onRoster !== false;
   // The revision this person last saw: the answer just recorded, else the fixture read's.
   const expectedRevision = rsvp.data?.revision ?? responseRevision ?? undefined;
@@ -158,7 +180,7 @@ export function useRsvpAnswer({
   const retry = () => {
     if (lastRequest) send(lastRequest);
   };
-  return { rsvp, recorded, open, offline, choose, retry };
+  return { rsvp, recorded, askedAgain, open, offline, choose, retry };
 }
 
 export function RsvpControl({
@@ -166,17 +188,21 @@ export function RsvpControl({
   fixtureStatus,
   myResponse,
   responseRevision,
+  outdated,
   onRoster,
+  suspended = false,
   onReload,
 }: RsvpControlProps) {
   const styles = useStyles();
-  const { rsvp, recorded, open, offline, choose, retry } = useRsvpAnswer({
+  const { rsvp, recorded, askedAgain, open, offline, choose, retry } = useRsvpAnswer({
     fixtureId,
     fixtureStatus,
     myResponse,
     responseRevision,
+    outdated,
     onRoster,
   });
+  const offered = useOfferedRsvpStates();
   const current = rsvpStatus(recorded);
 
   return (
@@ -185,13 +211,22 @@ export function RsvpControl({
         Your availability
       </Text>
       <StatusBadge {...current} testID="rsvp-current" />
+      {suspended ? (
+        <Text style={styles.caption} testID="rsvp-suspended">
+          {suspendedAnswerNote(null)}
+        </Text>
+      ) : askedAgain && open ? (
+        <Text style={styles.caption} testID="rsvp-outdated">
+          {answeredBeforeChange(null)}
+        </Text>
+      ) : null}
       {open ? (
         <View
           accessibilityRole="radiogroup"
           accessibilityLabel="Your availability for this game"
           style={styles.choices}
         >
-          {OFFERED_RSVP_STATES.map((state) => {
+          {offered.map((state) => {
             const label = rsvpStatus(state).label;
             const selected = recorded === state;
             const disabled = offline || rsvp.isProcessing;
@@ -201,7 +236,7 @@ export function RsvpControl({
                 accessibilityRole="radio"
                 accessibilityLabel={label}
                 accessibilityHint={offline ? 'Needs a connection' : undefined}
-                accessibilityState={{ checked: selected, disabled, busy: rsvp.isProcessing }}
+                {...a11yState({ checked: selected, disabled, busy: rsvp.isProcessing })}
                 disabled={disabled}
                 onPress={() => choose(state)}
                 style={[styles.choice, selected && styles.selected, disabled && styles.disabled]}
@@ -225,10 +260,10 @@ export function RsvpControl({
       ) : (
         <Text style={styles.caption}>This game no longer takes availability answers.</Text>
       )}
-      {open ? (
+      {open && !offered.includes('tentative') ? (
         <View style={styles.box}>
           <Text style={styles.caption}>
-            {`"Tentative" isn't offered yet. ${pendingMessage('DEC-064')}`}
+            {`"Maybe" isn't offered yet. ${pendingMessage('DEC-064')}`}
           </Text>
           <SupportDetails decisions={['DEC-064']} />
         </View>

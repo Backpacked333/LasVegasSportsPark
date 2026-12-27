@@ -64,7 +64,9 @@ describe('automation refund proposals during recovery (R3-OPERATIONS-02, SPK-AT-
     ]);
     const asked = await post('/v1/assistant/requests', { prompt });
     expect(asked.status, JSON.stringify(asked.body)).toBe(201);
-    const rec = asked.body.recommendations[0] as { id: string; revision: number };
+    const rec = asked.body.recommendations[0] as { id: string; revision: number; title: string };
+    // SPK-PAY-001 (tour issue 4): the proposal staff read shows the amount as money.
+    expect(rec.title).toBe(`Refund $20.00 of payment ${payment.paymentAttemptId.slice(0, 8)}`);
     const approved = await post(`/v1/recommendations/${rec.id}/approve`, {
       expectedRevision: rec.revision,
     });

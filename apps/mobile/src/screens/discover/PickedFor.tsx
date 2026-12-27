@@ -17,7 +17,7 @@ import { useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useApiQuery } from '../../api/useApiQuery';
 import { artworkFor } from '../../artwork/artworkFor';
-import { formatDateOnly } from '../../features/registration/format';
+import { ageOnDate } from '../../features/registration/format';
 import { useParticipants } from '../../features/registration/participants';
 import { registrationRoutes } from '../../features/registration/routes';
 import { Carousel } from '../../ui/Carousel';
@@ -98,7 +98,7 @@ export function PickedFor() {
           itemWidth={tileWidth}
           keyExtractor={(item) => item.offering.id}
           renderItem={({ item: { offering, reason } }) => {
-            const why = `${person.displayName} is ${reason.ageYears} on ${formatDateOnly(reason.referenceDate)}`;
+            const why = ageOnDate(person.displayName, reason.ageYears, reason.referenceDate);
             return (
               <MediaCard
                 form="tile"

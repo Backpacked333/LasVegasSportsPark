@@ -7,7 +7,11 @@
  * who they mean. A protected NOT_FOUND reads "no person with this reference is available to you",
  * never that the person exists. Search results show names only (a child by given name only).
  * Enter in the search box runs the search; it never submits the command form around the field.
+ *
+ * `byName` is for desk screens (SPK-UX-010): somebody who may search chooses a person by name and
+ * reads the name of the one chosen, never the reference; the reference still travels in the request.
  */
+import { plainWords } from '../../ui/StatusBadge';
 import { useState, type KeyboardEvent } from 'react';
 import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
@@ -41,7 +45,7 @@ export function PersonPreview({ personId }: { personId: string }) {
   if (person.data) {
     return (
       <span className="caption" data-testid="person-preview">
-        {displayName(person.data)} · {person.data.kind} · status {person.data.status}
+        {displayName(person.data)} · {person.data.kind} · status {plainWords(person.data.status)}
       </span>
     );
   }
@@ -85,7 +89,7 @@ function FindResults({
                 <span>
                   {displayName(p)}{' '}
                   <span className="caption">
-                    · {p.kind} · {p.status}
+                    · {p.kind} · {plainWords(p.status)}
                   </span>
                 </span>
                 <Button
@@ -191,6 +195,7 @@ export function PersonReferenceField({
   required,
   hint,
   disabled,
+  byName,
 }: {
   label: string;
   value: string;
@@ -199,9 +204,33 @@ export function PersonReferenceField({
   required?: boolean;
   hint?: string;
   disabled?: boolean;
+  byName?: boolean;
 }) {
   const permissions = usePermissions();
   const canFind = !disabled && permissions.isPermitted(LOOKUP_PERSON_ACTION) === true;
+  if (byName && canFind) {
+    const chosen = isUuid(value);
+    return (
+      <div className="field" role="group" aria-label={label}>
+        <span>{label}</span>
+        {hint ? <p className="caption">{hint}</p> : null}
+        <div className="actions-row">
+          {chosen ? <PersonPreview personId={value.trim()} /> : <span>Nobody chosen</span>}
+          {chosen ? (
+            <Button
+              variant="secondary"
+              aria-label={`Remove the person from ${label.toLowerCase()}`}
+              onClick={() => onChange('')}
+            >
+              Remove
+            </Button>
+          ) : null}
+        </div>
+        {error ? <p className="error-text">{error}</p> : null}
+        <FindByName fieldLabel={label} onChoose={onChange} />
+      </div>
+    );
+  }
   return (
     <div className="field">
       <TextField

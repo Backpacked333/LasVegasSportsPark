@@ -30,6 +30,8 @@ import {
   workspaceItem,
 } from '../../../../features/operations/testing';
 import { FACILITY_A, createTestApp, mePermissions } from '../../../../testing/test-app';
+import { expectNothingUndecided } from '../../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const TEMPLATE = '0192f1a0-0000-7000-8000-0000000008a1';
 const PROGRAM = '0192f1a0-0000-7000-8000-0000000008b1';
@@ -169,7 +171,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         { 'GET /participants/{personId}/assessments': page([assessment()]) },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     expect(
       await screen.findByText('Youth assessments and progression turned off'),
     ).toBeInTheDocument();
@@ -209,7 +211,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     // From the coach's own session: "nothing visible yet", never "not available" or "check the link".
     expect(await screen.findByText('No assessments you can see yet')).toBeInTheDocument();
@@ -292,7 +294,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const row = await screen.findByRole('listitem', {
       name: 'ball_control, observed 2026-10-20',
@@ -342,7 +344,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     await user.click(await screen.findByRole('button', { name: 'Record an assessment' }));
     const form = screen.getByRole('form', { name: 'Record an assessment of Alex Rivera' });
@@ -354,7 +356,9 @@ describe('SCR-W-07 AssessmentsScreen', () => {
     await user.click(within(form).getByRole('radio', { name: 'Staff only' }));
     await user.click(within(form).getByRole('button', { name: 'Save as draft' }));
     expect(await within(form).findByText(/must use an approved template/)).toBeInTheDocument();
-    expect(within(form).getByTestId('state-error')).toHaveTextContent('VALIDATION_FAILED');
+    expect(
+      getErrorCode(within(form).getByTestId('state-error'), 'VALIDATION_FAILED'),
+    ).toBeInTheDocument();
     expect(within(form).getByLabelText('Skill area key')).toHaveValue('dribbling');
   });
 
@@ -370,7 +374,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const row = await screen.findByRole('listitem', {
       name: 'ball_control, observed 2026-10-20',
@@ -383,7 +387,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
     expect(
       await within(row).findByText('Youth assessments and progression turned off'),
     ).toBeInTheDocument();
-    expect(within(row).getByText(/CAPABILITY_DISABLED/)).toBeInTheDocument();
+    expect(getErrorCode(row, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 
   it('SPK-YOUTH-005: another program manager approves or returns a submitted assessment; the author cannot review it', async () => {
@@ -414,7 +418,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const row = await screen.findByRole('listitem', {
       name: 'ball_control, observed 2026-10-20',
@@ -474,7 +478,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     const offering = await screen.findByLabelText('Offering');
     await waitFor(() =>
       expect(within(offering).getByRole('option', { name: /Junior skills/ })).toBeInTheDocument(),
@@ -540,7 +544,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     const offering = await screen.findByLabelText('Offering');
     await waitFor(() =>
       expect(within(offering).getByRole('option', { name: /Junior skills/ })).toBeInTheDocument(),
@@ -573,7 +577,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const row = await screen.findByRole('listitem', {
       name: 'ball_control, observed 2026-10-20',
@@ -608,7 +612,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const row = await screen.findByRole('listitem', { name: 'ball_control, observed 2026-10-20' });
     await user.click(
@@ -666,7 +670,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const row = await screen.findByRole('listitem', { name: 'ball_control, observed 2026-10-20' });
     await user.click(
@@ -723,7 +727,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
     const app = createTestApp({
       routes: routes({}, { 'GET /participants/{personId}/assessments': page([draft]) }),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const row = await screen.findByRole('listitem', { name: 'ball_control, observed 2026-10-20' });
     expect(
@@ -744,7 +748,7 @@ describe('SCR-W-07 AssessmentsScreen', () => {
     const app = createTestApp({
       routes: routes({}, { 'GET /me/assignments': myAssignments([]) }),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     expect(await screen.findByText('No coached sessions')).toBeInTheDocument();
   });
 });
@@ -812,9 +816,9 @@ describe('SCR-W-07 progression recommendations (SPK-YOUTH-006)', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
-    expect(screen.getByText(/DEC-055/)).toBeInTheDocument();
+    expectNothingUndecided();
     const form = screen.getByRole('form', { name: 'Recommend a next step for Alex Rivera' });
     await user.click(
       within(form).getByRole('button', { name: 'Save the recommendation as a draft' }),
@@ -851,7 +855,7 @@ describe('SCR-W-07 progression recommendations (SPK-YOUTH-006)', () => {
     await user.click(within(card).getByRole('button', { name: 'Share with the family' }));
     expect(await within(card).findByText('Shared with the family')).toBeInTheDocument();
     // SPK-SCHED-008: in the offering's facility zone (America/Los_Angeles), not the device's.
-    expect(within(card).getByText(/Shared .*05:00 (PDT|GMT-7)/)).toBeInTheDocument();
+    expect(within(card).getByText(/Shared .*5:00 AM (PDT|GMT-7)/)).toBeInTheDocument();
     const share = app.fake.requests.find(
       (r) => r.route === '/progression-recommendations/{id}/share',
     );
@@ -873,7 +877,7 @@ describe('SCR-W-07 progression recommendations (SPK-YOUTH-006)', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const form = screen.getByRole('form', { name: 'Recommend a next step for Alex Rivera' });
     await user.click(within(form).getByRole('radio', { name: 'A specific offering' }));
@@ -938,7 +942,7 @@ describe('SCR-W-07 recommending a program (SPK-YOUTH-006)', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const form = screen.getByRole('form', { name: 'Recommend a next step for Alex Rivera' });
     await user.click(within(form).getByRole('radio', { name: 'A program' }));
@@ -971,7 +975,7 @@ describe('SCR-W-07 recommending a program (SPK-YOUTH-006)', () => {
     await user.click(within(card).getByRole('button', { name: 'Withdraw' }));
     await user.type(within(card).getByLabelText('Reason for withdrawing'), 'Changed my mind');
     await user.click(within(card).getByRole('button', { name: 'Confirm withdrawal' }));
-    expect(await within(card).findByText(/Error code: STALE_REVISION/)).toBeInTheDocument();
+    expect(await findErrorCode(card, 'STALE_REVISION')).toBeInTheDocument();
     expect(within(card).getByTestId('stale-without-read')).toHaveTextContent(
       'no read of it to reload',
     );
@@ -988,12 +992,12 @@ describe('SCR-W-07 recommending a program (SPK-YOUTH-006)', () => {
         { 'GET /programs': () => fakeResponse(403, apiErrorBody('ACCESS_DENIED')) },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await assessAlex(user);
     const form = screen.getByRole('form', { name: 'Recommend a next step for Alex Rivera' });
     await user.click(within(form).getByRole('radio', { name: 'A program' }));
     expect(await within(form).findByText('Programs are not available')).toBeInTheDocument();
-    expect(within(form).getByText(/Error code: ACCESS_DENIED/)).toBeInTheDocument();
+    expect(getErrorCode(form, 'ACCESS_DENIED')).toBeInTheDocument();
   });
 });
 
@@ -1034,9 +1038,9 @@ describe('SCR-W-07 templates for program managers (DEC-054)', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
-    expect(await screen.findByText(/DEC-054/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Draft a template' }));
+    render(app.at('/workspace/assessments/records'));
+    await user.click(await screen.findByRole('button', { name: 'Draft a template' }));
+    expectNothingUndecided();
     const form = screen.getByRole('form', { name: 'Draft an assessment template' });
     const program = within(form).getByLabelText('Program');
     await waitFor(() =>
@@ -1107,7 +1111,7 @@ describe('SCR-W-07 templates for program managers (DEC-054)', () => {
         },
       ),
     });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     await user.click(await screen.findByRole('button', { name: 'Draft a template' }));
     const form = screen.getByRole('form', { name: 'Draft an assessment template' });
     const program = within(form).getByLabelText('Program');
@@ -1139,7 +1143,7 @@ describe('SCR-W-07 templates for program managers (DEC-054)', () => {
 
   it('does not offer templates to a coach without the template permission', async () => {
     const app = createTestApp({ routes: routes() });
-    render(app.at('/workspace/assessments'));
+    render(app.at('/workspace/assessments/records'));
     expect(await screen.findByLabelText('Session')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Assessment templates' })).toBeNull();
   });

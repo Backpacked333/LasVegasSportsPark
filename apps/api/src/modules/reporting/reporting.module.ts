@@ -5,6 +5,7 @@ import {
   MODULE_SETTINGS,
   moduleSettings,
   runWithTransaction,
+  personalData,
 } from '../../kernel';
 import { CommunicationsModule } from '../communications';
 import { CompetitionModule } from '../competition';
@@ -34,6 +35,7 @@ import { ExportsService } from './services/exports.service';
 import { MetricDefinitionsService } from './services/metric-definitions.service';
 import { ReportRunsService } from './services/report-runs.service';
 import { ReportsService } from './services/reports.service';
+import { reportingPersonalData } from './personal-data';
 
 /**
  * ReportingModule (specification §3.20 SPK-REPORT-001..007, §4.2 "Reporting: derived metrics and
@@ -57,6 +59,7 @@ import { ReportsService } from './services/reports.service';
   providers: [
     // Policy values left to operators (§6.6, K-00 (i)): module settings without defaults (REP-03).
     moduleSettings(ReportingSettings.module),
+    personalData(reportingPersonalData),
     {
       provide: REPORTING_POLICY,
       inject: [MODULE_SETTINGS(ReportingSettings.module)],

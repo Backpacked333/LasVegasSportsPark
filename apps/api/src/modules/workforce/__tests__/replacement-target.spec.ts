@@ -120,6 +120,14 @@ describe('replacements, acceptances and uncovered slots follow the target (SPK-S
     const statusOf = async (id: string) =>
       (await exceptionsOf(game.fixtureId)).find((e) => e.id === id)?.status;
     expect(await statusOf(exceptionId)).toBe('open');
+    // Today shows the game by its name, also when it is not on today's schedule.
+    const open = await t.db
+      .selectFrom('operational_exceptions')
+      .select(['title', 'details'])
+      .where('id', '=', exceptionId)
+      .executeTakeFirstOrThrow();
+    const named = (open.details as { targetTitle?: string }).targetTitle ?? 'missing';
+    expect(open.title).toBe(`Uncovered referee (slot 1) for ${named}`);
 
     await cancelFixture(game.fixtureId);
     // SPK-UX-006: the queue no longer sends managers to the replacement link of a canceled game

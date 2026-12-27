@@ -17,6 +17,7 @@ import type { ApiError } from '@sportspark/api-client';
 import { sharedCommandOutcome } from '../../ui/CommandOutcome';
 import { StateView } from '../../ui/StateView';
 import { fieldIssues, missingPermission } from './error-details';
+import { permissionPhrase } from '../../ui/codes';
 
 export interface CommandErrorProps {
   error: ApiError;
@@ -36,7 +37,7 @@ export function CommandError({ error, onRetry, onReload, action }: CommandErrorP
         variant="unavailable"
         title="Not available to you"
         description={`${action ? `${action} is not available to you. ` : ''}Your role does not include ${
-          permission ? `the permission ${permission}` : 'this action'
+          permission ? permissionPhrase(permission) : 'this action'
         }. Ask an administrator if you need it.`}
       />
     );

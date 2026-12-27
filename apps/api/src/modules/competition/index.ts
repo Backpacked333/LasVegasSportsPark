@@ -7,8 +7,11 @@ export * from './competition-matches.actions';
 export * from './competition-matches.events';
 export * from './competition-matches.ports';
 export * from './competition-matches.state-machines';
+export * from './competition-injuries.actions';
 export * from './competition-field.actions';
 export * from './competition-field.events';
+export * from './competition-lineups.actions';
+export * from './competition-lineups.events';
 export {
   proposedRuleSetContent,
   TEAM_INVITATION_DEFAULT_HOURS,
@@ -37,16 +40,22 @@ export {
 export { CompetitionsService } from './services/competitions.service';
 export { SeasonsService } from './services/seasons.service';
 export { TeamsService } from './services/teams.service';
-export { TeamEntriesService, indicatorOf } from './services/team-entries.service';
+export {
+  TeamEntriesService,
+  indicatorOf,
+  type AwaitingEntry,
+} from './services/team-entries.service';
 export { RosterService } from './services/roster.service';
-export { EligibilityService } from './services/eligibility.service';
+export { EligibilityService, playerMayPlay } from './services/eligibility.service';
 export { FixturesService } from './services/fixtures.service';
 export { TeamAuthority } from './services/team-authority.service';
 export { InMemoryReadinessCheckRegistry } from './services/readiness-check.registry';
 export { ResultsService } from './services/results.service';
+export { LineupsService } from './services/lineups.service';
 export { StandingsService } from './services/standings.service';
 export { BracketsService, type CorrectionImpact } from './services/brackets.service';
 export { DisciplineService } from './services/discipline.service';
+export { InjuryNoticesService } from './services/injury-notices.service';
 export { DisputesService } from './services/disputes.service';
 export {
   FixtureGenerationService,

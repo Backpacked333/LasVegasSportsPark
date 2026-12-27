@@ -56,7 +56,10 @@ const roster = {
 const issued = (overrides = {}) => ({
   ...invitation({ id: '0192f1a0-0000-7000-8000-000000000555', ...overrides }),
   token: 'tok_abcdefghijklmnopqrstuvwxyz',
+  emailDelivery: 'not_sent',
+  emailedTo: null,
   eligibilityPreview: null,
+  ...overrides,
 });
 
 function routes(overrides = {}) {
@@ -93,6 +96,55 @@ describe('SCR-C-23 RosterScreen', () => {
     });
   });
 
+  it('SPK-CAP-001, SPK-COMP-005: a captain who is not on the roster adds themselves as a player', async () => {
+    const without = ROSTER.filter((m) => m.personId !== IDS.me);
+    const app = renderRoster({
+      routes: routes({
+        'GET /team-entries/{id}': { status: 200, body: workspace({ roster: without }) },
+        'GET /team-entries/{id}/roster': { status: 200, body: { ...roster, members: without } },
+        'POST /team-entries/{id}/roster': { status: 200, body: roster },
+      }),
+    });
+    const own = await screen.findByTestId('own-place');
+    await act(async () => {
+      fireEvent.press(within(own).getByRole('button', { name: 'Add me as a player' }));
+    });
+    expect(app.bodiesOf('POST', '/team-entries/{id}/roster')).toEqual([
+      {
+        changes: [{ action: 'add', personId: IDS.me, status: 'active' }],
+        expectedRevision: workspace().entry.revision,
+      },
+    ]);
+  });
+
+  it('SPK-CAP-001: a captain already on the roster is not asked to add themselves', async () => {
+    renderRoster();
+    await screen.findByTestId('roster-current');
+    expect(screen.queryByTestId('own-place')).toBeNull();
+  });
+
+  it('SPK-REG-011 / SPK-CAP-002: the captain sees who still has to sign the waiver, and nothing when the season asks for none', async () => {
+    renderRoster({
+      routes: routes({
+        'GET /team-entries/{id}/roster': {
+          status: 200,
+          body: {
+            ...roster,
+            members: [
+              member({ personId: IDS.me, displayName: 'Casey Captain', waiversSigned: true }),
+              member({ personId: IDS.player2, displayName: 'Quinn New', waiversSigned: false }),
+              member({ personId: IDS.player3, displayName: 'Rae Friendly' }),
+            ],
+          },
+        },
+      }),
+    });
+    const current = await screen.findByTestId('roster-current');
+    expect(within(current).getByText('Eligible. Waiver signed')).toBeOnTheScreen();
+    expect(within(current).getByText('Eligible. Waiver not signed')).toBeOnTheScreen();
+    expect(within(current).getByText('Eligible')).toBeOnTheScreen();
+  });
+
   it('SPK-UX-009: roster completeness is stated in words, not by colour or glyph alone', async () => {
     renderRoster();
     expect(
@@ -100,6 +152,49 @@ describe('SCR-C-23 RosterScreen', () => {
         /^Roster (not )?complete: \d+ on the roster \(minimum \d+, maximum \d+\)$/,
       ),
     ).toBeOnTheScreen();
+  });
+
+  it('SPK-CAP-001: says plainly whether an invitation was emailed or has to be handed over', async () => {
+    const second = '0192f1a0-0000-7000-8000-000000000556';
+    const app = renderRoster({
+      routes: routes({
+        'POST /team-entries/{id}/invitations': (req: FakeRequest) => {
+          const { value } = (req.body as { recipientContact: { value: string } }).recipientContact;
+          const contact = {
+            recipientPersonId: null,
+            recipientContact: { kind: 'email', value },
+          };
+          return fakeResponse(
+            201,
+            value === 'new.player@example.test'
+              ? issued({
+                  ...contact,
+                  id: second,
+                  emailDelivery: 'queued',
+                  emailedTo: 'n***@example.test',
+                })
+              : issued(contact),
+          );
+        },
+      }),
+    });
+    fireEvent.changeText(
+      await screen.findByLabelText('Recipient 1: email address'),
+      'first@example.test',
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Add another recipient' }));
+    fireEvent.changeText(
+      screen.getByLabelText('Recipient 2: email address'),
+      'new.player@example.test',
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Create 2 invitations' }));
+    });
+    expect(await screen.findByText(/^Not sent\. Share this link/)).toBeOnTheScreen();
+    expect(
+      await screen.findByText(/^An email is on its way to n\*\*\*@example\.test\./),
+    ).toBeOnTheScreen();
+    await app.settle();
   });
 
   it('SPK-IAM-004: invites several recipients, each with its own key and outcome (partial completion)', async () => {
@@ -136,7 +231,7 @@ describe('SCR-C-23 RosterScreen', () => {
     fireEvent.changeText(screen.getByLabelText('Recipient 2: email address'), 'bad@example.test');
     fireEvent.changeText(screen.getByLabelText('Message (optional)'), 'Join us for Fall!');
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send 2 invitations' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create 2 invitations' }));
     });
 
     expect(await screen.findByText('Invitation for sam@example.test.')).toBeOnTheScreen();
@@ -163,7 +258,7 @@ describe('SCR-C-23 RosterScreen', () => {
     // Sending again only retries the failed recipient. VALIDATION_FAILED is a definitive answer the
     // API stores under the key and would replay, so the retry is that recipient's new intent (§4.9).
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     const keys = app.keysOf('POST', '/team-entries/{id}/invitations');
     expect(keys).toHaveLength(3);
@@ -183,7 +278,7 @@ describe('SCR-C-23 RosterScreen', () => {
       'sam@example.test',
     );
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     const shareButton = await screen.findByRole('button', {
       name: 'Share the invitation for sam@example.test',
@@ -195,6 +290,8 @@ describe('SCR-C-23 RosterScreen', () => {
     expect(message.message).toContain(
       'sportspark://link?to=team-invitation&id=0192f1a0-0000-7000-8000-000000000555&token=tok_abcdefghijklmnopqrstuvwxyz',
     );
+    // The way in without the link (SPK-CAP-001): the address it was sent to is the proof.
+    expect(message.message).toContain('sign in with sam@example.test');
     // The token is never shown as text on screen.
     expect(screen.queryByText(/tok_abcdefghijklmnopqrstuvwxyz/)).toBeNull();
     share.mockRestore();
@@ -235,7 +332,7 @@ describe('SCR-C-23 RosterScreen', () => {
       'sam@example.test',
     );
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     expect(
       await screen.findByLabelText('No answer yet: this may already have been recorded'),
@@ -254,7 +351,7 @@ describe('SCR-C-23 RosterScreen', () => {
     expect(within(withheld).getByText('Reference: corr-w1')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Not done')).toBeNull();
     // Nothing is sent again beside the created invitation, and the open invitations are re-read.
-    expect(screen.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create invitation' })).toBeDisabled();
     await waitFor(() =>
       expect(app.requestsTo('GET', '/team-entries/{id}').length).toBeGreaterThan(reads),
     );
@@ -315,7 +412,7 @@ describe('SCR-C-23 RosterScreen', () => {
       'sam@example.test',
     );
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     await act(async () => {
       fireEvent.press(await screen.findByRole('button', { name: 'Check again' }));
@@ -365,7 +462,7 @@ describe('SCR-C-23 RosterScreen', () => {
       'sam@example.test',
     );
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     const withheld = await screen.findByTestId('recipient-1-withheld');
     await act(async () => {
@@ -401,7 +498,7 @@ describe('SCR-C-23 RosterScreen', () => {
       'sam@example.test',
     );
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     const withheld = await screen.findByTestId('recipient-1-withheld');
     expect(
@@ -441,7 +538,7 @@ describe('SCR-C-23 RosterScreen', () => {
       'sam@example.test',
     );
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     await app.settle();
     const reads = app.requestsTo('GET', '/team-entries/{id}').length;
@@ -454,7 +551,7 @@ describe('SCR-C-23 RosterScreen', () => {
     expect(within(lost).getByText('Error code: IDEMPOTENCY_OUTCOME_UNAVAILABLE')).toBeOnTheScreen();
     expect(within(lost).getByText('Reference: corr-l1')).toBeOnTheScreen();
     expect(screen.queryByLabelText('Not done')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create invitation' })).toBeDisabled();
     await waitFor(() =>
       expect(app.requestsTo('GET', '/team-entries/{id}').length).toBeGreaterThan(reads),
     );
@@ -470,7 +567,7 @@ describe('SCR-C-23 RosterScreen', () => {
       fireEvent.press(within(lost).getByRole('button', { name: 'Start a new one' }));
     });
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     expect(
       await screen.findByRole('button', { name: 'Share the invitation for sam@example.test' }),
@@ -488,7 +585,7 @@ describe('SCR-C-23 RosterScreen', () => {
       await screen.findByLabelText('Recipient 1: email address'),
       'not-an-email',
     );
-    fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     expect(await screen.findByLabelText('Recipient 1: email address')).toHaveProp(
       'accessibilityHint',
       'Error: Enter an email address like name@example.com.',
@@ -610,7 +707,7 @@ describe('SCR-C-23 RosterScreen', () => {
       'sam@example.test',
     );
     await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Send invitation' }));
+      fireEvent.press(screen.getByRole('button', { name: 'Create invitation' }));
     });
     expect(
       await screen.findByText('Inviting players is not available to you for this team.'),
@@ -630,7 +727,7 @@ describe('SCR-C-23 RosterScreen', () => {
         'Inviting players needs a connection. Nothing is queued: your entries are kept on this screen.',
       ),
     ).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Send invitation' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create invitation' })).toBeDisabled();
     expect(screen.getByLabelText('Recipient 1: email address').props.value).toBe(
       'sam@example.test',
     );

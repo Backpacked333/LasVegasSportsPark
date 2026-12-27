@@ -8,8 +8,7 @@
  * (the account may only view them) is listed as not available to register, without a reason.
  *
  * How each intent is carried:
- * - basket intents (individual league entry, create a team entry, youth enrollment, membership,
- *   session package): choose the participant(s), then one basket line per participant:
+ * - basket intents (individual league entry, youth enrollment, membership, session package): choose the participant(s), then one basket line per participant:
  *   `POST /v1/baskets` when no open basket exists (the newest open one of `GET /v1/me/baskets`
  *   is reused), then `POST /v1/baskets/{id}/lines` with the basket's `expectedRevision`. The
  *   choice of participants belongs to one intent: choosing another intent starts from nobody,
@@ -19,7 +18,8 @@
  * - rentals and parties exist only with their reservation: "Continue to booking" opens the
  *   Package G booking route (`/bookings/new/{offeringId}`), which this screen does not build;
  * - makeups are booked from the participant's makeup sessions (SCR-C-35); joining a known team
- *   uses the team's invitation.
+ *   uses the team's invitation; a new team is entered on its own form (SCR-C-27) with this
+ *   league's season chosen.
  * A Package G intent whose capability switch is off reads "turned off" (DEC-016, DEC-072,
  * DEC-074, DEC-076, DEC-077, DEC-082), and a command refused with CAPABILITY_DISABLED shows the
  * same state. The registration options list such an intent under `unavailableIntents` with its
@@ -104,6 +104,7 @@ import {
 import { SessionBookingFlow } from '../../features/registration/SessionBooking';
 import { param, registrationRoutes } from '../../features/registration/routes';
 import { registrationWindowStatus } from '../../features/registration/status';
+import { teamRoutes } from '../../features/teams/routes';
 import { RegistrationSteps } from '../../features/registration/steps';
 import { eligibilitySupportLines } from '../../features/registration/eligibility-words';
 import { PersonCard, RegistrationTypePicker } from '../../features/registration/WhoCards';
@@ -163,7 +164,12 @@ function IntentChooser({ offering }: { offering: Offering }) {
   const switchKnownOn = (intent: RegistrationIntent) => switchOf(intent) === true;
   const carried = (intent: RegistrationIntent) => {
     const handling = INTENT_HANDLING[intent];
-    return handling === 'basket' || handling === 'booking' || handling === 'session';
+    return (
+      handling === 'basket' ||
+      handling === 'booking' ||
+      handling === 'session' ||
+      handling === 'team_entry'
+    );
   };
   const firstUsable =
     intents.find((i) => INTENT_HANDLING[i] === 'basket' && switchKnownOn(i)) ??
@@ -461,6 +467,16 @@ function IntentChooser({ offering }: { offering: Offering }) {
               Booking needs a connection.
             </Text>
           ) : null}
+        </View>
+      ) : null}
+
+      {handling === 'team_entry' ? (
+        <View style={styles.actions}>
+          <Button
+            label="Continue with a new team"
+            onPress={() => router.push(teamRoutes.newEntry(registrationOptions.seasonId))}
+            accessibilityHint="Opens the form for a whole team, with you as its captain"
+          />
         </View>
       ) : null}
 

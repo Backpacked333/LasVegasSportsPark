@@ -48,6 +48,7 @@ import {
   type ResolvedActivity,
 } from './activity-resolver';
 import { ArrivalChecks, hasBlocking, type ParticipationBasis } from './arrival-checks';
+import { settleLateCollection } from './late-collection-items';
 import { StaffScope, type ActivityAuthority } from './staff-scope';
 import { lockActivity, lockEntrySubjects, presenceLockKey } from './subject-locks';
 import { VisitsService } from './visits.service';
@@ -134,7 +135,7 @@ export class CheckinsService {
       this.requireActivityDay(current);
       // R4-OPS-MODULES-04: the visit this check-in links is read under the person's presence
       // lock, so a concurrent void (or departure) of that visit and this check-in serialize.
-      await lockEntrySubjects(trx, [presenceLockKey(organizationId, body.personId)]);
+      await this.visits.lockPresence(trx, organizationId, body.personId);
       const person = await this.people.findPerson(organizationId, body.personId, trx);
       if (!person || person.status !== 'active') throw errors.notFound('person', body.personId);
       const visit = body.visitId
@@ -142,8 +143,11 @@ export class CheckinsService {
         : await this.visits.openVisit(trx, organizationId, activity.facilityId, body.personId);
       if (body.visitId) {
         if (
-          !visit ||
-          visit.person_id !== body.personId ||
+          !visit?.person_id ||
+          // SPK-IAM-007: the arrival may name a record merged into this person since.
+          !(await this.visits.recordIds(trx, organizationId, body.personId)).includes(
+            visit.person_id,
+          ) ||
           visit.facility_id !== activity.facilityId ||
           visit.status !== 'on_site'
         ) {
@@ -455,7 +459,6 @@ export class CheckinsService {
     organizationId: string,
     activityType: 'session' | 'event',
     activityId: string,
-    schedulingEventId: string | null,
     source: string,
     correlationId: string | null,
   ): Promise<{ moved: number; withdrawn: number; keptForReview: number }> {
@@ -472,13 +475,7 @@ export class CheckinsService {
       .execute();
     const outcome = { moved: 0, withdrawn: 0, keptForReview: 0 };
     if (live.length === 0) return outcome;
-    const current = await this.currentTimes(
-      trx,
-      organizationId,
-      activityType,
-      activityId,
-      schedulingEventId ?? live[0]!.scheduling_event_id,
-    );
+    const current = await this.currentTimes(trx, organizationId, activityType, activityId);
     if (!current || current.canceled) return outcome;
     const system = systemPrincipal(organizationId, source);
     const now = this.clock.now();
@@ -587,13 +584,9 @@ export class CheckinsService {
     organizationId: string,
     activityType: 'session' | 'event',
     activityId: string,
-    schedulingEventId: string | null,
   ): Promise<CurrentActivityTimes | null> {
     if (activityType === 'session') {
-      if (!schedulingEventId) return null;
-      const session = (
-        await this.sessions.sessionsOfSchedulingEvents(trx, organizationId, [schedulingEventId])
-      ).find((s) => s.id === activityId);
+      const session = await this.sessions.sessionNow(trx, organizationId, activityId);
       if (!session) return null;
       return {
         start: new Date(session.scheduledStart),
@@ -696,6 +689,20 @@ export class CheckinsService {
       },
       correlationId,
     });
+    // SPK-ENTRY-007: a child who stays for something later is not one who was left behind.
+    if (
+      row.status === 'admitted' &&
+      row.visit_id &&
+      new Date(row.activity_end).getTime() > this.clock.now().getTime()
+    ) {
+      await settleLateCollection(
+        this.exceptions,
+        trx,
+        organizationId,
+        row.visit_id,
+        'later_activity',
+      );
+    }
   }
 
   /**
@@ -720,7 +727,6 @@ export class CheckinsService {
       organizationId,
       resolved.detail.type,
       resolved.detail.id,
-      resolved.schedulingEventId,
     );
     const activity: ResolvedActivity =
       fresh && !fresh.canceled ? { ...resolved, start: fresh.start, end: fresh.end } : resolved;
@@ -764,10 +770,11 @@ export class CheckinsService {
       .selectFrom('session_checkins')
       .selectAll()
       .where('organization_id', '=', organizationId)
-      .where('person_id', '=', personId)
+      .where('person_id', 'in', await this.visits.recordIds(trx, organizationId, personId))
       .where('activity_type', '=', activity.detail.type)
       .where('activity_id', '=', activity.detail.id)
       .where('status', 'in', ['held', 'admitted'])
+      .orderBy('status')
       .executeTakeFirst();
   }
 

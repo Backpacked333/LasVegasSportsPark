@@ -4,9 +4,12 @@
  * that shows it, hides the app beneath and announces it is covered in src/api (data-layer).
  */
 import { UpdateRequiredError } from '@sportspark/api-client';
-import { screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import { renderSurface } from '../../../testing/ui-surfaces';
 import { UPDATE_REQUIRED_ANNOUNCEMENT, UpdateRequiredScreen } from '../UpdateRequiredScreen';
+
+const STORE = 'https://store.example.test/app';
 
 function updateRequired(): UpdateRequiredError {
   return new UpdateRequiredError({
@@ -35,5 +38,37 @@ describe('SCR-C-39 UpdateRequiredScreen', () => {
     expect(UPDATE_REQUIRED_ANNOUNCEMENT).toBe(
       "Update required. This version of the app is no longer supported. Update the app from your device's app store.",
     );
+  });
+
+  it('SPK-AT-027: with a store page named, "Update the app" opens it', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await renderSurface(
+      <UpdateRequiredScreen error={updateRequired()} appVersion="0.1.0" storeUrl={STORE} />,
+    );
+    expect(
+      screen.getByText(
+        'You have version 0.1.0; version 0.3.0 or later is required. Update the app to continue.',
+      ),
+    ).toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Update the app' }));
+    expect(openURL).toHaveBeenCalledWith(STORE);
+    openURL.mockRestore();
+  });
+
+  it('SPK-AT-027: a store page that does not open leaves the way in words', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no store'));
+    await renderSurface(
+      <UpdateRequiredScreen error={updateRequired()} appVersion="0.1.0" storeUrl={STORE} />,
+    );
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Update the app' })));
+    expect(
+      screen.getByText(/Update the app from your device's app store to continue\./u),
+    ).toBeOnTheScreen();
+    openURL.mockRestore();
+  });
+
+  it('§4.13: with no store page named there is no button that leads nowhere', async () => {
+    await renderSurface(<UpdateRequiredScreen error={updateRequired()} appVersion="0.1.0" />);
+    expect(screen.queryByRole('button', { name: 'Update the app' })).toBeNull();
   });
 });

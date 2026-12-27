@@ -41,24 +41,36 @@ export const ReportingSettings = defineModuleSettings('reporting', {
    * is a retention decision, DEC-060, which engineering must not invent). Absent: no export can be
    * created — POST /v1/reports/exports answers VALIDATION_FAILED `EXPORT_LIFETIME_UNCONFIGURED`.
    */
-  EXPORT_LIFETIME_MINUTES: policySetting(z.coerce.number().int().min(1).max(527_040)),
+  EXPORT_LIFETIME_MINUTES: policySetting(
+    z.coerce.number().int().min(1).max(527_040),
+    'Reports cannot be exported.',
+  ),
   /**
    * Aging bands of outstanding balances (MET-039; Finance decides, DEC-007). Absent: balances are
    * reported as unbanded totals per currency and obligation mode (aging band `unbanded`).
    */
-  AGING_BANDS_DAYS: policySetting(AgingBands),
+  AGING_BANDS_DAYS: policySetting(
+    AgingBands,
+    'Unpaid balances are reported as one total, not by how late they are.',
+  ),
   /**
    * Minutes a delivery attempt may stay `unknown` before the communication-failures report counts
    * it (MET-062 "configured threshold"; service objectives are DEC-015). Absent: every unknown
    * delivery counts as unresolved at once.
    */
-  UNKNOWN_DELIVERY_MINUTES: policySetting(z.coerce.number().int().min(0).max(10_080)),
+  UNKNOWN_DELIVERY_MINUTES: policySetting(
+    z.coerce.number().int().min(0).max(10_080),
+    'A message whose delivery is unknown counts as a problem in the report at once.',
+  ),
   /**
    * Facility-local wall-clock time (`HH:MM`) at which an operating day starts (metric dictionary
    * G4; DEC-001). Absent: a reported day is the facility-local calendar day, midnight to midnight,
    * and responses say so.
    */
-  OPERATING_DAY_START: policySetting(z.string().trim().regex(HH_MM, 'must be HH:MM (00:00-23:59)')),
+  OPERATING_DAY_START: policySetting(
+    z.string().trim().regex(HH_MM, 'must be HH:MM (00:00-23:59)'),
+    'A day in the reports runs from midnight to midnight.',
+  ),
 });
 export type ReportingSettingsValue = ModuleSettingsOf<typeof ReportingSettings>;
 

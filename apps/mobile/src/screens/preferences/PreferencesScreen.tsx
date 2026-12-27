@@ -7,10 +7,9 @@
  *   in-app essential notice is locked on by the API (`locked`) and shown as "Always on", never as
  *   a switch. Defaults come from the API (`stored: false` reads "Facility default"); which channels
  *   are used at all is DEC-062 (Operator/privacy owner), shown as pending.
- * - Push (PushDevicesSection): the devices registered for push (`GET /v1/me/push-devices`) with
- *   "Stop push" (revoke); registering this install waits on DEC-061 and DEC-020 (no push module in
- *   this build, shown as pending); when the operating system denies push, the screen explains it
- *   and that in-app notices continue.
+ * - Notifications on this phone (PushDevicesSection): on or off here, with the way to the phone's
+ *   settings when they are refused there; the devices registered for push
+ *   (`GET /v1/me/push-devices`) with "Stop push" (revoke). In-app notices continue either way.
  * - Private calendar feeds with revocable links (CalendarFeedsSection, SPK-COMMS-008).
  * - Appearance: the Legends mode switch (`ui/LegendsModeToggle`), a display preference kept on
  *   this device and not sent to the API; shown first, whatever the API answers below.

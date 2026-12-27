@@ -598,3 +598,39 @@
 .session-place svg {
   flex: none;
 }
+
+/* "Later today" under "Sessions now" (tour issue 2-4). */
+.sessions-later-title {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Reported injuries for the desk (SPK-DISC-001). */
+.injury-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+}
+.injury-row > .row-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.injury-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.injury-detail {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.injury-detail h4,
+.injury-detail p {
+  margin: 0;
+}

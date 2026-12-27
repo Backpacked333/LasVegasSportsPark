@@ -12,7 +12,7 @@ import {
 import { CapabilityService } from '../../../kernel';
 import { TEAM_ENTRY_QUERY_PORT, type TeamEntryQueryPort } from '../../competition';
 import { EnrollmentActions } from '../enrollment.actions';
-import { INTENT_CAPABILITIES, INTENT_OFFERING_KINDS } from '../enrollment.policy';
+import { INTENT_CAPABILITIES, offeringTakesIntent } from '../enrollment.policy';
 import { organizationOf } from '../enrollment.shared';
 import { CustomerScope } from './customer-scope';
 import { EnrollmentFacilityScope } from './facility-scope';
@@ -20,7 +20,7 @@ import { RegistrationEvaluator } from './registration-evaluator';
 
 /**
  * Registration options of an offering (ENR-05; SPK-REG-001, SPK-REG-002, SPK-PLACE-001, SCR-C-08,
- * SCR-C-10): the intents it accepts (INTENT_OFFERING_KINDS), the competition season an individual
+ * SCR-C-10): the intents it accepts (`offeringTakesIntent`), the competition season an individual
  * registrant's placement request names, and, for each named participant the caller may register,
  * each intent's eligibility. The evaluation is the registration evaluator's, run read-only: no
  * hold, basket, application or other write, and unknown evidence stays unknown (never a pass).
@@ -74,7 +74,10 @@ export class RegistrationOptionsService {
             : [],
         );
     const accepted = RegistrationIntentSchema.options.filter((intent) =>
-      INTENT_OFFERING_KINDS[intent].includes(snapshot.offering.kind),
+      offeringTakesIntent(
+        { kind: snapshot.offering.kind, capacityUnits: snapshot.capacityUnits },
+        intent,
+      ),
     );
     const availableIntents: RegistrationIntent[] = [];
     const unavailableIntents: RegistrationOptions['unavailableIntents'] = [];

@@ -52,6 +52,7 @@ import {
   creditStatus,
   makeupRedeemable,
   makeupRemaining,
+  lastMoment,
   makeupStatus,
   type Credit,
   type MakeupEntitlement,
@@ -77,7 +78,7 @@ import { SessionPackagesSection } from '../session-packages/MySessionPackagesScr
 
 const REFERENCE_LABELS: Record<string, string> = {
   obligation: 'an amount due',
-  order: 'a registration order',
+  order: 'an order',
   quote: 'a registration',
   checkout: 'a registration',
 };
@@ -146,9 +147,9 @@ function MakeupCard({ makeup }: { makeup: MakeupEntitlement }) {
   return (
     <Card testID={`makeup-${makeup.id}`}>
       <StatusBadge {...makeupStatus(makeup, now)} />
-      <Field label="Why" value={`${MAKEUP_ORIGIN_LABELS[makeup.originKind]}. ${makeup.reason}`} />
+      <Field label="Why" value={MAKEUP_ORIGIN_LABELS[makeup.originKind]} />
       <Field label="Used" value={`${makeup.redeemedCount} of ${makeup.redemptionLimit}`} />
-      <Field label="Expires" value={formatInstant(makeup.expiresAt)} />
+      <Field label="Last day to use it" value={formatDay(lastMoment(makeup.expiresAt))} />
       <Field
         label="Can replace"
         value={`${replacements} eligible ${replacements === 1 ? 'activity or program' : 'activities or programs'}`}

@@ -12,6 +12,8 @@
  *   DEC-052 / DEC-022 (pending). Rates are DEC-011 (pending): nothing here invents a rate.
  */
 import type { Schema } from '@sportspark/api-client';
+import { actorPhrase } from '../../ui/codes';
+import { ActorName } from '../../features/operations/ActorName';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useApiCommand } from '../../api/useApiCommand';
@@ -39,7 +41,6 @@ import { FEE_STATUS } from '../../features/operations/labels';
 import { Button } from '../../ui/Button';
 import { CommandButton } from '../../ui/CommandButton';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 type FeeSubmission = Schema<'FeeSubmission'>;
@@ -77,7 +78,7 @@ export function FeeHistory({ fee }: { fee: FeeSubmission }) {
       </li>
       {fee.adjustments.map((a) => (
         <li key={a.id}>
-          Adjusted {formatInstant(a.adjustedAt)} by {a.adjustedBy.actorLabel}:{' '}
+          Adjusted {formatInstant(a.adjustedAt)} by <ActorName actor={a.adjustedBy} />:{' '}
           {formatMoney(a.previousAmountMinor, a.currency)} to{' '}
           {formatMoney(a.adjustedAmountMinor, a.currency)}. Reason: {a.reason}
         </li>
@@ -85,7 +86,7 @@ export function FeeHistory({ fee }: { fee: FeeSubmission }) {
       {fee.approvedAt ? (
         <li>
           Approved {formatInstant(fee.approvedAt)}
-          {fee.approver ? ` by ${fee.approver.actorLabel}` : ''}
+          {fee.approver ? ` by ${actorPhrase(fee.approver.actorLabel)}` : ''}
           {fee.approvedAmountMinor !== null
             ? `: ${formatMoney(fee.approvedAmountMinor, fee.currency)}`
             : ''}
@@ -124,12 +125,6 @@ export function FeeApprovalsScreen() {
         titleId="fees-title"
         intro="Fee and hours claims from completed assignments: approve, adjust with a reason, or reject, then export the approved fees."
         actions={<AreaTabs label="Staff and officials screens" tabs={STAFF_TABS} />}
-      />
-      <StateView
-        variant="pending-decision"
-        subject="Fee rates and the payroll boundary"
-        decisions={['DEC-011', 'DEC-052']}
-        owner="Operations/finance"
       />
       <p className="caption">
         Approved fees support payment administration; this system does not pay anyone or run
@@ -353,8 +348,8 @@ function ExportBatch({ currencies }: { currencies: string[] }) {
     <section className="ops-section" aria-labelledby="export-title">
       <h3 id="export-title">Export approved fees</h3>
       <p className="caption">
-        Every approved or adjusted submission in the currency not yet exported. The export target is
-        pending (DEC-022).
+        Every approved or adjusted submission in the currency not yet exported. The export marks
+        them as exported here; pay people in your own payroll.
       </p>
       <form
         className="ops-form"
@@ -383,8 +378,8 @@ function ExportBatch({ currencies }: { currencies: string[] }) {
         >
           <span>
             Total {formatMoney(batch.totalMinor, batch.currency)}, created{' '}
-            {formatInstant(batch.createdAt)} by {batch.createdBy.actorLabel}. Not paid by this
-            system.
+            {formatInstant(batch.createdAt)} by <ActorName actor={batch.createdBy} />. Not paid by
+            this system.
           </span>
         </CommandSuccess>
       ) : null}

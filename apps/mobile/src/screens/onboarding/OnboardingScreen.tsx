@@ -1,6 +1,6 @@
 /**
  * SCR-C-01 Onboarding and account verification (SPK-UX-001, SPK-IAM-001, SPK-IAM-002, §4.13,
- * §6.2 "Fresh installation", "Account verification", "Interrupted onboarding", DEC-018, DEC-061).
+ * §6.2 "Fresh installation", "Account verification", "Interrupted onboarding", DEC-018).
  *
  * Three illustrated steps (ADR-008, PA-11 customer words), shown with `ProgressSteps` over a list
  * of the steps and their states ("Step 2 of 3, Your record, Linked"), then the current step with its
@@ -8,16 +8,21 @@
  * interrupted onboarding resumes where it stopped (the "recovery required" state of the inventory)
  * without anything kept on the device:
  *
- * 1. Sign in. Managed sign-in is DEC-018 (pending); development builds use the development
- *    sign-in behind the same entry.
+ * 1. Sign in. A build that names an identity service offers managed sign-in (which service is
+ *    DEC-018, pending); development builds use the development sign-in behind the same entry.
  * 2. Your record: `GET /v1/me` `person`. Not linked yet: claim the record the front desk
- *    created (`POST /v1/claims/{token}/accept`). Creating one's own adult record is not offered by
- *    the API (customers may create only child records), so the desk does it.
+ *    created (`POST /v1/claims/accept`), or, for someone new, make one's own adult record
+ *    (`POST /v1/me/person`, `OwnRecordForm`). Who may do that is DEC-004 (Proposed: anyone the
+ *    identity service verified). An account with no record can open nothing that is about a person
+ *    (`navigation/AccountGate`), so this step always offers a way to sign out.
  * 3. Email or phone: added, made primary or removed here (ContactPointStep); verified by the
  *    identity provider (DEC-018, pending).
- *    With it, the notification and camera permission explanations: their wording is DEC-061
- *    (pending); the person can carry on without either, and essential notices always appear in the
- *    in-app inbox (SPK-COMMS-007). Nothing is asked of the operating system in this build.
+ *    Nothing is asked of the phone here: notifications are offered on Home and after a
+ *    registration, where there is something to be told about (`push/PushInvite`), and essential
+ *    notices always appear in the in-app inbox (SPK-COMMS-007). The app uses no camera.
+ *
+ * The operator's privacy notice and terms are linked at the foot; the account agrees to them when it
+ * opens the app after this step (`features/privacy/AgreementGate`, §4.14).
  *
  * States: loading; empty (no account yet: sign in); ready; validation failure (contact format,
  * claim code format, API VALIDATION_FAILED next to the field); permission restriction (the API's
@@ -26,23 +31,27 @@
  * not permitted (each step is one server fact); recovery required (resumes from server state).
  */
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { onboardingArtwork, type OnboardingArt } from '../../artwork/manifest';
-import { pendingMessage } from '../../copy/pending';
 import { useApiQuery } from '../../api/useApiQuery';
+import { DocumentButtons } from '../../features/privacy/documents';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { useApp } from '../../providers/AppProviders';
+import { SignOutButton } from '../../session/SignOutButton';
 import { Artwork } from '../../ui/Artwork';
 import { Button } from '../../ui/Button';
 import { ProgressSteps } from '../../ui/ProgressSteps';
 import { QueryBoundary } from '../../ui/QueryBoundary';
 import { Screen } from '../../ui/Screen';
+import { SegmentedControl, type Segment } from '../../ui/SegmentedControl';
 import { StateView } from '../../ui/StateView';
 import { StatusBadge, type StatusBadgeProps } from '../../ui/StatusBadge';
 import { Text } from '../../ui/Text';
 import { continuousCorners, layout, makeStyles, radius, spacing } from '../../ui/theme';
 import { useMe } from '../account/components/account-data';
 import { ClaimForm } from '../account/components/ClaimForm';
+import { OwnRecordForm } from '../account/components/OwnRecordForm';
 import { contactState, ContactPointStep, type ContactState } from './ContactPointStep';
 
 const NOT_STARTED: StatusBadgeProps = { tone: 'neutral', label: 'Not started' };
@@ -82,6 +91,7 @@ export function OnboardingScreen({ claimToken = null }: { claimToken?: string | 
       ) : (
         <SignedInOnboarding claimToken={claimToken} />
       )}
+      {session.status === 'loading' ? null : <DocumentButtons />}
     </Screen>
   );
 }
@@ -160,27 +170,58 @@ function SignInStep({ expired }: { expired: boolean }) {
 }
 
 function SignedInOnboarding({ claimToken }: { claimToken: string | null }) {
+  const router = useRouter();
   const me = useMe();
+  const styles = useStyles();
   return (
-    <QueryBoundary
-      query={me}
-      label="your account"
-      empty={{ title: 'No account details', description: '' }}
-      unavailableOffline={['claiming a record', 'adding an email or phone']}
-    >
-      {(data) =>
-        data.person ? (
-          <LinkedOnboarding personId={data.person.id} />
-        ) : (
-          <UnlinkedOnboarding claimToken={claimToken} />
-        )
-      }
-    </QueryBoundary>
+    <View>
+      <QueryBoundary
+        query={me}
+        label="your account"
+        empty={{ title: 'No account details', description: '' }}
+        unavailableOffline={['claiming or making a record', 'adding an email or phone']}
+      >
+        {(data) =>
+          data.person ? (
+            <LinkedOnboarding personId={data.person.id} />
+          ) : (
+            <UnlinkedOnboarding claimToken={claimToken} />
+          )
+        }
+      </QueryBoundary>
+      {/* Until the account has a record the rest of the app is closed to it, so the way out is
+          here, also while the account cannot be read (§4.13). */}
+      {me.data?.person ? null : (
+        <View style={styles.signOut}>
+          <Text variant="callout" tone="muted">
+            Signed in with the wrong account?
+          </Text>
+          <SignOutButton />
+          {/* A sign-in without a record can be deleted too (§4.13). */}
+          <Button
+            label="Get my data or delete my account"
+            variant="text"
+            onPress={() => router.push('/privacy')}
+          />
+        </View>
+      )}
+    </View>
   );
 }
 
+type Method = 'claim' | 'new';
+
+/** Claiming comes first: a record the desk already made is never made twice (SPK-IAM-002). */
+const METHODS: readonly Segment<Method>[] = [
+  { value: 'claim', label: 'I have a claim code' },
+  { value: 'new', label: "I'm new here" },
+];
+
 function UnlinkedOnboarding({ claimToken }: { claimToken: string | null }) {
+  const router = useRouter();
   const styles = useStyles();
+  const [method, setMethod] = useState<Method>('claim');
+  const [childClaim, setChildClaim] = useState<string | null>(null);
   return (
     <View>
       <Steps
@@ -190,17 +231,47 @@ function UnlinkedOnboarding({ claimToken }: { claimToken: string | null }) {
       <StepHero
         step={1}
         title="Link your record"
-        message="The front desk keeps a record for you and your family. Link it to this account with the claim code they gave you."
+        message="If the front desk already keeps a record for you, link it with the claim code they gave you. New to the park? Make your own record."
       />
-      {/* A code from another account's link is never kept in the field (R3-SECURITY-07). */}
-      <ClaimForm
-        key={claimToken ?? 'typed'}
-        initialToken={claimToken}
-        intro="Enter the claim code from the front desk. It links this account to the record they made, so no second record is made."
+      <SegmentedControl
+        label="How to link your record"
+        segments={METHODS}
+        value={method}
+        onChange={setMethod}
+        style={styles.methods}
+        testID="record-method"
       />
-      <Text variant="callout" tone="muted" style={styles.note}>
-        No claim code? Ask the front desk to make your record and link it to this account.
-      </Text>
+      {/* Both forms stay mounted, so changing the choice never loses what was typed. */}
+      <View style={method === 'claim' ? null : styles.hidden}>
+        {/* A code from another account's link is never kept in the field (R3-SECURITY-07). */}
+        <ClaimForm
+          key={claimToken ?? 'typed'}
+          initialToken={claimToken}
+          intro="Enter the claim code from the front desk. It links this account to the record they made, so no second record is made."
+          onOwnRecordRequired={(token) => {
+            setChildClaim(token);
+            setMethod('new');
+          }}
+        />
+        <Text variant="callout" tone="muted" style={styles.note}>
+          Already have a record but no claim code? Ask the front desk for one.
+        </Text>
+      </View>
+      <View style={method === 'new' ? null : styles.hidden}>
+        <OwnRecordForm
+          claimToken={claimToken}
+          childClaim={childClaim}
+          onUseClaimCode={() => setMethod('claim')}
+        />
+      </View>
+      {/* The tabs, and with them You, open only after this step: a link that did not open the app
+          by itself is pasted from here. */}
+      <Button
+        label="I have a link"
+        variant="text"
+        onPress={() => router.push('/invitations')}
+        accessibilityHint="Opens the page where you can paste an invitation or claim link"
+      />
     </View>
   );
 }
@@ -245,16 +316,6 @@ function LinkedOnboarding({ personId }: { personId: string }) {
         </View>
       ) : null}
       <ContactPointStep personId={personId} />
-      <Text variant="title3" heading style={styles.heading}>
-        Notifications and camera
-      </Text>
-      <StateView
-        variant="pending-decision"
-        subject="Notifications and camera"
-        decisions={['DEC-061']}
-        owner="Technical lead/operator"
-        message={pendingMessage('DEC-061')}
-      />
       <View style={styles.done}>
         {state === 'verified' ? (
           <>
@@ -288,6 +349,14 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   heading: { paddingHorizontal: layout.gutter, paddingTop: spacing.xl, paddingBottom: spacing.xs },
   note: { paddingHorizontal: layout.gutter, paddingTop: spacing.sm },
+  methods: { marginHorizontal: layout.gutter, marginVertical: spacing.lg },
+  hidden: { display: 'none' },
+  signOut: {
+    paddingHorizontal: layout.gutter,
+    paddingTop: spacing.xxl,
+    paddingBottom: spacing.xl,
+    gap: spacing.sm,
+  },
   actions: { paddingHorizontal: layout.gutter, paddingTop: spacing.lg, gap: spacing.sm },
   done: { paddingHorizontal: layout.gutter, paddingVertical: spacing.xl, gap: spacing.sm },
 }));

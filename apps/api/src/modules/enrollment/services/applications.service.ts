@@ -26,6 +26,7 @@ import {
   DATABASE,
   Outbox,
   UnitOfWork,
+  unknownRecord,
   assertExpectedRevision,
   type Clock,
   type Trx,
@@ -39,6 +40,7 @@ import {
   beforeCursor,
   cursorAt,
   decodeCreatedCursor,
+  enrollmentSystem,
   hiddenFrom,
   keysetPage,
   organizationOf,
@@ -120,7 +122,8 @@ export class ApplicationsService {
    *   whoever made it;
    * - an accepted one of the caller's own `household` (submitted by, or paid by, one of those
    *   adults) whose participation has not ended, so an approval or override is reused by the
-   *   household's next basket line.
+   *   household's next basket line. A place that was only held and then ran out or was released
+   *   was never taken part in: it does not use the approval up (SPK-REG-007).
    * Another household's accepted application that never produced a live enrollment (its line was
    * released, removed or abandoned) no longer blocks: the one equivalent entitlement is guaranteed
    * by `enrollments_equivalent_active_idx`, where the first hold wins (§4.7 invariant 2).
@@ -142,15 +145,18 @@ export class ApplicationsService {
       .where((eb) => {
         const sourced = (
           statuses: Array<'pending' | 'confirmed' | 'canceled' | 'transferred' | 'completed'>,
-        ) =>
-          eb.exists(
-            eb
-              .selectFrom('enrollments')
-              .select('enrollments.id')
-              .whereRef('enrollments.organization_id', '=', 'applications.organization_id')
-              .whereRef('enrollments.source_application_id', '=', 'applications.id')
-              .where('enrollments.status', 'in', statuses),
+          onceConfirmed = false,
+        ) => {
+          const from = eb
+            .selectFrom('enrollments')
+            .select('enrollments.id')
+            .whereRef('enrollments.organization_id', '=', 'applications.organization_id')
+            .whereRef('enrollments.source_application_id', '=', 'applications.id')
+            .where('enrollments.status', 'in', statuses);
+          return eb.exists(
+            onceConfirmed ? from.where('enrollments.confirmed_at', 'is not', null) : from,
           );
+        };
         const branches = [
           eb('status', 'in', ['submitted', 'awaiting_review']),
           eb.and([eb('status', '=', 'accepted'), sourced(['pending', 'confirmed'])]),
@@ -159,7 +165,7 @@ export class ApplicationsService {
           branches.push(
             eb.and([
               eb('status', '=', 'accepted'),
-              eb.not(sourced(['canceled', 'transferred', 'completed'])),
+              eb.not(sourced(['canceled', 'transferred', 'completed'], true)),
               eb.or([eb('submitted_by_person_id', 'in', own), eb('payer_person_id', 'in', own)]),
             ]),
           );
@@ -356,7 +362,11 @@ export class ApplicationsService {
           },
         );
       }
-      throw error;
+      return unknownRecord({
+        applications_organization_id_payer_person_id_fkey: () => errors.protectedNotFound('person'),
+        applications_organization_id_team_entry_id_fkey: () =>
+          errors.protectedNotFound('team_entry'),
+      })(error);
     }
     await this.audit.record(trx, {
       organizationId,
@@ -395,6 +405,101 @@ export class ApplicationsService {
     const row = await this.load(trx, organizationId, id);
     if (!row) throw errors.internal('application vanished');
     return row;
+  }
+
+  /**
+   * SPK-REG-002, SPK-REG-011: an application is left `submitted` when something stood in the way at
+   * the time (a waiver not signed yet). Once the same evaluation passes there is nothing left to
+   * decide, so it goes where a complete one goes at once: accepted, or to the reviewer where a human
+   * approval is configured (SPK-REG-007). Staff are never asked to decide about what the family has
+   * settled, and declining it could no longer take a child's place away. The family is told
+   * nothing: they did it themselves. False when there was nothing to settle.
+   */
+  async settleWhenEligible(
+    trx: Trx,
+    organizationId: string,
+    row: ApplicationRow,
+    evaluation: Evaluation,
+    correlationId: string | null,
+  ): Promise<boolean> {
+    if (row.status !== 'submitted' || !evaluation.result.eligible) return false;
+    const now = this.clock.now();
+    const status = ApplicationMachine.next(
+      row.status,
+      evaluation.requiresApproval ? 'route_for_review' : 'accept',
+    );
+    const accepted = status === 'accepted';
+    const settled = await trx
+      .updateTable('applications')
+      .set({
+        status,
+        eligibility_result: json(evaluation.result),
+        requires_approval: evaluation.requiresApproval,
+        decided_at: accepted ? now : null,
+        decided_by: accepted
+          ? json({ kind: 'system', actorLabel: 'enrollment.auto_accept' })
+          : null,
+        decision_reason: accepted
+          ? 'What was missing is settled; no human approval is configured for this intent.'
+          : null,
+        revision: row.revision + 1,
+      })
+      .where('organization_id', '=', organizationId)
+      .where('id', '=', row.id)
+      .where('revision', '=', row.revision)
+      .where('status', '=', 'submitted')
+      .executeTakeFirst();
+    // Decided by somebody in the same moment: their decision stands.
+    if (Number(settled.numUpdatedRows) === 0) return false;
+    await this.audit.record(trx, {
+      organizationId,
+      actor: enrollmentSystem(organizationId, 'enrollment.auto_accept'),
+      action: EnrollmentActions.apply.id,
+      targetType: 'application',
+      targetId: row.id,
+      beforeRevision: row.revision,
+      afterRevision: row.revision + 1,
+      correlationId,
+      details: {
+        status,
+        settledReasonCodes: (row.eligibility_result as unknown as EligibilityResult).reasons.map(
+          (r) => r.code,
+        ),
+      },
+    });
+    return true;
+  }
+
+  /**
+   * catalog.acknowledgment_recorded: the person's open applications are judged again, so what the
+   * family just signed leaves the staff's list by itself. An application for one session is judged
+   * again when its place is held (its session is read outside a transaction).
+   */
+  async onAcknowledgmentRecorded(
+    trx: Trx,
+    organizationId: string,
+    subjectPersonId: string,
+    correlationId: string | null,
+  ): Promise<void> {
+    const rows = await trx
+      .selectFrom('applications')
+      .selectAll()
+      .where('organization_id', '=', organizationId)
+      .where('participant_person_id', '=', subjectPersonId)
+      .where('status', '=', 'submitted')
+      .where('session_id', 'is', null)
+      .orderBy('id')
+      .forUpdate()
+      .execute();
+    for (const row of rows) {
+      const evaluation = await this.evaluator.evaluate(trx, organizationId, {
+        snapshot: await this.evaluator.snapshot(trx, organizationId, row.offering_id),
+        person: await this.evaluator.participant(trx, organizationId, subjectPersonId),
+        intent: row.intent,
+        teamEntryId: row.team_entry_id,
+      });
+      await this.settleWhenEligible(trx, organizationId, row, evaluation, correlationId);
+    }
   }
 
   // -------------------------------------------------------------------------------------------

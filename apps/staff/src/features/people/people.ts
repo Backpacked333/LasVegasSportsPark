@@ -43,12 +43,12 @@ export const GRANT_PERMISSIONS: readonly { value: GrantPermission; label: string
   { value: 'pay', label: 'pay: pay for the person' },
   { value: 'receive_messages', label: 'receive_messages: receive operational messages' },
   { value: 'complete_forms', label: 'complete_forms: complete applicable forms' },
-  { value: 'collect', label: 'collect: collect the child at pickup' },
+  { value: 'collect', label: 'collect: take the child home after a session' },
 ];
 
 export const RELATIONSHIP_KINDS: readonly { value: RelationshipKind; label: string }[] = [
   { value: 'guardian', label: 'guardian' },
-  { value: 'delegate', label: 'delegate (for example a pickup delegate)' },
+  { value: 'delegate', label: 'delegate (another adult, not a guardian)' },
   { value: 'caregiver', label: 'caregiver' },
   { value: 'self_managed', label: 'self_managed' },
 ];

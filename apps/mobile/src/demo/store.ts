@@ -7,9 +7,11 @@ export interface DemoState {
   active: boolean;
   step: number;
   open: boolean;
+  /** The demo bar folded to one short line (tour issue 2). */
+  collapsed: boolean;
 }
 
-const INITIAL: DemoState = { active: false, step: 0, open: true };
+const INITIAL: DemoState = { active: false, step: 0, open: true, collapsed: false };
 let state: DemoState = INITIAL;
 const listeners = new Set<() => void>();
 

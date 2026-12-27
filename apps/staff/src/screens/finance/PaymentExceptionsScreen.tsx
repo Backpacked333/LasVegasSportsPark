@@ -1,5 +1,5 @@
 /**
- * SCR-S-36 Payment attempts and unknown outcomes (SPK-PAY-007, §4.11, §4.12, SPK-AT-006), three
+ * SCR-S-36 Payment attempts and unknown outcomes (SPK-PAY-007, §4.11, §4.12, SPK-AT-006), four
  * views chosen with `?view=` (opaque, no personal data in the URL):
  *
  * - Exceptions (default): the finance operator's open exceptions
@@ -10,6 +10,7 @@
  *   link to the affected record to reconcile it. Empty says there are no unknown outcomes.
  * - Payment attempts (`GET /v1/payments`, FIN-02): every attempt by state (including `unknown`),
  *   purpose and payer, in keyset pages; an attempt also opens by its reference.
+ * - Card disputes (`GET /v1/payment-disputes`, `PaymentDisputes.tsx`): payments a bank questioned.
  * - Provider events (`GET /v1/provider-events`, K-08): what the inbox received with its signature
  *   verification state, processing state, attempts and last error, never the payload (§4.14);
  *   duplicates and reordered deliveries are absorbed by the inbox (one row per provider event id).
@@ -20,27 +21,30 @@ import type { Schema } from '@sportspark/api-client';
 import { formatAge } from '@sportspark/api-client';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { usePermissions } from '../../api/permissions';
 import { useApiPages } from '../../api/useApiPages';
 import { SelectField, TextField } from '../../features/registration-finance/fields';
 import { PersonReferenceField } from '../../features/registration-finance/PersonSearch';
-import { formatInstant, humanize, shortRef } from '../../features/registration-finance/format';
+import { humanize } from '../../features/registration-finance/format';
 import {
   EXCEPTION_SEVERITY,
   EXCEPTION_STATUS,
   PAYMENT_STATUS,
   PROVIDER_EVENT_STATUS,
+  purposeLabel,
 } from '../../features/registration-finance/labels';
 import { PaymentAttemptList } from '../../features/registration-finance/PaymentAttempts';
-import { PENDING } from '../../features/registration-finance/pending';
 import { FINANCE_LINKS, SectionNav } from '../../features/registration-finance/SectionNav';
 import { useNow } from '../../providers/AppProviders';
 import { Button } from '../../ui/Button';
 import { LoadMore } from '../../ui/LoadMore';
 import { QueryBoundary } from '../../ui/QueryBoundary';
-import { StateView } from '../../ui/StateView';
 import { StatusBadge } from '../../ui/StatusBadge';
 
 import { PageHeader } from '../../ui/Page';
+import { useInstant } from '../../features/registration-finance/facilities';
+import { codeLabel, providerLabel } from '../../ui/codes';
+import { DisputesView } from './PaymentDisputes';
 type OperationalException = Schema<'OperationalException'>;
 type ExceptionStatus = Schema<'ExceptionStatus'>;
 
@@ -60,8 +64,20 @@ export const EXCEPTION_GROUPS: readonly { title: string; categories: readonly st
     categories: ['finance.fulfillment_incomplete', 'finance.compensation_failed'],
   },
   {
+    title: 'Card disputes',
+    categories: [
+      'finance.payment_disputed',
+      'finance.dispute_lost',
+      'finance.dispute_evidence_conflict',
+    ],
+  },
+  {
     title: 'Provider events without a matching attempt',
     categories: ['finance.unmatched_provider_event'],
+  },
+  {
+    title: 'Fees of teams that left a season',
+    categories: ['finance.withdrawn_team_money'],
   },
   {
     title: 'Other finance exceptions',
@@ -87,6 +103,12 @@ export function affectedLink(
   switch (affected.type) {
     case 'payment_attempt':
       return { to: `/finance/payments/${affected.id}`, label: 'Open the payment attempt' };
+    case 'payment_dispute': {
+      const paymentId = detail(exception, 'paymentAttemptId');
+      return paymentId
+        ? { to: `/finance/payments/${paymentId}`, label: 'Open the disputed payment' }
+        : { to: '/finance/payments?view=disputes', label: 'Open the card disputes' };
+    }
     case 'refund_attempt':
       return { to: `/finance/refunds/${affected.id}`, label: 'Open the refund' };
     case 'checkout':
@@ -99,6 +121,8 @@ export function affectedLink(
         ? { to: `/finance/obligations/${obligationId}`, label: 'Open the obligation' }
         : null;
     }
+    case 'obligation':
+      return { to: `/finance/obligations/${affected.id}`, label: 'Open the fee' };
     case 'settlement_reconciliation':
       return { to: '/finance/reconciliation', label: 'Open reconciliation' };
     case 'inbox_event':
@@ -109,6 +133,7 @@ export function affectedLink(
 }
 
 function ExceptionRow({ exception }: { exception: OperationalException }) {
+  const instant = useInstant();
   const now = useNow();
   const link = affectedLink(exception);
   return (
@@ -129,14 +154,14 @@ function ExceptionRow({ exception }: { exception: OperationalException }) {
         </span>
         <span className="caption">
           Opened {formatAge(new Date(exception.openedAt), now)} · owner queue{' '}
-          {humanize(exception.ownerQueue)} · deadline {formatInstant(exception.deadlineAt)}
+          {humanize(exception.ownerQueue)} · deadline {instant(exception.deadlineAt)}
         </span>
         {link ? (
           <Link to={link.to}>{link.label}</Link>
         ) : (
           <span className="caption">
             The affected {exception.affected ? humanize(exception.affected.type) : 'record'} has no
-            read in the API.
+            read in the system.
           </span>
         )}
       </div>
@@ -148,10 +173,12 @@ function ExceptionsView() {
   // '' asks for the API's active set (open and acknowledged): an acknowledged unknown outcome is
   // still unresolved and must stay visible (SCR-S-36).
   const [status, setStatus] = useState<ExceptionStatus | ''>('');
+  const { mayReadQueue } = usePermissions();
   // K-10 (§4.5): the queue is the API's keyset pages, newest first, with "Load more".
   const exceptions = useApiPages({
     path: '/exceptions',
     request: { query: { queue: 'finance_operator', limit: 50, ...(status ? { status } : {}) } },
+    enabled: mayReadQueue('finance_operator'),
   });
   const more = exceptions.hasNextPage;
   return (
@@ -301,7 +328,7 @@ function AttemptsView() {
           value={purpose}
           placeholder="Every purpose"
           onChange={(v) => setPurpose(v as Purpose | '')}
-          options={PURPOSES.map((p) => ({ value: p, label: humanize(p) }))}
+          options={PURPOSES.map((p) => ({ value: p, label: purposeLabel(p) }))}
         />
         <PersonReferenceField
           label="Payer reference"
@@ -325,6 +352,8 @@ function AttemptsView() {
 type EventStatus = Schema<'ProviderEventStatus'>;
 
 function EventsView({ initialProvider }: { initialProvider: string }) {
+  const instant = useInstant();
+  const { mayRead } = usePermissions();
   const [status, setStatus] = useState<EventStatus | ''>('');
   const [provider, setProvider] = useState(initialProvider);
   const [eventType, setEventType] = useState('');
@@ -338,12 +367,13 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
         ...(eventType.trim() ? { eventType: eventType.trim() } : {}),
       },
     },
+    enabled: mayRead('core.view_provider_events'),
   });
   return (
     <>
       <p className="caption">
-        What the inbox received from providers, newest first. Payloads are never shown (§4.14). A
-        duplicate or reordered delivery of the same provider event is processed once.
+        What the inbox received from providers, newest first. Payloads are never shown. A duplicate
+        or reordered delivery of the same provider event is processed once.
       </p>
       <div className="rf-grid">
         <SelectField
@@ -371,17 +401,16 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
               <li key={event.id} aria-labelledby={`event-${event.id}`}>
                 <div className="row-text">
                   <span className="row-title" id={`event-${event.id}`}>
-                    {event.provider} · {event.eventType}
+                    {providerLabel(event.provider)} ·{' '}
+                    {codeLabel(event.eventType.replace(/\./gu, ' '))}
                   </span>
                   <span className="caption">
-                    Provider event {event.providerEventId} · received{' '}
-                    {formatInstant(event.receivedAt, 'UTC')} · processed{' '}
-                    {formatInstant(event.processedAt, 'UTC')} · {event.attempts} attempt(s)
+                    Provider event {event.providerEventId} · received {instant(event.receivedAt)} ·
+                    processed {instant(event.processedAt)} · {event.attempts} attempt(s)
                   </span>
                   {event.lastError ? (
                     <span className="caption">Last error: {event.lastError}</span>
                   ) : null}
-                  <span className="caption">Inbox record {shortRef(event.id)}</span>
                 </div>
                 <span>
                   <StatusBadge
@@ -405,14 +434,25 @@ function EventsView({ initialProvider }: { initialProvider: string }) {
 const VIEWS = [
   { id: 'exceptions', label: 'Unknown outcomes and exceptions' },
   { id: 'attempts', label: 'Payment attempts' },
+  { id: 'disputes', label: 'Card disputes' },
   { id: 'events', label: 'Provider events' },
 ] as const;
 type View = (typeof VIEWS)[number]['id'];
 
 export function PaymentExceptionsScreen() {
   const [params, setParams] = useSearchParams();
+  const { readsQueue, isPermitted } = usePermissions();
+  // The unknown outcomes are the finance queue, and the provider events a read of their own: the
+  // front desk, which looks up a payment here, is offered the attempts only (SPK-UX-005).
+  const offered: Record<View, boolean | undefined> = {
+    exceptions: readsQueue('finance_operator'),
+    attempts: true,
+    disputes: isPermitted('finance.read_disputes'),
+    events: isPermitted('core.view_provider_events'),
+  };
+  const views = VIEWS.filter((v) => offered[v.id] !== false);
   const requested = params.get('view');
-  const view: View = VIEWS.some((v) => v.id === requested) ? (requested as View) : 'exceptions';
+  const view: View = views.find((v) => v.id === requested)?.id ?? views[0]?.id ?? 'attempts';
   return (
     <section aria-labelledby="payments-title">
       <PageHeader
@@ -423,29 +463,26 @@ export function PaymentExceptionsScreen() {
       <SectionNav label="Finance" links={FINANCE_LINKS} />
       <p>
         A timeout is not proof of failure. Reconcile an unknown outcome from the provider&apos;s
-        evidence before anything else risks charging the customer again (SPK-PAY-007).
+        evidence before anything else risks charging the customer again.
       </p>
-      <div className="rf-actions" role="group" aria-label="Show">
-        {VIEWS.map((v) => (
-          <Button
-            key={v.id}
-            variant={view === v.id ? 'primary' : 'secondary'}
-            aria-pressed={view === v.id}
-            onClick={() => setParams(v.id === 'exceptions' ? {} : { view: v.id })}
-          >
-            {v.label}
-          </Button>
-        ))}
-      </div>
+      {views.length > 1 ? (
+        <div className="rf-actions" role="group" aria-label="Show">
+          {views.map((v) => (
+            <Button
+              key={v.id}
+              variant={view === v.id ? 'primary' : 'secondary'}
+              aria-pressed={view === v.id}
+              onClick={() => setParams(v.id === 'exceptions' ? {} : { view: v.id })}
+            >
+              {v.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
       {view === 'exceptions' ? <ExceptionsView /> : null}
       {view === 'attempts' ? <AttemptsView /> : null}
+      {view === 'disputes' ? <DisputesView /> : null}
       {view === 'events' ? <EventsView initialProvider={params.get('provider') ?? ''} /> : null}
-      <StateView
-        variant="pending-decision"
-        subject="The classification target for unresolved payment events"
-        decisions={PENDING.eventClassification.ids}
-        owner={PENDING.eventClassification.owner}
-      />
     </section>
   );
 }

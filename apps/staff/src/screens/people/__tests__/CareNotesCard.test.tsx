@@ -15,7 +15,7 @@ function careNotes(notes: unknown[] = []) {
   return {
     personId: PERSON_ID,
     notes,
-    visibleToRoles: ['front_desk', 'program_manager', 'general_manager'],
+    visibleToRoles: ['front_desk', 'program_manager', 'general_manager', 'coach', 'official'],
     readAudited: true,
   };
 }
@@ -46,7 +46,7 @@ describe('SCR-S-20 care notes card', () => {
     expect(within(list).getByText(/Peanuts: EpiPen in the kit bag/)).toBeInTheDocument();
     expect(within(card).getByText('Protected')).toBeInTheDocument();
     expect(within(card).getByText(/Visible to:/).parentElement).toHaveTextContent(
-      /front desk.*program manager.*general manager/i,
+      /front desk.*program manager.*general manager, coaches and officials for the people in their own activities, the person/i,
     );
     expect(within(card).getByText(/recorded in the audit log/)).toBeInTheDocument();
     // Reading only: nothing to record or retire without the manage permission.

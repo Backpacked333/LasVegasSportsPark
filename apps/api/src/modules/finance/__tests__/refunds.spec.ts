@@ -2,7 +2,6 @@ import { newId } from '@sportspark/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestApp } from '../../../testing';
 import { PaymentOutcomeUnknownError, type CreateRefundRequest } from '../finance.ports';
-import { FakePaymentTokens } from '../providers/fake-payment.provider';
 import { createCapturedPaymentFixture, createCreditFixture } from '../testing/finance-fixtures';
 import {
   MINUTE,
@@ -21,6 +20,7 @@ import {
   staff,
   worker,
   type Actor,
+  savedCard,
 } from './support';
 
 async function refundable(t: TestApp, paymentAttemptId: string) {
@@ -346,7 +346,7 @@ describe('refunds: reserve before execution (SPK-PAY-008, §4.7 invariant 6, SPK
     });
     const checkout = await post(t, '/v1/registration-checkouts', payer.header, {
       quoteId: quote.id,
-      payment: { method: 'provider', paymentMethodToken: FakePaymentTokens.succeed },
+      payment: await savedCard(t, payer),
       authorizeFutureInstallments: true,
     });
     const order = await t.http
@@ -531,6 +531,44 @@ describe('refunds: reserve before execution (SPK-PAY-008, §4.7 invariant 6, SPK
       status: 'failed',
       reservationStatus: 'released',
       refundable: { reservedMinor: 0, refundedMinor: 0, availableMinor: 10_000 },
+    });
+    await drain(t);
+  });
+
+  it('SPK-PAY-008 (§5.2): a refund an earlier provider holds is never asked about at this one, and keeps its reservation', async () => {
+    const { paymentAttemptId } = await createCapturedPaymentFixture(t, {
+      payerPersonId: payer.personId,
+      amountMinor: 10_000,
+    });
+    const p = provider(t);
+    const lost = vi.spyOn(p, 'createRefund').mockImplementation(async () => {
+      throw new PaymentOutcomeUnknownError('no answer (simulated)');
+    });
+    const refund = await post(t, `/v1/payments/${paymentAttemptId}/refunds`, finance.header, {
+      amountMinor: 3_000,
+      reason: 'Before the change of provider',
+    });
+    lost.mockRestore();
+    expect(refund.body.status).toBe('unknown');
+    await t.db
+      .updateTable('refund_attempts')
+      .set({ provider: 'earlier-payments' })
+      .where('id', '=', refund.body.id as string)
+      .execute();
+    t.clock.advance(16 * MINUTE);
+    const asked = vi.spyOn(p, 'retrieveRefund');
+    await worker(t).runOnce();
+    const byHand = await post(
+      t,
+      `/v1/refunds/${refund.body.id as string}/reconcile`,
+      finance.header,
+    );
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+    // "No record" at another provider says nothing about it: nothing is released, nothing failed.
+    expect(byHand.body).toMatchObject({
+      status: 'unknown',
+      refundable: { reservedMinor: 3_000, availableMinor: 7_000 },
     });
     await drain(t);
   });

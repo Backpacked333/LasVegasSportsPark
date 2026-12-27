@@ -1,0 +1,33 @@
+/* One participant's care notes: the coach's sheet and the attendance list (S 2d). */
+.activity-care-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-basis: 100%;
+}
+.activity-care-detail p {
+  margin: 0;
+}
+.activity-care {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.activity-care li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--tone-info-bg);
+  color: var(--ink);
+}
+.activity-care li[data-kind='allergy'] {
+  background: var(--tone-danger-bg);
+}
+.activity-care li[data-kind='allergy'] b {
+  color: var(--tone-danger);
+}

@@ -5,6 +5,7 @@ import {
   errors,
   newId,
   POLICY_CONTENT_SCHEMAS,
+  staffFacilityScope,
   z,
   type Approval,
   type ApprovePolicyVersionInput,
@@ -33,6 +34,7 @@ import {
   type Clock,
   type Trx,
 } from '../../../kernel';
+import { PERSON_DIRECTORY_PORT, personRecordIds, type PersonDirectoryPort } from '../../identity';
 import { CatalogActions } from '../catalog.actions';
 import { CatalogEvents } from '../catalog.events';
 import { POLICY_APPROVAL_ACTION } from '../catalog.policy';
@@ -71,8 +73,8 @@ export function parsePolicyContent(
 
 /**
  * Versioned policies (§4.4 PolicyVersion/Approval, SPK-REG-002, SPK-PAY-003). A version is drafted
- * by any policy author, approved by the role that owns its kind (catalog.policy.ts), and retired
- * explicitly: approving a newer version retires nothing automatically, so two approved versions
+ * by any policy author, approved by the role that owns its kind (catalog.policy.ts) and covers the
+ * whole organization, and retired explicitly: approving a newer version retires nothing automatically, so two approved versions
  * may coexist with different effective windows. Approved content is immutable (migration 0200).
  */
 @Injectable()
@@ -86,6 +88,7 @@ export class PoliciesService implements PolicyPort {
     private readonly outbox: Outbox,
     private readonly capabilities: CapabilityService,
     private readonly waivers: WaiverStatusReader,
+    @Inject(PERSON_DIRECTORY_PORT) private readonly persons: PersonDirectoryPort,
   ) {}
 
   async createPolicyVersion(
@@ -183,11 +186,7 @@ export class PoliciesService implements PolicyPort {
     const organizationId = organizationOf(principal);
     return this.uow.run(async ({ trx }) => {
       const current = await this.loadForUpdate(trx, organizationId, id);
-      await this.authorization.require(principal, POLICY_APPROVAL_ACTION[current.kind], {
-        type: 'policy_version',
-        id,
-        organizationId,
-      });
+      await this.requireApprover(principal, organizationId, current);
       assertExpectedRevision(body.expectedRevision, current.revision);
       const next = PolicyVersionMachine.next(current.approval_status, 'approve');
       const now = this.clock.now();
@@ -250,11 +249,7 @@ export class PoliciesService implements PolicyPort {
     const organizationId = organizationOf(principal);
     return this.uow.run(async ({ trx }) => {
       const current = await this.loadForUpdate(trx, organizationId, id);
-      await this.authorization.require(principal, POLICY_APPROVAL_ACTION[current.kind], {
-        type: 'policy_version',
-        id,
-        organizationId,
-      });
+      await this.requireApprover(principal, organizationId, current);
       assertExpectedRevision(body.expectedRevision, current.revision);
       const next = PolicyVersionMachine.next(current.approval_status, 'retire');
       const now = this.clock.now();
@@ -354,7 +349,7 @@ export class PoliciesService implements PolicyPort {
       organizationId,
     });
     const cursor = decodeCursor(query.cursor, Cursor);
-    let q = this.db
+    let q = executorFor(this.db)
       .selectFrom('policy_versions')
       .selectAll()
       .where('organization_id', '=', organizationId)
@@ -476,15 +471,13 @@ export class PoliciesService implements PolicyPort {
     policyVersionId: string,
     trx?: Trx,
   ): Promise<boolean> {
-    const row = await (trx ?? executorFor(this.db))
-      .selectFrom('acknowledgments')
-      .select('id')
-      .where('organization_id', '=', organizationId)
-      .where('subject_person_id', '=', subjectPersonId)
-      .where('policy_version_id', '=', policyVersionId)
-      .where('status', '=', 'active')
-      .executeTakeFirst();
-    return row !== undefined;
+    const signed = await this.acknowledgedSubjects(
+      organizationId,
+      [subjectPersonId],
+      policyVersionId,
+      trx,
+    );
+    return signed.has(subjectPersonId);
   }
 
   async acknowledgedSubjects(
@@ -494,16 +487,20 @@ export class PoliciesService implements PolicyPort {
     trx?: Trx,
   ): Promise<Set<string>> {
     if (subjectPersonIds.length === 0) return new Set();
+    // SPK-IAM-007: a form signed under a record merged since still counts, as a waiver does
+    // (`WaiverStatusReader.acceptances`); the answer names the ids asked about.
+    const recordsOf = await personRecordIds(this.persons, organizationId, subjectPersonIds, trx);
     const rows = await (trx ?? executorFor(this.db))
       .selectFrom('acknowledgments')
       .select('subject_person_id')
       .distinct()
       .where('organization_id', '=', organizationId)
-      .where('subject_person_id', 'in', [...subjectPersonIds])
+      .where('subject_person_id', 'in', [...new Set(subjectPersonIds.flatMap(recordsOf))])
       .where('policy_version_id', '=', policyVersionId)
       .where('status', '=', 'active')
       .execute();
-    return new Set(rows.map((r) => r.subject_person_id));
+    const signed = new Set(rows.map((r) => r.subject_person_id));
+    return new Set(subjectPersonIds.filter((id) => recordsOf(id).some((own) => signed.has(own))));
   }
 
   waiverStatus(
@@ -566,6 +563,33 @@ export class PoliciesService implements PolicyPort {
       })
       .execute();
     return id;
+  }
+
+  /**
+   * §2.1, §4.14, §6.6: approving or retiring needs the role that owns the kind, held for the whole
+   * organization. A policy version applies at every facility, so a role limited to some of them
+   * does not decide it, whoever holds it; the refusal names who does.
+   */
+  private async requireApprover(
+    principal: Principal,
+    organizationId: string,
+    version: { id: string; kind: PolicyKind },
+  ): Promise<void> {
+    const action = POLICY_APPROVAL_ACTION[version.kind];
+    await this.authorization.require(principal, action, {
+      type: 'policy_version',
+      id: version.id,
+      organizationId,
+    });
+    if (principal.kind === 'system') return;
+    if (staffFacilityScope(principal, action.staffRoles) === null) return;
+    const roles = action.staffRoles.map((role) => `a ${role.replaceAll('_', ' ')}`);
+    const last = roles.pop() ?? '';
+    const who = roles.length > 0 ? `${roles.join(', ')} or ${last}` : last;
+    throw errors.accessDenied(
+      `This policy applies to every facility, and your role covers only some of them. It can be approved or retired by ${who} whose role covers the whole organization.`,
+      { code: 'ORGANIZATION_WIDE_ROLE_REQUIRED', roles: action.staffRoles },
+    );
   }
 
   private async loadForUpdate(trx: Trx, organizationId: string, id: string) {

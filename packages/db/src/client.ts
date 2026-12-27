@@ -4,6 +4,7 @@ import { PGlite, types as pgliteTypes } from '@electric-sql/pglite';
 import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool, types as pgTypes } from 'pg';
+import { withoutTransportParameters, type DatabaseSslMode } from './connection-options';
 import { PGliteDialect } from './pglite-dialect';
 import type { Database } from './schema';
 
@@ -23,17 +24,42 @@ export interface PgDatabaseOptions {
   /**
    * Transport encryption (§4.14 encrypted transport): `require` encrypts without verifying the
    * server certificate (libpq `sslmode=require`); `verify-full` also verifies it, against `sslCa`
-   * when given. Unset leaves it to the connection string (`?sslmode=`).
+   * when given. When set it replaces the connection string's own `sslmode`; unset leaves it to the
+   * connection string, where the driver reads `sslmode=require` as "verify the certificate".
    */
-  ssl?: 'disable' | 'require' | 'verify-full';
+  ssl?: DatabaseSslMode;
   /** PEM certificate authority for `verify-full` (a provider's own root certificate). */
   sslCa?: string;
-  /** Server-side `statement_timeout` for every connection, in milliseconds (unset: none). */
+  /**
+   * Server-side `statement_timeout` for every connection, in milliseconds (unset: none). It is set
+   * with a statement once the connection is open: a session pooler refuses it as a start-up
+   * parameter ("unsupported startup parameter: statement_timeout").
+   */
   statementTimeoutMs?: number;
   /** How long an idle pooled connection is kept, in milliseconds. */
   idleTimeoutMs?: number;
   /** How long acquiring a new connection may take before it fails, in milliseconds. */
   connectionTimeoutMs?: number;
+  /**
+   * Told about every connection the server or the network closed while no query was running on it
+   * (a database restart, a failover, a pooler that recycles connections). The pool drops the
+   * connection and opens another one for the next query, so this is a signal and never a reason to
+   * stop. Default: one structured line on stderr with the error code and no connection string.
+   */
+  onConnectionError?: (error: Error) => void;
+}
+
+/** The default `onConnectionError`: one JSON line, never the connection string or its password. */
+export function logConnectionError(error: Error): void {
+  console.error(
+    JSON.stringify({
+      level: 'warn',
+      context: 'Database',
+      message: 'database connection lost; the next query opens a new one',
+      code: (error as NodeJS.ErrnoException).code ?? null,
+      error: error.message,
+    }),
+  );
 }
 
 function sslOption(
@@ -51,23 +77,51 @@ function sslOption(
   }
 }
 
-/** Production/CI client over node-postgres. bigint columns are parsed to safe-integer numbers. */
+/**
+ * Production/CI client over node-postgres. bigint columns are parsed to safe-integer numbers.
+ *
+ * A connection the server closes (maintenance, failover, an idle limit) must never end the process
+ * (§4.12 interruption-tolerant, §5.11): Node treats an `error` event without a listener as fatal,
+ * so the pool and every connection it opens have one. An idle connection is dropped; a request
+ * that held the connection fails and the next one gets a new connection.
+ */
 export function createPgDatabase(options: PgDatabaseOptions): {
   db: Db;
   close: () => Promise<void>;
 } {
   pgTypes.setTypeParser(20, parseBigintToNumber);
   const ssl = sslOption(options);
+  const onConnectionError = options.onConnectionError ?? logConnectionError;
+  const statementTimeoutMs = options.statementTimeoutMs
+    ? Math.trunc(options.statementTimeoutMs)
+    : null;
   const pool = new Pool({
-    connectionString: options.connectionString,
+    // An explicit `ssl` wins: the driver would let the string's own sslmode replace it.
+    connectionString:
+      ssl === undefined
+        ? options.connectionString
+        : withoutTransportParameters(options.connectionString),
     max: options.max ?? 10,
     ...(ssl !== undefined ? { ssl } : {}),
-    ...(options.statementTimeoutMs ? { statement_timeout: options.statementTimeoutMs } : {}),
+    // Awaited by the pool before the connection is handed out.
+    ...(statementTimeoutMs
+      ? { onConnect: (client) => client.query(`set statement_timeout = ${statementTimeoutMs}`) }
+      : {}),
     ...(options.idleTimeoutMs !== undefined ? { idleTimeoutMillis: options.idleTimeoutMs } : {}),
     ...(options.connectionTimeoutMs !== undefined
       ? { connectionTimeoutMillis: options.connectionTimeoutMs }
       : {}),
   });
+  // The pool reports an idle connection; a connection in use reports to its own listener. One
+  // lost connection can reach both, so each error object is reported once.
+  const reported = new WeakSet<Error>();
+  const report = (error: Error): void => {
+    if (reported.has(error)) return;
+    reported.add(error);
+    onConnectionError(error);
+  };
+  pool.on('error', report);
+  pool.on('connect', (client) => client.on('error', report));
   const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
   return {
     db,

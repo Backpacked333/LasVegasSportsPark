@@ -7,7 +7,8 @@ import { fakeResponse } from '@sportspark/api-client/testing';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from '../../../testing/test-app';
+import { askedFor } from '../../../testing/asked';
+import { createTestApp, MENU_READS, mePermissions } from '../../../testing/test-app';
 import {
   OFFERING_B_ID,
   OFFERING_ID,
@@ -18,6 +19,7 @@ import {
   ok,
   program,
 } from '../../../features/registration-finance/__tests__/fixtures';
+import { findErrorCode } from '../../../testing/error-code';
 
 const LIST = ok({
   items: [
@@ -85,6 +87,125 @@ describe('SCR-S-14 ProgramsScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Readiness: Winter camp' }));
     expect(screen.getByRole('region', { name: 'Readiness: Winter camp' })).toBeInTheDocument();
     expect(app.fake.requests.find((r) => r.route === '/offerings')?.query.view).toBe('staff');
+  });
+
+  const RATIO = {
+    capacityUnits: [
+      { unit: 'seats' as const, limit: 12, staffingRatio: { participantsPerStaff: 6 } },
+    ],
+  };
+
+  it('SPK-REG-008, SPK-YOUTH-002: before the first registration the places and the staff ratio set on the offering are shown, not "no pool"', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /programs': LIST,
+        'GET /offerings': ok({
+          items: [
+            offering(
+              { publicationState: 'registration_open', capacity: [{ unit: 'seats', limit: 12 }] },
+              RATIO,
+            ),
+          ],
+          nextCursor: null,
+        }),
+        'GET /capacity-pools': ok([]),
+      },
+    });
+    render(app.at('/programs'));
+    const list = await screen.findByRole('list', { name: 'Programs' });
+    const card = within(list).getAllByRole('listitem')[0]!;
+    expect(await within(card).findByText('0 / 12')).toBeInTheDocument();
+    expect(within(card).getByText('12 places left')).toBeInTheDocument();
+    const rail = screen.getByRole('region', { name: 'Readiness: Spring academy' });
+    const checks = within(rail).getByRole('list', { name: 'Readiness checks' });
+    expect(within(checks).getByText('Staff planned (1:6 ratio)')).toBeInTheDocument();
+    expect(within(checks).getByText('2 / 2')).toBeInTheDocument();
+    expect(screen.queryByText(/pool/i)).toBeNull();
+  });
+
+  it('SPK-REG-008, SPK-YOUTH-002: 12 places with a staffing ratio are 12 places, not 24: the staffing pool is not a second set of places', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /programs': LIST,
+        'GET /offerings': ok({
+          items: [offering({ publicationState: 'registration_open' }, RATIO)],
+          nextCursor: null,
+        }),
+        'GET /capacity-pools': ok([
+          capacityPool({ capacity: 12, committed: 2, held: 1, available: 9 }),
+          capacityPool({
+            id: `${PROGRAM_ID.slice(0, -1)}9`,
+            constraintKind: 'staffing',
+            capacity: 12,
+            committed: 2,
+            held: 1,
+            available: 9,
+            participantsPerStaff: 6,
+            staffCount: 2,
+          }),
+        ]),
+      },
+    });
+    render(app.at('/programs'));
+    const list = await screen.findByRole('list', { name: 'Programs' });
+    const card = within(list).getAllByRole('listitem')[0]!;
+    expect(await within(card).findByText('2 / 12 · 1 held')).toBeInTheDocument();
+    expect(within(card).getByText('9 places left')).toBeInTheDocument();
+    expect(screen.getByText(/2 places committed/)).toBeInTheDocument();
+  });
+
+  it('SPK-CAT-001, SPK-UX-010: a role that is listed published offerings only is not told that a program has none; who makes them is', async () => {
+    const open = (actions: string[]) =>
+      createTestApp({
+        routes: {
+          'GET /me/permissions': mePermissions({ actions }),
+          'GET /programs': LIST,
+          'GET /offerings': ok({ items: [], nextCursor: null }),
+          'GET /capacity-pools': ok([]),
+        },
+      }).at('/programs');
+    const reads = [...MENU_READS, 'enrollment.read_capacity'];
+    const reader = render(open(reads));
+    const list = await screen.findByRole('list', { name: 'Programs' });
+    const card = within(list).getAllByRole('listitem')[0]!;
+    expect(
+      await within(card).findByText('No published offerings. Open the program to see its drafts.'),
+    ).toBeInTheDocument();
+    expect(within(card).getByText('0 published offerings')).toBeInTheDocument();
+    expect(screen.queryByText(/No dated offerings yet/)).toBeNull();
+    reader.unmount();
+    // Who makes offerings and who enters their prices are listed the drafts as well (SPK-PAY-002).
+    for (const action of ['catalog.manage_offerings', 'catalog.manage_price_rules']) {
+      const lists = render(open([...reads, action]));
+      expect((await screen.findAllByText('No dated offerings yet.')).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/published offering/)).toBeNull();
+      lists.unmount();
+    }
+  });
+
+  it('SPK-CAT-001: places set on an offering are shown before the first one is taken, when no pool exists yet', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /programs': LIST,
+        'GET /offerings': ok({
+          // The staff block names the same units as the public ones, as the service answers them.
+          items: [
+            offering(
+              { capacity: [{ unit: 'team_entries', limit: 6 }] },
+              { capacityUnits: [{ unit: 'team_entries', limit: 6 }] },
+            ),
+          ],
+          nextCursor: null,
+        }),
+        'GET /capacity-pools': ok([]),
+      },
+    });
+    render(app.at('/programs'));
+    const list = await screen.findByRole('list', { name: 'Programs' });
+    const card = within(list).getAllByRole('listitem')[0]!;
+    expect(await within(card).findByText('0 / 6')).toBeInTheDocument();
+    const rail = screen.getByRole('region', { name: 'Readiness: Spring academy' });
+    expect(within(rail).getByText('0 / 6')).toBeInTheDocument();
   });
 
   it('SPK-REG-008/SPK-CAT-001: the rail shows enrollment by age, form completion and the waitlist from the offering summaries', async () => {
@@ -168,6 +289,29 @@ describe('SCR-S-14 ProgramsScreen', () => {
     ).toHaveLength(2);
   });
 
+  it('SPK-UX-005: a role that reads programs without their enrollment is told nothing of capacity, and nothing refused is asked for', async () => {
+    const app = createTestApp({
+      routes: {
+        'GET /me/permissions': mePermissions({
+          staffRoles: ['facilities_operator'],
+          actions: ['catalog.read_catalog'],
+        }),
+        'GET /programs': LIST,
+        'GET /offerings': ok({ items: [offering()], nextCursor: null }),
+      },
+    });
+    render(app.at('/programs'));
+    const rail = await screen.findByRole('region', { name: 'Readiness: Spring academy' });
+    expect(within(rail).getByText('Prices set')).toBeInTheDocument();
+    // "No pool" would be a guess: the pools were not read.
+    expect(screen.queryByText(/capacity/i)).toBeNull();
+    expect(within(rail).queryByText(/Staff ratio/)).toBeNull();
+    expect(within(rail).queryByRole('link', { name: /^Waitlist of/ })).toBeNull();
+    const asked = askedFor(app.fake);
+    expect(asked).not.toContain('/capacity-pools');
+    expect(asked).not.toContain('/offering-enrollment-summaries');
+  });
+
   it('says so when there are no programs', async () => {
     const app = createTestApp({ routes: { 'GET /programs': ok({ items: [], nextCursor: null }) } });
     render(app.at('/programs'));
@@ -223,7 +367,7 @@ describe('SCR-S-14 ProgramsScreen', () => {
     await user.type(screen.getByLabelText(/^Program name/), 'Futsal clinic');
     await user.type(screen.getByLabelText(/^Activity type/), 'futsal');
     await user.click(screen.getByRole('button', { name: 'Create program' }));
-    expect(await screen.findByText(/Error code: VALIDATION_FAILED/)).toBeInTheDocument();
+    expect(await findErrorCode(document.body, 'VALIDATION_FAILED')).toBeInTheDocument();
     expect(screen.getAllByText(/Too long/).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(/^Program name/)).toHaveValue('Futsal clinic');
   });
@@ -247,7 +391,7 @@ describe('SCR-S-14 ProgramsScreen', () => {
     await user.type(screen.getByLabelText(/^Activity type/), 'futsal');
     await user.click(screen.getByRole('button', { name: 'Create program' }));
     expect(await screen.findByText('Not available to you')).toBeInTheDocument();
-    expect(screen.getByText(/catalog\.manage_programs/)).toBeInTheDocument();
+    expect(screen.getByText(/permission to manage programs/)).toBeInTheDocument();
   });
 
   it('disables creation offline and keeps what was typed', async () => {

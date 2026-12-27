@@ -125,8 +125,9 @@ export function canonicalize(value: unknown): string {
  * The record follows the business transaction (§4.7 invariant 5):
  * - Every `UnitOfWork` transaction inside the handler marks the key `committed_at` atomically with
  *   its own commit (a commit fence), and rolls back if a retry has taken the key over.
- * - Domain (4xx) outcomes are stored. An unexpected (5xx) failure releases the key only when nothing
- *   committed during the request; after a commit it is stored and replayed, never re-executed.
+ * - Domain (4xx) outcomes are stored. An unexpected (5xx) failure, or a limit that says "later"
+ *   (429 RATE_LIMITED), releases the key only when nothing committed during the request; after a
+ *   commit it is stored and replayed, never re-executed.
  * - A failure storing the response leaves the key claimed. A claim is a lease
  *   (IDEMPOTENCY_LEASE_SECONDS): once it lapses, a retry takes the key over only when nothing
  *   committed, and otherwise gets IDEMPOTENCY_OUTCOME_UNAVAILABLE instead of running the command again.
@@ -235,7 +236,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
           return throwError(() => error);
         }
         const { status, body } = toErrorResponse(error, request.correlationId);
-        if (DomainError.is(error) && error.httpStatus < 500) {
+        // RATE_LIMITED says "later", so the key must work later: it is released like after a 5xx.
+        const definite = DomainError.is(error) && error.code !== 'RATE_LIMITED';
+        if (definite && error.httpStatus < 500) {
           return from(
             this.complete(claim, status, body).catch((settleError: unknown) => {
               this.logger.error(`could not settle idempotency key: ${String(settleError)}`);
@@ -417,7 +420,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
   }
 
   /**
-   * An unexpected (5xx) failure: when the request committed changes, store the error for replay so
+   * An unexpected (5xx) failure or a passing limit: when the request committed changes, store the error for replay so
    * a retry never runs the command again; otherwise release the key so the client can retry.
    * `committed_at` was written in the business transaction itself, so this decision follows what
    * actually committed, even when a commit acknowledgement was lost.

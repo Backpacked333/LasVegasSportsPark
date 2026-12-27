@@ -36,6 +36,8 @@ import {
   sessionBooking,
   suspension,
 } from '../../participation/__tests__/fixtures';
+import { expectDecisions, expectNothingUndecided } from '../../../../testing/decisions';
+import { findErrorCode, getErrorCode } from '../../../../testing/error-code';
 
 const ACTIONS = [
   'enrollment.manage_membership_suspension',
@@ -73,12 +75,13 @@ describe('SCR-S-53 Memberships', () => {
     const app = createTestApp({ routes: { ...routes(), 'GET /me/permissions': mePermissions() } });
     render(app.at('/finance'));
     const nav = await screen.findByRole('navigation', { name: 'Finance' });
-    await user.click(within(nav).getByRole('link', { name: 'Memberships (SCR-S-53)' }));
+    // Walkthrough issue 10 (adapted): the tab stays while the switch is off, and says so.
+    await user.click(await within(nav).findByRole('link', { name: 'Memberships · turned off' }));
     const pageEl = await screen.findByTestId('package-g-memberships');
     expect(pageEl).toHaveAccessibleName('Memberships');
     const off = await within(pageEl).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Memberships turned off');
-    expect(off).toHaveTextContent('(DEC-016, DEC-072)');
+    expectDecisions(off, 'DEC-016', 'DEC-072');
     expect(off).toHaveTextContent('suspensions can still be recorded and ended');
     expect(
       await within(pageEl).findByRole('list', { name: 'Membership offerings' }),
@@ -98,12 +101,8 @@ describe('SCR-S-53 Memberships', () => {
     expect(within(first).getByText('365 days from confirmation')).toBeInTheDocument();
     expect(within(first).getByText('30 days before the term ends')).toBeInTheDocument();
     expect(within(first).queryByText(/Unlimited/)).toBeNull();
-    expect(
-      within(first).getByText(
-        /\$120\.00 \(as the catalog prices it; member pricing is not built, DEC-007\)/,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('state-pending-decision')).toHaveTextContent('POL-038, DEC-007');
+    expect(within(first).getByText('Price: $120.00')).toBeInTheDocument();
+    expectNothingUndecided();
 
     await user.click(
       within(first).getByRole('button', { name: 'Show members of Adult membership' }),
@@ -114,7 +113,7 @@ describe('SCR-S-53 Memberships', () => {
       DETAIL,
     );
     expect(within(members).getByText('confirmed')).toBeInTheDocument();
-    expect(within(members).getByText(/Confirmed Tue, Sep 15, 10:00 PDT/)).toBeInTheDocument();
+    expect(within(members).getByText(/Confirmed Tue, Sep 15, 10:00 AM PDT/)).toBeInTheDocument();
     expect(
       app.fake.requests.some(
         (r) => r.route === '/enrollments' && r.query.offeringId === MEMBERSHIP_OFFERING_ID,
@@ -156,7 +155,7 @@ describe('SCR-S-53 Memberships', () => {
     await user.click(within(form).getByRole('button', { name: 'Suspend the membership' }));
     const recorded = await screen.findByRole('list', { name: 'Suspensions of this membership' });
     expect(
-      within(recorded).getByText(/From Tue, Nov 10, 00:00 PST until ended/),
+      within(recorded).getByText(/From Tue, Nov 10, 12:00 AM PST until ended/),
     ).toBeInTheDocument();
     expect(
       app.fake.requests.find(
@@ -197,7 +196,9 @@ describe('SCR-S-53 Memberships', () => {
     });
     render(app.at(DETAIL));
     const listed = await screen.findByRole('list', { name: 'Suspensions of this membership' });
-    expect(within(listed).getByText(/From Tue, Nov 10, 00:00 PST until ended/)).toBeInTheDocument();
+    expect(
+      within(listed).getByText(/From Tue, Nov 10, 12:00 AM PST until ended/),
+    ).toBeInTheDocument();
     await user.click(within(listed).getByRole('button', { name: /^End the suspension from/ }));
     const end = within(listed).getByRole('form', { name: /^End the suspension from/ });
     await user.type(within(end).getByLabelText(/^Reason for ending the suspension/), 'Back');
@@ -227,9 +228,7 @@ describe('SCR-S-53 Memberships', () => {
     );
     await user.type(within(form).getByLabelText(/^Reason for suspending/), 'Injury');
     await user.click(within(form).getByRole('button', { name: 'Suspend the membership' }));
-    expect(
-      await within(form).findByText('Error code: RESOURCE_CONFLICT. Reference: corr-pg-1'),
-    ).toBeInTheDocument();
+    expect(await findErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     expect(within(form).getAllByText(/already suspended in that period/).length).toBeGreaterThan(0);
     expect(within(form).getByLabelText(/^Reason for suspending/)).toHaveValue('Injury');
   });
@@ -277,7 +276,7 @@ describe('SCR-S-53 Memberships', () => {
     const form = screen.getByRole('form', { name: 'Book an included session' });
     await user.click(await within(form).findByRole('radio', { name: 'Friday pickup' }));
     const choice = await within(form).findByRole('radio', {
-      name: /Fri, Oct 30, 18:00 to 19:30 PDT/,
+      name: /Fri, Oct 30, 6:00 PM to 7:30 PM PDT/,
     });
     expect(within(form).queryByRole('radio', { name: /Oct 9/ })).toBeNull();
     await user.click(choice);
@@ -287,9 +286,7 @@ describe('SCR-S-53 Memberships', () => {
         'The membership has used every session it includes for this period.',
       ),
     ).toBeInTheDocument();
-    expect(
-      within(form).getByText('Error code: RESOURCE_CONFLICT. Reference: c-m'),
-    ).toBeInTheDocument();
+    expect(getErrorCode(form, 'RESOURCE_CONFLICT')).toBeInTheDocument();
     const key1 = app.fake.requests.find((r) => r.route === '/session-bookings')?.headers[
       'idempotency-key'
     ];
@@ -353,7 +350,7 @@ describe('SCR-S-53 Memberships', () => {
     await user.click(within(form).getByRole('button', { name: 'Add the renewal to a basket' }));
     const off = await within(form).findByTestId('state-turned-off');
     expect(off).toHaveTextContent('Memberships turned off');
-    expect(off).toHaveTextContent('ACCESS_DENIED (CAPABILITY_DISABLED)');
+    expect(getErrorCode(off, 'ACCESS_DENIED (CAPABILITY_DISABLED)')).toBeInTheDocument();
   });
 
   it('while memberships are off, renewal and included sessions are not offered; suspensions stay available', async () => {
@@ -381,7 +378,7 @@ describe('SCR-S-53 Memberships', () => {
     expect(screen.queryByRole('button', { name: 'Book an included session…' })).toBeNull();
     expect(screen.getByRole('form', { name: 'Suspend the membership' })).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'cancel or transfer this membership (SCR-S-27)' }),
+      screen.getByRole('link', { name: 'cancel or transfer this membership' }),
     ).toHaveAttribute('href', `/registrations/enrollments/${MEMBERSHIP_ENROLLMENT_ID}`);
   });
 
@@ -396,7 +393,7 @@ describe('SCR-S-53 Memberships', () => {
     });
     render(app.at(DETAIL));
     const denied = await screen.findByText(/Suspending memberships is not available to you/);
-    expect(denied).toHaveTextContent('enrollment.manage_membership_suspension');
+    expect(denied).toHaveTextContent('permission to manage membership suspension');
     expect(screen.queryByRole('form', { name: 'Suspend the membership' })).toBeNull();
   });
 
@@ -444,7 +441,7 @@ describe('SCR-S-53 Memberships', () => {
     const list = await screen.findByRole('list', { name: 'Sessions booked with this membership' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(await within(list).findAllByText('Friday pickup')).toHaveLength(2);
-    expect(within(list).getByText(/Fri, Oct 16, 18:00 to 19:30 PDT/)).toBeInTheDocument();
+    expect(within(list).getByText(/Fri, Oct 16, 6:00 PM to 7:30 PM PDT/)).toBeInTheDocument();
     expect(within(list).getByText('canceled')).toBeInTheDocument();
     expect(within(list).getByText('credit returned')).toBeInTheDocument();
     expect(
@@ -498,7 +495,7 @@ describe('SCR-S-53 Memberships', () => {
     render(noRead.at(DETAIL));
     expect(
       await screen.findByText(/Reading session bookings is not available to you/),
-    ).toHaveTextContent('enrollment.read_session_booking');
+    ).toHaveTextContent('permission to read session booking');
     expect(noRead.fake.requests.some((r) => r.route === '/session-bookings')).toBe(false);
   });
 

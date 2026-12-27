@@ -19,6 +19,7 @@ export function describeDetails(details: EventDetailsView): string {
 export function changeSummary(change: ScheduleChange): { was: string | null; now: string } {
   const was = change.before ? describeDetails(change.before) : null;
   if (change.kind === 'canceled') return { was, now: 'Canceled' };
+  if (change.kind === 'postponed') return { was, now: 'No date yet' };
   return { was, now: change.after ? describeDetails(change.after) : 'Details not available' };
 }
 
@@ -31,7 +32,9 @@ export function ChangeDetails({ change, testID }: { change: ScheduleChange; test
       ? { tone: 'danger' as const, label: 'Canceled' }
       : change.kind === 'published'
         ? { tone: 'info' as const, label: 'Published' }
-        : { tone: 'warning' as const, label: 'Changed' };
+        : change.kind === 'postponed'
+          ? { tone: 'warning' as const, label: 'Postponed' }
+          : { tone: 'warning' as const, label: 'Changed' };
   const label = [badge.label, was ? `Was: ${was}` : null, `Now: ${now}`].filter(Boolean).join('. ');
   return (
     <View

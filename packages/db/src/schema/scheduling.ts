@@ -194,14 +194,45 @@ export interface ReservationsTable {
   updated_at: GeneratedTimestamp;
 }
 
+/**
+ * One row per conflict unit a reservation or a slot hold occupies. Exactly one owner (migration
+ * 0310): an event's reservation (`reservation_id`, `event_id`) or a slot hold (`slot_hold_id`,
+ * with `hold_expires_at` copied from the hold).
+ */
 export interface ReservationUnitsTable {
   id: string;
   organization_id: string;
-  reservation_id: string;
-  event_id: string;
+  reservation_id: string | null;
+  event_id: string | null;
+  slot_hold_id: ColumnType<string | null, string | null | undefined, string | null>;
+  hold_expires_at: NullableTimestamp;
   conflict_unit_id: string;
   occupied: TstzRange;
   status: Generated<ReservationStatus>;
+  created_at: GeneratedTimestamp;
+  updated_at: GeneratedTimestamp;
+}
+
+/** SPK-SCHED-011 (migration 0310, proposed amendment PA-18): a staff member's slot hold. */
+export type SlotHoldStatus = 'active' | 'released' | 'expired' | 'consumed';
+export interface SlotHoldsTable {
+  id: string;
+  organization_id: string;
+  facility_id: string;
+  resource_id: string;
+  held: TstzRange;
+  purpose: string;
+  held_by_person_id: string;
+  held_by: Json<Record<string, unknown>>;
+  placed_at: Timestamp;
+  expires_at: Timestamp;
+  extensions: Generated<number>;
+  status: Generated<SlotHoldStatus>;
+  ended_at: NullableTimestamp;
+  end_reason: string | null;
+  consumed_by_type: string | null;
+  consumed_by_id: string | null;
+  revision: Generated<number>;
   created_at: GeneratedTimestamp;
   updated_at: GeneratedTimestamp;
 }
@@ -296,6 +327,7 @@ export interface SchedulingTables {
   events: EventsTable;
   reservations: ReservationsTable;
   reservation_units: ReservationUnitsTable;
+  slot_holds: SlotHoldsTable;
   event_commitments: EventCommitmentsTable;
   schedule_drafts: ScheduleDraftsTable;
   draft_changes: DraftChangesTable;

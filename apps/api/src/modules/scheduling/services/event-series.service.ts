@@ -39,7 +39,13 @@ import { SchedulingActions } from '../scheduling.actions';
 import type { EventChangeKind } from '../scheduling.events';
 import { requestedLocalOf, resolveLocal } from '../time/local-time';
 import { describesMoreThan, materializeOccurrences } from '../time/recurrence';
-import { EventWriter, sameResourceSet, type EventRow, type FacilityRow } from './event-writer';
+import {
+  EventWriter,
+  sameResourceSet,
+  type ChangeNotice,
+  type EventRow,
+  type FacilityRow,
+} from './event-writer';
 import { organizationOf } from './organization';
 
 type SeriesRow = Selectable<EventSeriesTable>;
@@ -102,7 +108,7 @@ interface SeriesSpec {
  * SPK-COND-003, IF-31: RESOURCE_CONFLICT naming each conflicting occurrence by its start, with the
  * conflicting event ids and the detector's details.
  */
-function occurrenceConflictError(
+export function occurrenceConflictError(
   occurrences: Array<{
     occurrenceIndex: number;
     occurrenceStart: string;
@@ -293,12 +299,13 @@ export class EventSeriesService {
         .forUpdate()
         .execute();
       const canceledEventIds: string[] = [];
+      const notices: ChangeNotice[] = [];
       for (const event of occurrences) {
         const wasPublished = event.status === 'published';
         const before = await this.writer.details(trx, event);
         const canceled = await this.writer.cancel(trx, event, input.reason);
         if (wasPublished) {
-          await this.writer.notifyChanged(trx, {
+          notices.push({
             organizationId,
             event: canceled,
             change: 'canceled',
@@ -310,6 +317,7 @@ export class EventSeriesService {
         }
         canceledEventIds.push(event.id);
       }
+      await this.writer.notifyChangedTogether(trx, notices);
       if (canceledEventIds.length === 0 && series.status === 'ended') {
         return { canceledEventIds };
       }
@@ -483,6 +491,7 @@ export class EventSeriesService {
       .returningAll()
       .executeTakeFirstOrThrow();
     const eventIds: string[] = [];
+    const notices: ChangeNotice[] = [];
     for (const occurrence of occurrences) {
       const event = await this.writer.insertEvent(trx, {
         organizationId,
@@ -523,7 +532,7 @@ export class EventSeriesService {
         }
         throw error;
       }
-      await this.writer.notifyChanged(trx, {
+      notices.push({
         organizationId,
         event,
         change: 'created',
@@ -534,6 +543,7 @@ export class EventSeriesService {
       });
       eventIds.push(event.id);
     }
+    await this.writer.notifyChangedTogether(trx, notices);
     await this.audit.record(trx, {
       organizationId,
       actor: principal,
@@ -835,6 +845,7 @@ export class EventSeriesService {
       );
       await this.writer.lockHolds(trx, organizationId, facility, proposals);
       for (const plan of plans) await this.writer.release(trx, organizationId, plan.event.id);
+      const notices: ChangeNotice[] = [];
       for (const plan of plans) {
         const event = plan.event;
         if (!plan.proposal || !plan.after) {
@@ -846,7 +857,7 @@ export class EventSeriesService {
                 ? 'Skipped: the new local start time does not exist on this date'
                 : 'Canceled by series edit'),
           );
-          await this.writer.notifyChanged(trx, {
+          notices.push({
             organizationId,
             event: canceled,
             change: 'canceled',
@@ -878,7 +889,7 @@ export class EventSeriesService {
         if (!updated) throw await this.writer.staleEvent(trx, event);
         if (updated.status === 'published') {
           await this.writer.reserve(trx, updated, facility);
-          await this.writer.notifyChanged(trx, {
+          notices.push({
             organizationId,
             event: updated,
             change: plan.changeKind,
@@ -889,6 +900,7 @@ export class EventSeriesService {
           });
         }
       }
+      await this.writer.notifyChangedTogether(trx, notices);
       const seriesUpdate: Partial<{
         title: string;
         local_start_time: string;

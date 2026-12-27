@@ -20,9 +20,13 @@
  *   Read only when opened (every read is audited); adding and retiring for oneself and for holders
  *   of `complete_forms`.
  *
- * Pending decisions, shown as such: adding a child from the app (DEC-004); supervised pickup
- * (DEC-075, DEC-005); the other adults' permissions over the people one manages are not readable
- * (DEC-004) and ending another adult's access is DEC-089.
+ * "Add a child" opens M 3h (`/people/new`): the API lets an adult create a child record and become
+ * its guardian (SPK-IAM-001 self-service, under the engineering defaults DEC-004 leaves in place),
+ * so the screen no longer sends the family to the desk for it (family walkthrough issue 19).
+ * What other adults may do for a child is on the child's page, opened from here by a parent or
+ * guardian ("See who has access"). Pickup is spoken of only while staff check who collects a child
+ * (`supervised_pickup`, DEC-075). Pending decision, shown as such: ending the access of an adult who
+ * acts for you (DEC-089).
  *
  * Layout (PA-11, ADR-008 visual system v2): person cards first (avatar, name, the permissions
  * one by one, then "Invite an adult", care notes and giving up a permission); "Invite an adult"
@@ -42,14 +46,14 @@
  * again" under the same key.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { usePermissions } from '../../api/permissions';
 import { usePersonNames, type PersonNameEntry } from '../../api/person-names';
+import { useSupervisedPickup } from '../../api/supervised-pickup';
 import { useApiPages } from '../../api/useApiPages';
 import { illustrations } from '../../artwork/manifest';
-import { pendingMessage, pendingMessageFor } from '../../copy/pending';
 import { useLinkSecret } from '../../links/useLinkSecret';
 import { RequireSession } from '../../session/RequireSession';
 import { Button } from '../../ui/Button';
@@ -65,6 +69,7 @@ import { layout, spacing } from '../../ui/theme';
 import {
   personDisplayName,
   useMe,
+  useSpokenPermissions,
   type Authority,
   type MeData,
 } from '../account/components/account-data';
@@ -168,6 +173,7 @@ function nameOf(entry: PersonNameEntry | undefined): string {
 }
 
 function FamilyBody({ me }: { me: MeData }) {
+  const router = useRouter();
   const claimToken = useLinkSecret('claim');
   const held = useApiPages({
     path: '/me/access-grants',
@@ -175,6 +181,7 @@ function FamilyBody({ me }: { me: MeData }) {
     keyOf: grantKey,
   });
   const permissions = usePermissions();
+  const pickup = useSupervisedPickup();
   // Offered only when the API lists the action for this account; it re-checks every request.
   // Unknown (undefined, still loading) and not listed (null) both offer nothing.
   const mayGiveUp = Boolean(permissions.actionPermission('identity.revoke_access'));
@@ -194,14 +201,22 @@ function FamilyBody({ me }: { me: MeData }) {
           <View accessibilityRole="list" style={styles.people}>
             {people.map((authority, index) => {
               const entry = names.get(authority.subjectPersonId);
+              const grants = held.data?.filter(
+                (g) => g.subjectPersonId === authority.subjectPersonId,
+              );
+              // Who may only collect a child reads no names, but their own permission says for whom.
+              const granted =
+                entry?.state === 'unavailable'
+                  ? grants?.find((g) => g.subjectDisplayName)?.subjectDisplayName
+                  : null;
               return (
                 <ManagedPerson
                   key={authority.subjectPersonId}
                   authority={authority}
                   index={index}
-                  name={nameOf(entry)}
-                  subject={entry?.state === 'ready' ? nameOf(entry) : 'this person'}
-                  grants={held.data?.filter((g) => g.subjectPersonId === authority.subjectPersonId)}
+                  name={granted ?? nameOf(entry)}
+                  subject={granted ?? (entry?.state === 'ready' ? nameOf(entry) : 'this person')}
+                  grants={grants}
                   mayGiveUp={mayGiveUp}
                 />
               );
@@ -230,29 +245,26 @@ function FamilyBody({ me }: { me: MeData }) {
           intro="If the front desk registered your child, enter the claim code they gave you. You become guardian with exactly the permissions on the claim, and no second record is made."
         />
       </Section>
-      <Section title="Ask the front desk" variant="plain">
-        <StateView
-          variant="pending-decision"
-          subject="Adding a child from the app"
-          decisions={['DEC-004']}
-          owner="Operator/privacy owner"
-          message={pendingMessage('DEC-004')}
-        />
-        <StateView
-          variant="pending-decision"
-          subject="Supervised pickup arrangements"
-          decisions={['DEC-075', 'DEC-005']}
-          owner="Product owner; Operations"
-          message={pendingMessageFor(['DEC-075', 'DEC-005'])}
-        />
-        <StateView
-          variant="pending-decision"
-          subject="Seeing the permissions other adults hold over the people you manage"
-          decisions={['DEC-004']}
-          owner="Operator/privacy owner"
-          message={pendingMessage('DEC-004')}
+      <Section title="Add a child" variant="plain">
+        <Text variant="body" tone="muted">
+          A child you add becomes yours to manage, with every permission, and joins your family
+          group.
+        </Text>
+        <Button
+          label="Add a child"
+          variant="secondary"
+          onPress={() => router.push('/people/new' as Href)}
+          testID="family-add-child"
         />
       </Section>
+      {pickup ? (
+        <Section title="Ask the front desk" variant="plain">
+          <Text variant="body" tone="muted" testID="family-pickup">
+            To let another adult pick up your child, invite them from the child&apos;s card and
+            choose Collect, or ask the front desk.
+          </Text>
+        </Section>
+      ) : null}
     </View>
   );
 }
@@ -294,17 +306,24 @@ function ManagedPerson({
   grants: GrantView[] | undefined;
   mayGiveUp: boolean;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState<'invite' | 'give-up' | 'care' | null>(null);
   const inviteButton = useRef<View>(null);
   const mayViewCare = authority.permissions.includes('view');
   // Every grant not withdrawn or ended can be given up (the API refuses only a revoked one).
-  const givable = (grants ?? []).filter(isCurrentGrant);
+  const current = (grants ?? []).filter(isCurrentGrant);
+  const spoken = useSpokenPermissions()(current.map((g) => g.permission));
+  const givable = current.filter((g) => spoken.includes(g.permission));
+  // The API answers who else has access to a parent or guardian only (SPK-IAM-003).
+  const guardian = mayViewCare && givable.some((g) => g.relationshipKind === 'guardian');
+  // Only a parent or guardian passes permissions on (SPK-IAM-004); offered until the grants say no.
+  const mayInvite = grants === undefined || givable.some((g) => g.relationshipKind === 'guardian');
   return (
     <View>
       <PersonAccessCard authority={authority} index={index} name={name} grants={grants}>
         {open === null || open === 'invite' ? (
           <View style={styles.action}>
-            {authority.permissions.length > 0 ? (
+            {authority.permissions.length > 0 && mayInvite ? (
               <View ref={inviteButton}>
                 <Button
                   label={`${INVITE_ADULT_TITLE} for ${subject}`}
@@ -319,6 +338,18 @@ function ManagedPerson({
                 variant="secondary"
                 onPress={() => setOpen('care')}
                 accessibilityHint="Allergies and care instructions staff need; reading them is recorded"
+              />
+            ) : null}
+            {guardian ? (
+              <Button
+                label={`See who has access to ${subject}`}
+                variant="secondary"
+                onPress={() =>
+                  router.push({
+                    pathname: '/people/[id]',
+                    params: { id: authority.subjectPersonId },
+                  } as Href)
+                }
               />
             ) : null}
             {mayGiveUp && givable.length > 0 ? (

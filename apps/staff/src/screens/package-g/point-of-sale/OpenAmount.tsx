@@ -5,7 +5,7 @@
  * - OtherAmountForm: a line that is not a product: what it is for, an amount and a reason category
  *   of the approved list (`POST /v1/pos-sales/{id}/lines`). The categories and the viewer's own
  *   ceiling come from `GET /v1/pos-open-amount-rules`; while the facility has approved no policy
- *   the API applies its proposed default and the form says so, naming the decision. The ceiling
+ *   the API applies its own default. The ceiling
  *   is for everything the person enters as other amounts on one sale, not for each line: the
  *   form adds the amount to what they already have on the sale and says, before it is sent, when
  *   the sale will then wait for a second person.
@@ -52,12 +52,11 @@ import { QueryBoundary } from '../../../ui/QueryBoundary';
 import { StateView } from '../../../ui/StateView';
 import { StatusBadge } from '../../../ui/StatusBadge';
 import { POS_PATHS, SALE_QUERY_PREFIX } from './paths';
+import { permissionPhrase } from '../../../ui/codes';
 
 type Sale = Schema<'PosSale'>;
 type Line = Schema<'PosSaleLine'>;
 
-/** The decision record the open values wait on (categories, ceilings, who enters and approves). */
-const DECISION = 'DEC-102';
 const SALE_COMMAND = { invalidate: [SALE_QUERY_PREFIX] } as const;
 
 /** Session lines are keyed by their sale line (module level: a stable `keyOf`). */
@@ -171,12 +170,6 @@ export function OtherAmountForm({ sale, onReload }: { sale: Sale; onReload: () =
         </p>
       ) : (
         <>
-          {data?.basis === 'proposed_default' ? (
-            <p className="caption" data-testid="open-amount-proposed">
-              Proposed values: the categories and your ceiling below are defaults until the facility
-              approves its own ({DECISION}).
-            </p>
-          ) : null}
           <TextField
             label="What it is for"
             required
@@ -359,8 +352,8 @@ function ApproveLine({
         />
       ) : (
         <p className="caption">
-          Approving needs the permission {POS_ACTIONS.approveOpenAmount}, which your role does not
-          include.
+          Approving needs {permissionPhrase(POS_ACTIONS.approveOpenAmount)}, which your role does
+          not include.
         </p>
       )}
       <CommandError

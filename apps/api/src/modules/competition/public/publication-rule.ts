@@ -4,8 +4,9 @@ import { DivisionCriteriaSchema, type PublicationBlocker } from '@sportspark/con
  * Who a competition is for, as far as publication is concerned (SPK-SCHED-010 "no child's name
  * ... appears", §4.14; proposed rule pending DEC-100; security review M-2).
  *
- * The rule fails closed. A competition may be public only when every division of its seasons is
- * positively known to be an adult division, and the only fact that says so is structured: the
+ * The rule fails closed. A competition may be made public only when every division of its seasons is
+ * positively known to be an adult division (and once it is public, a season is shown only while all
+ * of its own divisions are: `shownSeasonIds`), and the only fact that says so is structured: the
  * division's age band with a minimum age of 18 or more (`DivisionCriteria.ageBand.minAge`). The
  * criteria carry no birth-year bound and no other adult marker, so nothing else gives permission.
  *
@@ -151,6 +152,7 @@ export interface AudienceSeason {
   years: readonly number[];
 }
 export interface AudienceDivision {
+  id: string;
   seasonId: string;
   name: string;
   criteria: unknown;
@@ -185,6 +187,8 @@ export function publicationBlockers(input: {
       reason: 'name_suggests_minors',
       seasonName: null,
       divisionName: null,
+      seasonId: null,
+      divisionId: null,
       message: `The competition's name ("${competitionWording}") suggests players under ${PUBLIC_ADULT_AGE}. A competition for under-${PUBLIC_ADULT_AGE} players is not made public; rename it if it is an adult competition.`,
     });
   }
@@ -194,6 +198,8 @@ export function publicationBlockers(input: {
       reason: 'no_divisions',
       seasonName: null,
       divisionName: null,
+      seasonId: null,
+      divisionId: null,
       message: `The competition has no division yet, so nothing says who plays in it. Add a division whose age band has a minimum age of ${PUBLIC_ADULT_AGE} or more.`,
     });
   }
@@ -207,6 +213,8 @@ export function publicationBlockers(input: {
         reason: 'name_suggests_minors',
         seasonName: season.name,
         divisionName: null,
+        seasonId: season.id,
+        divisionId: null,
         message: `The name of season "${season.name}" ("${seasonWording}") suggests players under ${PUBLIC_ADULT_AGE}. Rename it if it is an adult season.`,
       });
     }
@@ -222,6 +230,8 @@ export function publicationBlockers(input: {
           reason: 'under_18',
           seasonName: season.name,
           divisionName: division.name,
+          seasonId: season.id,
+          divisionId: division.id,
           message: `${where} admits players under ${PUBLIC_ADULT_AGE}: its age band starts below ${PUBLIC_ADULT_AGE}.`,
         });
       } else if (audience === 'age_not_stated') {
@@ -230,6 +240,8 @@ export function publicationBlockers(input: {
           reason: 'age_not_stated',
           seasonName: season.name,
           divisionName: division.name,
+          seasonId: season.id,
+          divisionId: division.id,
           message: `${where} does not say its players are adults. ${WHAT_TO_SET}`,
         });
       }
@@ -248,10 +260,29 @@ export function publicationBlockers(input: {
           reason: 'name_suggests_minors',
           seasonName: season.name,
           divisionName: division.name,
+          seasonId: season.id,
+          divisionId: division.id,
           message: `${where}: its name, level or category ("${wording}") suggests players under ${PUBLIC_ADULT_AGE}. Rename it if it is an adult division.`,
         });
       }
     }
   }
   return blockers;
+}
+
+/**
+ * The seasons a public competition shows: those with a division and without a reason of their own.
+ * A reason about the competition itself (its name, no division at all) hides every season; a
+ * reason about one season or its divisions hides that season in full and no other, so preparing
+ * the next season never takes the running one offline.
+ */
+export function shownSeasonIds(input: {
+  blockers: readonly PublicationBlocker[];
+  divisions: readonly Pick<AudienceDivision, 'seasonId'>[];
+}): ReadonlySet<string> {
+  if (input.blockers.some((blocker) => blocker.scope === 'competition')) return new Set();
+  const hidden = new Set(input.blockers.map((blocker) => blocker.seasonId));
+  return new Set(
+    input.divisions.map((division) => division.seasonId).filter((id) => !hidden.has(id)),
+  );
 }
