@@ -6,6 +6,8 @@
 import * as SecureStore from 'expo-secure-store';
 
 export interface PassSecureStorage {
+  /** False where nothing is kept (a browser). */
+  readonly keeps?: boolean;
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;

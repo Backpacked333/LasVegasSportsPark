@@ -104,6 +104,15 @@ export function resolveLinkParams(params: Params): LinkResolution {
   }
 }
 
+/**
+ * The landing's parameters in a browser, where nothing rewrote the address on the way in: the code
+ * after the `#` (which the router names `#`) joins the query, as `safeSystemPath` does on a phone.
+ */
+export function withFragment({ '#': fragment, ...params }: Params): Params {
+  const secret = typeof fragment === 'string' ? SECRET.exec(fragment)?.[1] : undefined;
+  return secret && params['token'] === undefined ? { ...params, token: secret } : params;
+}
+
 /** The shareable link for a target: a web address where the build has a link host. */
 export function buildAppLink(target: LinkTarget, linkHost?: string | null): string {
   return appLink(target, linkHost);

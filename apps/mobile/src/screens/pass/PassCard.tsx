@@ -184,12 +184,15 @@ export function PassCard({
   issued,
   who,
   symbol = false,
+  kept = true,
 }: {
   reference: string;
   issued: string;
   who?: ReactNode;
   /** Draw the scannable symbol of the reference (capability `pass_symbol`). */
   symbol?: boolean;
+  /** Whether this device keeps the pass, so that it shows without a connection. */
+  kept?: boolean;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -233,9 +236,9 @@ export function PassCard({
       </View>
       <View style={styles.bottom} testID="pass-words">
         <View style={styles.chip}>
-          <Icon name="wifi_off" size={16} color={colors.floodlight} />
+          {kept ? <Icon name="wifi_off" size={16} color={colors.floodlight} /> : null}
           <Text variant="footnote" tone="inverse" style={styles.chipText}>
-            Works offline · show at the front desk
+            {kept ? 'Works offline · show at the front desk' : 'Show at the front desk'}
           </Text>
         </View>
         <Text variant="footnote" style={styles.issued} testID="pass-issued">

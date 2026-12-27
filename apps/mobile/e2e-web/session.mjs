@@ -1,4 +1,4 @@
-/* global document, window, localStorage, sessionStorage, Event -- inside the pages the browser opens */
+/* global document, window, navigator, localStorage, sessionStorage, Event -- inside the pages the browser opens */
 /**
  * The session of the app in a browser, in real browsers (ADR-010; SPK-UX-001 as PA-23 proposes,
  * §4.12, §4.13, §4.14): the release export, the built API and a stand-in for the sign-in service
@@ -158,15 +158,22 @@ async function startAll() {
 
   await serve(site, tls);
 
-  // The development seed signs in without a service, so it runs first, on the same database.
+  // The demo's seed signs in without a service, so it runs first, on the same database.
   const database = at('database');
-  await step('a database with the development seed', async () => {
-    const seeding = await startApi(database, {
-      AUTH_MODE: 'local',
-      AUTH_LOCAL_SECRET: 'browser-session-check-local-secret-0123456789',
-    });
-    await seeding();
-  });
+  await step('a database with the demo’s classes and people', () =>
+    run(path.join(api, '../../node_modules/.bin/tsx'), ['scripts/seed-demo.ts'], {
+      cwd: api,
+      env: {
+        ...process.env,
+        NODE_ENV: 'development',
+        PGLITE_DATA_DIR: database,
+        LOG_LEVEL: 'warn',
+        AUTH_MODE: 'local',
+        AUTH_LOCAL_SECRET: 'browser-session-check-local-secret-0123456789',
+      },
+      maxBuffer: 1 << 26,
+    }),
+  );
   await step('the API, with the browser app on', async () => {
     stops.push(
       await startApi(database, {
@@ -187,22 +194,18 @@ async function startAll() {
 
 /** Starts the built API on this database and answers how to stop it. */
 async function startApi(database, settings) {
-  const child = spawn(
-    process.execPath,
-    ['dist/dev-all.js', ...(settings.AUTH_MODE === 'local' ? ['--seed'] : [])],
-    {
-      cwd: api,
-      env: {
-        ...process.env,
-        NODE_ENV: 'development',
-        PGLITE_DATA_DIR: database,
-        PORT: String(API_PORT),
-        LOG_LEVEL: 'warn',
-        ...settings,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
+  const child = spawn(process.execPath, ['dist/dev-all.js'], {
+    cwd: api,
+    env: {
+      ...process.env,
+      NODE_ENV: 'development',
+      PGLITE_DATA_DIR: database,
+      PORT: String(API_PORT),
+      LOG_LEVEL: 'warn',
+      ...settings,
     },
-  );
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
   let said = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (text) => (said += text));
   const stop = async () => {
@@ -289,6 +292,58 @@ async function rehearse(name) {
         expect(await context.cookies()).toEqual([]);
       },
     );
+
+    // The demo's first open class, as a neighbour would send it.
+    const listed = await context.request.get(`${SITE}/v1/offerings?organization=dev&limit=50`);
+    const open = (await listed.json()).items.find(
+      (o) => o.publicationState === 'registration_open' && o.name.startsWith('Mini kickers'),
+    );
+    const classPage = `/registration/offering/${open.id}`;
+
+    await step('SPK-UX-001: a shared class opens for somebody without an account', async () => {
+      await page.goto(SITE + classPage);
+      await expect(page.getByRole('heading', { name: open.name })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Sign in to register' })).toBeVisible();
+      await expect(page).toHaveTitle(`${open.name} · Sportspark`);
+      // The machine's browsers differ in having a share sheet: take it away, and it is copied.
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+        const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+        navigator.clipboard.writeText = (text) => {
+          window.copied = text;
+          return write(text);
+        };
+      });
+      await page.getByRole('button', { name: /^(Share|Copy link)$/ }).click();
+      await expect(page.getByText('Copied. Paste it into a message.')).toBeVisible();
+      expect(await page.evaluate(() => window.copied)).toContain(SITE + classPage);
+      expect(asked).toEqual([]);
+    });
+
+    await step('on a computer the app stands in one readable column', async () => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const box = await page.getByTestId('app-column').boundingBox();
+      expect(box).toMatchObject({ x: 340, width: 600 });
+      await page.setViewportSize({ width: 390, height: 844 });
+    });
+
+    await step('§4.10: a mistyped class shows the way to the open ones', async () => {
+      for (const id of ['mini-kickers', '0192f1a0-0000-7000-8000-00000000ffff']) {
+        await page.goto(`${SITE}/registration/offering/${id}`);
+        await expect(page.getByText('This activity is not available')).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'See what is open' }).click();
+      await expect.poll(() => new URL(page.url()).pathname).toBe('/discover');
+      await expect(page).toHaveTitle('Explore · Sportspark');
+    });
+
+    await step('§4.14: an invitation link leaves its code out of the address', async () => {
+      const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-abcd';
+      const id = '0192f1a0-0000-7000-8000-00000000c001';
+      await page.goto(`${SITE}/link/?to=invitation&id=${id}#token=${token}`);
+      await expect.poll(() => new URL(page.url()).pathname).toBe(`/invitations/${id}`);
+      expect(JSON.stringify(await stored(page))).not.toContain(token);
+    });
 
     await step(
       'signing in is a visit to the sign-in page and back, with the space bar and all',
@@ -414,30 +469,34 @@ async function rehearse(name) {
       const { pathname, search } = new URL(page.url());
       return pathname + decodeURIComponent(search);
     };
-    await step('a new parent sets the account up and goes on where they were', async () => {
-      await page.goto(`${SITE}/inbox`);
-      const call = page.waitForRequest((r) => r.url().endsWith('/v1/me') && r.method() === 'GET');
-      await page.getByRole('button', { name: 'Sign in' }).click();
-      await signIn(page, `parent-${name}@example.test`);
-      await expect(signedIn(page)).toBeVisible();
-      expect(at()).toBe('/onboarding?returnTo=/inbox');
-      // Their own record, as the form on this screen makes it.
-      const { authorization } = (await call).headers();
-      const made = await context.request.post(`${SITE}/v1/me/person`, {
-        headers: { authorization, 'idempotency-key': `browser-session-${name}-${Date.now()}` },
-        data: { givenName: 'Alex', familyName: 'Morgan', dateOfBirth: '1990-04-02' },
-      });
-      expect(made.ok()).toBe(true);
-      await page.reload();
-      await page.getByRole('button', { name: 'Continue where you were' }).click();
-      await expect.poll(at).toBe('/inbox');
-    });
+    await step(
+      'a new parent signs in from the class, sets the account up and is back at it',
+      async () => {
+        await page.goto(SITE + classPage);
+        const call = page.waitForRequest((r) => r.url().endsWith('/v1/me') && r.method() === 'GET');
+        await page.getByRole('button', { name: 'Sign in to register' }).click();
+        await signIn(page, `parent-${name}@example.test`);
+        await expect(signedIn(page)).toBeVisible();
+        expect(at()).toBe(`/onboarding?returnTo=${classPage}`);
+        // Their own record, as the form on this screen makes it.
+        const { authorization } = (await call).headers();
+        const made = await context.request.post(`${SITE}/v1/me/person`, {
+          headers: { authorization, 'idempotency-key': `browser-session-${name}-${Date.now()}` },
+          data: { givenName: 'Alex', familyName: 'Morgan', dateOfBirth: '1990-04-02' },
+        });
+        expect(made.ok()).toBe(true);
+        await page.reload();
+        await page.getByRole('button', { name: 'Continue where you were' }).click();
+        await expect.poll(at).toBe(classPage);
+        await expect(page.getByRole('button', { name: /^Register/ })).toBeVisible();
+      },
+    );
 
     await step(
       'NA-04: a session that ended is signed in to again, at the same screen',
       async () => {
         await context.clearCookies();
-        await page.reload();
+        await page.goto(`${SITE}/inbox`);
         await page.getByRole('button', { name: 'Sign in' }).click();
         await signIn(page, `parent-${name}@example.test`);
         await expect.poll(at).toBe('/inbox');

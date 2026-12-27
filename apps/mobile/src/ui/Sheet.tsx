@@ -66,6 +66,7 @@ import {
   type,
   useTheme,
 } from './theme';
+import { APP_COLUMN_WIDTH } from './app-column';
 
 export type SheetPresentation = 'native' | 'modal';
 
@@ -388,6 +389,9 @@ const useStyles = makeStyles(({ colors }) => ({
   root: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { backgroundColor: colors.backdrop },
   panel: {
+    width: '100%',
+    maxWidth: APP_COLUMN_WIDTH,
+    alignSelf: 'center',
     maxHeight: '90%',
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,

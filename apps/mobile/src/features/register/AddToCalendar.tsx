@@ -19,7 +19,8 @@
 import type { Schema } from '@sportspark/api-client';
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Share, View } from 'react-native';
+import { Linking, View } from 'react-native';
+import { useShare } from '../../links/useShare';
 import { mustNotCreateAgain } from '../../api/command-outcome';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
@@ -104,6 +105,7 @@ export function AddToCalendar({ people, onClose }: AddToCalendarProps) {
   const styles = useStyles();
   const router = useRouter();
   const { services } = useApp();
+  const { verb, share } = useShare();
   const offline = useConnectivity().reachable === false;
   const me = useApiQuery({ path: '/me' });
   const feeds = useApiQuery({ path: '/me/calendar-feeds' });
@@ -157,9 +159,9 @@ export function AddToCalendar({ people, onClose }: AddToCalendarProps) {
           onPress={() => void open(link)}
         />
         <Button
-          label="Share calendar link"
+          label={`${verb} calendar link`}
           variant="secondary"
-          onPress={() => void Share.share({ message: link }).catch(() => undefined)}
+          onPress={() => void share(link)}
         />
         <Button label="Done" onPress={onClose} />
       </View>

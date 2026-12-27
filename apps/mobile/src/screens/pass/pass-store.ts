@@ -33,6 +33,8 @@ export interface StoredPass {
 }
 
 export interface PassStore {
+  /** False in a browser, which has no secure store: a pass is on the screen until the page closes. */
+  readonly keeps: boolean;
   load(accountKey: string): Promise<StoredPass | null>;
   save(accountKey: string, pass: StoredPass): Promise<void>;
   clear(accountKey: string): Promise<void>;
@@ -81,6 +83,8 @@ export function parseStoredPass(raw: string | null): StoredPass | null {
 
 /** The pass in the platform secure store (`pass-secure-storage.ts`; a browser stand-in on the web). */
 export class SecurePassStore implements PassStore {
+  readonly keeps = passSecureStorage.keeps !== false;
+
   async load(accountKey: string): Promise<StoredPass | null> {
     return parseStoredPass(await passSecureStorage.getItem(passStorageKey(accountKey)));
   }
@@ -97,6 +101,8 @@ export class SecurePassStore implements PassStore {
 /** Test double. */
 export class MemoryPassStore implements PassStore {
   readonly values = new Map<string, StoredPass>();
+
+  constructor(readonly keeps = true) {}
 
   async load(accountKey: string): Promise<StoredPass | null> {
     return this.values.get(accountKey) ?? null;

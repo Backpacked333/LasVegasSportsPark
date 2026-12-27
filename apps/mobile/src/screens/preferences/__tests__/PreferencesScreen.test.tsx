@@ -5,7 +5,7 @@
  */
 import { fakeResponse } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Linking, Share } from 'react-native';
+import { Linking, Platform, Share } from 'react-native';
 import {
   createTestApp,
   dropAnswers,
@@ -661,6 +661,16 @@ describe('SCR-C-36 push devices (SPK-UX-001 push registration, SPK-IAM-006; DEC-
     await screen.findByRole('header', { name: 'Notifications on this phone' });
     expect(screen.queryByRole('header', { name: 'Devices registered for push' })).toBeNull();
     expect(screen.queryByRole('header', { name: 'No devices registered' })).toBeNull();
+  });
+
+  it('ADR-010: in a browser it says notices come by email and the inbox, with nothing to turn on', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web' as never);
+    const app = prefsApp();
+    render(<PreferencesScreen />, { wrapper: app.wrapper });
+    await screen.findByRole('header', { name: 'Notifications in a browser' });
+    expect(screen.getByText(/^Notices come by email and in the inbox here\./)).toBeOnTheScreen();
+    expect(screen.queryByText(/on this phone/)).toBeNull();
+    os.restore();
   });
 
   it('PA-11: where notifications can be turned on, the empty device list says so', async () => {

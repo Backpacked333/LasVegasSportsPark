@@ -57,8 +57,8 @@ SPORTSPARK_API_BASE_URL=http://localhost:3000/v1 pnpm --filter @sportspark/mobil
 
 **Verified** in Chromium, on this repository's own build (not on a phone, and not with a hosted
 sign-in service, which is DEC-018, **Pending decision**). **Not open to anyone**: the API answers a
-browser only with `CUSTOMER_WEB=on`, and links, the size of the page and serving it are still to
-build. Whether it opens is DEC-133 (**Pending decision**).
+browser only with `CUSTOMER_WEB=on`, and the way back from the card page, the size of the page and serving
+it are still to build. Whether it opens is DEC-133 (**Pending decision**).
 
 - `pnpm --filter @sportspark/mobile export:web` writes the release build to `dist-web/` and checks
   that it holds no preview, demo or development code. It needs `SPORTSPARK_AUTH_ISSUER` and
@@ -74,6 +74,15 @@ build. Whether it opens is DEC-133 (**Pending decision**).
   no name, id or token. `sessionStorage`, which ends with the tab, has the chosen child, the
   registration in progress and, during the visit to the sign-in page only, the sign-in attempt and
   the codes of an opened link. Signing out clears it. The pass is never stored.
+- A class opens from its address, `/registration/offering/<id>`, without an account, and that address
+  is what "Share" gives in a browser. An address that names no public class says "This activity is not
+  available" and leads to the open ones, whether or not a record exists (§4.10). Invitations go
+  through `/link/`, with the one-time code behind the `#`; the page takes it out of the address.
+- What differs from a phone (`*.web.ts` and `Platform.OS === 'web'`): "Share" is "Copy link" where
+  the browser has no share sheet; notices come by email and the inbox, and Notifications says so; the
+  pass is shown when asked for and not kept; an old version offers "Reload" instead of a store; a
+  calendar file is saved to the downloads. A wide window shows the app in one column of 600 points
+  (`src/ui/app-column.tsx`), and the tab is named after the screen.
 - `pnpm --filter @sportspark/mobile e2e:web` (after `pnpm build`; needs `openssl`) rehearses all of
   this in a real browser. `CHROMIUM_PATH` names a Chromium of the machine's own. The checks of a pull
   request run it in Chromium and in WebKit, Safari's engine.

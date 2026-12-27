@@ -28,8 +28,9 @@
 import type { Schema } from '@sportspark/api-client';
 import { useRouter, type Href } from 'expo-router';
 import { useContext, useState } from 'react';
-import { Pressable, Share, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { useShare } from '../../links/useShare';
 import { usePermissions } from '../../api/permissions';
 import { useApiQuery } from '../../api/useApiQuery';
 import { answerSentence, recordedAnswer, type Answer } from '../../features/home/answers';
@@ -242,6 +243,7 @@ export function GameDay({
   const started = !!fixture.scheduledStart && now.getTime() >= Date.parse(fixture.scheduledStart);
   const enough = a && !scored ? enoughToPlay(a.available, fixture.playersNeeded, started) : null;
   const kickoff = fixture.scheduledStart ? formatTime(fixture.scheduledStart, zone) : null;
+  const { verb, share: send } = useShare();
   const share = () => {
     const words = [
       `${fixture.home.teamName} vs ${fixture.away?.teamName ?? 'Bye'}`,
@@ -250,7 +252,7 @@ export function GameDay({
     ]
       .filter(Boolean)
       .join(' · ');
-    void Share.share({ message: words }).catch(() => undefined);
+    void send(words);
   };
   const recorded = person ? recordedAnswer(fixture, person.id, selfId).state : null;
   const answered: Answer | null =
@@ -278,7 +280,7 @@ export function GameDay({
           <Pressable
             onPress={share}
             accessibilityRole="button"
-            accessibilityLabel="Share the game"
+            accessibilityLabel={`${verb} the game`}
             hitSlop={4}
             style={styles.barButton}
             testID="game-day-share"

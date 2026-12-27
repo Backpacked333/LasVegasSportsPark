@@ -8,6 +8,7 @@
  */
 import { apiErrorBody, fakeResponse, type FakeRequest } from '@sportspark/api-client/testing';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { renderRouter } from 'expo-router/testing-library';
 import {
   IDS,
   basket,
@@ -21,6 +22,7 @@ import {
 } from '../../../features/registration/testing/fixtures';
 import { createRegistrationTestApp } from '../../../features/registration/testing/registration-test-app';
 import {
+  OfferingDetailRoute,
   OfferingDetailScreen,
   coachLine,
   detailActionFor,
@@ -388,8 +390,25 @@ describe('SCR-C-08 OfferingDetailScreen', () => {
   it('§4.10: a withdrawn or unknown offering reads not available', async () => {
     const app = createRegistrationTestApp({ routes: {} });
     render(<OfferingDetailScreen offeringId={IDS.offering} />, { wrapper: app.wrapper });
-    expect(await screen.findByLabelText('Not available')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('This activity is not available')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'See what is open' })).toBeOnTheScreen();
     expect(screen.queryByText(/NOT_FOUND/)).toBeNull();
+  });
+
+  it('§4.10: a mistyped address reads the same, and asks the API nothing', async () => {
+    const app = createRegistrationTestApp({ routes: {} });
+    const Wrapper = app.wrapper;
+    renderRouter(
+      { 'registration/offering/[offeringId]': OfferingDetailRoute },
+      {
+        initialUrl: '/registration/offering/mini-kickers',
+        wrapper: ({ children }) => <Wrapper>{children}</Wrapper>,
+      },
+    );
+    expect(await screen.findByLabelText('This activity is not available')).toBeOnTheScreen();
+    expect(app.fake.requests.filter((r) => r.path.startsWith('/offerings'))).toEqual([]);
+    fireEvent.press(screen.getByRole('button', { name: 'See what is open' }));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/discover');
   });
 
   it('shows the API error code with a recovery action', async () => {

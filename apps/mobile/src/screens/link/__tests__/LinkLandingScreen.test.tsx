@@ -11,7 +11,7 @@ import { Image } from 'expo-image';
 import { illustrations } from '../../../artwork/manifest';
 import { renderRouter, screen as routerScreen } from 'expo-router/testing-library';
 import { clearLinkSecrets, readLinkSecret } from '../../../links/link-secrets';
-import { resolveLinkParams } from '../../../links/link-targets';
+import { resolveLinkParams, withFragment } from '../../../links/link-targets';
 import * as nativeIntent from '../../../../app/+native-intent';
 import { RootNavigator } from '../../../navigation/RootNavigator';
 import { createTestApp } from '../../../testing/test-app';
@@ -50,6 +50,17 @@ describe('SCR-C-39 LinkLanding', () => {
     expect(href).not.toContain(TOKEN);
     expect(readLinkSecret('invitation', INVITATION)).toBe(TOKEN);
     expect(app.fake.requests).toHaveLength(0); // a link never performs an action by itself
+  });
+
+  it('§4.13, §4.14: in a browser the code after the # is read, and one in the query wins', () => {
+    const link = { to: 'invitation', id: INVITATION };
+    expect(resolveLinkParams(withFragment({ ...link, '#': `token=${TOKEN}` }))).toEqual({
+      kind: 'target',
+      target: { ...link, token: TOKEN },
+    });
+    const other = TOKEN.toLowerCase();
+    expect(withFragment({ ...link, token: other, '#': `token=${TOKEN}` })['token']).toBe(other);
+    expect(resolveLinkParams(withFragment({ ...link, '#': 'top' })).kind).toBe('malformed');
   });
 
   it('maps every redirect destination to an in-app route only', () => {

@@ -4,8 +4,8 @@
  *
  * - This phone (`push/PushProvider`): off with an explanation and "Turn on notifications", which
  *   asks the phone and registers this install; on, with "Turn off on this phone"; refused in the
- *   phone's settings, with the way there. A build that cannot notify (no push project, the web)
- *   says what to do instead.
+ *   phone's settings, with the way there. A build that cannot notify (no push project) says what
+ *   to do instead. A browser gets none by decision (ADR-010): it says where notices come.
  * - Devices registered: `GET /v1/me/push-devices` (token hints only, never a token) with platform,
  *   app version, dates and state; "Stop push to this device" revokes another one
  *   (`POST /v1/me/push-devices/{id}/revoke` with a reason and its revision; the API erases the
@@ -17,7 +17,7 @@
 import type { Schema } from '@sportspark/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { useApiCommand } from '../../api/useApiCommand';
 import { useApiQuery } from '../../api/useApiQuery';
 import { pendingMessageFor } from '../../copy/pending';
@@ -65,9 +65,17 @@ export function PushDevicesSection() {
   const push = usePush();
   return (
     <View>
-      <Section title="Notifications on this phone" variant="plain">
-        <ThisPhone />
-      </Section>
+      {Platform.OS === 'web' ? (
+        <Section title="Notifications in a browser" variant="plain">
+          <View style={styles.box}>
+            <Text variant="body">{BROWSER_NOTICES}</Text>
+          </View>
+        </Section>
+      ) : (
+        <Section title="Notifications on this phone" variant="plain">
+          <ThisPhone />
+        </Section>
+      )}
       <RegisteredDevices
         thisDeviceId={push.device?.id ?? null}
         hideWhenEmpty={push.status !== 'granted'}
@@ -75,6 +83,9 @@ export function PushDevicesSection() {
     </View>
   );
 }
+
+export const BROWSER_NOTICES =
+  'Notices come by email and in the inbox here. A browser shows none while this page is closed.';
 
 const STILL_IN_INBOX = "Essential notices always appear in the app's inbox.";
 

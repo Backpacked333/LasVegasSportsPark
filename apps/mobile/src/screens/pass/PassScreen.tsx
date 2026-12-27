@@ -347,6 +347,9 @@ function PassContent({ personFor }: { personFor: string | null }) {
   const canAct = me.data !== undefined && !unlinked;
   const revoked = pass !== null && held.kind === 'revoked';
   const others = otherActivePasses(passes.data, pass);
+  const none = store.keeps
+    ? { title: NO_PASS_TITLE, text: NO_PASS_TEXT }
+    : { title: BROWSER_PASS_TITLE, text: BROWSER_PASS_TEXT };
 
   return (
     <Screen onRefresh={() => void refresh()} refreshing={refreshing}>
@@ -384,6 +387,7 @@ function PassContent({ personFor }: { personFor: string | null }) {
                 <PassCard
                   who={who}
                   reference={pass.reference}
+                  kept={store.keeps}
                   symbol={symbol}
                   issued={`Issued ${formatWhen(pass.issuedAt, zone.zone)} (${formatAge(new Date(pass.issuedAt), now)}).`}
                 />
@@ -392,13 +396,13 @@ function PassContent({ personFor }: { personFor: string | null }) {
             <PassStateLine held={held} passes={passes} offline={offline} now={now} />
           </View>
         ) : (
-          <LiveRegion announcement={sentences(NO_PASS_TITLE, NO_PASS_TEXT)} testID="pass-none">
+          <LiveRegion announcement={sentences(none.title, none.text)} testID="pass-none">
             <NightCard>
               <Text variant="title1" tone="inverse" heading>
-                {NO_PASS_TITLE}
+                {none.title}
               </Text>
               <Text variant="body" tone="inverse">
-                {NO_PASS_TEXT}
+                {none.text}
               </Text>
             </NightCard>
           </LiveRegion>
@@ -485,7 +489,9 @@ function PassContent({ personFor }: { personFor: string | null }) {
             <Text variant="callout" tone="muted" style={styles.othersIntro}>
               {pass
                 ? 'These passes are still active, but their references are not on this device. A reference is shown only once, when the pass is issued. Withdraw any you no longer have.'
-                : 'You have an active pass, but its reference is not on this device: a reference is shown only once, when the pass is issued. Withdraw it if you no longer have it, and get a new one here.'}
+                : !store.keeps
+                  ? BROWSER_OTHERS_TEXT
+                  : 'You have an active pass, but its reference is not on this device: a reference is shown only once, when the pass is issued. Withdraw it if you no longer have it, and get a new one here.'}
             </Text>
             <View accessibilityRole="list">
               {others.map((other) => (
@@ -581,6 +587,12 @@ function PassContent({ personFor }: { personFor: string | null }) {
 const NO_PASS_TITLE = 'No pass on this device';
 const NO_PASS_TEXT =
   'Get your own pass to show at the front desk. A pass for your whole family comes from the front desk.';
+export const BROWSER_PASS_TITLE = 'Get your pass at the front desk';
+/** In a browser nothing of the pass is kept (ADR-010). */
+export const BROWSER_PASS_TEXT =
+  'Press the button when you arrive. A browser does not keep the pass: it goes when you close or reload this page. The front desk can also find you by name.';
+const BROWSER_OTHERS_TEXT =
+  'You have an active pass that this page cannot show: on your phone, or from an earlier visit here. Withdraw it if you no longer have it.';
 /** The organization shows the pass as a scannable symbol (PA-22, DEC-127). */
 export const PASS_SYMBOL_CAPABILITY = 'pass_symbol';
 
