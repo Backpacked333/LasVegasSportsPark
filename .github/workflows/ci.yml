@@ -341,7 +341,7 @@ jobs:
           retention-days: 7
 
   e2e-app-web:
-    name: Customer app in a browser (session; Chromium and WebKit)
+    name: Customer app in a browser (session and sign-up; three engines)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -355,10 +355,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm --filter @sportspark/mobile exec playwright install --with-deps chromium webkit
+      - run: pnpm --filter @sportspark/mobile exec playwright install --with-deps chromium webkit firefox
       # A release export against the built API and a stand-in for the sign-in service (ADR-010).
-      - name: Signing in, two tabs, an outage and signing out (spec §4.12, §4.13, §4.14)
-        run: pnpm --filter @sportspark/mobile e2e:web --browsers chromium,webkit
+      - name: The session, and from a link to a paid place (spec §4.12 to §4.14; SPK-PAY-007, SPK-PAY-017)
+        run: pnpm --filter @sportspark/mobile e2e:web --browsers chromium,webkit,firefox
 
   # The one check that branch protection and the deploy workflow name (ADR-011). It always runs: a
   # skipped job would count as passed.

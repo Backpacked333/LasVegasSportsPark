@@ -12,7 +12,7 @@
  */
 import { useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { addressBeforeSignIn } from '../../navigation/RouteNote';
 import { useApp, useConnectivity } from '../../providers/AppProviders';
 import type { BrowserSignIn } from '../../session/browser/browser-sign-in';
@@ -159,18 +159,6 @@ function KeepSignedIn({
   const night = useNightStyles();
   const { colors } = useTheme();
   const toggle = () => onChange(!value);
-  // A checkbox is ticked with the space bar (WCAG 2.1.1); React Native for Web gives that to buttons
-  // only.
-  const keyboard =
-    Platform.OS === 'web'
-      ? {
-          onKeyDown: (event: { key: string; preventDefault(): void }) => {
-            if (event.key !== ' ' || disabled) return;
-            event.preventDefault();
-            toggle();
-          },
-        }
-      : {};
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -181,7 +169,6 @@ function KeepSignedIn({
       onPress={toggle}
       style={styles.keep}
       testID="keep-signed-in"
-      {...keyboard}
     >
       <Icon
         name={value ? 'check_box' : 'check_box_outline_blank'}

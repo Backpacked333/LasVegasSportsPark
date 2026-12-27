@@ -11,6 +11,7 @@ import {
   NOT_FINISHED_TEXT,
   PAGE_TEXT_IN_BROWSER,
 } from '../../../features/money/cards/CardStep';
+import { openPageOf } from '../../../features/money/cards/card-entry';
 import { takeCardPlace } from '../../../features/money/cards/hosted-page';
 import {
   IDS,
@@ -152,41 +153,73 @@ describe('back from the card page (SPK-PAY-007, §4.11)', () => {
 });
 
 describe('a payment left waiting when the browser was closed (spec 3.7)', () => {
-  const waiting = (minutesOld: number) =>
-    paymentAttempt({
-      status: 'action_required',
-      waitingFor: 'card_page',
-      createdAt: new Date(+TEST_NOW - minutesOld * 60_000).toISOString(),
-      actionRequired: { type: 'hosted_page', url: `${TEST_PAGE_ORIGIN}/p/1` },
-    }) as never;
-  const show = async (minutesOld: number) => {
+  const waiting = paymentAttempt({
+    status: 'action_required',
+    waitingFor: 'card_page',
+    // Seconds ago: how old it is says nothing about whether it was paid.
+    createdAt: TEST_NOW.toISOString(),
+    actionRequired: { type: 'hosted_page', url: `${TEST_PAGE_ORIGIN}/p/1` },
+  }) as never;
+  /** The card page: nobody comes back from it here. */
+  const page = jest.fn(() => new Promise<never>(() => undefined));
+  const show = async (answer: unknown = null) => {
     const app = createTestApp({
+      cardEntry: { open: page },
       routes: {
         'GET /payment-configuration': paymentConfiguration('page'),
-        [CHECK]: { status: 201, body: detail({ status: 'action_required' }) },
+        [CHECK]: answer ?? { status: 201, body: detail({ status: 'action_required' }) },
       } as never,
     });
-    render(<CardStep payment={waiting(minutesOld)} onChanged={() => undefined} />, {
+    render(<CardStep payment={waiting} onChanged={() => undefined} />, {
       wrapper: app.wrapper,
     });
     await screen.findByTestId('card-step');
     await act(async () => undefined);
     return () => app.fake.requests.filter((r) => r.method === 'POST').length;
   };
+  /** Longer than a payment started here takes to open its page. */
+  const aWhile = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 1_300)));
 
   it('is asked about once by itself in a browser, and only when it was left there', async () => {
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     try {
-      const sent = await show(5);
+      const sent = await show();
+      await aWhile();
       expect(await screen.findByText(NOT_FINISHED_TEXT)).toBeTruthy();
       expect(screen.getByText(PAGE_TEXT_IN_BROWSER)).toBeTruthy();
       expect(sent()).toBe(1);
       screen.unmount();
-      expect((await show(0))()).toBe(0);
+      // Started here: its page opens by itself, and there is nothing to ask before that.
+      page.mockClear();
+      openPageOf(waiting);
+      const here = await show();
+      await aWhile();
+      expect(page).toHaveBeenCalledTimes(1);
+      expect(here()).toBe(0);
     } finally {
       os.restore();
     }
     screen.unmount();
-    expect((await show(5))()).toBe(0);
+    // A phone's app was there all along.
+    const onPhone = await show();
+    await aWhile();
+    expect(onPhone()).toBe(0);
+  });
+
+  it('SPK-PAY-007: while nobody can say whether it was paid, asking again is offered and the card page is not', async () => {
+    let answers = 0;
+    await show(() => {
+      answers += 1;
+      return answers === 1
+        ? fakeResponse(503, apiErrorBody('INTEGRATION_UNAVAILABLE'))
+        : fakeResponse(201, detail({ status: 'action_required' }));
+    });
+    fireEvent.press(screen.getByRole('button', { name: 'Check now' }));
+    expect(await screen.findByText(/We did not get a definite answer/u)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open the payment page' })).toBeNull();
+    expect(screen.queryByText(/Enter your card/u)).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByRole('button', { name: 'Open the payment page' })).toBeTruthy();
+    expect(answers).toBe(2);
   });
 });

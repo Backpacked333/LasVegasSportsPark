@@ -303,6 +303,7 @@ function ModalSheet({
           onPress={onClose}
           accessible={false}
           importantForAccessibility="no"
+          tabIndex={-1}
           testID="sheet-backdrop"
         />
         <View

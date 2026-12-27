@@ -1258,7 +1258,8 @@ export class PaymentsService {
   /**
    * POST /payments/{id}/check: the payer came back from the provider's page or their bank. The
    * provider is asked what became of the payment; the way back itself proves nothing. Without an
-   * answer the payment stays as it is (a webhook or the worker settles it).
+   * answer the payment stays as it is (a webhook or the worker settles it), and the payer is told
+   * that there was none: they may have paid.
    */
   async check(
     principal: Principal,
@@ -1276,17 +1277,21 @@ export class PaymentsService {
       subjectPersonIds: [await this.scope.subjectOf(organizationId, row.payer_person_id)],
       protected: true,
     });
+    let unanswered = false;
     try {
       await this.reconcile(organizationId, id, correlationId, { force: true, asked: true });
     } catch (error) {
       if (DomainError.is(error)) throw error;
       this.logger.warn(`payment ${id}: check unanswered (${String(error)})`);
+      unanswered = true;
     }
-    return this.detail(
-      this.db,
-      (await this.load(this.db, organizationId, id)) as PaymentAttemptRow,
-      own,
-    );
+    const now = (await this.load(this.db, organizationId, id)) as PaymentAttemptRow;
+    // "Enter your card" would be wrong for somebody who may have paid a moment ago: the caller is
+    // told that nobody could say, and asks again. An unknown payment says that by itself.
+    if (unanswered && now.status === 'action_required') {
+      throw errors.integrationUnavailable('The payment service');
+    }
+    return this.detail(this.db, now, own);
   }
 
   /** POST /payments/{id}/close-page: the payer, or staff who take payments at the desk. */

@@ -8,7 +8,7 @@ import { useRouter, type Href } from 'expo-router';
 // The screen's navigation (expo-router's own copy of React Navigation); null outside a navigator.
 import { NavigationContext } from 'expo-router/build/react-navigation/core/NavigationContext';
 import { useContext, useEffect, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { onboardingArtwork } from '../../artwork/manifest';
 import { DOCUMENT_TITLES, openDocument } from '../../features/privacy/documents';
 import { useDocuments } from '../../features/privacy/queries';
@@ -34,7 +34,9 @@ export function useWelcomeHeader(welcome: boolean): void {
     navigation?.setOptions(
       welcome
         ? {
+            // No title at all: an empty one is still announced as a heading in a browser.
             title: '',
+            headerTitle: () => null,
             headerShown: true,
             headerTransparent: true,
             headerStyle: { backgroundColor: 'transparent' },
@@ -48,6 +50,9 @@ export function useWelcomeHeader(welcome: boolean): void {
 export function NightWelcome({ children, testID }: { children: ReactNode; testID?: string }) {
   const styles = useNightStyles();
   const theme = useTheme();
+  const { height } = useWindowDimensions();
+  // A low window (a laptop, a page enlarged to 200%) shows the first control too (WCAG 1.4.4).
+  const lowWindow = Platform.OS === 'web' ? { maxHeight: height * 0.4 } : null;
   return (
     <View style={styles.welcome} testID={testID}>
       {/* 6:5, so the first control is on the first screen of a 390×844 phone (M 5a). */}
@@ -55,6 +60,7 @@ export function NightWelcome({ children, testID }: { children: ReactNode; testID
         source={onboardingArtwork.welcome}
         aspectRatio={6 / 5}
         rounded={false}
+        style={lowWindow}
         testID="sign-in-art"
       />
       <View style={styles.welcomeBody}>

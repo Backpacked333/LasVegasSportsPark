@@ -47,6 +47,7 @@ import {
   type TodoItem,
   waiverBlocksCheckIn,
 } from '../../features/home/todo';
+import { moneyRoutes } from '../../features/money/routes';
 import { registrationRoutes } from '../../features/registration/routes';
 import { JoinTeamSheet } from '../../features/teams/JoinTeamSheet';
 import { snoozeInvitation, snoozedInvitations } from '../../features/teams/snoozed-invitations';
@@ -482,7 +483,9 @@ function HomeContent({ refreshedNote }: { refreshedNote: string | null }) {
   };
 
   const act = (item: TodoItem) => {
-    if (item.kind === 'pay') {
+    if (item.kind === 'pay' && item.obligation.liveAttempt) {
+      router.push(moneyRoutes.payment(item.obligation.liveAttempt.id) as Href);
+    } else if (item.kind === 'pay') {
       setSheet({
         kind: 'pay',
         obligation: item.obligation,

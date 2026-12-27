@@ -63,10 +63,10 @@ describe('calendar dates', () => {
     expect(dateProblem('2026-11-10', { minimumDate: '2026-11-02' })).toBeNull();
   });
 
-  it('uses the device picker on iOS and Android and typed text on the web and in Jest', () => {
+  it('uses the device picker on a phone, the browser date field there and typed text in Jest', () => {
     expect(datePresentationFor({ os: 'ios', test: false })).toBe('picker');
     expect(datePresentationFor({ os: 'android', test: false })).toBe('picker');
-    expect(datePresentationFor({ os: 'web', test: false })).toBe('text');
+    expect(datePresentationFor({ os: 'web', test: false })).toBe('browser');
     expect(datePresentationFor({ os: 'ios', test: true })).toBe('text');
   });
 });

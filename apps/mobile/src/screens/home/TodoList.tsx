@@ -5,6 +5,10 @@
  * "✓ Signed" / "✓ Joined" on a green tint for 3 s, then leaves the list (`DONE_FLASH_MS`); the
  * header count drops with it. Offline, every action is disabled and the rows say why (3f).
  *
+ * A fee whose payment already began is never offered for payment again (SPK-PAY-007): the row says
+ * how that payment stands and "Check" opens it. Somebody who closed the browser right after paying
+ * sees this until the API knows.
+ *
  * Registrations that need something and the inbox's other action notices follow in the same card
  * as `TodoLinkRow` (SPK-UX-003 order), so nothing the family must do is only in the inbox: the
  * same tile, two lines and pill, but the whole row is one button that opens the item (its name
@@ -13,6 +17,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import type { TodoItem } from '../../features/home/todo';
+import { liveAttemptStatus } from '../../features/money/payment-lists';
 import { formatDay } from '../../features/today/time';
 import { Icon } from '../../ui/Icon';
 import type { StatusTone } from '../../ui/StatusBadge';
@@ -52,7 +57,9 @@ export function todoLine(
 ): string {
   switch (item.kind) {
     case 'pay':
-      return `${who} · ▲ due ${formatDay(item.obligation.dueAt, zone)}`;
+      return item.obligation.liveAttempt
+        ? `${who} · ${liveAttemptStatus(item.obligation.liveAttempt).label}`
+        : `${who} · ▲ due ${formatDay(item.obligation.dueAt, zone)}`;
     case 'sign':
       return `${who} · ▲ ${context ? `before ${context}` : 'needed to check in'}`;
     case 'form':
@@ -66,7 +73,7 @@ export function todoLine(
 export function actionLabel(item: TodoItem): string {
   switch (item.kind) {
     case 'pay':
-      return `Pay ${item.amount}`;
+      return item.obligation.liveAttempt ? 'Check' : `Pay ${item.amount}`;
     case 'sign':
     case 'form':
       return 'Sign';
@@ -94,6 +101,8 @@ export function TodoRow({
   const { colors, toneBackgrounds } = useTheme();
   const tile = done ? { icon: 'check', tone: 'success' as const } : TILES[item.kind];
   const label = actionLabel(item);
+  /** "Pay" is the page's main action; looking at a payment that began is not. */
+  const paying = item.kind === 'pay' && !item.obligation.liveAttempt;
   return (
     <View
       style={[styles.row, first ? null : styles.divider, done ? styles.doneRow : null]}
@@ -134,11 +143,15 @@ export function TodoRow({
           disabled={disabled}
           accessibilityRole="button"
           accessibilityLabel={`${label}, ${item.kind === 'pay' ? item.label : item.title}`}
-          accessibilityHint={ACTION_HINTS[item.kind]}
+          accessibilityHint={
+            item.kind === 'pay' && !paying
+              ? 'Opens the payment that began and asks what became of it'
+              : ACTION_HINTS[item.kind]
+          }
           accessibilityState={{ disabled }}
           style={({ pressed }) => [
             styles.action,
-            item.kind === 'pay' ? styles.primary : styles.tonal,
+            paying ? styles.primary : styles.tonal,
             pressed ? styles.pressed : null,
             disabled ? styles.disabled : null,
           ]}
@@ -147,7 +160,7 @@ export function TodoRow({
           <Text
             style={[
               styles.actionText,
-              item.kind === 'pay' ? styles.primaryText : styles.tonalText,
+              paying ? styles.primaryText : styles.tonalText,
               disabled ? styles.disabledText : null,
             ]}
           >

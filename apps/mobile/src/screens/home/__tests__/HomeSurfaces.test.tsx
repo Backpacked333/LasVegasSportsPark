@@ -33,6 +33,7 @@ import { createTestApp } from '../../../testing/test-app';
 import { pullToRefresh } from '../../../testing/ui-surfaces';
 import { Artwork } from '../../../ui/Artwork';
 import { TOAST_ACTION_DURATION_MS } from '../../../ui/Toast';
+import { liveAttempt } from '../../../features/money/testing/list-fixtures';
 import { HomeScreen } from '../HomeScreen';
 import { DONE_FLASH_MS } from '../TodoList';
 
@@ -195,6 +196,30 @@ describe('M 1b Home "Today first"', () => {
     expect(screen.queryByText('Spring Rec League')).toBeNull();
     expect(app.personFilterStore.read()).toBe(CHILD_TWO);
   });
+
+  it.each([
+    ['action_required', 'Payment needs your action'],
+    ['unknown', 'Payment outcome being confirmed. Do not pay again.'],
+  ])(
+    'SPK-PAY-007: a fee whose payment already began (%s) is checked, never paid again from here',
+    async (status, words) => {
+      const live = liveAttempt({ status });
+      const app = createTestApp({
+        routes: routes({
+          'GET /obligations': (req) =>
+            fakeResponse(200, {
+              items: req.query.debtorPersonId === CHILD ? [{ ...fee, liveAttempt: live }] : [],
+              nextCursor: null,
+            }),
+        }),
+      });
+      render(<HomeScreen />, { wrapper: app.wrapper });
+      expect(await screen.findByText(new RegExp(words, 'u'))).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /^Pay/u })).toBeNull();
+      fireEvent.press(screen.getByRole('button', { name: 'Check, Spring Rec League' }));
+      expect(mockPush).toHaveBeenLastCalledWith(`/payments/attempt/${live.id}`);
+    },
+  );
 
   it("SPK-REG-011 (family walkthrough issue 8): the account holder's own waiver to accept is a To do too, as the Forms page lists it", async () => {
     const app = createTestApp({

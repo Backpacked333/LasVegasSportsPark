@@ -55,18 +55,32 @@
   - A screen that failed to load took the whole app with it, and the address went back to the first
     page. The failure is now held by the screen's place.
 
+- **M2 part 8, the whole path (ADR-014).** `e2e-web/path.mjs` walks it in three engines. What the walk found
+  and is now put right:
+  - The browser said none of the states and hints the screens hold, and the space bar pressed no
+    checkbox. The library that draws them is patched.
+  - Home offered "Pay $96" for a class that had been paid a minute before, when the browser was closed on
+    the card page. It says "Check" now, on phones too.
+  - A payment opened again within a minute told its payer to enter the card. The step now asks the
+    provider unless this page started the payment itself.
+  - When the provider gave no answer, the API said "enter your card" as if nothing had been paid. It says
+    503 now, and the app offers to ask again and nothing else.
+  - A child added from "Who's playing?" had to be ticked once more. A date is entered in a date field.
+  - In a low or enlarged window the sign-in button was below the picture.
+
 ## Deviations from the specification
 
 - **Part 5:** the address the browser comes back to names the payment by its id, so the way back also
   works in another tab (a bank's app may open one). A whole payment, and closing the browser on the
-  card page, run in unit tests; in a real browser they come with the whole path in 8.
+  card page, run in unit tests and, since part 8, in three browser engines.
 - **Part 4:** a class that is not available leads to the open ones with a button; it does not list
   them on the same page. The app says "activity", as it does everywhere.
 - **Part 6:** the watch looks at the staff address only; the browser app's address joins it before the
   app opens (9).
-- **Moved to later parts:** a date of birth is still typed as `YYYY-MM-DD` in a browser and gets a friendlier field with
-  the keyboard and screen reader work (8). Saving the calendar file after registration was not run
-  in a browser yet; the whole path in 8 does.
+- **Part 8:** the way with the keyboard ends at the reserved place, because the card page is the
+  provider's own. The checks with a real screen reader and on a phone are left to the pilot.
+- **Part 8, left as it is:** after signing, the waiver's sheet stays open and says so; a class says "Mia is
+  already in" while her place is only in the cart.
 - **Not taken from the grouped update (35):** React, React Native and their packages. Expo 57 names
   their versions and the app is on them; React Native 0.89 is not among them. `dependabot.yml` now
   leaves these packages alone.

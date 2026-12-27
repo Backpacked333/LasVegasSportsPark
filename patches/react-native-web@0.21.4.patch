@@ -1,0 +1,143 @@
+diff --git a/dist/exports/Modal/ModalContent.js b/dist/exports/Modal/ModalContent.js
+index 172cc8b270a5175ea373f774b30de5b23b9fba1b..f25b936e2a43a86d376578eeb2c0337ed616be73 100644
+--- a/dist/exports/Modal/ModalContent.js
++++ b/dist/exports/Modal/ModalContent.js
+@@ -39,7 +39,8 @@ var ModalContent = /*#__PURE__*/React.forwardRef((props, forwardedRef) => {
+     return [styles.modal, transparent ? styles.modalTransparent : styles.modalOpaque];
+   }, [transparent]);
+   return /*#__PURE__*/React.createElement(View, _extends({}, rest, {
+-    "aria-modal": true,
++    // Only the top one is a dialog; one that lies under it has no role to be modal with.
++    "aria-modal": active ? true : null,
+     ref: forwardedRef,
+     role: active ? 'dialog' : null,
+     style: style
+diff --git a/dist/modules/AccessibilityUtil/propsToAriaRole.js b/dist/modules/AccessibilityUtil/propsToAriaRole.js
+index df3aec2650eac349aba4f157f1e049f4a5cb53ab..e44fa9d7dfacd9f16157bcea727527ff0e3f36e8 100644
+--- a/dist/modules/AccessibilityUtil/propsToAriaRole.js
++++ b/dist/modules/AccessibilityUtil/propsToAriaRole.js
+@@ -24,6 +24,10 @@ var accessibilityRoleToWebRole = {
+ var propsToAriaRole = _ref => {
+   var accessibilityRole = _ref.accessibilityRole,
+     role = _ref.role;
++  // A React Native list has no items of its own kind, and "list" on the web must have them.
++  if (!role && accessibilityRole === 'list') {
++    return 'group';
++  }
+   var _role = role || accessibilityRole;
+   if (_role) {
+     var inferredRole = accessibilityRoleToWebRole[_role];
+diff --git a/dist/modules/createDOMProps/index.js b/dist/modules/createDOMProps/index.js
+index c64d29258efcf413276c26512b813c61533f20f6..efdc1e024b7cc33f4f1cfc2173cc64373e8e6c73 100644
+--- a/dist/modules/createDOMProps/index.js
++++ b/dist/modules/createDOMProps/index.js
+@@ -145,8 +145,35 @@ var createDOMProps = (elementType, props, options) => {
+     tabIndex = _props.tabIndex,
+     testID = _props.testID,
+     domProps = _objectWithoutPropertiesLoose(_props, _excluded);
++  // React Native's own names for what the web calls aria-*; an aria-* prop wins.
++  var _native = domProps;
++  domProps = Object.assign({}, _native);
++  delete domProps.accessibilityState;
++  delete domProps.accessibilityValue;
++  delete domProps.accessibilityHint;
++  delete domProps.accessibilityElementsHidden;
++  var _state = _native.accessibilityState || {};
++  if (ariaBusy == null) ariaBusy = _state.busy;
++  if (ariaChecked == null) ariaChecked = _state.checked;
++  if (ariaExpanded == null) ariaExpanded = _state.expanded;
++  if (ariaSelected == null) ariaSelected = _state.selected;
++  if (ariaHidden == null) ariaHidden = _native.accessibilityElementsHidden;
++  if (accessibilityRole === 'progressbar' || accessibilityRole === 'adjustable') {
++    var _value = _native.accessibilityValue || {};
++    if (ariaValueMin == null) ariaValueMin = _value.min;
++    if (ariaValueMax == null) ariaValueMax = _value.max;
++    if (ariaValueNow == null) ariaValueNow = _value.now;
++    if (ariaValueText == null) ariaValueText = _value.text;
++  }
++  if (_native.accessibilityHint && domProps['aria-description'] == null) {
++    domProps['aria-description'] = _native.accessibilityHint;
++  }
+   var disabled = ariaDisabled || accessibilityDisabled;
+   var role = AccessibilityUtil.propsToAriaRole(props);
++  // The web allows a name only on an element with a role.
++  if (role == null && (ariaLabel != null || accessibilityLabel != null) && (elementType === 'div' || elementType === 'span')) {
++    role = 'group';
++  }
+ 
+   // ACCESSIBILITY
+   var _ariaActiveDescendant = ariaActiveDescendant != null ? ariaActiveDescendant : accessibilityActiveDescendant;
+@@ -204,6 +231,10 @@ var createDOMProps = (elementType, props, options) => {
+       domProps.disabled = true;
+     }
+   }
++  // Said, but not made native: only `disabled` itself stops presses, as on a phone.
++  if (disabled !== true && _state.disabled) {
++    domProps['aria-disabled'] = true;
++  }
+   var _ariaErrorMessage = ariaErrorMessage != null ? ariaErrorMessage : accessibilityErrorMessage;
+   if (_ariaErrorMessage != null) {
+     domProps['aria-errormessage'] = _ariaErrorMessage;
+@@ -318,7 +349,14 @@ var createDOMProps = (elementType, props, options) => {
+   }
+   var _ariaSelected = ariaSelected != null ? ariaSelected : accessibilitySelected;
+   if (_ariaSelected != null) {
+-    domProps['aria-selected'] = _ariaSelected;
++    // The web has "selected" for tabs and options only; it says the same of others in other words.
++    if (role === 'button') {
++      if (domProps['aria-pressed'] == null) domProps['aria-pressed'] = _ariaSelected;
++    } else if (role === 'radio' || role === 'checkbox' || role === 'switch') {
++      if (domProps['aria-checked'] == null) domProps['aria-checked'] = _ariaSelected;
++    } else if (role === 'tab' || role === 'option' || role === 'row' || role === 'gridcell') {
++      domProps['aria-selected'] = _ariaSelected;
++    }
+   }
+   var _ariaSetSize = ariaSetSize != null ? ariaSetSize : accessibilitySetSize;
+   if (_ariaSetSize != null) {
+diff --git a/dist/modules/forwardedProps/index.js b/dist/modules/forwardedProps/index.js
+index 2e60013a335a1052b423b9434fd047294d5d71f9..d293ece363ab0df29c81727e42c67ba50e7f7f25 100644
+--- a/dist/modules/forwardedProps/index.js
++++ b/dist/modules/forwardedProps/index.js
+@@ -93,6 +93,11 @@ export var accessibilityProps = {
+   accessibilityLabelledBy: true,
+   accessibilityLevel: true,
+   accessibilityLiveRegion: true,
++  // React Native's own names; createDOMProps translates them.
++  accessibilityState: true,
++  accessibilityValue: true,
++  accessibilityHint: true,
++  accessibilityElementsHidden: true,
+   accessibilityModal: true,
+   accessibilityMultiline: true,
+   accessibilityMultiSelectable: true,
+diff --git a/dist/modules/usePressEvents/PressResponder.js b/dist/modules/usePressEvents/PressResponder.js
+index be76b2b81b0173e63b47e3c8687c044204283133..d5e8ed8e05750dccc759c16c28784d07b425a057 100644
+--- a/dist/modules/usePressEvents/PressResponder.js
++++ b/dist/modules/usePressEvents/PressResponder.js
+@@ -60,6 +60,8 @@ var Transitions = Object.freeze({
+ var getElementRole = element => element.getAttribute('role');
+ var getElementType = element => element.tagName.toLowerCase();
+ var isActiveSignal = signal => signal === RESPONDER_ACTIVE_PRESS_START || signal === RESPONDER_ACTIVE_LONG_PRESS_START;
++// What the space bar presses (WCAG 2.1.1).
++var isSpaceRole = role => role === 'button' || role === 'menuitem' || role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'tab';
+ var isButtonRole = element => getElementRole(element) === 'button';
+ var isPressStartSignal = signal => signal === RESPONDER_INACTIVE_PRESS_START || signal === RESPONDER_ACTIVE_PRESS_START || signal === RESPONDER_ACTIVE_LONG_PRESS_START;
+ var isTerminalSignal = signal => signal === RESPONDER_TERMINATED || signal === RESPONDER_RELEASE;
+@@ -67,7 +69,7 @@ var isValidKeyPress = event => {
+   var key = event.key,
+     target = event.target;
+   var isSpacebar = key === ' ' || key === 'Spacebar';
+-  var isButtonish = getElementType(target) === 'button' || isButtonRole(target);
++  var isButtonish = getElementType(target) === 'button' || isSpaceRole(getElementRole(target));
+   return key === 'Enter' || isSpacebar && isButtonish;
+ };
+ var DEFAULT_LONG_PRESS_DELAY_MS = 450; // 500 - 50
+@@ -247,7 +249,7 @@ export default class PressResponder {
+           }
+           var isSpacebarKey = key === ' ' || key === 'Spacebar';
+           var role = getElementRole(target);
+-          var isButtonLikeRole = role === 'button' || role === 'menuitem';
++          var isButtonLikeRole = isSpaceRole(role);
+           if (isSpacebarKey && isButtonLikeRole && getElementType(target) !== 'button') {
+             // Prevent spacebar scrolling the window if using non-native button
+             event.preventDefault();

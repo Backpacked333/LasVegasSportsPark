@@ -88,8 +88,13 @@ browser only with `CUSTOMER_WEB=on`. Whether it opens is DEC-133 (**Pending deci
   calendar file is saved to the downloads. A wide window shows the app in one column of 600 points
   (`src/ui/app-column.tsx`), and the tab is named after the screen.
 - A card is entered on the provider's page in the same tab, and the way back asks the API what became
-  of it (`src/features/money/README.md`). Run in a browser for saving a card, against a stand-in for
-  the provider (DEC-019, **Pending decision**); a payment runs in the unit tests only so far.
+  of it (`src/features/money/README.md`). **Verified** in three browser engines against a stand-in for
+  the provider (DEC-019, **Pending decision**): declined, abandoned, paid without an answer, and paid with
+  the browser closed. Each took the money once or not at all.
+- **Accessibility** (ADR-014): write React Native's words (`accessibilityState`, `accessibilityHint`,
+  `accessibilityRole`); a small patch of the browser library (`patches/`) says them in the browser's. On
+  every screen from the link to the confirmation `e2e:web` runs an accessibility checker (WCAG 2.2 AA),
+  uses the keyboard alone and tries a 320 point window. **Not verified** with a real screen reader.
 - **What is loaded first** (ADR-013): each screen comes when it is first opened; `src/ui/moving`,
   `sheet-native`, `SwipeAction` and `font-assets` have a browser file, so gestures and the whole icon font
   stay on phones. A class opened from a link loads 427 KB of compressed scripts and 131 KB of fonts;
@@ -99,7 +104,7 @@ browser only with `CUSTOMER_WEB=on`. Whether it opens is DEC-133 (**Pending deci
   until that is done.
 - `pnpm --filter @sportspark/mobile e2e:web` (after `pnpm build`; needs `openssl`) rehearses all of
   this in a real browser. `CHROMIUM_PATH` names a Chromium of the machine's own. The checks of a pull
-  request run it in Chromium and in WebKit, Safari's engine.
+  request run it in Chromium, Firefox and WebKit, Safari's engine.
 
 ## Browser preview and screenshots (development only)
 
