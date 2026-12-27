@@ -9,13 +9,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Each job ends by itself well after its usual time, so one that hangs is a failure within the hour or two,
-# not after the host's own limit of six hours.
+# Each job ends by itself well after its usual time, so one that hangs is a failure within the hour, not
+# after the host's own limit of six hours.
 jobs:
   verify:
-    name: Lint, typecheck, test (PGlite)
+    name: Format, lint, types
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -29,7 +29,22 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+
+  builds:
+    name: Generated files, builds and exports
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
       - name: OpenAPI document is current
         run: |
           pnpm openapi
@@ -63,10 +78,69 @@ jobs:
           EXPO_NO_TELEMETRY: '1'
           EXPO_OFFLINE: '1'
 
-  test-postgres:
-    name: Test against PostgreSQL (true concurrency)
+  # The test suite in parts (ADR-011): vitest splits it by a hash of the file name, so no list is
+  # kept. When the parts get slow, raise both numbers of a matrix; "All checks" needs no change.
+  test-pglite:
+    name: Test on PGlite (${{ matrix.part }} of 6)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: >-
+          pnpm exec vitest run --shard=${{ matrix.part }}/6 --reporter=default --reporter=json
+          --outputFile.json=test-results/pglite-${{ matrix.part }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-pglite-${{ matrix.part }}
+          path: test-results/*.json
+          if-no-files-found: error
+          retention-days: 1
+
+  # Uses no database, so it runs once.
+  test-mobile:
+    name: Test the customer app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          mkdir -p test-results
+          pnpm test:mobile --json --outputFile="$GITHUB_WORKSPACE/test-results/mobile-1.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-mobile
+          path: test-results/*.json
+          if-no-files-found: error
+          retention-days: 1
+
+  test-postgres:
+    name: Test on PostgreSQL, true concurrency (${{ matrix.part }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:18
@@ -106,9 +180,17 @@ jobs:
         run: |
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-client-18
-      - run: pnpm test
+      - run: >-
+          pnpm exec vitest run --shard=${{ matrix.part }}/4 --reporter=default --reporter=json
+          --outputFile.json=test-results/postgres-${{ matrix.part }}.json
         env:
           TEST_DATABASE_URL: postgres://sportspark:sportspark@localhost:5432/sportspark_test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-postgres-${{ matrix.part }}
+          path: test-results/*.json
+          if-no-files-found: error
+          retention-days: 1
 
   container-image:
     name: Container image (builds, refuses fakes in production, migrates, serves, drains)
@@ -252,3 +334,40 @@ jobs:
           name: playwright-report
           path: apps/staff/playwright-report
           retention-days: 7
+
+  # The one check that branch protection and the deploy workflow name (ADR-011). It always runs: a
+  # skipped job would count as passed.
+  all-checks:
+    name: All checks
+    if: always()
+    needs:
+      [
+        verify,
+        builds,
+        test-pglite,
+        test-mobile,
+        test-postgres,
+        container-image,
+        server-stack,
+        e2e-staff,
+      ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: test-results
+          merge-multiple: true
+      - name: The parts together ran every test file
+        run: node scripts/check-test-parts.mjs test-results

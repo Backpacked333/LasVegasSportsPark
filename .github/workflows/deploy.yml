@@ -83,11 +83,7 @@ jobs:
               missing=1
             fi
           done <<'CHECKS'
-          Lint, typecheck, test (PGlite)
-          Test against PostgreSQL (true concurrency)
-          Container image (builds, refuses fakes in production, migrates, serves, drains)
-          Server stack (release, roll back, back up, restore, over TLS)
-          Staff dashboard in a browser (smoke; not §6.3 acceptance)
+          All checks
           Dependency advisories (production dependencies)
           Secret scanning
           CHECKS
