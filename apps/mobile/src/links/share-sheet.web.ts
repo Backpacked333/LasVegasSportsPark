@@ -31,7 +31,28 @@ export async function shareWords(message: string): Promise<ShareOutcome> {
     await globalThis.navigator.clipboard.writeText(message);
     return 'copied';
   } catch {
-    return 'failed';
+    return copyBySelecting(message) ? 'copied' : 'failed';
+  }
+}
+
+/** The older way to copy, for a browser that refuses the clipboard (one inside another app, say). */
+function copyBySelecting(message: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const focused = document.activeElement;
+  const field = document.createElement('textarea');
+  field.value = message;
+  field.readOnly = true;
+  field.setAttribute('aria-hidden', 'true');
+  field.style.cssText = 'position:fixed;top:0;opacity:0';
+  document.body.append(field);
+  try {
+    field.select();
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
   }
 }
 

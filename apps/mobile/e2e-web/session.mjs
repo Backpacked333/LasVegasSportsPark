@@ -308,10 +308,15 @@ async function rehearse(name) {
       // The machine's browsers differ in having a share sheet: take it away, and it is copied.
       await page.evaluate(() => {
         Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+        // A browser that refuses the clipboard copies the older way: both ways end in this event
+        // or this call.
+        document.addEventListener('copy', () => {
+          window.copied = document.activeElement.value;
+        });
         const write = navigator.clipboard.writeText.bind(navigator.clipboard);
-        navigator.clipboard.writeText = (text) => {
+        navigator.clipboard.writeText = async (text) => {
+          await write(text);
           window.copied = text;
-          return write(text);
         };
       });
       await page.getByRole('button', { name: /^(Share|Copy link)$/ }).click();
