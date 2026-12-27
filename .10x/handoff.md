@@ -1,5 +1,19 @@
 # Handoff
 
+## Open the door (`open-the-door`, branch `claude/peaceful-albattani-7k5n37`)
+
+- **State:** the specification waits for the owner's review
+  (`specs/2026-12-27-open-the-door-design.md`). No code was changed.
+- **Decided by the owner, 2026-12-27:** launch before new features; the customer app also ships in a
+  browser (changes SPK-UX-001).
+- **Next role (CTO, product manager):** once it is approved, write the phase 1 decision files, then
+  ADR-010 for the browser session, amendment PA-23 and records DEC-133 and DEC-134.
+- **Start with M1**, which needs the owner to merge pull request 36.
+- Measured on 2026-12-27: browser export 1.02 MB compressed (0.80 MB with `asyncRoutes`); CI 72
+  minutes, of which 61 are `pnpm test`.
+
+---
+
 ## Park redesign 2 (`park-redesign-2`, branch `claude/sweet-cray-b1ffp3`)
 
 ### For whoever continues

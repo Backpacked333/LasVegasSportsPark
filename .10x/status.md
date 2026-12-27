@@ -1,5 +1,24 @@
 # Status
 
+## Feature: `open-the-door` (one version, a browser app, a fast desk, a pilot)
+
+Branch: `claude/peaceful-albattani-7k5n37`, on top of pull request 36. Specification:
+`specs/2026-12-27-open-the-door-design.md`.
+
+| Phase            | State          | Notes                                                                               |
+| ---------------- | -------------- | ----------------------------------------------------------------------------------- |
+| 0 Brainstorming  | Owner's review | Direction and browser version chosen by the owner 2026-12-27; specification written |
+| 1 Strategy       | Not started    | After the specification is approved                                                 |
+| 2 Design         | Not started    | ADR-010 (browser session), PA-23, DEC-133, DEC-134                                  |
+| 3 Planning       | Not started    | One plan each for M1, M2 and M3                                                     |
+| 4 Implementation | Not started    |                                                                                     |
+| 5 Verification   | Not started    |                                                                                     |
+| 6 Delivery       | Not started    |                                                                                     |
+
+Blockers: the owner's review of the specification; the merge of pull request 36.
+
+---
+
 ## Feature: `park-redesign-2` (second pass on the owner's design handoff)
 
 Branch: `claude/sweet-cray-b1ffp3`, which contains the first pass (draft pull request 30, branch
