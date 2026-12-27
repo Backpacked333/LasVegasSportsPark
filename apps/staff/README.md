@@ -798,18 +798,18 @@ Router 7 is used (React Router 8 requires React 19.2.7 or later).
 | Package                             | Version | Published  | Why                                                                         |
 | ----------------------------------- | ------- | ---------- | --------------------------------------------------------------------------- |
 | `react`, `react-dom`                | 19.2.3  | 2025-12-11 | UI; same React as the customer app                                          |
-| `react-router`                      | 7.18.4  | 2026-09-15 | Routing for the fourteen areas and the workspace                            |
-| `@tanstack/react-query`             | 5.104.1 | 2026-10-02 | Data layer shared in design with the customer app                           |
-| `vite` (dev)                        | 8.3.4   | 2026-10-08 | Development server with the `/v1` proxy, production build                   |
-| `@vitejs/plugin-react` (dev)        | 6.1.2   | 2026-10-05 | React transform and fast refresh for `vite` (not used by the tests)         |
-| `jsdom` (dev)                       | 29.1.1  | 2026-04-30 | DOM for tests (30.x needs Node 22.22.2; CI runs 22.22.0)                    |
+| `react-router`                      | 7.18.5  | 2026-10-27 | Routing for the fourteen areas and the workspace                            |
+| `@tanstack/react-query`             | 5.108.8 | 2026-12-17 | Data layer shared in design with the customer app                           |
+| `vite` (dev)                        | 8.4.4   | 2026-12-15 | Development server with the `/v1` proxy, production build                   |
+| `@vitejs/plugin-react` (dev)        | 6.3.1   | 2026-12-02 | React transform and fast refresh for `vite` (not used by the tests)         |
+| `jsdom` (dev)                       | 31.0.1  | 2026-11-13 | DOM for tests (needs Node 22.22.2 or later; CI runs 22.24.0)                |
 | `@testing-library/react` (dev)      | 16.3.3  | 2026-08-27 | Component tests by role and label                                           |
 | `@testing-library/dom` (dev)        | 10.4.2  | 2026-09-13 | Peer of `@testing-library/react`                                            |
-| `@testing-library/user-event` (dev) | 14.6.7  | 2026-09-02 | Keyboard and pointer input in tests                                         |
+| `@testing-library/user-event` (dev) | 14.6.15 | 2026-12-10 | Keyboard and pointer input in tests                                         |
 | `@testing-library/jest-dom` (dev)   | 7.0.1   | 2026-08-09 | DOM matchers (types adapted to vitest 5 in `src/testing/jest-dom-types.ts`) |
 | `@types/react` (dev)                | 19.2.18 | 2026-07-30 | React types                                                                 |
 | `@types/react-dom` (dev)            | 19.2.7  | 2026-09-03 | React DOM types                                                             |
-| `@playwright/test` (dev)            | 1.63.0  | 2026-09-04 | Browser smoke tests (`e2e/`; added 2026-11-09)                              |
+| `@playwright/test` (dev)            | 1.66.1  | 2026-12-17 | Browser smoke tests (`e2e/`; added 2026-11-09)                              |
 
 The root `vitest` (5.0.5) runs these tests as the `staff` project; the root also gained
 `eslint-plugin-react-hooks` 7.1.1 (2026-04-17) for the React hooks lint rules.

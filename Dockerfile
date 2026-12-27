@@ -16,7 +16,7 @@
 # (the CI and deploy workflows do) and GET /v1/health and GET /v1/ready answer that commit as
 # `version` (apps/api/src/kernel/config.ts `buildVersion`); APP_VERSION names a release instead.
 
-ARG NODE_VERSION=22.22.0
+ARG NODE_VERSION=22.24.0
 ARG PROXY_IMAGE=caddy:2.10-alpine
 
 FROM node:${NODE_VERSION}-bookworm-slim AS base

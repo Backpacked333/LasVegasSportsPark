@@ -27,7 +27,7 @@ jobs:
           version: 10.28.0
       - uses: actions/setup-node@v7
         with:
-          node-version: 22.22.0
+          node-version: 22.24.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fails on a high or critical advisory not accepted in .github/audit-allowlist.json.
