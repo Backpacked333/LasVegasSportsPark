@@ -19,3 +19,6 @@
   translates them. The path from the link to a paid place is a check in three engines.
 - **M2 part 9:** ADR-015. The session's cookie can come from no other address, and signing out makes a copy
   worthless even where the service cannot be told. Each app is known to our sign-in page by one address.
+- **M3:** ADR-016. One new read answers what is open to a family; the commands stay those of the customer app.
+- **Failure modes of M3:** a place that goes while people talk, a hold that runs out before the money is counted, a
+  payment without an answer. All three are answered by the commands as today; the screen only has to say so.

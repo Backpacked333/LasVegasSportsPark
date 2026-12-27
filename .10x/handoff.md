@@ -8,7 +8,8 @@
   what differs in a browser, the way back from the card page, and serving it at its own address with
   the links and the switch (ADR-012), the size of the page (ADR-013), and the whole path in three engines
   with keyboard and accessibility checks (ADR-014). The security review and the quality report are in
-  `reviews/`; what they changed is ADR-015. **Next: M3, the desk**, which needs its own plan first.
+  `reviews/`; what they changed is ADR-015. **Next: M3, the desk**: ADR-016, nine parts in the same plan, tricky points in
+  `decisions/senior-engineer/open-the-door.md`. Part 1 (the plan) is done.
 - **Opening the browser app:** step 11a of `docs/runbooks/launch.md`. **When it breaks:** `docs/runbooks/alerts.md`.
 - **Another sign-in service** (DEC-018): run `pnpm --filter @sportspark/staff e2e:sign-in` against it first.
 - **A new icon** in the customer app needs `python3 scripts/web-fonts.py` in `apps/mobile`; a test says so.
