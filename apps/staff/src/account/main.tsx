@@ -55,7 +55,7 @@ export function startAccountPage(root: HTMLElement): void {
             accounts={
               own ? createGotrueAccountService({ url: own.issuer, key: own.publicKey }) : null
             }
-            appClientIds={own?.appClientIds ?? []}
+            ownApps={own?.apps ?? []}
             search={window.location.search}
             connectivity={browserConnectivity}
             leave={(address) => window.location.assign(address)}

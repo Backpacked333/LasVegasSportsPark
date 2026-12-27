@@ -241,6 +241,14 @@ describe('Done (1g) and the draft (1e–1g row 10)', () => {
     expect(ics).toContain('DTSTART:20261107T170000Z');
     expect(ics).toContain('SUMMARY:Spring Rec League\\, U9');
     expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    // A line break in a name never starts a line of the file.
+    const broken = sessionsIcs({
+      title: 'U9\rATTENDEE:x\r\nEND:VEVENT\nEND',
+      location: null,
+      sessions: [session('2026-11-07T17:00:00.000Z', '2026-11-07T18:00:00.000Z')],
+      now: new Date('2026-10-24T12:00:00.000Z'),
+    });
+    expect(broken).toContain('SUMMARY:U9\\nATTENDEE:x\\nEND:VEVENT\\nEND\r\n');
   });
 
   it('the choices are kept for 30 minutes after leaving, then forgotten', () => {

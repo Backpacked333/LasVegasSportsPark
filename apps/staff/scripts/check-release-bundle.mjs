@@ -116,9 +116,27 @@ function ownPageProblems(value) {
       'VITE_AUTH_PUBLIC_KEY is a secret key: everyone could read it on the page. Use the public one, and replace the secret one if it was ever built into a site',
     );
   }
-  if (!value('VITE_AUTH_APP_CLIENT_IDS')) {
+  const apps = value('VITE_AUTH_APP_CLIENT_IDS');
+  if (!apps) {
     problems.push(
       'VITE_AUTH_APP_CLIENT_IDS is not set: nobody could sign in to the app (its client id at the provider)',
+    );
+  }
+  // `<client id>` for the phone app, `<client id>=<address>` for the app in a browser (app-return.ts).
+  const own = apps.split(',').map((entry) => entry.trim().split('='));
+  for (const [id, address] of own) {
+    if (address === undefined) continue;
+    const url = httpsUrl(address);
+    if (!id || !url || address !== `${url.origin}/sign-in`) {
+      problems.push(
+        `VITE_AUTH_APP_CLIENT_IDS: "${id}=${address}" must be the browser app's client id and its address, <client id>=https://play.example.org/sign-in`,
+      );
+    }
+  }
+  const browserApp = value('SPORTSPARK_WEB_CLIENT_ID');
+  if (apps && browserApp && !own.some(([id, address]) => id === browserApp && address)) {
+    problems.push(
+      `VITE_AUTH_APP_CLIENT_IDS does not name the browser app: nobody could sign in there (add ${browserApp}=https://<its address>/sign-in)`,
     );
   }
   return problems;

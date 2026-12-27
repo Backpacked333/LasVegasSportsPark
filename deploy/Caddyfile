@@ -13,6 +13,18 @@
 {
 	email {$ACME_EMAIL}
 	admin off
+
+	# When the API does not answer, the proxy writes the request into its own log. An address can hold a
+	# secret (a private calendar, a claim), and so can a header: neither is written.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
 }
 
 # For the container's own health check; not published.
@@ -22,6 +34,10 @@ http://:2080 {
 
 # --- What both sites have -------------------------------------------------------------------------
 (api) {
+	# The browser app's session is for its own three routes (ADR-015): nothing else here receives it.
+	@no_session not path /v1/web-session /v1/web-session/*
+	request_header @no_session -Cookie
+
 	# No access log here: the API writes one with secrets masked, and an address can hold one
 	# (a private calendar feed). Turn a proxy log on only with the path left out.
 	handle /v1/* {

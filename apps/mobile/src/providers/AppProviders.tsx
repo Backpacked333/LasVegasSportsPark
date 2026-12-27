@@ -32,6 +32,7 @@ import {
 } from 'react';
 import type { Reachability } from '../connectivity/sources';
 import { linkSecretsFollowSession, linkSecretsSessionExpired } from '../links/link-secrets';
+import { personalMemoryFollowsSession } from '../session/personal-memory';
 import { PersonFilterProvider } from '../ui/PersonFilter';
 import { ThemeProvider } from '../ui/ThemeProvider';
 import type { AppServices } from './services';
@@ -111,6 +112,12 @@ async function settledWithin(tasks: Promise<unknown>[], ms: number): Promise<voi
   clearTimeout(timer);
 }
 
+/** What is kept in memory for one person changes hands, or goes, before any screen sees the session. */
+function followSession(session: Session | null): void {
+  linkSecretsFollowSession(session);
+  personalMemoryFollowsSession(session);
+}
+
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
@@ -159,7 +166,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
       .then((loaded) => {
         if (!active) return;
         // A link opened while the stored session was loading belongs to whoever it is.
-        linkSecretsFollowSession(loaded);
+        followSession(loaded);
         setSession({
           status: loaded ? 'signed_in' : 'signed_out',
           session: loaded,
@@ -169,7 +176,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
       })
       .catch(() => {
         if (!active) return;
-        linkSecretsFollowSession(null);
+        followSession(null);
         setSession({ status: 'signed_out', session: null, expired: false });
       });
     return () => {
@@ -183,7 +190,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
       // The app in a browser: another tab signed in or out, or an answer came after an outage.
       browserSession?.subscribe((change) => {
         if (change.kind === 'ended') linkSecretsSessionExpired();
-        else linkSecretsFollowSession(change.kind === 'signed_in' ? change.session : null);
+        else followSession(change.kind === 'signed_in' ? change.session : null);
         client.clear();
         setKnownRecord(null);
         setSession(
@@ -266,7 +273,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
     async (next: Session, known?: { me: ApiResponse<Schema<'Me'>> }) => {
       await services.sessionStore.save(next);
       // Another account's link secrets are dropped; one opened while signed out is now theirs.
-      linkSecretsFollowSession(next);
+      followSession(next);
       client.clear();
       if (known) client.setQueryData(apiQueryKey('/me', {}), known.me);
       setKnownRecord(null);
@@ -286,7 +293,7 @@ export function AppProviders({ services, queryClient, children }: AppProvidersPr
   const signOut = useCallback(async () => {
     // The next person on this device never sees this account's claim or invitation codes
     // (R3-SECURITY-07): dropped first, whatever the store answers.
-    linkSecretsFollowSession(null);
+    followSession(null);
     await settledWithin(
       [...leaving.current].map((task) => task()),
       SIGN_OUT_GRACE_MS,

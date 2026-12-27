@@ -30,6 +30,9 @@ const root = path.resolve(staff, '../..');
 const expect = playwrightExpect.configure({ timeout: 30_000 });
 const PARK = 'Example Park';
 const APP_ADDRESS = 'sportspark://sign-in';
+/** The app in a browser, at an address of its own (ADR-012). Only its name is needed here. */
+const PLAY = 'https://play.example.test';
+const PLAY_ADDRESS = `${PLAY}/sign-in`;
 /** Short enough to see a session renew itself after its token ran out. */
 const TOKEN_SECONDS = 90;
 
@@ -121,6 +124,7 @@ async function rehearse() {
   stops.push(() => service.stop());
   const trust = { NODE_EXTRA_CA_CERTS: service.tls.ca };
   const appClient = await service.registerApp('Customer app', APP_ADDRESS);
+  const playClient = await service.registerApp('Customer app in a browser', PLAY_ADDRESS);
   const strangerClient = await service.registerApp(
     'Another app',
     'https://elsewhere.example.test/',
@@ -186,6 +190,9 @@ async function rehearse() {
     MESSAGING_PUSH_PROVIDER: 'none',
     MESSAGING_EMAIL_PROVIDER: 'none',
     MESSAGING_SMS_PROVIDER: 'none',
+    CUSTOMER_WEB: 'on',
+    CUSTOMER_WEB_ORIGIN: PLAY,
+    AUTH_CUSTOMER_WEB_CLIENT_ID: playClient,
   };
   await step("first-run setup with the administrator's user id from the service", () =>
     command(
@@ -238,7 +245,8 @@ async function rehearse() {
     VITE_SIGN_IN_PAGE: 'own',
     VITE_AUTH_ISSUER: service.issuer,
     VITE_AUTH_PUBLIC_KEY: service.publishableKey,
-    VITE_AUTH_APP_CLIENT_IDS: appClient,
+    VITE_AUTH_APP_CLIENT_IDS: `${appClient},${playClient}=${PLAY_ADDRESS}`,
+    SPORTSPARK_WEB_CLIENT_ID: playClient,
     VITE_AUTH_CLIENT_ID: '',
     VITE_API_BASE_URL: '',
   };
@@ -314,18 +322,19 @@ async function rehearse() {
   const appRequest = async (clientId = appClient, redirect = APP_ADDRESS) => {
     const verifier = secret(randomBytes(32).toString('base64url'));
     const state = randomBytes(16).toString('hex');
+    const nonce = randomBytes(16).toString('hex');
     const address = `${service.issuer}/oauth/authorize?${new URLSearchParams({
       response_type: 'code',
       client_id: clientId,
       redirect_uri: redirect,
       scope: 'openid email profile offline_access',
       state,
-      nonce: randomBytes(16).toString('hex'),
+      nonce,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
       prompt: 'login',
     })}`;
-    return { address, verifier, state };
+    return { address, verifier, state, nonce };
   };
   /** What the phone does with an address of the app: it opens the app, not a page. */
   const appOpened = async (page) => {
@@ -701,6 +710,61 @@ async function rehearse() {
     },
   );
 
+  // --- The app in a browser -------------------------------------------------------------------------
+  /** What its page asks the API (apps/mobile/src/session/browser/web-session-api.ts). */
+  const browserSession = async (method, where = '', { cookie, body } = {}) => {
+    const answer = await fetch(`${apiAddress}/v1/web-session${where}`, {
+      method,
+      headers: {
+        origin: PLAY,
+        'x-sportspark-client': 'sportspark-mobile/1.0.0 (web)',
+        'x-forwarded-proto': 'https',
+        ...(cookie ? { cookie } : {}),
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await answer.text();
+    const set = answer.headers.getSetCookie()[0] ?? '';
+    const [pair] = set.split(';');
+    const token = decodeURIComponent(pair.split('=').slice(1).join('=')).split('.')[1];
+    if (token) secret(token);
+    return { status: answer.status, body: text ? JSON.parse(text) : null, cookie: pair, token };
+  };
+  await step(
+    'ADR-010, ADR-015: the page also signs in to the app in a browser, and signing out there ends the session',
+    async () => {
+      await phone.route(`${PLAY}/**`, (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<p>The app in a browser</p>' }),
+      );
+      const request = await appRequest(playClient, PLAY_ADDRESS);
+      await phone.goto(request.address);
+      await signInHere(phone, parentEmail, newPassword);
+      await expect(phone.getByText('The app in a browser')).toBeVisible();
+      const back = new URL(phone.url());
+      expect(back.origin + back.pathname).toBe(PLAY_ADDRESS);
+      expect(back.searchParams.get('state')).toBe(request.state);
+      const started = await browserSession('POST', '', {
+        body: {
+          code: secret(back.searchParams.get('code')),
+          codeVerifier: request.verifier,
+          nonce: request.nonce,
+          keepSignedIn: true,
+        },
+      });
+      expect(started.status, JSON.stringify(started.body)).toBe(200);
+      done(await ask(secret(started.body.accessToken), 'GET', `/people/${childId}`), 200);
+      const renewed = await browserSession('POST', '/renew', { cookie: started.cookie });
+      expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
+      expect(renewed.token).not.toBe(started.token);
+      expect((await browserSession('DELETE', '', { cookie: renewed.cookie })).status).toBe(204);
+      // Somebody who copied the cookie before the sign-out has nothing. This service has no address
+      // that ends an app's session.
+      const copied = await browserSession('POST', '/renew', { cookie: renewed.cookie });
+      expect(copied.status).toBe(401);
+    },
+  );
+
   // --- A finance operator in the customer app ------------------------------------------------------
   await step(
     '§4.14: a finance operator has no finance rights through the app, also after a renewal',
@@ -892,14 +956,16 @@ async function rehearse() {
       for (const value of secrets) {
         // The app's own code comes back in the address of the app, which is how it is given to it.
         const seen = decoded.filter(
-          (address) => address.includes(value) && !address.startsWith(APP_ADDRESS),
+          (address) =>
+            address.includes(value) &&
+            ![APP_ADDRESS, PLAY_ADDRESS].some((own) => address.startsWith(own)),
         );
         expect(seen).toEqual([]);
         expect(apiSaid).not.toContain(value);
       }
       const hosts = new Set(addresses.map((address) => new URL(address).origin));
       hosts.delete('null');
-      expect([...hosts].sort()).toEqual([new URL(service.issuer).origin, siteAddress].sort());
+      expect([...hosts].sort()).toEqual([new URL(service.issuer).origin, siteAddress, PLAY].sort());
     },
   );
 }

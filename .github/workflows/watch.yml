@@ -43,6 +43,8 @@ jobs:
       - run: node scripts/watch.mjs ${{ inputs.test && '--test' || '--once' }}
         env:
           WATCH_URL: ${{ vars.WATCH_URL }}
+          # Set it when the browser app opens (docs/deploy/production.md, section 3e).
+          WATCH_APP_URL: ${{ vars.WATCH_APP_URL }}
           WATCH_NAME: ${{ vars.WATCH_NAME }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           ALERT_WEBHOOK_FORMAT: ${{ vars.ALERT_WEBHOOK_FORMAT }}

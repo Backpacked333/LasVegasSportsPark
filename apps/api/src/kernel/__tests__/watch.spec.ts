@@ -239,6 +239,42 @@ describe('§5.11 the health watch tells a person', () => {
     expect(found.map((p) => p.id)).toEqual(['site_down']);
   });
 
+  it('ADR-012: the browser app’s own address is looked at too, while it is on', async () => {
+    const READY = '{"status":"ready","reasons":[]}';
+    const site = await serve((_, res) => res.end(READY));
+    let page: { status: number; text: string } = {
+      status: 200,
+      text: '<script src="/_expo/a.js">',
+    };
+    let api: { status: number; text: string } = { status: 200, text: READY };
+    const app = await serve((req, res) => {
+      const { status, text } = req.url === '/v1/ready' ? api : page;
+      res.writeHead(status).end(text);
+    });
+    const env = {
+      WATCH_URL: `http://127.0.0.1:${site}/v1/ready`,
+      WATCH_APP_URL: `http://127.0.0.1:${app}`,
+    };
+    const told = async (more: Record<string, string> = {}) =>
+      (await look(settings({ ...env, ...more }))).map((p) => `${p.id}: ${p.what}`);
+    expect(await told({ CUSTOMER_WEB: 'on' })).toEqual([]);
+    // What the API itself says is wrong is told once, by the first address.
+    api = { status: 503, text: '{"status":"not_ready","reasons":["database unavailable"]}' };
+    expect(await told()).toEqual([]);
+    api = { status: 502, text: '' };
+    expect(await told()).toEqual([expect.stringMatching(/^browser_app: .*does not reach the API/)]);
+    page = { status: 200, text: 'the staff site' };
+    expect(await told()).toEqual([expect.stringMatching(/^browser_app: .*is not served/)]);
+    expect(await told({ WATCH_APP_URL: 'http://127.0.0.1:1' })).toEqual([
+      expect.stringMatching(/^browser_app: .*does not answer/),
+    ]);
+    // Closed, or everything away: nothing to say about it.
+    expect(await told({ CUSTOMER_WEB: 'off' })).toEqual([]);
+    expect(await told({ WATCH_URL: 'http://127.0.0.1:1/v1/ready' })).toEqual([
+      expect.stringMatching(/^site_down/),
+    ]);
+  });
+
   it('tells a problem once when it is confirmed, once an hour while it lasts, and once when it is over', () => {
     const book = new AlertBook({ confirm: 2, repeatMs: 3_600_000 });
     const down: Problem = { id: 'site_down', urgent: true, what: 'down', first: 'look' };

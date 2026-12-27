@@ -74,7 +74,8 @@ export class OidcWebSignInProvider implements WebSignInProviderPort {
 
   async revoke(refreshToken: string): Promise<boolean> {
     const endpoints = await this.endpoints();
-    if (!endpoints?.revocation) return false;
+    if (!endpoints) return false; // reported there
+    if (!endpoints.revocation) return this.useUp(refreshToken);
     const answer = await this.call(endpoints.revocation, {
       token: refreshToken,
       token_type_hint: 'refresh_token',
@@ -83,6 +84,26 @@ export class OidcWebSignInProvider implements WebSignInProviderPort {
     const ended = answer !== null && answer.status >= 200 && answer.status < 300;
     if (!ended) this.report('revoke', answer);
     return ended;
+  }
+
+  /**
+   * A service without a revocation address (RFC 7009) still takes each refresh token once: renewing
+   * and throwing the answer away leaves a copy of the token worthless. Twice, because a service may
+   * go on accepting the last one before the current, for an answer that got lost.
+   */
+  private async useUp(refreshToken: string): Promise<boolean> {
+    let token = refreshToken;
+    for (let time = 0; time < 2; time += 1) {
+      const outcome = await this.renew(token);
+      if (outcome.kind === 'refused') return true; // it had ended already
+      const next = outcome.kind === 'granted' ? outcome.tokens.refreshToken : null;
+      if (next === null || next === token) {
+        this.report('revoke', { status: 200, body: { error: 'session_not_ended' } });
+        return false;
+      }
+      token = next;
+    }
+    return true;
   }
 
   private async grant(
@@ -124,9 +145,12 @@ export class OidcWebSignInProvider implements WebSignInProviderPort {
     }
     // OpenID Connect Core §3.1.3.7: the ID token came straight from the token endpoint, so only its
     // nonce is read: it must be the one this browser's sign-in was started with.
+    // An answer without an ID token proves nothing about that, so it counts as another one's.
     const idToken = body['id_token'];
-    if (signIn && typeof idToken === 'string' && claimsOf(idToken)['nonce'] !== signIn.nonce) {
-      this.report(call, { status: 200, body: { error: 'nonce_mismatch' } });
+    const named = typeof idToken === 'string';
+    if (signIn && (!named || claimsOf(idToken)['nonce'] !== signIn.nonce)) {
+      const error = named ? 'nonce_mismatch' : 'no_id_token';
+      this.report(call, { status: 200, body: { error } });
       return { kind: 'refused' };
     }
     const refresh = body['refresh_token'];

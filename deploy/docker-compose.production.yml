@@ -139,6 +139,9 @@ services:
       web: { condition: service_healthy }
     environment:
       WATCH_URL: https://${SITE_HOST:-web}/v1/ready
+      # Looked at only while the browser app is on.
+      WATCH_APP_URL: ${CUSTOMER_WEB_ORIGIN:-}
+      CUSTOMER_WEB: ${CUSTOMER_WEB:-off}
       WATCH_METRICS_URL: http://api:3000/v1/metrics
       WATCH_NAME: ${WATCH_NAME:-${SITE_HOST:-sportspark}}
       WATCH_EVERY_SECONDS: ${WATCH_EVERY_SECONDS:-60}

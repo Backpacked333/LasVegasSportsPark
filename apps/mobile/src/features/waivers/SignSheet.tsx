@@ -37,6 +37,7 @@ import { Sheet } from '../../ui/Sheet';
 import { Text } from '../../ui/Text';
 import { fonts, makeStyles, radius, spacing, useTheme } from '../../ui/theme';
 import { formWording } from '../registration/forms';
+import { forgetWithPerson } from '../../session/personal-memory';
 import { useKnownFacilityZone } from '../today/known-zone';
 import { useMe } from '../today/queries';
 import { localDayKey } from '../today/time';
@@ -47,8 +48,11 @@ export const ALSO_SIGN_WITHIN_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 
-/** The typed name, kept until the app closes (handoff 2c row 1). */
+/** The typed name, kept until the app closes (handoff 2c row 1) or somebody else uses it (§4.14). */
 let typedNameMemory: string | null = null;
+forgetWithPerson(() => {
+  typedNameMemory = null;
+});
 
 export interface SignPerson {
   id: string;

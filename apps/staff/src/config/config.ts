@@ -2,6 +2,8 @@
  * Runtime configuration (spec §4.13). Nothing here is a policy value: the stale-data threshold is
  * pending DEC-032/DEC-033 and stays `null` until configured.
  */
+import { readOwnApps, type OwnApp } from '../account/app-return';
+
 /**
  * Managed sign-in (§4.13, §4.14; DEC-018): the identity provider this build signs in at. The
  * values are public identifiers, not secrets; the provider must have this site's
@@ -24,8 +26,8 @@ export interface OwnSignInConfig {
   /** The provider's issuer, which is also where its calls go. */
   issuer: string;
   publicKey?: string;
-  /** Our apps' client ids: the page approves these by itself and refuses every other one. */
-  appClientIds: readonly string[];
+  /** Our apps: the page approves these by itself and refuses every other one. */
+  apps: readonly OwnApp[];
 }
 
 export const DEFAULT_PARK_NAME = 'Las Vegas Sports Park';
@@ -73,10 +75,7 @@ export function readConfig(env: ImportMetaEnv = import.meta.env): StaffConfig {
         ? {
             issuer,
             ...(publicKey ? { publicKey } : {}),
-            appClientIds: (env.VITE_AUTH_APP_CLIENT_IDS ?? '')
-              .split(',')
-              .map((id) => id.trim())
-              .filter(Boolean),
+            apps: readOwnApps(env.VITE_AUTH_APP_CLIENT_IDS),
           }
         : null,
     parkName: env.VITE_PARK_NAME?.trim() || DEFAULT_PARK_NAME,

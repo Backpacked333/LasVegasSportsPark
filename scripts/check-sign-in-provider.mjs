@@ -271,6 +271,13 @@ export async function checkProvider(given, fetchImpl = globalThis.fetch) {
   return { wrong, open };
 }
 
+/** The phone app's client id; the app in a browser stands there with its address behind an "=". */
+const phoneApp = (ids) =>
+  ids
+    ?.split(',')
+    .map((id) => id.trim())
+    .find((id) => id && !id.includes('='));
+
 function read(argv, env) {
   const value = (flag, ...names) => {
     const at = argv.indexOf(flag);
@@ -285,7 +292,7 @@ function read(argv, env) {
     key: value('--key', 'VITE_AUTH_PUBLIC_KEY'),
     page: value('--page') ?? (site ? `https://${site}/sign-in/provider` : undefined),
     secondStep: value('--second-step', 'AUTH_SECOND_STEP_CLAIMS'),
-    appClient: value('--app-client') ?? env.VITE_AUTH_APP_CLIENT_IDS?.split(',')[0]?.trim(),
+    appClient: value('--app-client') ?? phoneApp(env.VITE_AUTH_APP_CLIENT_IDS),
     email: env.CHECK_EMAIL,
     password: env.CHECK_PASSWORD,
   };

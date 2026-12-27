@@ -12,6 +12,8 @@
  *
  * Settings (environment):
  *   WATCH_URL            the public readiness address, https://<site>/v1/ready
+ *   WATCH_APP_URL        the address of the browser app, https://<its own name> (optional; ADR-012).
+ *                        Not looked at while CUSTOMER_WEB=off is set beside it
  *   WATCH_NAME           how messages name this installation (default: the host in WATCH_URL)
  *   WATCH_METRICS_URL    GET /v1/metrics, with METRICS_TOKEN: dead letters, urgent exceptions,
  *                        payments with an unknown outcome, failing jobs, messages the email or push
@@ -44,6 +46,12 @@ export const PROBLEMS = {
   site_down: {
     urgent: true,
     first: 'On the server run ./stack.sh ps. If the server itself does not answer, restart it.',
+  },
+  // The rest runs; only the families' own address is wrong.
+  browser_app: {
+    urgent: true,
+    first:
+      'On the server run ./stack.sh logs --tail 50 web. The name must still point at this server.',
   },
   not_ready: {
     urgent: true,
@@ -309,6 +317,43 @@ export class FailureReports {
   }
 }
 
+/** The problems of the browser app's address: its page, and the API behind the same name (ADR-010). */
+async function appProblems(address, now) {
+  const base = new URL(address);
+  const get = async (path) => {
+    const response = await fetch(new URL(path, base), {
+      signal: AbortSignal.timeout(20_000),
+      headers: { 'user-agent': 'sportspark-watch' },
+      redirect: 'manual',
+    });
+    return { status: response.status, text: await response.text() };
+  };
+  const wrong = (what) => [problem('browser_app', `the app in the browser ${what}`)];
+  try {
+    const page = await get('/');
+    if (page.status !== 200 || !page.text.includes('/_expo/')) {
+      return wrong(`is not served at its address (it answers ${page.status})`);
+    }
+    const ready = await get('/v1/ready');
+    // Whether the API is well is told once, by the look at the first address.
+    if (![200, 503].includes(ready.status) || !/"status":/.test(ready.text)) {
+      return wrong(`does not reach the API at its address (it answers ${ready.status})`);
+    }
+  } catch (error) {
+    return wrong(`does not answer: ${cause(error)}`);
+  }
+  return certificateProblems(base, now);
+}
+
+async function certificateProblems(url, now) {
+  if (url.protocol !== 'https:') return [];
+  const days = await certificateDaysLeft(url, now);
+  if (days === null || days >= CERTIFICATE_DAYS) return [];
+  return [
+    problem('certificate', `the certificate of ${url.hostname} ends in ${Math.floor(days)} day(s)`),
+  ];
+}
+
 const cause = (error) => String(error?.cause?.message ?? error?.message ?? error).slice(0, 200);
 
 function certificateDaysLeft(url, now) {
@@ -355,11 +400,10 @@ export async function look(settings, now = Date.now(), reports = null) {
   } catch (error) {
     found.push(problem('site_down', `the site does not answer: ${cause(error)}`));
   }
-  if (url.protocol === 'https:' && !found.some((p) => p.id === 'site_down')) {
-    const days = await certificateDaysLeft(url, now);
-    if (days !== null && days < CERTIFICATE_DAYS) {
-      found.push(problem('certificate', `the certificate ends in ${Math.floor(days)} day(s)`));
-    }
+  // Both addresses are served by one proxy: when all of it is away that is one message, not two.
+  if (!found.some((p) => p.id === 'site_down')) {
+    found.push(...(await certificateProblems(url, now)));
+    if (settings.appUrl) found.push(...(await appProblems(settings.appUrl, now)));
   }
   // While the API is down its counts are too: one message, not two.
   if (
@@ -608,6 +652,7 @@ export function readSettings(env) {
   }
   return {
     url: env.WATCH_URL,
+    appUrl: env.CUSTOMER_WEB === 'off' ? '' : env.WATCH_APP_URL || '',
     name: env.WATCH_NAME || new URL(env.WATCH_URL).hostname,
     metricsUrl: env.WATCH_METRICS_URL || '',
     metricsToken: env.METRICS_TOKEN || '',
@@ -657,6 +702,7 @@ async function watchForever(settings) {
   let warnedAt = 0;
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => process.exit(0));
   log('info', `watching ${settings.url}`, {
+    app: settings.appUrl || false,
     webhook: Boolean(settings.webhookUrl),
     mail: Boolean(settings.mail),
     counts: Boolean(settings.metricsToken),

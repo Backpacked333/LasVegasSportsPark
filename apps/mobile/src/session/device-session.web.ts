@@ -33,6 +33,9 @@ export function createDeviceSession(config: AppConfig, now: () => Date): DeviceS
     }),
     browserEnvironment(now),
   );
+  globalThis.addEventListener?.('pageshow', (event) => {
+    if (event.persisted) void session.shownAgain();
+  });
   const signIn = createBrowserSignIn(config.auth, {
     platform: deviceOidcPlatform(now),
     page: browserPage,
