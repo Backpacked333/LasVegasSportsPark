@@ -83,11 +83,7 @@ jobs:
               missing=1
             fi
           done <<'CHECKS'
-          Lint, typecheck, test (PGlite)
-          Test against PostgreSQL (true concurrency)
-          Container image (builds, refuses fakes in production, migrates, serves, drains)
-          Server stack (release, roll back, back up, restore, over TLS)
-          Staff dashboard in a browser (smoke; not §6.3 acceptance)
+          All checks
           Dependency advisories (production dependencies)
           Secret scanning
           CHECKS
@@ -111,14 +107,14 @@ jobs:
       - uses: actions/checkout@v4
       - id: name
         run: echo "image=$REGISTRY/${GITHUB_REPOSITORY_OWNER,,}/sportspark-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: ${{ matrix.target }}

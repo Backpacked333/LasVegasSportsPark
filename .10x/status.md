@@ -1,5 +1,31 @@
 # Status
 
+## Feature: `open-the-door` (one version, a browser app, a fast desk, a pilot)
+
+Branch: `claude/peaceful-albattani-7k5n37` (pull request 37). Specification:
+`specs/2026-12-27-open-the-door-design.md`, approved by the owner 2026-12-27.
+
+| Phase            | State       | Notes                                                        |
+| ---------------- | ----------- | ------------------------------------------------------------ |
+| 0 Brainstorming  | Complete    | Approved by the owner 2026-12-27                             |
+| 1 Strategy       | Complete    | `decisions/cto`, `decisions/product-manager`                 |
+| 2 Design         | M1 complete | ADR-011. ADR-010, PA-23, DEC-133 and DEC-134 come with M2    |
+| 3 Planning       | M1 complete | `decisions/engineering-manager`, `decisions/senior-engineer` |
+| 4 Implementation | M1 running  | See the tasks                                                |
+| 5 Verification   | Not started |                                                              |
+| 6 Delivery       | Not started |                                                              |
+
+| M1 task                                   | State                                               |
+| ----------------------------------------- | --------------------------------------------------- |
+| Merge pull request 36                     | Done (`73ed9c32`); 19, 20 and 29 to 33 went with it |
+| Faster checks (ADR-011)                   | In progress                                         |
+| Dependency updates                        | Next                                                |
+| Pull request 2: look through it, close it | Next                                                |
+
+Blockers: none for M1. The owner's items for M2 and the pilot: specification, section 8.
+
+---
+
 ## Feature: `park-redesign-2` (second pass on the owner's design handoff)
 
 Branch: `claude/sweet-cray-b1ffp3`, which contains the first pass (draft pull request 30, branch

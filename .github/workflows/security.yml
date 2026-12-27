@@ -25,7 +25,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.28.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22.22.0
           cache: pnpm
@@ -44,6 +44,6 @@ jobs:
         run: |
           tracked=$(git ls-files | grep -E '(^|/)\.env(\..+)?$|\.pem$|\.p12$|\.key$|id_rsa' | grep -vE '\.env(\.[a-z]+)?\.example$' || true)
           if [ -n "$tracked" ]; then echo "Tracked secret-bearing files:"; echo "$tracked"; exit 1; fi
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

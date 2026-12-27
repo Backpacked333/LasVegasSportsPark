@@ -15,6 +15,10 @@ updates:
       # Expo, React Native and React move together with the Expo SDK; upgrade them deliberately.
       - dependency-name: expo*
         update-types: [version-update:semver-major]
+      - dependency-name: '@expo/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: jest-expo
+        update-types: [version-update:semver-major]
       - dependency-name: react-native*
         update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
