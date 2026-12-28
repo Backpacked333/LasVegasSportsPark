@@ -14,7 +14,7 @@
     "backup-service": "tsx src/cli/backup-service.ts"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite": "0.6.4",
     "@sportspark/contracts": "workspace:*",
     "kysely": "0.29.10",
     "pg": "8.23.1"
