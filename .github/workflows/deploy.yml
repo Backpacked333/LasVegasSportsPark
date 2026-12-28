@@ -106,7 +106,7 @@ jobs:
           - { name: web, target: web }
           - { name: operations, target: operations }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: name
         run: echo "image=$REGISTRY/${GITHUB_REPOSITORY_OWNER,,}/sportspark-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
@@ -183,7 +183,7 @@ jobs:
       DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/sportspark' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         if: inputs.action == 'release'
         with:
